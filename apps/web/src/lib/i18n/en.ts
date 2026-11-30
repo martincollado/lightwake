@@ -8,6 +8,7 @@ import { briefEn } from './brief.en.ts';
 import { collabEn } from './collab.en.ts';
 import { deletesEn } from './deletes.en.ts';
 import { gearEn } from './gear.en.ts';
+import { legalEn } from './legal.en.ts';
 import { liveEn } from './live.en.ts';
 import type { Messages } from './messages';
 import { onboardingEn } from './onboarding.en.ts';
@@ -1949,6 +1950,7 @@ export const en: Messages = {
     generate: audioGenEn,
   },
   settings: settingsEn,
+  legal: legalEn,
   gear: gearEn,
   batch: batchEn,
   live: liveEn,

@@ -74,6 +74,41 @@ Configure only the providers you want. A provider with empty variables is disabl
 | `LIGHTWAKE_LICENSE` / `LIGHTWAKE_LICENSE_FILE` | api, mcp, worker | Enterprise (`ee/`) only: the signed licence token, or a file holding it. No valid licence = Community. See `ee/README.md`. |
 | `LIGHTWAKE_AUDIT_JSONL`, `LIGHTWAKE_AUDIT_WEBHOOK_URL`, `LIGHTWAKE_AUDIT_WEBHOOK_SECRET` | api, mcp, worker | Enterprise audit export (`audit_export` feature): JSONL file and/or signed webhook. See `ee/README.md`. |
 
+## Legal documents (terms, privacy, cookies, legal notice)
+
+The base ships **no legal text** and holds no data about whoever runs the instance (tax ID,
+address, controller): that is yours to supply. The web app serves public pages at `/legal/<doc>`
+from a directory you mount.
+
+| Variable | Used by | Description |
+| --- | --- | --- |
+| `LEGAL_DIR` | web | Absolute path of a directory with the documents, as seen by the web container. Empty or unset = no legal pages and no links (every `/legal/*` is a 404). Read on each request, so changing a file needs no restart. |
+
+Files are `<LEGAL_DIR>/<doc>.<locale>.md`: `doc` in lowercase letters and digits with single
+hyphens (`terminos`, `privacidad`, `cookies`, `aviso-legal`) and `locale` `es` or `en`. The page
+answers in the visitor's language (the language cookie, then `Accept-Language`) and falls back to
+the other language when that file is missing, with a notice. A name that does not match the
+pattern, or has no file, is a real 404. The title of the page and of the footer link is, in this
+order: the `title:` of an optional front matter (`---` block at the top), a first line `# Title`
+(removed from the body so it is not repeated), or the file name with hyphens as spaces. The body is
+Markdown rendered without raw HTML; links are checked and external ones open without opener or
+referrer. Files over 512 KiB are ignored.
+
+The documents that exist are linked in a discreet footer of the sign-in page and of Settings. With
+Docker Compose, mount the directory read-only and point the variable at it, for example in a
+`compose.override.yml`:
+
+```yaml
+services:
+  web:
+    environment:
+      LEGAL_DIR: /etc/lightwake/legal
+    volumes:
+      - ./legal:/etc/lightwake/legal:ro
+```
+
+On Kubernetes a ConfigMap mounted as a directory works as is (its files are symlinks, which are read).
+
 ## Storage
 
 | Variable | Used by | Description |

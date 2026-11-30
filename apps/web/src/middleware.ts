@@ -24,6 +24,8 @@ const PUBLIC_PREFIXES = [
   '/api/prefs',
   // The client's share page: the token in the path is the credential (spec §9.4).
   '/c',
+  // Legal documents the operator mounts (LEGAL_DIR): public, a missing one is a 404 from the page.
+  '/legal',
   '/healthz',
   // The Mac runner's wheel index: public, the code is AGPL and holds no secrets (docs/runner.md).
   '/runner/simple',

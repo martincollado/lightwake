@@ -4,6 +4,7 @@
 import Logo from '../components/brand/Logo.astro';
 import LoginPanel from '../components/islands/LoginPanel';
 import PrefsSwitcher from '../components/islands/PrefsSwitcher';
+import LegalLinks from '../components/layout/LegalLinks.astro';
 import Base from '../layouts/Base.astro';
 import { devBypass, instanceName } from '../lib/config.ts';
 import { fmt } from '../lib/i18n/index.ts';
@@ -138,6 +139,7 @@ const error = errorKey ? t.login.errors[errorKey] : null;
           }}
         />
         <p class="label-mono text-[10px] text-balance">{t.common.openSource}</p>
+        <LegalLinks />
       </div>
     </main>
   </div>

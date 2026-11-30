@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Discreet footer with the legal documents the operator mounted (LEGAL_DIR, src/lib/legal.ts).
+// With none there is nothing to link, so nothing is drawn. Public pages can use it: it needs no session.
+import { legalLinks } from '../../lib/legal.ts';
+
+interface Props {
+  class?: string;
+  /** The page's own document, marked as current. */
+  current?: string;
+}
+const { class: className, current } = Astro.props;
+const { t, locale } = Astro.locals;
+const links = await legalLinks(locale);
+---
+
+{
+  links.length > 0 && (
+    <nav aria-label={t.legal.navLabel} class={className}>
+      <ul class="text-fg-muted flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {links.map((link) => (
+          <li>
+            <a
+              href={`/legal/${link.doc}`}
+              aria-current={current === link.doc ? 'page' : undefined}
+              class="hover:text-fg focus-visible:ring-accent rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 aria-[current=page]:text-fg"
+            >
+              {link.title}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
