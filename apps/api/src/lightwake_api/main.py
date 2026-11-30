@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from lightwake_api import capture_auth
+from lightwake_api import capture_auth, http_tracing
 from lightwake_api.auth import drop_cached_actors
 from lightwake_api.live.hub import Hub, HubConfig
 from lightwake_api.routes import (
@@ -121,6 +121,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     yield
     # exports what is queued and stops the exporter thread (never raises, bounded wait)
     await asyncio.to_thread(tracing.shutdown)
+    await asyncio.to_thread(http_tracing.shutdown)
     if hub is not None:
         await hub.stop()
     await app_engine.dispose()
@@ -131,6 +132,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 VERSION = os.environ.get("LIGHTWAKE_VERSION", "dev")
 
 app = FastAPI(title="lightwake", version=VERSION, lifespan=lifespan)
+# HTTP server spans to the operator's collector; a no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set
+http_tracing.instrument(app, VERSION)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[get_settings().web_origin],
