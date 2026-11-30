@@ -122,7 +122,7 @@ infra/kustomize   docs/{adr,glosario.md}
 ## Git
 
 - Ramas largas `develop` (stg) y `main` (pro). Flujo: rama de funcionalidad → PR a `develop` (despliega a stg) → PR de `develop` a `main` (promociona a prod el mismo artefacto verificado en stg, sin reconstruir). Solo merge commit. Detalle en `docs/releases.md` y ADR-041.
-- Sin protección de ramas (GitHub Free en repositorio privado): no se empuja directo a `main`; los pushes a `main` y `develop` despliegan.
+- `main` y `develop` están protegidas: el check `verify` es obligatorio y no se permiten force-push ni borrado. Cuando `verify` pasa en un push a `develop` se despliega stg; en un push a `main` se lanza la promoción (por ahora, en simulacro).
 - Commits convencionales en inglés: `feat(domain):`, `fix(mcp):`, `docs:`. El tipo y los caminos tocados deciden la versión de cada servicio (ADR-035).
 - **Nunca se añade «Co-Authored-By» ni ninguna línea de atribución en los commits.** El mensaje termina con su texto.
 - Se commitea solo cuando Martin lo pide. Una rama por cambio lógico.
