@@ -3,7 +3,7 @@ name: CI
 
 # Triggers: every PR, pushes to develop and main, and by hand. Fork PRs run only after a maintainer
 # approves them, and only on GitHub-hosted runners: this repository has no self-hosted runners.
-# A green `verify` on a commit of develop is what the official instance's (private) deployment waits for.
+# A green run on a push to develop or main starts deploy-dispatch.yaml (the official instance's deployment).
 on:
   pull_request:
     branches: [develop, main]
