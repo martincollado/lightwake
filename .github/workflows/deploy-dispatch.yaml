@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Deploy dispatch
+# The official instance deploys from a private repository, so its names never reach these public logs.
+# When CI passes on a PUSH to develop or main of this repository, this asks that repository to deploy
+# the commit (develop -> stg, main -> pro). It passes only the commit; the private side checks that it
+# is the branch's head and that `verify` is green before doing anything.
+#
+# Safety: `workflow_run` always runs this file from the default branch with secrets, even when the CI
+# run came from a fork's pull request. So it acts only on a `push` event of this very repository, and
+# the credential lives in the `deploy-dispatch` environment, which only main can use. Forks of this
+# repository have no such environment and their copy does nothing. Never `pull_request_target`.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [develop, main]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    name: Ask the deployment repository to deploy
+    if: >-
+      github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.repository == 'martincollado/lightwake'
+    runs-on: ubuntu-24.04
+    environment: deploy-dispatch
+    steps:
+      - uses: actions/create-github-app-token@v2
+        id: app
+        with:
+          app-id: ${{ vars.DEPLOY_APP_ID }}
+          private-key: ${{ secrets.DEPLOY_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ secrets.DEPLOY_REPOSITORY_NAME }}
+      - name: Dispatch
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TARGET: ${{ github.repository_owner }}/${{ secrets.DEPLOY_REPOSITORY_NAME }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          case "$BRANCH" in
+            develop) gh workflow run deploy-stg.yaml -R "$TARGET" --ref main -f sha="$SHA" ;;
+            main) gh workflow run promote.yaml -R "$TARGET" --ref main -f ref=main -f sha="$SHA" -f dry_run=false -f source=ci ;;
+            *) echo "::error::unexpected branch $BRANCH"; exit 1 ;;
+          esac
+          echo "dispatched $BRANCH @ ${SHA::7}"

@@ -149,6 +149,26 @@ def plan_stg(
         if svc not in entries:
             if st.base_version is None:
                 raise ValueError(f"{svc} has no release tag to pin stg to")
+            # Never step stg back: a candidate above the release built from the same sources stays
+            # (a release tag that sits on newer code than the image it names, or a forced PATCH).
+            cur = parse_pin(stg_tags.get(svc, ""))
+            if (
+                cur
+                and cur.kind == "rc"
+                and cur.sha
+                and cur.version > st.base_version
+                and unchanged(cur.sha, head, config[svc])
+            ):
+                items.append(
+                    StgItem(
+                        svc,
+                        "reuse",
+                        stg_tags[svc],
+                        nv.fmt(cur.version),
+                        f"candidate above {st.base_tag} with the same sources: never step stg back",
+                    )
+                )
+                continue
             v = nv.fmt(st.base_version)
             items.append(
                 StgItem(svc, "pin", f"v{v}", v, f"no unreleased commits since {st.base_tag}")

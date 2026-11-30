@@ -104,6 +104,24 @@ def test_stg_force_builds_an_unchanged_service_as_a_patch():
     ]
 
 
+def test_stg_keeps_a_candidate_above_the_release_when_nothing_is_pending():
+    states = {"api": state("api-v1.0.0", (1, 0, 0))}
+    cfg = {"api": ["apps/api"]}
+    stg = {"api": "v1.0.1-rc.3-bbbbbbb"}
+    kept = cp.plan_stg(states, cfg, stg, HEAD, 9, unchanged=lambda *_: True)
+    assert (kept[0].action, kept[0].tag, kept[0].version) == (
+        "reuse",
+        "v1.0.1-rc.3-bbbbbbb",
+        "1.0.1",
+    )
+    changed = cp.plan_stg(states, cfg, stg, HEAD, 9, unchanged=lambda *_: False)
+    assert (changed[0].action, changed[0].tag) == ("pin", "v1.0.0")
+    older = cp.plan_stg(
+        states, cfg, {"api": "v0.9.1-rc.3-bbbbbbb"}, HEAD, 9, unchanged=lambda *_: True
+    )
+    assert (older[0].action, older[0].tag) == ("pin", "v1.0.0")
+
+
 # --- main -> pro ------------------------------------------------------------------------------
 def promote(states, stg, pro, tags=(), unchanged=lambda *_: True):
     return cp.plan_promote(
