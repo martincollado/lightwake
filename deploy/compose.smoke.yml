@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Smoke-test overrides, used only by scripts/smoke_deploy.sh. Never use this file in production.
+#   - Caddy serves plain HTTP on a loopback port (PUBLIC_HOST=:80), no certificates.
+#   - Mailpit catches the magic-link email so the first owner can sign in offline.
+services:
+  web:
+    environment:
+      SMTP_URL: smtp://mailpit:1025
+      SMTP_FROM: lightwake@smoke.test
+    depends_on:
+      mailpit: { condition: service_started }
+
+  caddy:
+    ports: !override
+      - "127.0.0.1:${SMOKE_HTTP_PORT:-18080}:80"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: "no"
+    ports:
+      - "127.0.0.1:${SMOKE_MAIL_PORT:-18025}:8025"

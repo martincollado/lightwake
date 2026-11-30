@@ -1,0 +1,171 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Canvas-first shell: the default slot (the canvas) fills the viewport, full-bleed, with the board
+// sidebar and the assistant badge floating over it. No top header, no main padding.
+//
+// Chrome sizes (the canvas host reads `document.documentElement.dataset.boardSidebar`):
+//   expanded  -> left inset 264px (12 margin + 240 sidebar + 12 gap)  = --board-left
+//   collapsed -> left inset  76px (12 margin +  52 rail    + 12 gap)  = --board-left
+// Events: `lightwake:board-sidebar` {collapsed} on every fold change (window);
+//         `lightwake:board-panel` {panel:'sites'|'references'} when Sitios or Referencias is clicked (window).
+// Below md there is no canvas: a plain landing (title + links) replaces the slot.
+import { TriangleAlert } from 'lucide-react';
+import ShareMount from '../components/access/ShareMount.astro';
+import AssistantBadge from '../components/assistant/AssistantBadge';
+import AssistantPanel from '../components/assistant/AssistantPanel';
+import type { EntityRef, Screen } from '../components/assistant/assistantModel.ts';
+import { screenFor } from '../components/assistant/assistantScreen.ts';
+import Logo from '../components/brand/Logo.astro';
+import CommentsButton from '../components/collab/CommentsButton';
+import NotificationBell from '../components/collab/NotificationBell';
+import BoardSidebar from '../components/layout/BoardSidebar.astro';
+import { NAV_ICONS } from '../components/layout/navIcons.ts';
+import StateBox from '../components/layout/StateBox.astro';
+import LiveBar from '../components/live/LiveBar';
+import type { ApiError } from '../lib/api.ts';
+import { NAV_GROUPS, type NavKey, navHref } from '../lib/nav.ts';
+import { navLabel, shellCopy } from '../lib/shell.ts';
+import type { ProjectDoc } from '../lib/types.ts';
+import Base from './Base.astro';
+
+interface Props {
+  slug: string;
+  doc: ProjectDoc | null;
+  error?: ApiError | null;
+  active: NavKey;
+  title: string;
+  /** Assistant screen and selection; see App.astro. */
+  screen?: Screen;
+  selection?: EntityRef[];
+}
+const { slug, doc, error = null, active, title, screen, selection } = Astro.props;
+const { t, me, locale } = Astro.locals;
+const shell = shellCopy(locale);
+const meta = doc?.project;
+const project = meta
+  ? { slug, title: meta.title, kind: meta.kind, privacy: meta.privacy, id: meta.id }
+  : { slug, title: slug, kind: '', privacy: '' };
+const assistantScreen = screen ?? screenFor(active, true);
+
+const landing = NAV_GROUPS.map((group) => ({
+  key: group.key,
+  label: shell.groups[group.key],
+  items: group.items
+    .filter((item) => item.key !== 'canvas')
+    .map((item) => ({
+      key: item.key,
+      label: navLabel(item.key, t.nav, shell),
+      href: navHref(item, slug),
+      Icon: NAV_ICONS[item.key],
+    })),
+}));
+---
+
+<Base title={`${meta ? `${title} · ${meta.title}` : title} · ${t.common.appName}`}>
+  <!-- Before first paint: restore the sidebar fold so there is no flash. -->
+  <script is:inline>
+    (() => {
+      let state = 'expanded';
+      try {
+        if (localStorage.getItem('lightwake:board-sidebar') === 'collapsed') state = 'collapsed';
+      } catch (_) {}
+      document.documentElement.dataset.boardSidebar = state;
+    })();
+  </script>
+
+  <div class="bg-bg relative h-dvh overflow-hidden">
+    <!-- md and up: the canvas, full-bleed, under the floating chrome. -->
+    <div class="absolute inset-0 hidden md:block">
+      {
+        error || !doc ? (
+          <div class="board-state h-full overflow-y-auto p-6">
+            <StateBox error={error} variant="error" />
+          </div>
+        ) : (
+          <slot />
+        )
+      }
+    </div>
+
+    <div class="hidden md:block">
+      <BoardSidebar slug={slug} project={project} active={active} />
+      <div
+        class="board-chrome fixed top-3 z-30 flex flex-wrap items-center justify-end gap-2 tight:[&_[data-kind=live]_[data-label]]:sr-only tight:[&_[data-testid=presence-solo]>span:last-child]:sr-only tight:[&_[data-testid=presence-solo]]:pr-1.5"
+        style="right: calc(var(--assistant-width, 0px) + 0.75rem); max-width: calc(100vw - 16rem - var(--assistant-width, 0px))"
+      >
+        {me && active === 'canvas' && <CommentsButton client:load slug={slug} copy={t.collab} />}
+        {me && <NotificationBell client:load slug={slug} copy={t.collab} locale={locale} />}
+        <LiveBar client:load slug={slug} page={active} copy={t.live} nav={t.nav} floating="screen" />
+        <AssistantBadge
+          client:load
+          screen={assistantScreen}
+          project={slug}
+          selection={selection}
+          locale={locale}
+          copy={t.assistant}
+          compact
+        />
+        <ShareMount project={project} />
+        <slot name="actions" />
+      </div>
+      {
+        !me && (
+          <div
+            role="alert"
+            class="border-warn text-warn bg-bg fixed top-16 z-30 flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+            style="right: calc(var(--assistant-width, 0px) + 0.75rem)"
+          >
+            <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+            {t.states.unavailableBody}
+          </div>
+        )
+      }
+    </div>
+
+    <!-- Below md: no canvas, just the project and its sections. -->
+    <div class="h-full overflow-y-auto px-5 py-6 md:hidden">
+      <div class="flex items-center justify-between gap-3">
+        <a href="/" class="inline-block"><Logo class="h-5 w-auto" /></a>
+        {me && <NotificationBell client:load slug={slug} copy={t.collab} locale={locale} />}
+      </div>
+      <h1 class="font-display mt-4 text-2xl">{project.title}</h1>
+      <p class="text-fg-muted mt-1 text-sm">{shell.mobileIntro}</p>
+      <nav aria-label={shell.mobileNavLabel} class="mt-5 flex flex-col gap-4">
+        {
+          landing.map((group) => (
+            <div class="flex flex-col gap-1">
+              {group.label && <span class="label-mono text-[0.625rem]">{group.label}</span>}
+              {group.items.map(({ label, href, Icon }) => (
+                <a
+                  href={href}
+                  class="bg-surface border-border hover:bg-surface-2 flex items-center gap-3 rounded-md border px-3 py-3 text-sm"
+                >
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  {label}
+                </a>
+              ))}
+            </div>
+          ))
+        }
+      </nav>
+    </div>
+
+    {/* The assistant docks on the right over the canvas, as in the app shell (it was a flex sibling there). */}
+    <div class="fixed inset-y-0 right-0 z-40 flex">
+      <AssistantPanel client:load copy={t.assistant} quality={t.quality} locale={locale} />
+    </div>
+  </div>
+</Base>
+
+<style is:global>
+  :root {
+    --board-left: 264px;
+  }
+  :root[data-board-sidebar='collapsed'] {
+    --board-left: 76px;
+  }
+  /* The load-error state clears the floating sidebar. */
+  .board-state {
+    padding-left: var(--board-left);
+  }
+</style>

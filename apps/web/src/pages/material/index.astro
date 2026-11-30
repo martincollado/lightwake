@@ -1,0 +1,275 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E60 · Gear inventory (ADR-031): maintenance alerts on top, then the pieces by category. The
+// filters live in the query (`categoria`, `estado`, `q`) so the list is server rendered and
+// shareable. Serial numbers are masked here, before anything reaches the page: the full number
+// only exists on the sheet (E61).
+import { Search } from 'lucide-react';
+import GearAlertList from '../../components/gear/GearAlertList.astro';
+import { CategoryIcon, StatusBadge } from '../../components/gear/GearBadges';
+import GearTabs from '../../components/gear/GearTabs.astro';
+import GearAddDialog from '../../components/islands/GearAddDialog';
+import GearImportDialog from '../../components/islands/GearImportDialog';
+import GearProposals from '../../components/islands/GearProposals';
+import GearStatusFilter from '../../components/islands/GearStatusFilter';
+import StateBox from '../../components/layout/StateBox.astro';
+import App from '../../layouts/App.astro';
+import {
+  alertKindsByItem,
+  buildAlertRows,
+  categoriesOf,
+  chipCounts,
+  filterItems,
+  GEAR_STATUSES,
+  GEAR_THUMB_WIDTH,
+  groupByCategory,
+  isGearStatus,
+  kitNamesByItem,
+  maskedItem,
+  photoSrc,
+  specLine,
+} from '../../lib/gear.ts';
+import { fmt, plural } from '../../lib/i18n/index.ts';
+import { load } from '../../lib/server-api.ts';
+
+const { t, locale, api, me } = Astro.locals;
+const g = t.gear;
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+
+const params = Astro.url.searchParams;
+const rawCategory = params.get('categoria') ?? '';
+const category = categoriesOf(rawCategory) ? rawCategory : '';
+const rawStatus = params.get('estado') ?? '';
+const status = isGearStatus(rawStatus) ? rawStatus : '';
+const q = (params.get('q') ?? '').slice(0, 120);
+const expanded = params.get('avisos') === 'todos';
+
+const [itemsRes, alertsRes, kitsRes, docsRes, proposalsRes] = await Promise.all([
+  load(() => api.gearItems()),
+  load(() => api.gearAlerts()),
+  load(() => api.gearKits()),
+  load(() => api.gearDocuments()),
+  canEdit ? load(() => api.gearModels('proposed')) : Promise.resolve({ data: [], error: null }),
+]);
+const items = itemsRes.data ?? [];
+const alerts = alertsRes.data ?? [];
+const kits = kitsRes.data ?? [];
+const documents = docsRes.data ?? [];
+// Sheets proposed through the MCP or an AI search; they can arrive before any piece exists.
+const proposals = proposalsRes.data ?? [];
+const proposalsCopy = { gear: g, common: t.common };
+
+const visible = filterItems(items, { category, status, q });
+const groups = groupByCategory(visible.map(maskedItem));
+const chips = chipCounts(items);
+const kitNames = kitNamesByItem(kits);
+const alertKinds = alertKindsByItem(alerts);
+
+const alertRows = buildAlertRows(alerts, {
+  items,
+  documents,
+  copy: g.alerts,
+  locale,
+  statusLabels: g.status,
+  docKindLabels: g.docKind,
+});
+
+/** The same page with some query parameters replaced; empty values are dropped. */
+const link = (patch: Record<string, string>) => {
+  const next = new URLSearchParams();
+  const merged: Record<string, string> = { categoria: category, estado: status, q, ...patch };
+  for (const [key, value] of Object.entries(merged)) if (value) next.set(key, value);
+  const query = next.toString();
+  return query ? `/material?${query}` : '/material';
+};
+const allAlertsHref = (() => {
+  const base = link({});
+  return `${base}${base.includes('?') ? '&' : '?'}avisos=todos`;
+})();
+const chipLabel = (key: string) => (g.categoryPlural as Record<string, string>)[key] ?? key;
+const addCopy = { gear: g, common: t.common, errors: t.errors };
+---
+
+<App title={g.title} active="gear" project={null} crumbs={[{ label: g.breadcrumb }, { label: g.crumbs.inventory }]}>
+  <Fragment slot="actions">
+    {
+      canEdit && (
+        <>
+          <GearImportDialog client:only="react" variant="outline" locale={locale} copy={addCopy} />
+          <GearAddDialog client:only="react" variant="default" locale={locale} copy={addCopy} />
+        </>
+      )
+    }
+  </Fragment>
+
+  <GearTabs current="pieces" counts={{ pieces: itemsRes.data ? items.length : null, kits: kitsRes.data ? kits.length : null, papers: docsRes.data ? documents.length : null }} />
+
+  {proposals.length > 0 && <GearProposals client:only="react" initial={proposals} locale={locale} copy={proposalsCopy} />}
+
+  {
+    itemsRes.error || !itemsRes.data ? (
+      <StateBox error={itemsRes.error} />
+    ) : items.length === 0 ? (
+      <div class="border-control-border rounded-lg border border-dashed p-8 text-center">
+        <h1 class="font-display text-xl">{g.inventory.emptyTitle}</h1>
+        <p class="text-fg-muted mx-auto mt-2 max-w-md text-sm">{g.inventory.emptyBody}</p>
+        {canEdit && (
+          <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
+            <GearAddDialog client:only="react" variant="outline" locale={locale} copy={addCopy} />
+            <GearImportDialog client:only="react" variant="outline" locale={locale} copy={addCopy} />
+          </div>
+        )}
+      </div>
+    ) : (
+      <>
+        <h1 class="sr-only">{g.crumbs.inventory}</h1>
+        <GearAlertList
+          rows={alertRows}
+          title={plural(locale, g.alerts.title, alertRows.length)}
+          expanded={expanded}
+          seeAll={{ label: g.alerts.seeAll, href: allAlertsHref }}
+          seeFewer={{ label: g.alerts.seeFewer, href: link({}) }}
+          none={g.alerts.none}
+        />
+
+        <div class="mb-4 flex flex-col gap-3">
+          <nav aria-label={g.inventory.filterLabel} class="flex flex-wrap items-center gap-2">
+            <a
+              href={link({ categoria: '' })}
+              aria-current={category === '' ? 'true' : undefined}
+              class:list={[
+                'rounded-md border px-3 py-1.5 text-sm whitespace-nowrap',
+                category === '' ? 'bg-surface-2 border-control-border text-fg' : 'border-border text-fg-muted hover:text-fg',
+              ]}
+            >
+              {g.inventory.all} · {items.length}
+            </a>
+            {chips.map((chip) => (
+              <a
+                href={link({ categoria: chip.key })}
+                aria-current={category === chip.key ? 'true' : undefined}
+                class:list={[
+                  'rounded-md border px-3 py-1.5 text-sm whitespace-nowrap',
+                  category === chip.key ? 'bg-surface-2 border-control-border text-fg' : 'border-border text-fg-muted hover:text-fg',
+                ]}
+              >
+                {chipLabel(chip.key)} · {chip.count}
+              </a>
+            ))}
+          </nav>
+          <form method="get" action="/material" class="flex flex-wrap items-center gap-2" role="search">
+            {category && <input type="hidden" name="categoria" value={category} />}
+            <label class="sr-only" for="gear-status">{g.inventory.statusLabel}</label>
+            <GearStatusFilter
+              client:load
+              id="gear-status"
+              name="estado"
+              value={status}
+              anyLabel={g.inventory.anyStatus}
+              options={GEAR_STATUSES.map((value) => ({ value, label: g.status[value] }))}
+            />
+            <div class="relative min-w-0 flex-1 basis-44 sm:flex-none">
+              <Search className="text-fg-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" aria-hidden="true" />
+              <label class="sr-only" for="gear-q">{g.inventory.searchLabel}</label>
+              <input
+                id="gear-q"
+                type="search"
+                name="q"
+                value={q}
+                placeholder={g.inventory.search}
+                autocomplete="off"
+                class="border-control-border text-fg placeholder:text-fg-muted h-9 w-full rounded-md border bg-transparent pr-3 pl-9 sm:w-56 text-sm outline-none focus-visible:ring-2 focus-visible:ring-(--accent)"
+              />
+            </div>
+            <button type="submit" class="border-control-border hover:bg-surface-2 h-9 rounded-md border px-3 text-sm">
+              {g.inventory.apply}
+            </button>
+          </form>
+        </div>
+
+        {visible.length === 0 ? (
+          <div class="border-control-border rounded-lg border border-dashed p-8 text-center">
+            <p class="text-sm">{g.inventory.noMatch}</p>
+            <a href="/material" class="text-fg-muted hover:text-fg mt-2 inline-block text-sm underline">
+              {g.inventory.clearFilter}
+            </a>
+          </div>
+        ) : (
+          <div class="border-border bg-surface overflow-x-auto rounded-lg border">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="border-border border-b">
+                  <th scope="col" class="label-mono whitespace-nowrap px-3 py-3 font-normal @xl:px-4">{g.inventory.columns.piece}</th>
+                  <th scope="col" class="label-mono whitespace-nowrap px-2 py-3 font-normal @xl:table-cell hidden">{g.inventory.columns.spec}</th>
+                  <th scope="col" class="label-mono whitespace-nowrap hidden px-2 py-3 font-normal @3xl:table-cell">{g.inventory.columns.serial}</th>
+                  <th scope="col" class="label-mono whitespace-nowrap px-2 py-3 font-normal">{g.inventory.columns.status}</th>
+                  <th scope="col" class="label-mono whitespace-nowrap hidden px-2 py-3 font-normal @2xl:table-cell">{g.inventory.columns.onShots}</th>
+                  <th scope="col" class="label-mono whitespace-nowrap hidden px-2 py-3 pr-4 font-normal @3xl:table-cell">{g.inventory.columns.kits}</th>
+                </tr>
+              </thead>
+              {groups.map(({ category: cat, items: own }) => (
+                <tbody>
+                  <tr class="bg-bg/40 border-border border-b">
+                    <th colspan="6" scope="colgroup" class="label-mono px-4 py-2 text-left font-normal">
+                      {g.categoryPlural[cat]} · {own.length}
+                    </th>
+                  </tr>
+                  {own.map((item) => {
+                    const line = specLine(item, g.inventory, (alertKinds.get(item.id)?.has('cycles_near_limit') ?? false) || (alertKinds.get(item.id)?.has('cycles_over_limit') ?? false));
+                    const pending = item.pending_shots;
+                    const thumb = photoSrc(item, GEAR_THUMB_WIDTH);
+                    const kitList = kitNames.get(item.id) ?? [];
+                    return (
+                      <tr class="border-border hover:bg-surface-2/40 border-b last:border-b-0">
+                        <td class="px-3 py-3 @xl:px-4">
+                          <a href={`/material/${encodeURIComponent(item.id)}`} class="flex items-center gap-3">
+                            <span class="bg-surface-2 text-fg-muted flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md">
+                              {thumb ? (
+                                <img src={thumb} alt="" width="40" height="40" loading="lazy" decoding="async" class="size-full object-cover" />
+                              ) : (
+                                <CategoryIcon category={item.category} />
+                              )}
+                            </span>
+                            <span class="min-w-0">
+                              <span class="block truncate font-medium">{item.name}</span>
+                              <span class="text-fg-muted block truncate text-xs">
+                                {[item.brand, item.model].filter(Boolean).join(' · ') || g.category[item.category]}
+                              </span>
+                              {line.text ? (
+                                <span class={`data-mono block truncate text-xs @xl:hidden ${line.tone === 'warn' ? 'text-warn' : 'text-fg-muted'}`}>
+                                  {line.text}
+                                </span>
+                              ) : null}
+                            </span>
+                          </a>
+                        </td>
+                        <td class={`data-mono hidden px-2 py-3 text-xs whitespace-nowrap @xl:table-cell ${line.tone === 'warn' ? 'text-warn' : ''}`}>
+                          {line.text || g.inventory.noValue}
+                        </td>
+                        <td class="data-mono text-fg-muted hidden px-2 py-3 text-xs whitespace-nowrap @3xl:table-cell">
+                          {item.serial_number ?? g.inventory.noValue}
+                        </td>
+                        <td class="px-2 py-3">
+                          <StatusBadge status={item.status} label={g.status[item.status]} />
+                        </td>
+                        <td class:list={['hidden px-2 py-3 text-sm whitespace-nowrap @2xl:table-cell', item.status === 'in_repair' || item.status === 'lost' ? (pending ? 'text-destructive' : '') : '']}>
+                          {pending ? plural(locale, g.inventory.pending, pending) : g.inventory.noValue}
+                        </td>
+                        <td class="text-fg-muted hidden px-2 py-3 pr-4 text-sm @3xl:table-cell">
+                          {kitList.length > 0 ? kitList.join(', ') : g.inventory.noValue}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              ))}
+            </table>
+            <p class="text-fg-muted border-border border-t px-4 py-3 text-xs">
+              {plural(locale, g.inventory.footer, items.length, { shown: visible.length, total: items.length })}
+            </p>
+          </div>
+        )}
+      </>
+    )
+  }
+</App>

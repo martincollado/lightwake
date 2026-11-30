@@ -1,0 +1,71 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// §9.4 · Export: client delivery. The PDF dossier and the read-only link, each in its own island,
+// on a tab of its own so the guide and the animatic pages stay as they are.
+import ClientSharePanel from '../../../../components/islands/ClientSharePanel';
+import DossierPanel from '../../../../components/islands/DossierPanel';
+import ExportTabs from '../../../../components/layout/ExportTabs.astro';
+import StateBox from '../../../../components/layout/StateBox.astro';
+import Project from '../../../../layouts/Project.astro';
+import { deliveryCopy, listDossiers, listShares } from '../../../../lib/delivery.ts';
+import { load } from '../../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const copy = deliveryCopy(locale);
+const { data: doc, error } = await load(() => api.project(slug));
+const isEditor = me?.role === 'owner' || me?.role === 'editor';
+const isPrivate = doc?.project.privacy === 'private';
+// A private project's dossier is the owner's alone (the API enforces it; the button follows suit).
+const canDossier = isEditor && (!isPrivate || me?.role === 'owner');
+const { data: dossiers, error: dossiersError } = await load(() => listDossiers(api, slug));
+const { data: shares, error: sharesError } = await load(() =>
+  isEditor ? listShares(api, slug) : Promise.resolve([]),
+);
+const base = `/p/${encodeURIComponent(slug)}`;
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="delivery"
+  title={copy.tab}
+  crumbs={[{ label: t.export.title, href: `${base}/exportar` }, { label: copy.tab }]}
+>
+  <ExportTabs slug={slug} current="delivery" />
+  <p class="text-fg-muted mb-4 max-w-prose text-sm">{copy.intro}</p>
+  {!isEditor && <p class="text-warn mb-4 text-sm">{copy.noPermission}</p>}
+  <div class="grid items-start gap-4 @3xl:grid-cols-2">
+    {
+      dossiersError || !dossiers ? (
+        <StateBox error={dossiersError} />
+      ) : (
+        <DossierPanel
+          client:only="react"
+          slug={slug}
+          locale={locale}
+          initialRows={dossiers}
+          isPrivate={isPrivate}
+          canRequest={canDossier}
+          copy={copy}
+        />
+      )
+    }
+    {
+      sharesError || !shares ? (
+        <StateBox error={sharesError} />
+      ) : (
+        <ClientSharePanel
+          client:only="react"
+          slug={slug}
+          locale={locale}
+          initialRows={shares}
+          isPrivate={isPrivate}
+          canManage={isEditor}
+          copy={copy}
+        />
+      )
+    }
+  </div>
+</Project>

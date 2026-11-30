@@ -1,0 +1,33 @@
+{
+  "counts": {
+    "note": 1,
+    "warning": 0
+  },
+  "findings": [
+    {
+      "entity": {
+        "codes": [
+          "1.1",
+          "1.2",
+          "1.3",
+          "2.1",
+          "2.2"
+        ],
+        "kind": "shots"
+      },
+      "figure": 5,
+      "id": "art_director.no_frame",
+      "params": {
+        "n": 5
+      },
+      "severity": "note",
+      "source": "frames.active",
+      "source_label": "active frames",
+      "title": "5 shots without a frame",
+      "title_key": "finding.no_frame",
+      "unit": "shots"
+    }
+  ],
+  "locale": "en",
+  "specialist": "art_director"
+}

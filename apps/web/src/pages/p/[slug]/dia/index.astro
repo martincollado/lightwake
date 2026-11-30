@@ -1,0 +1,47 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// M6 · Day plan for the next shoot day (or today when the project has no dates).
+import DayPlanView from '../../../../components/DayPlanView.astro';
+import Project from '../../../../layouts/Project.astro';
+import { ESSENTIAL_FILTER } from '../../../../lib/dayPlan.ts';
+import { load } from '../../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const onlyEssential = Astro.url.searchParams.get('solo') === ESSENTIAL_FILTER;
+const { data: doc, error: docError } = await load(() => api.project(slug));
+const { data: plan, error: planError } = await load(() => api.dayPlan(slug));
+// The active frame of each shot feeds its 60×40 thumbnail; a shot without one shows the fallback.
+const frames = Object.fromEntries(
+  (doc?.shots ?? []).flatMap((s) => (s.frame ? [[s.code, s.frame.asset] as const] : [])),
+);
+const canImport = me?.role === 'owner' || me?.role === 'editor';
+// The sites feed «Asignar sitio» on a shot that has none; a failed load just leaves the list empty.
+const sites = ((await load(() => api.locations(slug))).data ?? []).map((l) => ({ id: l.id, name: l.name }));
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={docError ?? planError}
+  active="day"
+  title={t.dayPlan.title}
+  crumbs={[{ label: t.dayPlan.crumb }]}
+>
+  {
+    plan && (
+      <DayPlanView
+        plan={plan}
+        slug={slug}
+        projectId={doc?.project.id}
+        t={t}
+        locale={locale}
+        canImport={canImport}
+        onlyEssential={onlyEssential}
+        sites={sites}
+        frames={frames}
+        noShootDates={plan.dates.length === 0}
+      />
+    )
+  }
+</Project>

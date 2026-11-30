@@ -1,0 +1,319 @@
+{
+  "format": "lightwake/2",
+  "template": {
+    "id": "sesion-de-foto",
+    "kind": "photo",
+    "name": "Photo session",
+    "description": "A photo session in three blocks: portraits, details and atmosphere, with takes per photo.",
+    "language": "en",
+    "duration_hint_s": null
+  },
+  "project": {
+    "title": "Photo session",
+    "kind": "photo",
+    "language": "en"
+  },
+  "brief": {
+    "piece_type": "Photo session",
+    "deliverables": [
+      {
+        "name": "Final selection",
+        "format": "JPEG · 10 photos",
+        "orientation": "landscape"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "order": 1,
+      "name": "Portraits",
+      "subtitle": "People, gaze and gesture"
+    },
+    {
+      "order": 2,
+      "name": "Details",
+      "subtitle": "Hands, objects and textures"
+    },
+    {
+      "order": 3,
+      "name": "Atmosphere",
+      "subtitle": "The place and the light"
+    }
+  ],
+  "shots": [
+    {
+      "code": "1.1",
+      "what": "Close-up portrait looking at the camera",
+      "camera": "85 mm f/2, tripod",
+      "light": "soft window light",
+      "when": "morning",
+      "site": "To be chosen",
+      "shot_size": "close_up",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 6,
+      "delivery_target": "web",
+      "delivery": "4:5",
+      "is_example": true
+    },
+    {
+      "code": "1.2",
+      "what": "Half-length portrait, in profile, looking off-frame",
+      "camera": "50 mm f/2.8",
+      "light": "side window light",
+      "when": "morning",
+      "site": "To be chosen",
+      "shot_size": "medium",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 6,
+      "delivery_target": "web",
+      "delivery": "4:5",
+      "is_example": true
+    },
+    {
+      "code": "1.3",
+      "what": "Full-length shot with the surroundings and open space around",
+      "camera": "35 mm f/4",
+      "light": "soft natural light",
+      "when": "morning",
+      "site": "To be chosen",
+      "shot_size": "full",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 4,
+      "delivery_target": "web",
+      "delivery": "4:5",
+      "is_example": true
+    },
+    {
+      "code": "1.4",
+      "what": "Black and white portrait, soft contrast",
+      "camera": "85 mm f/2.8",
+      "light": "soft side light",
+      "when": "morning",
+      "site": "To be chosen",
+      "shot_size": "close_up",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 6,
+      "delivery_target": "print",
+      "delivery": "30x40 cm",
+      "is_example": true
+    },
+    {
+      "code": "1.5",
+      "what": "Spontaneous gesture, unposed",
+      "camera": "50 mm f/2.8",
+      "light": "natural light",
+      "when": "morning",
+      "site": "To be chosen",
+      "shot_size": "medium",
+      "rig": "tripod",
+      "orientation": "square",
+      "takes_target": 8,
+      "delivery_target": "instagram_feed",
+      "delivery": "1:1",
+      "is_example": true
+    },
+    {
+      "code": "2.1",
+      "what": "Hands in action: a gesture that tells something",
+      "camera": "100 mm macro f/4",
+      "light": "soft side light",
+      "when": "midday",
+      "site": "To be chosen",
+      "shot_size": "detail",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 6,
+      "delivery_target": "web",
+      "delivery": "3:2",
+      "is_example": true
+    },
+    {
+      "code": "2.2",
+      "what": "A textured object, up close",
+      "camera": "100 mm macro f/5.6",
+      "light": "side light",
+      "when": "midday",
+      "site": "To be chosen",
+      "shot_size": "detail",
+      "rig": "tripod",
+      "orientation": "square",
+      "takes_target": 4,
+      "delivery_target": "instagram_feed",
+      "delivery": "1:1",
+      "is_example": true
+    },
+    {
+      "code": "2.3",
+      "what": "A detail of the clothing or material",
+      "camera": "85 mm f/4",
+      "light": "soft light",
+      "when": "midday",
+      "site": "To be chosen",
+      "shot_size": "detail",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 4,
+      "delivery_target": "web",
+      "delivery": "4:5",
+      "is_example": true
+    },
+    {
+      "code": "2.4",
+      "what": "An object on a neutral background, well lit",
+      "camera": "85 mm f/8, tripod",
+      "light": "studio light or a large window",
+      "when": "midday",
+      "site": "To be chosen",
+      "shot_size": "close_up",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 4,
+      "delivery_target": "print",
+      "delivery": "30x40 cm",
+      "is_example": true
+    },
+    {
+      "code": "2.5",
+      "what": "A vertical detail with room for text",
+      "camera": "50 mm f/2.8",
+      "light": "soft light",
+      "when": "midday",
+      "site": "To be chosen",
+      "shot_size": "detail",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 3,
+      "delivery_target": "instagram_story",
+      "delivery": "9:16",
+      "is_example": true
+    },
+    {
+      "code": "3.1",
+      "what": "The whole place in the light of the chosen hour",
+      "camera": "24 mm f/8, tripod",
+      "light": "golden hour light",
+      "when": "golden hour",
+      "site": "To be chosen",
+      "shot_size": "wide",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 5,
+      "delivery_target": "web",
+      "delivery": "3:2",
+      "is_example": true
+    },
+    {
+      "code": "3.2",
+      "what": "Wide shot with lots of air, meant for large prints",
+      "camera": "16-35 mm f/11, tripod",
+      "light": "sunset light",
+      "when": "sunset",
+      "site": "To be chosen",
+      "shot_size": "extreme_wide",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 5,
+      "delivery_target": "print",
+      "delivery": "40x60 cm",
+      "is_example": true
+    },
+    {
+      "code": "3.3",
+      "what": "A small figure within the place",
+      "camera": "35 mm f/5.6",
+      "light": "backlight",
+      "when": "golden hour",
+      "site": "To be chosen",
+      "shot_size": "medium",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 6,
+      "delivery_target": "web",
+      "delivery": "3:2",
+      "is_example": true
+    },
+    {
+      "code": "3.4",
+      "what": "The place in portrait orientation, with the sky above",
+      "camera": "24 mm f/8",
+      "light": "sunset light",
+      "when": "sunset",
+      "site": "To be chosen",
+      "shot_size": "wide",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 4,
+      "delivery_target": "instagram_story",
+      "delivery": "9:16",
+      "is_example": true
+    },
+    {
+      "code": "3.5",
+      "what": "The light on a surface of the place, very close up",
+      "camera": "85 mm f/5.6",
+      "light": "raking light",
+      "when": "golden hour",
+      "site": "To be chosen",
+      "shot_size": "detail",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 4,
+      "delivery_target": "web",
+      "delivery": "3:2",
+      "is_example": true
+    }
+  ],
+  "voice_blocks": [],
+  "documents": [
+    {
+      "kind": "vision",
+      "title": "Director's vision",
+      "body_md": "## The feeling of the series\nWhen someone sees the photos together, what do I want them to feel? Name a specific emotion, not a theme.\n\n## The idea, in one line\nWhat do all the images have in common? Sum it up in a single sentence.\n\n## What stays out\nNote what will not make the final selection even if it turns out well.\n",
+      "order": 1
+    },
+    {
+      "kind": "note",
+      "title": "Director's guidelines",
+      "body_md": "Guidelines for whoever helps you (a person or an assistant). Edit them your own way.\n\n- One intention per photo: decide before shooting what the image says.\n- Light first: when it is bad, change place or time, not settings.\n- Take several shots of the same frame and choose afterwards; change only one thing at a time.\n- Alternate verticals and horizontals, wides and details, so you get a series and not just photos.\n- Think about the delivery format from the framing: leave room to crop.",
+      "order": 2
+    }
+  ],
+  "checklists": [
+    {
+      "list": "before_leaving",
+      "text": "Shot list with the shooting order"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Batteries charged and cards formatted"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Clean lenses and a microfibre cloth"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Tripod and head checked"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Reflector and diffuser for the light"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Signed image releases"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Time of the good light on the day of the session"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Water, food and a folder on your phone for references"
+    }
+  ]
+}

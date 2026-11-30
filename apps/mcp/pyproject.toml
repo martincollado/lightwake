@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[project]
+name = "lightwake-mcp"
+version = "0.1.0"
+description = "FastMCP server (stateless HTTP)"
+requires-python = ">=3.15"
+license = "AGPL-3.0-or-later"
+dependencies = [
+    "lightwake-domain",
+    "fastmcp>=4.2.4,<5",
+    "pydantic-settings>=2.16.3,<3",
+    "granian>=2.8.9,<3",
+    "httpx>=0.28.1,<1",  # the reference search transport (lightwake_domain.ai.httpx_transport)
+    "pyjwt>=2.15.1,<3",
+]
+
+[tool.uv.sources]
+lightwake-domain = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lightwake_mcp"]

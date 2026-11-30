@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Optional overlay: AI through Google Vertex AI with your own Google Cloud project (AI_BACKEND=vertex).
+# Mounts a credentials file read-only into the services that call the models. Use it with:
+#   docker compose --env-file .env -f compose.yml -f compose.vertex.yml up -d
+# Set in .env: AI_BACKEND=vertex, VERTEX_PROJECT, VERTEX_LOCATION and GOOGLE_CREDENTIALS_FILE (host
+# path of a service account key JSON with the "Vertex AI User" role, never in git). The images run
+# as uid 1001, so the file must be owned by it: chown 1001:1001 file && chmod 400 file.
+# See docs/self-hosting.md, "AI with your own keys".
+x-vertex-credentials: &vertex-credentials
+  GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/gcp-credentials.json
+
+services:
+  api:
+    environment: *vertex-credentials
+    volumes:
+      - ${GOOGLE_CREDENTIALS_FILE:?set GOOGLE_CREDENTIALS_FILE}:/run/secrets/gcp-credentials.json:ro
+  mcp:
+    environment: *vertex-credentials
+    volumes:
+      - ${GOOGLE_CREDENTIALS_FILE:?set GOOGLE_CREDENTIALS_FILE}:/run/secrets/gcp-credentials.json:ro
+  worker:
+    environment: *vertex-credentials
+    volumes:
+      - ${GOOGLE_CREDENTIALS_FILE:?set GOOGLE_CREDENTIALS_FILE}:/run/secrets/gcp-credentials.json:ro

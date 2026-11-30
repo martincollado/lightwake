@@ -1,0 +1,35 @@
+{
+  "name": "lightwake-clipper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lightwake browser clipper: send a page, an image or a selection to References",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox --mv3",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox --mv3",
+    "zip": "wxt zip",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "lint": "biome check --write .",
+    "lint:check": "biome check .",
+    "test": "wxt prepare && vitest run"
+  },
+  "dependencies": {
+    "@fontsource/dm-sans": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.8",
+    "@types/chrome": "~0.3.8",
+    "@types/node": "^26.6.6",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1",
+    "wxt": "~0.21.5"
+  }
+}

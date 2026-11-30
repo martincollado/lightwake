@@ -1,0 +1,25 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Mounts the «Compartir» button (E72) in a project's top bar: a one-line include for layouts.
+import ShareDialog from './ShareDialog';
+
+interface Props {
+  project: { slug: string; title: string; id?: string } | null;
+}
+const { project } = Astro.props;
+const { t, me, locale } = Astro.locals;
+---
+
+{
+  project?.id && me && (
+    <ShareDialog
+      client:load
+      slug={project.slug}
+      projectId={project.id}
+      title={project.title}
+      isOwner={me.role === 'owner'}
+      locale={locale}
+      copy={{ access: t.access, common: t.common, errors: t.errors, roles: t.enums.role }}
+    />
+  )
+}

@@ -1,0 +1,208 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Forecast card: E3 (next to the sun card), E8 (the shot's place and light window) and E11 (the
+// location sheet, inside `data-slot="weather"`). Server rendered, no island.
+//
+//   <WeatherCard block={...} t={t} locale={locale} />                       whole day of a place
+//   <WeatherCard block={...} t={t} locale={locale} shotCode="1.2" />        the shot's own window
+//   <WeatherCard block={null} t={t} locale={locale} />                      nothing to show: says so
+//
+// Honest by construction: every figure is the provider's, unknown values show a dash, and the
+// card always carries the source, its age and «forecast, not a guarantee».
+import {
+  CircleCheck,
+  Cloud,
+  CloudFog,
+  CloudLightning,
+  CloudOff,
+  CloudRain,
+  CloudSnow,
+  MapPinOff,
+  OctagonAlert,
+  Sun,
+  TriangleAlert,
+} from 'lucide-react';
+import type { FormatLocale } from '../lib/format.ts';
+import { formatClock, formatDate } from '../lib/format.ts';
+import { fmt, type Messages, plural } from '../lib/i18n/index.ts';
+import type { WeatherBlock, WeatherFinding, WeatherLevel, WeatherSummary } from '../lib/types.ts';
+import {
+  ageOf,
+  findingText,
+  formatPercent,
+  formatRain,
+  formatTemp,
+  formatVisibility,
+  formatWind,
+  skyKind,
+} from '../lib/weather.ts';
+
+interface Props {
+  block: WeatherBlock | null;
+  t: Messages;
+  locale: FormatLocale;
+  shotCode?: string;
+  /** Hide the heading when the mount point already has one. */
+  headless?: boolean;
+  class?: string;
+  horizonDays?: number;
+  /** The request itself failed. */
+  failed?: boolean;
+  /** The project has no shoot dates, so the card shows today. */
+  noShootDates?: boolean;
+}
+
+const { block, t, locale, shotCode, headless = false, horizonDays = 16, failed = false, noShootDates = false } =
+  Astro.props;
+const w = t.weather;
+
+const SKY_ICON = { clear: Sun, cloudy: Cloud, fog: CloudFog, rain: CloudRain, snow: CloudSnow, storm: CloudLightning };
+const LEVEL_ICON = { ok: CircleCheck, caution: TriangleAlert, warn: OctagonAlert };
+const LEVEL_TONE: Record<WeatherLevel, string> = {
+  ok: 'text-ok',
+  caution: 'text-warn',
+  warn: 'text-destructive',
+};
+const SEVERITY_TONE = { info: 'text-info', warn: 'text-warn', error: 'text-destructive' } as const;
+
+const statusMessage: Record<string, string> = {
+  no_coordinates: w.status.noCoordinates,
+  no_forecast_yet: fmt(w.status.noForecastYet, { days: horizonDays }),
+  past: w.status.past,
+  offline: w.status.offline,
+  unavailable: w.status.unavailable,
+};
+const StatusIcon = block?.status === 'no_coordinates' ? MapPinOff : CloudOff;
+
+// What to show: the shot's windows when asked for a shot, else the whole day.
+type Part = { label: string | null; summary: WeatherSummary; findings: WeatherFinding[]; level: WeatherLevel };
+const kinds = w.window.kinds as Record<string, string>;
+const parts: Part[] = [];
+let windowNote: string | null = null;
+if (block?.status === 'ok' && block.day) {
+  const shot = shotCode ? block.shots.find((s) => s.code === shotCode) : null;
+  if (shot) {
+    windowNote =
+      shot.basis === 'daylight'
+        ? w.window.daylight
+        : fmt(w.window.shot, { kind: [...new Set(shot.windows.map((x) => kinds[x.kind] ?? x.kind))].join(', ') });
+    for (const win of shot.windows) {
+      if (win.summary) {
+        parts.push({
+          label: `${formatClock(locale, win.start, block.location.timezone)}–${formatClock(locale, win.end, block.location.timezone)}`,
+          summary: win.summary,
+          findings: win.findings,
+          level: win.level,
+        });
+      }
+    }
+  }
+  if (parts.length === 0) {
+    parts.push({ label: null, summary: block.day.summary, findings: block.day.findings, level: block.day.level });
+  }
+}
+
+const prov = block?.provenance ?? null;
+const age = prov ? ageOf(prov.age_h) : null;
+const ageText = age
+  ? plural(locale, age.unit === 'minutes' ? w.ageMinutes : age.unit === 'hours' ? w.ageHours : w.ageDays, age.n)
+  : '';
+const place = block?.location.name ?? '';
+const heading = block ? fmt(w.titleFor, { date: formatDate(locale, block.date), place }) : w.title;
+const dash = w.status.unknown;
+const shown = (value: string) => (value === '—' ? dash : value);
+---
+
+<section class:list={['border-border bg-surface rounded-lg border', Astro.props.class ?? 'p-5']} data-weather={block?.status ?? 'none'}>
+  {!headless && <h2 class="label-mono">{heading}</h2>}
+
+  {
+    !block || block.status !== 'ok' ? (
+      <p class="text-fg-muted mt-4 flex items-start gap-2 text-sm">
+        <StatusIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span>
+          {failed
+            ? w.status.unavailable
+            : block
+              ? (statusMessage[block.status] ?? w.status.unavailable)
+              : w.status.noLocation}
+        </span>
+      </p>
+    ) : (
+      <div class="mt-4 flex flex-col gap-4">
+        {windowNote && <p class="text-fg-muted text-xs">{windowNote}</p>}
+        {parts.map((part) => {
+          const sky = skyKind(part.summary.weather_code);
+          const SkyIcon = sky ? SKY_ICON[sky] : null;
+          const LevelIcon = LEVEL_ICON[part.level];
+          const s = part.summary;
+          const rows: [string, string][] = [
+            [w.fields.cloud, `${shown(formatPercent(locale, s.cloud_pct))}`],
+            [w.fields.cloudLow, shown(formatPercent(locale, s.cloud_low_pct))],
+            [w.fields.cloudHigh, shown(formatPercent(locale, s.cloud_high_pct))],
+            [w.fields.rain, `${shown(formatPercent(locale, s.precip_prob_pct))} · ${shown(formatRain(locale, s.precip_mm))}`],
+            [w.fields.wind, shown(formatWind(locale, s.wind_ms))],
+            [w.fields.gusts, shown(formatWind(locale, s.gust_ms))],
+            [w.fields.temperature, `${shown(formatTemp(locale, s.temp_min_c))} – ${shown(formatTemp(locale, s.temp_max_c))}`],
+            [w.fields.visibility, shown(formatVisibility(locale, s.visibility_m))],
+          ];
+          return (
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-2 text-sm">
+                  {SkyIcon && <SkyIcon className="size-4" aria-hidden="true" />}
+                  {sky ? (w.sky as Record<string, string>)[sky] : null}
+                  {part.label && <span class="data-mono text-fg-muted text-xs">{part.label}</span>}
+                </span>
+                <span class={`inline-flex items-center gap-1.5 text-xs font-medium ${LEVEL_TONE[part.level]}`}>
+                  <LevelIcon className="size-3.5" aria-hidden="true" />
+                  {w.level[part.level]}
+                </span>
+              </div>
+              <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+                {rows.map(([label, value]) => (
+                  <>
+                    <dt class="text-fg-muted">{label}</dt>
+                    <dd class="data-mono">{value}</dd>
+                  </>
+                ))}
+              </dl>
+              {part.findings.length > 0 && (
+                <ul class="mt-3 flex flex-col gap-1.5 text-sm">
+                  {part.findings.map((finding) => {
+                    const text = findingText(w.finding as Record<string, string>, locale, finding);
+                    const Icon = finding.severity === 'info' ? CircleCheck : TriangleAlert;
+                    return (
+                      text && (
+                        <li class={`flex items-start gap-2 ${SEVERITY_TONE[finding.severity]}`}>
+                          <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                          <span class="text-fg">{text}</span>
+                        </li>
+                      )
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+        <div class="text-fg-muted flex flex-col gap-1 text-xs">
+          {prov && (
+            <p>
+              {fmt(w.forecastFrom, { source: w.sourceName, age: ageText })}
+              {block.confidence === 'low' ? ` · ${w.lowConfidence}` : ''}
+            </p>
+          )}
+          {(block.stale || block.reason) && <p class="text-warn">{w.stale}</p>}
+          {noShootDates && <p>{w.noShootDates}</p>}
+          <p>{w.levelNote} {w.disclaimer}</p>
+          <p>
+            {w.attributionPrefix}{' '}
+            <a href="https://open-meteo.com/" rel="noopener" class="underline">Open-Meteo.com</a>{' '}
+            {w.attributionSuffix}
+          </p>
+        </div>
+      </div>
+    )
+  }
+</section>

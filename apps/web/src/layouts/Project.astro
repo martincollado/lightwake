@@ -1,0 +1,45 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Project pages: the app shell plus the load-error state, so each page only renders its content.
+import type { EntityRef, Screen } from '../components/assistant/assistantModel.ts';
+import StateBox from '../components/layout/StateBox.astro';
+import type { ApiError } from '../lib/api.ts';
+import type { NavKey } from '../lib/nav.ts';
+import type { ProjectDoc } from '../lib/types.ts';
+import App from './App.astro';
+
+interface Crumb {
+  label: string;
+  href?: string;
+}
+interface Props {
+  slug: string;
+  doc: ProjectDoc | null;
+  error?: ApiError | null;
+  active: NavKey;
+  title: string;
+  /** The full breadcrumb trail, built by the page. */
+  crumbs: Crumb[];
+  /** Assistant screen and selection; see App.astro. */
+  screen?: Screen;
+  selection?: EntityRef[];
+}
+const { slug, doc, error = null, active, title, crumbs, screen, selection } = Astro.props;
+const meta = doc?.project;
+const project = meta
+  ? { slug, title: meta.title, kind: meta.kind, privacy: meta.privacy, id: meta.id }
+  : { slug, title: slug, kind: '', privacy: '' };
+---
+
+<App
+  title={meta ? `${title} · ${meta.title}` : title}
+  active={active}
+  project={project}
+  crumbs={crumbs}
+  screen={screen}
+  selection={selection}
+>
+  <slot name="crumb-actions" slot="crumb-actions" />
+  <slot name="actions" slot="actions" />
+  {error || !doc ? <StateBox error={error} variant="error" /> : <slot />}
+</App>

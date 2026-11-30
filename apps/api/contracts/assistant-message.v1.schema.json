@@ -1,0 +1,361 @@
+{
+  "$defs": {
+    "CardOut": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "op": {
+          "title": "Op",
+          "type": "string"
+        },
+        "paid": {
+          "title": "Paid",
+          "type": "boolean"
+        },
+        "params": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "proposal_id": {
+          "title": "Proposal Id",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "applied",
+            "discarded",
+            "error"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "title_key": {
+          "title": "Title Key",
+          "type": "string"
+        },
+        "why": {
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "proposal_id",
+        "op",
+        "data",
+        "why",
+        "paid",
+        "state",
+        "reason",
+        "title_key",
+        "params",
+        "title"
+      ],
+      "title": "CardOut",
+      "type": "object"
+    },
+    "FeedbackOut": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Comment"
+        },
+        "score": {
+          "title": "Score",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "score",
+        "comment"
+      ],
+      "title": "FeedbackOut",
+      "type": "object"
+    },
+    "MentionOut": {
+      "additionalProperties": false,
+      "description": "A chip stored with a user message: what the server resolved, its label for display.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "shot",
+            "part",
+            "site",
+            "permit",
+            "person",
+            "reference",
+            "voice_block",
+            "gear"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref",
+        "label"
+      ],
+      "title": "MentionOut",
+      "type": "object"
+    },
+    "ToolCallOut": {
+      "additionalProperties": false,
+      "description": "One tool the model used in a turn: a read (`kind` read) or a proposal it made (`propose`).",
+      "properties": {
+        "args": {
+          "additionalProperties": true,
+          "title": "Args",
+          "type": "object"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "read",
+            "propose"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        },
+        "output": {
+          "title": "Output",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "args",
+        "summary",
+        "ok",
+        "output"
+      ],
+      "title": "ToolCallOut",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "cards": {
+      "items": {
+        "$ref": "#/$defs/CardOut"
+      },
+      "title": "Cards",
+      "type": "array"
+    },
+    "content": {
+      "title": "Content",
+      "type": "string"
+    },
+    "cost": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cost"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Created At"
+    },
+    "feedback": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FeedbackOut"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "held": {
+      "title": "Held",
+      "type": "boolean"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "lens_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lens Url"
+    },
+    "mentions": {
+      "items": {
+        "$ref": "#/$defs/MentionOut"
+      },
+      "title": "Mentions",
+      "type": "array"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Model"
+    },
+    "role": {
+      "enum": [
+        "user",
+        "assistant"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "held",
+        "error",
+        "stopped",
+        "blocked"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "thought_s": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Thought S"
+    },
+    "thread_id": {
+      "title": "Thread Id",
+      "type": "string"
+    },
+    "tokens": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tokens"
+    },
+    "tool_calls": {
+      "items": {
+        "$ref": "#/$defs/ToolCallOut"
+      },
+      "title": "Tool Calls",
+      "type": "array"
+    },
+    "trace_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Trace Id"
+    }
+  },
+  "required": [
+    "id",
+    "thread_id",
+    "role",
+    "content",
+    "status",
+    "held",
+    "cards",
+    "tokens",
+    "cost",
+    "model",
+    "created_at"
+  ],
+  "title": "MessageOut",
+  "type": "object"
+}

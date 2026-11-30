@@ -1,0 +1,44 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E17 · Export: animatic for DaVinci. Package, runner command, runner state from its last report.
+import AnimaticPanel from '../../../../components/islands/AnimaticPanel';
+import ExportTabs from '../../../../components/layout/ExportTabs.astro';
+import StateBox from '../../../../components/layout/StateBox.astro';
+import Project from '../../../../layouts/Project.astro';
+import { listPackages } from '../../../../lib/exports.ts';
+import { load } from '../../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const { data: doc, error } = await load(() => api.project(slug));
+const { data: packages, error: packagesError } = await load(() => listPackages(api, slug));
+const canExport = me?.role !== 'client' && me?.role !== 'viewer';
+const noTimedShots = !(doc?.shots ?? []).some((s) => s.start_s != null && s.end_s != null);
+const base = `/p/${encodeURIComponent(slug)}`;
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="export"
+  title={t.exportScreens.tabAnimatic}
+  crumbs={[{ label: t.export.title, href: `${base}/exportar` }, { label: t.exportScreens.tabAnimatic }]}
+>
+  <ExportTabs slug={slug} current="animatic" />
+  {
+    packagesError || !packages ? (
+      <StateBox error={packagesError} />
+    ) : (
+      <AnimaticPanel
+        client:only="react"
+        slug={slug}
+        locale={locale}
+        initialPackages={packages}
+        disabled={!canExport}
+        noTimedShots={noTimedShots}
+        copy={{ exportScreens: t.exportScreens, common: t.common }}
+      />
+    )
+  }
+</Project>

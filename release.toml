@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Path -> service map for per-service releases (ADR-035, docs/releases.md).
+#
+# A service is released when a commit since its last tag touches one of its paths. A path is a
+# repository-relative directory (matches everything below it) or a file. Everything that ends up
+# inside the service's image must be listed here, checked against its Dockerfile's COPY lines:
+#   - api/mcp/worker: `COPY pyproject.toml uv.lock`, `COPY packages`, `COPY apps` (the Python
+#     images copy all of apps/ so uv can resolve the workspace, but install only their own
+#     package, so only apps/<svc> counts), plus the root .dockerignore that shapes their context.
+#   - web: `COPY pnpm-lock.yaml pnpm-workspace.yaml`, apps/web, packages/canvas-ui, apps/local and
+#     scripts/build_runner_index.py (the runner wheel index) and its own
+#     apps/web/Dockerfile.dockerignore (already under apps/web).
+# Nothing else triggers a release: docs/, design/, deploy/, scripts/, *.md at the root.
+# Order matters: it is the rollout order (api first, web last).
+
+# Files under a service path that never reach any image do not count as a change of the service:
+# they pick neither its commits (next_version) nor the "same sources" test that lets stg reuse a
+# candidate and lets promotion check it (ci_pipeline.source_unchanged), nor services_for_paths.
+# Only what EVERY image excludes may be listed (an exclusion any image lacks would skip a real
+# change). Evidence: the root .dockerignore (api, mcp, worker) and apps/web/Dockerfile.dockerignore
+# (web) both list `**/tests`; no Dockerfile COPYs tests from anywhere else.
+# Taskfile.yml: per-package Taskfiles live inside the service paths and are excluded from the
+# images' build context by the same .dockerignore files (keep the three in sync).
+# Syntax: git glob pathspecs relative to the repository root (`**/` any depth).
+[images]
+exclude = [
+  "**/tests/**",
+  "**/Taskfile.yml",
+]
+
+[services.api]
+paths = [
+  "apps/api",
+  "packages/shared-domain",
+  "uv.lock",
+  "pyproject.toml",
+  ".dockerignore",
+]
+
+[services.mcp]
+paths = [
+  "apps/mcp",
+  "packages/shared-domain",
+  "uv.lock",
+  "pyproject.toml",
+  ".dockerignore",
+]
+
+[services.worker]
+paths = [
+  "apps/worker",
+  "packages/shared-domain",
+  "uv.lock",
+  "pyproject.toml",
+  ".dockerignore",
+]
+
+[services.web]
+paths = [
+  "apps/web",
+  "packages/canvas-ui",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "package.json",
+  # The image also serves the Mac runner as a wheel index (apps/web/Dockerfile, stage runner-wheels).
+  "apps/local",
+  "scripts/build_runner_index.py",
+]

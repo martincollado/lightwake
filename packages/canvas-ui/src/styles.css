@@ -1,0 +1,204 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Layer order required by React Flow 13 (xyflow after base, before utilities).
+   No Tailwind preflight is shipped: the host owns the reset. */
+@layer theme, base, xyflow, components, utilities;
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+@import "@xyflow/react/style.css";
+
+@source "./**/*.tsx";
+
+.rj-canvas {
+  font-family: var(--font-text);
+  color: var(--fg);
+  background: var(--bg);
+}
+.rj-canvas .react-flow {
+  --xy-background-color: var(--bg);
+  --xy-edge-stroke-default: #5a5a5a;
+  --xy-minimap-background-color-default: var(--surface);
+  /* React Flow's own light/dark classes set color-scheme, which its light-dark() defaults follow:
+     the host's data-theme decides instead. */
+  color-scheme: inherit;
+}
+
+/* MiniMap, themed with the design tokens (DESIGN.md section 2) in both themes. Accent only marks
+   the selection. */
+.rj-canvas .react-flow__minimap {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.rj-canvas .react-flow__minimap-mask {
+  fill: color-mix(in srgb, var(--bg) 65%, transparent);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.rj-canvas .react-flow__minimap-node {
+  fill: var(--control-border);
+  stroke: var(--surface-2);
+  stroke-width: 1;
+}
+.rj-canvas .react-flow__minimap-node.selected {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.rj-canvas:not([data-tool="connect"]) .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.rj-canvas .react-flow__attribution {
+  display: none;
+}
+
+/* Minimal reset for the controls we render (the host's preflight may be absent). */
+@layer base {
+  .rj-canvas :where(p, h3, ul, table, aside, form) {
+    margin: 0;
+  }
+  .rj-canvas :where(ul) {
+    list-style: none;
+    padding: 0;
+  }
+  .rj-canvas button,
+  .rj-canvas input,
+  .rj-canvas select {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+  .rj-canvas input[type="text"],
+  .rj-canvas input:not([type]) {
+    cursor: text;
+  }
+  .rj-canvas button:disabled,
+  .rj-canvas input:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* Edges: ghost marching dashes (off under reduced motion), below-node stacking. */
+@keyframes rj-dash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+.rj-canvas .rj-edge-ghost {
+  animation: rj-dash 1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rj-canvas .rj-edge-ghost {
+    animation: none;
+  }
+}
+.rj-canvas .react-flow__edge {
+  transition: opacity 120ms;
+}
+
+/* Handles: 8px dots with an accent border, only on node hover or while connecting. */
+.rj-canvas .react-flow__handle {
+  width: 8px;
+  height: 8px;
+  background: var(--surface);
+  border: 1.5px solid var(--accent);
+}
+.rj-canvas[data-tool="connect"] .react-flow__node:hover .react-flow__handle,
+.rj-canvas[data-tool="connect"][data-connecting="true"] .react-flow__handle {
+  opacity: 1;
+  pointer-events: all;
+}
+
+/* Endpoints of the hovered edge and valid drop target: accent ring. */
+.rj-canvas .react-flow__node.rj-edge-end > div,
+.rj-canvas .react-flow__node.rj-highlight > div,
+.rj-canvas .react-flow__node:has(.react-flow__handle.valid.connectingto) > div {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* Nodes another person has selected: rings in their colour, set inline as --rj-peer-rings. */
+.rj-canvas .react-flow__node.rj-peer-selected {
+  border-radius: var(--radius);
+  box-shadow: var(--rj-peer-rings);
+}
+
+/* Hand-drawn sketch (DESIGN.md, "Colores fijos del boceto"): the paper and its four inks are the
+   light-theme values of the tokens surface-2, fg, destructive, info and warn, fixed in both themes
+   because a drawing is read on paper, not on the board. */
+:root {
+  --sketch-paper: #f5f5f5;
+  --sketch-ink-fg: #0a0a0a;
+  --sketch-ink-destructive: #dd0000;
+  --sketch-ink-info: #186bc5;
+  --sketch-ink-warn: #874f00;
+}
+/* The drawing surface: nothing of iPadOS/Safari may take the stroke (scroll, zoom, selection,
+   callout, magnifier, double-tap zoom). */
+.rj-sketch-surface {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: crosshair;
+}
+
+/* A node moved by someone else glides to its new place (the class lasts ~350 ms). */
+.rj-canvas .react-flow__node.rj-glide {
+  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rj-canvas .react-flow__node.rj-glide {
+    transition: none;
+  }
+}
+
+/* Missing or broken image (FrameImage.tsx): black frame, mono label, subtle vignette. Black in both
+   themes on purpose: it stands for a film frame. */
+.rj-frame-box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0a0a0a;
+}
+.rj-frame-box > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rj-frame-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: inline-size;
+  padding: 0 8px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  color: rgb(250 250 250 / 0.5);
+  background:
+    radial-gradient(ellipse at 50% 45%, rgb(255 255 255 / 0.05), transparent 65%), #0a0a0a;
+  box-shadow: inset 0 0 56px 12px rgb(0 0 0 / 0.75);
+}
+.rj-frame-fallback > span {
+  white-space: nowrap;
+  overflow: hidden;
+  letter-spacing: 0.2em;
+}
+@container (max-width: 140px) {
+  .rj-frame-fallback [data-long],
+  .rj-frame-fallback [data-sep] {
+    display: none;
+  }
+  .rj-frame-fallback > span {
+    letter-spacing: 0.1em;
+  }
+}

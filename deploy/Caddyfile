@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Example reverse proxy with automatic TLS (Let's Encrypt). PUBLIC_HOST and ACME_EMAIL come
+# from deploy/.env. Point your DNS A/AAAA record at this server before the first start.
+{
+	email {$ACME_EMAIL}
+}
+
+{$PUBLIC_HOST} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Streamable HTTP MCP endpoint (stateless): do not buffer.
+	handle /mcp* {
+		reverse_proxy mcp:8001 {
+			flush_interval -1
+		}
+	}
+
+	# OAuth for the MCP connector (claude.ai, Claude Desktop): discovery, registration, consent,
+	# tokens. Served by the MCP app on the same origin as the web app, so the session cookie
+	# reaches the consent screen.
+	handle /oauth/* {
+		reverse_proxy mcp:8001
+	}
+	handle /.well-known/oauth-* {
+		reverse_proxy mcp:8001
+	}
+
+	# REST API. The /api prefix is stripped, so /api/v1/me reaches the API as /v1/me (the API has
+	# no /api prefix). This is `handle_path /api/v1/*` spelled out: handle_path takes only an
+	# inline path, and a blanket `handle_path /api/*` would also swallow /api/auth/* (Better
+	# Auth), which must reach the web app.
+	@api path /api/v1/* /api/healthz
+	handle @api {
+		uri strip_prefix /api
+		reverse_proxy api:8000
+	}
+
+	# Everything else (pages, auth endpoints) is the web app.
+	handle {
+		reverse_proxy web:4321
+	}
+}

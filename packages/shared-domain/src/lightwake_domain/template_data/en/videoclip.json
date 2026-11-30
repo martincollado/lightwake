@@ -1,0 +1,579 @@
+{
+  "format": "lightwake/2",
+  "template": {
+    "id": "videoclip",
+    "kind": "video",
+    "name": "Music video",
+    "description": "Images in service of a song: intro, verses, chorus, bridge and outro.",
+    "language": "en",
+    "duration_hint_s": 210.0
+  },
+  "project": {
+    "title": "Music video",
+    "kind": "video",
+    "language": "en",
+    "target_duration_s": 210.0
+  },
+  "brief": {
+    "piece_type": "Music video",
+    "deliverables": [
+      {
+        "name": "Main version",
+        "format": "MP4 · 1080p",
+        "duration_s": 210.0,
+        "orientation": "landscape"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "order": 1,
+      "name": "Intro",
+      "subtitle": "Atmosphere before the voice",
+      "start_s": 0
+    },
+    {
+      "order": 2,
+      "name": "Verse 1",
+      "subtitle": "Introducing the song's world",
+      "start_s": 34.5
+    },
+    {
+      "order": 3,
+      "name": "Chorus",
+      "subtitle": "The image that is remembered",
+      "start_s": 72.0
+    },
+    {
+      "order": 4,
+      "name": "Verse 2",
+      "subtitle": "A twist on the now-familiar world",
+      "start_s": 100.0
+    },
+    {
+      "order": 5,
+      "name": "Bridge",
+      "subtitle": "The moment of calm or of rupture",
+      "start_s": 135.5
+    },
+    {
+      "order": 6,
+      "name": "Final chorus",
+      "subtitle": "The main image, with everything",
+      "start_s": 173.0
+    }
+  ],
+  "shots": [
+    {
+      "code": "1.1",
+      "start_s": 0,
+      "end_s": 10.0,
+      "what": "The song's space, empty, with a very strong light",
+      "site": "Exterior or warehouse, the main setting",
+      "camera": "24 mm, tripod",
+      "light": "hard backlight",
+      "when": "sunset",
+      "sound": "no voice: just ambience and the song",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.2",
+      "start_s": 10.0,
+      "end_s": 15.0,
+      "what": "An object belonging to the performer in the foreground, with depth",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "hard side light",
+      "when": "sunset",
+      "sound": "supporting sound synced to the tempo",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.3",
+      "start_s": 15.0,
+      "end_s": 23.0,
+      "what": "The performer crosses the space toward the camera",
+      "site": "Same place",
+      "camera": "24 mm, gimbal",
+      "light": "backlight",
+      "when": "sunset",
+      "sound": "footsteps on the beat",
+      "shot_size": "wide",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "1.4",
+      "start_s": 23.0,
+      "end_s": 29.5,
+      "what": "Their face, still, before the voice comes in",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "hard side light",
+      "when": "sunset",
+      "sound": "breath before singing",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.5",
+      "start_s": 29.5,
+      "end_s": 34.5,
+      "what": "Hands or instrument: the first gesture of the music",
+      "site": "Same place",
+      "camera": "100 mm, tripod",
+      "light": "side light",
+      "when": "sunset",
+      "sound": "the real sound of the instrument",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.1",
+      "start_s": 34.5,
+      "end_s": 42.5,
+      "what": "The performer sings looking at the camera",
+      "site": "Same place",
+      "camera": "35 mm, handheld",
+      "light": "warm side light",
+      "when": "sunset",
+      "sound": "playback to their real voice",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "2.2",
+      "start_s": 42.5,
+      "end_s": 49.0,
+      "what": "Close-up of the voice: lips, gaze, gesture",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "soft front light",
+      "when": "sunset",
+      "sound": "close playback",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.3",
+      "start_s": 49.0,
+      "end_s": 59.0,
+      "what": "Camera orbiting around the performer",
+      "site": "Same place",
+      "camera": "24 mm, gimbal",
+      "light": "backlight",
+      "when": "sunset",
+      "sound": "playback with ambience",
+      "shot_size": "wide",
+      "movement": "orbit",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "2.4",
+      "start_s": 59.0,
+      "end_s": 64.0,
+      "what": "An element of the lyrics turned into an image",
+      "site": "Same place",
+      "camera": "50 mm, handheld",
+      "light": "side light",
+      "when": "sunset",
+      "sound": "supporting sound",
+      "shot_size": "detail",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "2.5",
+      "start_s": 64.0,
+      "end_s": 72.0,
+      "what": "Walking through the space, the lyrics in motion",
+      "site": "Same place",
+      "camera": "35 mm, gimbal",
+      "light": "backlight",
+      "when": "sunset",
+      "sound": "playback with footsteps",
+      "shot_size": "full",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "3.1",
+      "start_s": 72.0,
+      "end_s": 78.5,
+      "what": "Wide shot with the whole group or the space full of energy",
+      "site": "Same place, with more light",
+      "camera": "24 mm, tripod",
+      "light": "strong colored light",
+      "when": "sunset or night",
+      "sound": "playback at full volume",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.2",
+      "start_s": 78.5,
+      "end_s": 83.5,
+      "what": "The performer sings all out, the camera moves with them",
+      "site": "Same place",
+      "camera": "35 mm, handheld",
+      "light": "colored light",
+      "when": "night",
+      "sound": "playback",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "3.3",
+      "start_s": 83.5,
+      "end_s": 88.5,
+      "what": "Face and emotion at the song's peak",
+      "site": "Same place",
+      "camera": "50 mm, handheld",
+      "light": "intense light",
+      "when": "night",
+      "sound": "playback",
+      "shot_size": "close_up",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "3.4",
+      "start_s": 88.5,
+      "end_s": 92.0,
+      "what": "A visual element that repeats in every chorus",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "colored light",
+      "when": "night",
+      "sound": "strong supporting sound",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.5",
+      "start_s": 92.0,
+      "end_s": 100.0,
+      "what": "High shot with the whole space lit up",
+      "site": "Exterior (check whether you can fly)",
+      "camera": "drone 24 mm, rise",
+      "light": "night light with spotlights",
+      "when": "night",
+      "sound": "playback and ambience",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "drone",
+      "is_example": true
+    },
+    {
+      "code": "4.1",
+      "start_s": 100.0,
+      "end_s": 108.0,
+      "what": "Another corner of the same world, with a different color",
+      "site": "Second corner of the set",
+      "camera": "50 mm, tripod",
+      "light": "warm light",
+      "when": "night",
+      "sound": "playback",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.2",
+      "start_s": 108.0,
+      "end_s": 114.5,
+      "what": "The performer sings with a different emotion, more intimate",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "soft light",
+      "when": "night",
+      "sound": "playback",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.3",
+      "start_s": 114.5,
+      "end_s": 122.5,
+      "what": "Slow turn through the space revealing something new",
+      "site": "Same place",
+      "camera": "35 mm, tripod",
+      "light": "colored light",
+      "when": "night",
+      "sound": "playback and ambience",
+      "shot_size": "wide",
+      "movement": "pan",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.4",
+      "start_s": 122.5,
+      "end_s": 127.5,
+      "what": "An object changes place, the story moves forward",
+      "site": "Same place",
+      "camera": "50 mm, handheld",
+      "light": "side light",
+      "when": "night",
+      "sound": "supporting sound",
+      "shot_size": "detail",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "4.5",
+      "start_s": 127.5,
+      "end_s": 135.5,
+      "what": "The performer interacts with a partner or with the space",
+      "site": "Same place",
+      "camera": "35 mm, handheld",
+      "light": "colored light",
+      "when": "night",
+      "sound": "playback and movement",
+      "shot_size": "full",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "5.1",
+      "start_s": 135.5,
+      "end_s": 145.5,
+      "what": "Very wide, still shot: the music drops and the image breathes",
+      "site": "Exterior or large interior",
+      "camera": "24 mm, tripod",
+      "light": "soft night light",
+      "when": "night",
+      "sound": "the song at its softest, real ambience",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.2",
+      "start_s": 145.5,
+      "end_s": 153.5,
+      "what": "A face in silence, neither singing nor speaking",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "very soft light",
+      "when": "night",
+      "sound": "breathing and low music",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.3",
+      "start_s": 153.5,
+      "end_s": 160.0,
+      "what": "Hands, object or light: an intimate instant",
+      "site": "Same place",
+      "camera": "100 mm macro, tripod",
+      "light": "candle or lamp light",
+      "when": "night",
+      "sound": "real sound, very close",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.4",
+      "start_s": 160.0,
+      "end_s": 166.5,
+      "what": "The space with nobody in it, yet different from the beginning",
+      "site": "Same place",
+      "camera": "35 mm, tripod",
+      "light": "blue light",
+      "when": "night",
+      "sound": "ambience",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.5",
+      "start_s": 166.5,
+      "end_s": 173.0,
+      "what": "The performer slowly steps back into frame",
+      "site": "Same place",
+      "camera": "50 mm, tripod",
+      "light": "light rising in intensity",
+      "when": "night",
+      "sound": "the music swells again",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "6.1",
+      "start_s": 173.0,
+      "end_s": 181.0,
+      "what": "The whole space in motion, the camera moving through the crowd",
+      "site": "Main stage",
+      "camera": "24 mm, gimbal",
+      "light": "intense colored light",
+      "when": "night",
+      "sound": "playback at full volume",
+      "shot_size": "wide",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "6.2",
+      "start_s": 181.0,
+      "end_s": 187.5,
+      "what": "The performer sings the last chorus, holding nothing back",
+      "site": "Same place",
+      "camera": "50 mm, handheld",
+      "light": "colored light",
+      "when": "night",
+      "sound": "playback",
+      "shot_size": "close_up",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "6.3",
+      "start_s": 187.5,
+      "end_s": 192.5,
+      "what": "The object or image that sums up the music video",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "colored side light",
+      "when": "night",
+      "sound": "strong supporting sound",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "6.4",
+      "start_s": 192.5,
+      "end_s": 202.5,
+      "what": "The widest shot of the music video, with all the energy",
+      "site": "Exterior (check whether you can fly)",
+      "camera": "drone 24 mm, fast rise",
+      "light": "night light with spotlights",
+      "when": "night",
+      "sound": "playback and ambience",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "drone",
+      "is_example": true
+    },
+    {
+      "code": "6.5",
+      "start_s": 202.5,
+      "end_s": 210.0,
+      "what": "Final shot: the performer walks out of frame, leaving the space empty",
+      "site": "Same place",
+      "camera": "50 mm, tripod",
+      "light": "light fading out",
+      "when": "night",
+      "sound": "the song ends; ambience remains",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    }
+  ],
+  "voice_blocks": [],
+  "documents": [
+    {
+      "kind": "vision",
+      "title": "Director's vision",
+      "body_md": "## The final emotion\nWhen it ends, what do I want to stay with whoever has watched it? Name a specific emotion, not a theme.\n\n## The idea, in one line\nSum up what it is about in a single sentence. If it won't fit, you don't have it yet.\n\n## What stays out\nChoosing is directing. Note what you are leaving out even though you like it.\n",
+      "order": 1
+    },
+    {
+      "kind": "note",
+      "title": "Director's guidelines",
+      "body_md": "Guidelines for whoever helps you (a person or an assistant). Edit them your own way.\n\n- Cut on the beat: shot changes land on the bar, not just anywhere.\n- Repeat one image in every chorus so it sticks in the memory.\n- The bridge is the moment to breathe: fewer shots, more silence.\n- Film each shot with and without playback, to have real supporting sound.\n- Watch continuity of wardrobe and light between takes.",
+      "order": 2
+    }
+  ],
+  "checklists": [
+    {
+      "list": "before_leaving",
+      "text": "Final song on your phone and on a speaker on set"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Shot notebook with the tempo and the bars"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Spare batteries and cards: many takes get repeated"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Image releases from the people who appear"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Lights, color gels and extension cords"
+    },
+    {
+      "list": "before_leaving",
+      "text": "The performer's wardrobe and props"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Drone, and a check on whether you can fly"
+    },
+    {
+      "list": "before_leaving",
+      "text": "A short rehearsal before shooting each shot"
+    },
+    {
+      "list": "sounds",
+      "text": "Real supporting sounds for the edit: hits, rubs, footsteps"
+    },
+    {
+      "list": "sounds",
+      "text": "Set ambience in silence"
+    },
+    {
+      "list": "sounds",
+      "text": "Applause or crowd voices, if there are people"
+    }
+  ]
+}

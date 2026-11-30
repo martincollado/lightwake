@@ -1,0 +1,228 @@
+# https://taskfile.dev (ADR-045). Replaces the Makefile: the root keeps every old target name
+# (`task verify`, `task up`, ...); package-specific commands live in each package's Taskfile
+# (`task api:test`, `task api:run`, ...). `task --list` shows what is available.
+version: '3'
+
+# Plain output by default; the parallel groups (test, test-web, lint-web) re-enter task with
+# `--output=prefixed` so each line carries its task name and the logs stay readable.
+output: interleaved
+
+# Each package's tasks run in its own directory unless they set `dir` (pytest runs from the root).
+includes:
+  shared-domain:
+    taskfile: packages/shared-domain/Taskfile.yml
+    dir: packages/shared-domain
+  api:
+    taskfile: apps/api/Taskfile.yml
+    dir: apps/api
+  mcp:
+    taskfile: apps/mcp/Taskfile.yml
+    dir: apps/mcp
+  worker:
+    taskfile: apps/worker/Taskfile.yml
+    dir: apps/worker
+  local:
+    taskfile: apps/local/Taskfile.yml
+    dir: apps/local
+  web:
+    taskfile: apps/web/Taskfile.yml
+    dir: apps/web
+  canvas-ui:
+    taskfile: packages/canvas-ui/Taskfile.yml
+    dir: packages/canvas-ui
+  clipper:
+    taskfile: apps/clipper/Taskfile.yml
+    dir: apps/clipper
+  ee:
+    taskfile: ee/lightwake_ee/Taskfile.yml
+    dir: ee/lightwake_ee
+
+tasks:
+  install:
+    desc: uv sync of the whole workspace
+    cmds:
+      - uv sync --all-packages
+
+  install-web:
+    desc: pnpm install
+    cmds:
+      - pnpm install
+
+  test-dbs:
+    desc: Create this checkout's test databases (lightwake_test_<package>[_<module>]_<suffix>) on the local compose Postgres
+    cmds:
+      - scripts/test_dbs.sh
+
+  test-dbs-prune:
+    desc: Drop the per-worktree test databases whose worktree no longer exists (DRY_RUN=1 to list)
+    cmds:
+      - scripts/test_dbs_prune.sh
+
+  # Locally the databases are made first; in CI the workflow already did it.
+  test-dbs-local:
+    internal: true
+    cmds:
+      - cmd: '[ -n "${CI:-}" ] || task test-dbs'
+
+  # One pytest process per package (their tests/ share module names), all at once. Each package
+  # has its own databases (lightwake_domain.testing), so they do not wipe each other.
+  test-py:  # no desc: hidden from --list, but callable by the nested task
+    deps:
+      - shared-domain:test
+      - api:test
+      - mcp:test
+      - worker:test
+      - local:test
+      - ee:test
+      - scripts-test
+
+  scripts-test:
+    desc: pytest of scripts/ (release and CI helpers)
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - uv run pytest scripts -q
+
+  test:
+    desc: Python suites in parallel (test-dbs first unless CI is set)
+    cmds:
+      - task: test-dbs-local
+      - task --output=prefixed test-py
+
+  test-web-par:  # no desc: hidden from --list, but callable by the nested task
+    deps:
+      - web:test
+      - canvas-ui:test
+      - clipper:test
+
+  test-web:
+    desc: Web package tests (web, canvas-ui, clipper) in parallel
+    cmds:
+      - task --output=prefixed test-web-par
+
+  lint:
+    desc: ruff check, ruff format --check and the ty ratchet
+    cmds:
+      - uv run ruff check $(git ls-files '*.py')
+      - uv run ruff format --check $(git ls-files '*.py')
+      - uv run python scripts/ty_ratchet.py
+
+  lint-web-par:  # no desc: hidden from --list, but callable by the nested task
+    deps:
+      - web:lint
+      - canvas-ui:lint
+      - clipper:lint
+
+  lint-web:
+    desc: Lint and typecheck of the web packages (web, canvas-ui, clipper) in parallel
+    cmds:
+      - task --output=prefixed lint-web-par
+
+  # Same as the CI checks: green here means green in the PR.
+  verify:
+    desc: lint, lint-web, test, test-web (the CI check)
+    cmds:
+      - task: lint
+      - task: lint-web
+      - task: test
+      - task: test-web
+
+  promote-backup:
+    desc: Database backup of the production cluster for the api candidate stg runs + BACKUP_ACK_API, before merging develop into main
+    cmds:
+      - scripts/promote_backup.sh
+
+  stg-status:
+    desc: Rollout, healthz and logs of stg from the owner's network
+    cmds:
+      - scripts/stg_status.sh
+
+  format:
+    desc: ruff format
+    cmds:
+      - uv run ruff format .
+
+  up:
+    desc: Infra only (postgres + GCS emulator); apps run on the host with `task run-*`
+    cmds:
+      - docker compose up -d postgres fake-gcs-server
+
+  up-full:
+    desc: Whole stack in containers (profile "full"); run `task migrate` first
+    cmds:
+      - docker compose --profile full up -d --build
+
+  down:
+    desc: Stop the whole stack
+    cmds:
+      - docker compose --profile full down
+
+  migrate:
+    desc: alembic upgrade head
+    cmds:
+      - task: api:migrate
+
+  run-api:
+    desc: API on 127.0.0.1:8100 with reload
+    cmds:
+      - task: api:run
+
+  run-mcp:
+    desc: MCP server
+    cmds:
+      - task: mcp:run
+
+  run-worker:
+    desc: Job worker
+    cmds:
+      - task: worker:run
+
+  run-web:
+    desc: Web dev server
+    cmds:
+      - task: web:dev
+
+  # --- docker / ci (images are built from the repository root) ---
+  docker-build:
+    desc: Build the api, mcp and worker images as :local
+    cmds:
+      - task: api:docker-build
+      - task: mcp:docker-build
+      - task: worker:docker-build
+
+  docker-config:
+    desc: Validate deploy/compose.yml
+    cmds:
+      - SECRETS_KEY=x BETTER_AUTH_SECRET=x MCP_API_KEY=x docker compose -f deploy/compose.yml --env-file deploy/.env.example config -q
+
+  ci-local:
+    desc: verify + docker-config
+    cmds:
+      - task: verify
+      - task: docker-config
+
+  dev-owner-role:
+    desc: One-off for a dev volume created before the lightwake_owner role existed (deploy/postgres/)
+    cmds:
+      - docker compose exec -T postgres psql -U lightwake -d postgres -v ON_ERROR_STOP=1 < deploy/postgres/dev-owner-role.sql
+
+  # --- releases, per service (ADR-035, docs/releases.md) ---
+  # Each of api, mcp, worker and web has its own version and tags `<svc>-vX.Y.Z`; the commits decide
+  # which are released. Variables pass through the environment: `SERVICES=api,web task release`,
+  # `VERSION_API=0.4.0 task release`; see scripts/release.sh for the others.
+  release:
+    desc: Manual emergency release (ADR-041, point 9)
+    cmds:
+      - scripts/release.sh
+
+  release-dry:
+    desc: Print what a release would do, change nothing
+    env:
+      DRY_RUN: '1'
+    cmds:
+      - scripts/release.sh
+
+  release-status:
+    desc: Per service, current tag, commits pending and proposed next version
+    silent: true
+    cmds:
+      - uv run --quiet python scripts/next_version.py status

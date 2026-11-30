@@ -1,0 +1,185 @@
+{
+  "$defs": {
+    "ContextIn": {
+      "additionalProperties": false,
+      "description": "What the screen publishes to the assistant (ADR-025 §7). Bounded; treated as untrusted.",
+      "properties": {
+        "hover": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hover"
+        },
+        "screen": {
+          "default": "project",
+          "maxLength": 40,
+          "title": "Screen",
+          "type": "string"
+        },
+        "selection": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "maxItems": 20,
+          "title": "Selection",
+          "type": "array"
+        }
+      },
+      "title": "ContextIn",
+      "type": "object"
+    },
+    "MentionIn": {
+      "additionalProperties": false,
+      "description": "An @-mention chip: a kind and a reference (a shot code, a name or an id). The server\nresolves it through the services; the client's label is never trusted.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "shot",
+            "part",
+            "site",
+            "permit",
+            "person",
+            "reference",
+            "voice_block",
+            "gear"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "title": "MentionIn",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "context": {
+      "$ref": "#/$defs/ContextIn"
+    },
+    "locale": {
+      "anyOf": [
+        {
+          "enum": [
+            "es",
+            "en"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Locale"
+    },
+    "mentions": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/MentionIn"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mentions"
+    },
+    "replace_last": {
+      "default": false,
+      "title": "Replace Last",
+      "type": "boolean"
+    },
+    "text": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    },
+    "thread_id": {
+      "anyOf": [
+        {
+          "maxLength": 36,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Thread Id"
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "title": "MessageIn",
+  "type": "object"
+}

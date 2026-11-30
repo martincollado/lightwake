@@ -1,0 +1,7 @@
+{
+  "extName": { "message": "Lightwake Clipper" },
+  "extDescription": {
+    "message": "Save a page, an image or a snippet to your Lightwake References."
+  },
+  "actionTitle": { "message": "Save to Lightwake" }
+}

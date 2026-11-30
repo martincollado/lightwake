@@ -1,0 +1,5 @@
+{"event": "turn", "thread_id": "00000000-0000-4000-8000-000000000015", "turn_id": "00000000-0000-4000-8000-000000000016"}
+{"event": "step", "id": "reading_project", "text": "Leyendo el proyecto"}
+{"event": "step", "id": "computing_findings", "text": "Calculando los hallazgos"}
+{"event": "step", "id": "drafting", "text": "Redactando"}
+{"code": "guardrail_blocked", "event": "error", "message": "Una regla de seguridad del asistente ha bloqueado este mensaje. Reformúlalo.", "reason": "secrets"}

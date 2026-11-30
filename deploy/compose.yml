@@ -1,0 +1,169 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Self-hosting stack. Copy deploy/.env.example to deploy/.env, fill it in, then:
+#   docker compose -f deploy/compose.yml --env-file deploy/.env up -d
+# Set LIGHTWAKE_REGISTRY to the registry namespace you pull from (or to the prefix of images you
+# built yourself, see docs/self-hosting.md).
+# Every variable is documented in docs/configuration.md.
+#
+# Database roles (deploy/postgres/init-roles.sh): `lightwake` is the bootstrap superuser (init and
+# backups only, never given to a service), `lightwake_owner` owns the schema and bypasses RLS
+# (migrations, sign-in resolution, the worker's job claims) and `lightwake_app` serves requests.
+name: lightwake
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+asyncpg://lightwake_app:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
+  # `local` (the storage_data volume) is the default: nothing else to run. For Google Cloud
+  # Storage set STORAGE_BACKEND=gcs and GCS_BUCKET; credentials are Application Default Credentials
+  # (on-prem: mount a key file and set the standard GOOGLE_APPLICATION_CREDENTIALS in the
+  # environment of the services; never in this file).
+  STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+  STORAGE_LOCAL_PATH: /var/lib/lightwake/storage
+  GCS_BUCKET: ${GCS_BUCKET:-}
+  SECRETS_KEY: ${SECRETS_KEY:?set SECRETS_KEY}
+  WEB_ORIGIN: ${PUBLIC_URL:?set PUBLIC_URL}
+  AI_NETWORK_ENABLED: ${AI_NETWORK_ENABLED:-false}
+  # `keys` (default): each workspace pastes its own provider keys in the app. `vertex`: Gemini
+  # through your own Google Cloud project, see compose.vertex.yml and docs/self-hosting.md.
+  AI_BACKEND: ${AI_BACKEND:-keys}
+  VERTEX_PROJECT: ${VERTEX_PROJECT:-}
+  VERTEX_LOCATION: ${VERTEX_LOCATION:-global}
+  WEATHER_NETWORK_ENABLED: ${WEATHER_NETWORK_ENABLED:-false}
+  TIDES_NETWORK_ENABLED: ${TIDES_NETWORK_ENABLED:-false}
+  GEAR_PHOTO_NETWORK_ENABLED: ${GEAR_PHOTO_NETWORK_ENABLED:-false}
+  DEV_AUTH_BYPASS: "false"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18-trixie  # postgres:18 (trixie, same glibc) + pgvector (ADR-030)
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-lightwake}
+      POSTGRES_USER: lightwake
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lightwake -d ${POSTGRES_DB:-lightwake}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: applies Alembic migrations as the owner role, then exits.
+  migrate:
+    image: ${LIGHTWAKE_REGISTRY:-ghcr.io/OWNER}/lightwake-api:${LIGHTWAKE_VERSION:-latest}
+    restart: "no"
+    command: ["sh", "-c", "cd /app/apps/api && alembic upgrade head"]
+    environment:
+      OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
+      DATABASE_URL: postgresql+asyncpg://lightwake_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    image: ${LIGHTWAKE_REGISTRY:-ghcr.io/OWNER}/lightwake-api:${LIGHTWAKE_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      MAX_WORKSPACES: ${MAX_WORKSPACES:-}
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      # Verifies the capture tokens (ADR-044) the MCP's OAuth server signs: same pair as the MCP.
+      MCP_PUBLIC_URL: ${PUBLIC_URL:-}
+      MCP_JWT_SECRET: ${MCP_JWT_SECRET:-}
+    volumes:
+      - storage_data:/var/lib/lightwake/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  mcp:
+    image: ${LIGHTWAKE_REGISTRY:-ghcr.io/OWNER}/lightwake-mcp:${LIGHTWAKE_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      MCP_API_KEY: ${MCP_API_KEY:?set MCP_API_KEY}
+      # Sign-in resolution (sessions, first owner) needs the owner role, as in the API.
+      OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      MAX_WORKSPACES: ${MAX_WORKSPACES:-}
+      # OAuth for claude.ai and Claude Desktop. Off while MCP_JWT_SECRET is empty.
+      MCP_PUBLIC_URL: ${PUBLIC_URL:-}
+      MCP_JWT_SECRET: ${MCP_JWT_SECRET:-}
+      # Private-use redirect schemes of native apps (the mobile capture app), comma separated.
+      OAUTH_NATIVE_SCHEMES: ${OAUTH_NATIVE_SCHEMES:-}
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    # The MCP writes frames too (add_frame), so it shares the storage volume with api and worker.
+    volumes:
+      - storage_data:/var/lib/lightwake/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    image: ${LIGHTWAKE_REGISTRY:-ghcr.io/OWNER}/lightwake-worker:${LIGHTWAKE_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
+      # JSON, per provider. Empty = result downloads are refused (see docs/configuration.md).
+      DOWNLOAD_ALLOWED_HOSTS: ${DOWNLOAD_ALLOWED_HOSTS:-}
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    volumes:
+      - storage_data:/var/lib/lightwake/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    image: ${LIGHTWAKE_REGISTRY:-ghcr.io/OWNER}/lightwake-web:${LIGHTWAKE_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      WEB_DATABASE_URL: postgresql://lightwake_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
+      API_URL: http://api:8000
+      PUBLIC_MCP_URL: ${PUBLIC_URL}/mcp
+      BETTER_AUTH_URL: ${PUBLIC_URL}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      api: { condition: service_started }
+
+  # TLS reverse proxy with automatic certificates. Edit deploy/Caddyfile, or swap in Traefik.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL (an empty value makes Caddy refuse to start)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+      - mcp
+
+volumes:
+  postgres_data:
+  storage_data:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,337 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Per-workspace state of the integrations of the registry (ADR-047).
+
+- The registry (`lightwake_domain.integrations`) says what exists; this module says what THIS
+  workspace has: the switch and the non-secret settings (`workspace_integrations`) and whether a
+  credential is stored (`provider_keys`, encrypted, see `services.provider_keys`).
+- Only the owner switches, configures or stores credentials. Any member may read the state, and
+  only the owner sees the last four characters of a key. The credential is never returned.
+- Switching off keeps the stored key, idle; removing the key is a separate action.
+- The code asks `active_capabilities` / `require_capability`, never for a provider by name.
+- The caller passes what only the API layer knows: `managed` (integrations the instance serves,
+  Vertex or LiteLLM) and `networks` (the instance-wide outgoing-call switches that are on).
+"""
+
+from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lightwake_domain.auth import Actor
+from lightwake_domain.enums import Role
+from lightwake_domain.errors import (
+    ConflictError,
+    NotFoundError,
+    ValidationError,
+    VertexManagedError,
+)
+from lightwake_domain.integrations import (
+    REGISTRY,
+    CredentialField,
+    FieldKind,
+    Integration,
+    Network,
+    Origin,
+)
+from lightwake_domain.persistence.models import ProviderKey, WorkspaceIntegration
+from lightwake_domain.services import provider_keys
+from lightwake_domain.services.common import audit
+
+Registry = dict[str, Integration]
+
+
+@dataclass(frozen=True)
+class IntegrationState:
+    """What the settings screen and the capability check may know. Never the credential."""
+
+    id: str
+    category: str
+    capabilities: tuple[str, ...]
+    fields: tuple[CredentialField, ...]
+    origin: str  # Origin: who serves it in this workspace
+    available: bool  # a real client exists
+    enabled: bool  # the switch, as it stands (default applied)
+    configured: bool  # the credential and the required settings are in (or the instance serves it)
+    active: bool  # available and enabled and configured: the code may use it
+    network: str  # Network: which instance switch gates its calls
+    config: dict[str, str]
+    last4: str | None  # owner only
+    updated_at: datetime | None
+
+
+def _registry(registry: Registry | None) -> Registry:
+    return REGISTRY if registry is None else registry
+
+
+def _integration(registry: Registry | None, integration_id: str) -> Integration:
+    found = _registry(registry).get(integration_id)
+    if found is None:
+        raise NotFoundError("unknown integration", integration=integration_id)
+    return found
+
+
+def _origin(i: Integration, managed: Collection[str]) -> Origin:
+    return Origin.INSTANCE if i.id in managed and Origin.INSTANCE in i.origins else Origin.WORKSPACE
+
+
+def _check_config(i: Integration, config: dict[str, Any]) -> dict[str, str]:
+    """Non-secret settings only: known names, strings, http(s) for URLs."""
+    fields = {f.name: f for f in i.config_fields}
+    clean: dict[str, str] = {}
+    for name, value in config.items():
+        field = fields.get(name)
+        if field is None:
+            raise ValidationError("unknown setting", integration=i.id, setting=name)
+        if value is None or value == "":
+            continue
+        if not isinstance(value, str) or len(value) > 500:
+            raise ValidationError("setting must be a short string", setting=name)
+        value = value.strip()
+        if field.kind is FieldKind.URL and not value.startswith(("https://", "http://")):
+            raise ValidationError("setting must be an http(s) URL", setting=name)
+        clean[name] = value
+    return clean
+
+
+async def _keys(session: AsyncSession, actor: Actor) -> dict[str, ProviderKey]:
+    rows = await session.execute(
+        select(ProviderKey).where(ProviderKey.workspace_id == actor.workspace_id)
+    )
+    return {r.provider: r for r in rows.scalars()}
+
+
+async def _rows(session: AsyncSession, actor: Actor) -> dict[str, WorkspaceIntegration]:
+    rows = await session.execute(
+        select(WorkspaceIntegration).where(WorkspaceIntegration.workspace_id == actor.workspace_id)
+    )
+    return {r.integration_id: r for r in rows.scalars()}
+
+
+def _state(
+    i: Integration,
+    row: WorkspaceIntegration | None,
+    key: ProviderKey | None,
+    managed: Collection[str],
+    *,
+    owner: bool,
+) -> IntegrationState:
+    origin = _origin(i, managed)
+    config = dict(row.config) if row else {}
+    if origin is Origin.INSTANCE:
+        enabled = True  # the instance serves it: not the workspace's to switch
+    elif row is not None and row.enabled is not None:
+        enabled = row.enabled
+    else:  # no explicit choice yet: a stored key counts as on (how keys worked before ADR-047)
+        enabled = key is not None and i.on_by_default
+    enabled = enabled and i.available
+    if origin is Origin.INSTANCE:
+        configured = True
+    else:
+        has_secret = i.secret_field is None or key is not None
+        configured = has_secret and all(f.name in config for f in i.config_fields if f.required)
+    updated = [t for t in (row.updated_at if row else None, key.updated_at if key else None) if t]
+    return IntegrationState(
+        id=i.id,
+        category=i.category.value,
+        capabilities=tuple(sorted(i.capabilities)),
+        fields=i.fields,
+        origin=origin.value,
+        available=i.available,
+        enabled=enabled,
+        configured=configured,
+        active=i.available and enabled and configured,
+        network=i.network.value,
+        config=config,
+        last4=key.last4 if key is not None and owner else None,
+        updated_at=max(updated) if updated else None,
+    )
+
+
+async def list_integrations(
+    session: AsyncSession,
+    actor: Actor,
+    *,
+    managed: Collection[str] = (),
+    registry: Registry | None = None,
+) -> list[IntegrationState]:
+    """Every integration with this workspace's state. Any member; the key ending is owner only."""
+    actor.read()
+    keys, rows = await _keys(session, actor), await _rows(session, actor)
+    owner = actor.role is Role.OWNER
+    return [
+        _state(i, rows.get(i.id), keys.get(i.id), managed, owner=owner)
+        for i in _registry(registry).values()
+    ]
+
+
+async def get_integration(
+    session: AsyncSession,
+    actor: Actor,
+    integration_id: str,
+    *,
+    managed: Collection[str] = (),
+    registry: Registry | None = None,
+) -> IntegrationState:
+    i = _integration(registry, integration_id)
+    return next(
+        s
+        for s in await list_integrations(session, actor, managed=managed, registry={i.id: i})
+        if s.id == i.id
+    )
+
+
+async def _upsert(session: AsyncSession, actor: Actor, i: Integration) -> WorkspaceIntegration:
+    """The row; created with no explicit choice (`enabled` NULL), so touching the settings never
+    decides the switch."""
+    row = (await _rows(session, actor)).get(i.id)
+    if row is None:
+        row = WorkspaceIntegration(
+            workspace_id=actor.workspace_id, integration_id=i.id, enabled=None, config={}
+        )
+        session.add(row)
+        await session.flush()
+    return row
+
+
+async def set_enabled(
+    session: AsyncSession,
+    actor: Actor,
+    integration_id: str,
+    enabled: bool,
+    *,
+    managed: Collection[str] = (),
+    registry: Registry | None = None,
+) -> IntegrationState:
+    """The switch. Owner only. Off keeps the key stored; an integration with no client yet cannot
+    be switched on."""
+    actor.admin()
+    i = _integration(registry, integration_id)
+    if enabled and not i.available:
+        raise ConflictError("this integration is not available yet", integration=i.id)
+    if _origin(i, managed) is Origin.INSTANCE and not enabled:
+        raise ConflictError("the instance serves this integration", integration=i.id)
+    key = (await _keys(session, actor)).get(i.id)
+    row = await _upsert(session, actor, i)
+    if row.enabled is not enabled:  # an explicit choice, even when it matches the default
+        row.enabled = enabled
+        audit(session, actor, "integration.enabled" if enabled else "integration.disabled", i.id)
+    await session.flush()
+    await session.refresh(row)
+    return _state(i, row, key, managed, owner=True)
+
+
+async def set_config(
+    session: AsyncSession,
+    actor: Actor,
+    integration_id: str,
+    config: dict[str, Any],
+    *,
+    managed: Collection[str] = (),
+    registry: Registry | None = None,
+) -> IntegrationState:
+    """Replaces the non-secret settings (secrets go through `set_credential`). Owner only."""
+    actor.admin()
+    i = _integration(registry, integration_id)
+    clean = _check_config(i, config)
+    key = (await _keys(session, actor)).get(i.id)
+    row = await _upsert(session, actor, i)
+    row.config = clean
+    await session.flush()
+    await session.refresh(row)
+    audit(session, actor, "integration.configured", i.id, settings=",".join(sorted(clean)))
+    return _state(i, row, key, managed, owner=True)
+
+
+async def set_credential(
+    session: AsyncSession,
+    actor: Actor,
+    integration_id: str,
+    secret: str,
+    *,
+    secrets_key: str,
+    managed: Collection[str] = (),
+    registry: Registry | None = None,
+) -> IntegrationState:
+    """Stores or replaces the credential, encrypted. Owner only. The answer never carries it."""
+    actor.admin()
+    i = _integration(registry, integration_id)
+    if i.secret_field is None:
+        raise ValidationError("this integration takes no credential", integration=i.id)
+    if _origin(i, managed) is Origin.INSTANCE:
+        raise VertexManagedError("the instance serves this integration", provider=i.id)
+    await provider_keys.set_key(session, actor, i.id, secret, secrets_key=secrets_key)
+    return await get_integration(session, actor, i.id, managed=managed, registry=registry)
+
+
+async def delete_credential(
+    session: AsyncSession,
+    actor: Actor,
+    integration_id: str,
+    *,
+    managed: Collection[str] = (),
+    registry: Registry | None = None,
+) -> IntegrationState:
+    """Removes the stored credential (the switch stays as it is). Owner only."""
+    actor.admin()
+    i = _integration(registry, integration_id)
+    if _origin(i, managed) is Origin.INSTANCE:
+        raise VertexManagedError("the instance serves this integration", provider=i.id)
+    await provider_keys.delete_key(session, actor, i.id)
+    return await get_integration(session, actor, i.id, managed=managed, registry=registry)
+
+
+async def active_capabilities(
+    session: AsyncSession,
+    actor: Actor,
+    *,
+    managed: Collection[str] = (),
+    networks: Collection[Network] | None = None,
+    registry: Registry | None = None,
+) -> frozenset[str]:
+    """What this workspace can do right now: the capabilities of every active integration whose
+    instance-wide network switch is on. `networks=None` ignores the instance switches (the screen
+    that explains them asks both questions apart)."""
+    caps: set[str] = set()
+    for s, i in zip(
+        await list_integrations(session, actor, managed=managed, registry=registry),
+        _registry(registry).values(),
+        strict=True,
+    ):
+        if not s.active:
+            continue
+        if networks is not None and i.network is not Network.NONE and i.network not in networks:
+            continue
+        caps |= i.capabilities
+        if s.origin == Origin.INSTANCE.value:
+            caps |= i.instance_capabilities
+    return frozenset(caps)
+
+
+async def require_capability(
+    session: AsyncSession,
+    actor: Actor,
+    capability: str,
+    *,
+    managed: Collection[str] = (),
+    networks: Collection[Network] | None = None,
+    registry: Registry | None = None,
+) -> None:
+    """409 `conflict` when no active integration gives `capability` in this workspace."""
+    have = await active_capabilities(
+        session, actor, managed=managed, networks=networks, registry=registry
+    )
+    if capability not in have:
+        raise ConflictError("no active integration gives this capability", capability=capability)
+
+
+async def is_switched_off(
+    session: AsyncSession, actor: Actor, integration_id: str, *, registry: Registry | None = None
+) -> bool:
+    """True only when the owner switched this integration off explicitly (a row says so)."""
+    if integration_id not in _registry(registry):
+        return False
+    row = (await _rows(session, actor)).get(integration_id)
+    return row is not None and not row.enabled

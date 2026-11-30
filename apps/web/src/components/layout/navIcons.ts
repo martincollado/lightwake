@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Icon per nav key, shared by the docked sidebar, the board sidebar and the phone landing.
+import {
+  Activity,
+  AudioLines,
+  Backpack,
+  BookOpen,
+  CalendarDays,
+  Clapperboard,
+  Coins,
+  FileDown,
+  FileText,
+  Film,
+  GraduationCap,
+  LayoutDashboard,
+  Library,
+  ListChecks,
+  MapPin,
+  Send,
+  Settings,
+  Stamp,
+  Waypoints,
+} from 'lucide-react';
+import type { NavKey } from '../../lib/nav.ts';
+
+export const NAV_ICONS = {
+  summary: LayoutDashboard,
+  activity: Activity,
+  chain: ListChecks,
+  canvas: Waypoints,
+  montage: Film,
+  brief: FileText,
+  shots: Clapperboard,
+  sites: MapPin,
+  day: CalendarDays,
+  sound: AudioLines,
+  texts: BookOpen,
+  permits: Stamp,
+  export: FileDown,
+  delivery: Send,
+  spend: Coins,
+  references: Library,
+  craft: GraduationCap,
+  gear: Backpack,
+  settings: Settings,
+} as const satisfies Record<NavKey, unknown>;

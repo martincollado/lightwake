@@ -1,0 +1,34 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E6 · Canvas page, canvas first (Pen E40a/E40b): the Board layout gives the whole viewport to the
+// canvas and floats the menus over it. Desktop only: on a phone Board renders a plain landing
+// instead (no canvas or 3D on mobile). The island is client-only (ADR-009).
+import CanvasMount from '../../../components/islands/CanvasMount';
+import Board from '../../../layouts/Board.astro';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, api, locale, me } = Astro.locals;
+const { data: doc, error } = await load(() => api.project(slug));
+// E25: nothing laid down yet, so the canvas asks for one sentence instead of staying blank
+const empty = doc ? doc.parts.length === 0 && doc.shots.length === 0 && doc.locations.length === 0 : false;
+---
+
+<Board slug={slug} doc={doc} error={error} active="canvas" title={t.canvas.title}>
+  <CanvasMount
+      client:only="react"
+      slug={slug}
+      locale={locale}
+      copy={{
+        scouting: t.scouting,
+        batch: t.batch,
+        spend: t.spend,
+        common: t.common,
+        errors: t.errors,
+        references: t.references,
+        access: { blocked: t.access.blocked },
+      }}
+      emptyProject={empty}
+      collab={me ? { copy: t.collab, viewer: { memberId: me.member_id ?? null, role: me.role } } : undefined}
+    />
+</Board>

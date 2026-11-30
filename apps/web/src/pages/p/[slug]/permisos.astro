@@ -1,0 +1,88 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E13 · Permits.
+import AnchoredFindings from '../../../components/assistant/AnchoredFindings';
+import DeleteRows from '../../../components/islands/DeleteRows';
+import StateBox from '../../../components/layout/StateBox.astro';
+import Project from '../../../layouts/Project.astro';
+import { fmt } from '../../../lib/i18n/index.ts';
+import { enumLabel } from '../../../lib/i18n/labels.ts';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, api, me } = Astro.locals;
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const { data: doc, error } = await load(() => api.project(slug));
+const permits = doc?.permits ?? [];
+const affected = (entity: string) => (doc?.shots ?? []).filter((s) => s.permits.includes(entity)).map((s) => s.code);
+
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="permits"
+  title={t.permits.title}
+  crumbs={[{ label: t.permits.title }, { label: fmt(t.permits.breadcrumb, { n: permits.length }) }]}
+>
+  {
+    permits.length === 0 ? (
+      <StateBox title={t.permits.emptyTitle} body={t.permits.emptyBody} />
+    ) : (
+      <div class="border-border bg-surface relative overflow-x-auto rounded-lg border">
+        <table class="w-full border-collapse @2xl:min-w-[40rem] text-left text-sm">
+          <thead>
+            <tr class="label-mono text-[0.625rem]">
+              <th class="px-2 py-3 font-normal @xl:px-4">{t.permits.entity}</th>
+              <th class="hidden px-4 py-3 font-normal @2xl:table-cell">{t.permits.kind}</th>
+              <th class="hidden px-4 py-3 font-normal @2xl:table-cell">{t.permits.contact}</th>
+              <th class="px-2 py-3 font-normal @xl:px-4">{t.permits.status}</th>
+              <th class="hidden px-4 py-3 font-normal @xl:table-cell">{t.permits.shots}</th>
+              {canEdit ? <th class="px-2 py-3 font-normal @xl:px-4"><span class="sr-only">{t.deletes.action}</span></th> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {permits.map((permit) => (
+              <tr data-entity={`permit:${permit.entity}`} class="border-border border-t align-top">
+                <td class="px-2 py-3 @xl:px-4">
+                  <span class="font-medium">{permit.entity}</span>
+                  <span data-anchor-slot class="ml-2 align-middle"></span>
+                  {permit.scope ? <span class="text-fg-muted block text-xs">{permit.scope}</span> : null}
+                  <span class="data-mono text-fg-muted mt-1 block text-xs @xl:hidden">
+                    {t.permits.shots}: {affected(permit.entity).join(', ') || t.common.noValue}
+                  </span>
+                </td>
+                <td class="hidden px-4 py-3 @2xl:table-cell">{enumLabel(t.enums.permitKind, permit.kind)}</td>
+                <td class="hidden px-4 py-3 @2xl:table-cell">{permit.contact ?? t.common.noValue}</td>
+                <td class="px-2 py-3 @xl:px-4">
+                  <span class="border-control-border inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-[0.6875rem] tracking-[1.5px] uppercase">
+                    {enumLabel(t.enums.permitStatus, permit.status)}
+                  </span>
+                  {permit.notes ? <span class="text-fg-muted mt-1 block text-xs">{permit.notes}</span> : null}
+                </td>
+                <td class="data-mono hidden px-4 py-3 text-xs @xl:table-cell">{affected(permit.entity).join(', ') || t.common.noValue}</td>
+                {canEdit ? (
+                  <td class="px-2 py-3 text-right @xl:px-4">
+                    <DeleteRows
+                      client:only="react"
+                      slug={slug}
+                      kind="permits"
+                      refs={[permit.entity]}
+                      name={permit.entity}
+                      canEdit={canEdit}
+                      compact
+                      copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
+                    />
+                  </td>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+  <p class="text-fg-muted mt-4 text-xs">{t.permits.disclaimer}</p>
+  <AnchoredFindings client:load kind="permit" copy={t.assistant} />
+</Project>

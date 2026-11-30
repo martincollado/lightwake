@@ -1,0 +1,75 @@
+name: lightwake
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18-trixie  # postgres:18 (trixie, same glibc) + pgvector (ADR-030)
+    environment:
+      POSTGRES_DB: lightwake
+      POSTGRES_USER: lightwake
+      POSTGRES_PASSWORD: lightwake  # local development only, never reuse
+    ports:
+      - "127.0.0.1:5440:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./deploy/postgres/init-roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lightwake -d lightwake"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Offline GCS emulator for the storage tests. It does not implement the XML upload API that the
+  # app uses, so day-to-day dev writes go to the local backend or to the real dev bucket (ADC).
+  fake-gcs-server:
+    image: fsouza/fake-gcs-server:1.56.1
+    command: ["-scheme", "http", "-public-host", "127.0.0.1:4443"]
+    ports:
+      - "127.0.0.1:4443:4443"
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    env_file: .env
+    environment:  # inside the network the database is `postgres:5432`, not localhost:5440
+      DATABASE_URL: postgresql+asyncpg://lightwake_app:lightwake_app@postgres:5432/lightwake
+      OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:lightwake_owner@postgres:5432/lightwake
+    ports: ["127.0.0.1:8100:8000"]
+    depends_on: { postgres: { condition: service_healthy } }
+    profiles: ["full"]
+
+  mcp:
+    build: { context: ., dockerfile: apps/mcp/Dockerfile }
+    env_file: .env
+    environment:  # inside the network the database is `postgres:5432`, not localhost:5440
+      DATABASE_URL: postgresql+asyncpg://lightwake_app:lightwake_app@postgres:5432/lightwake
+      OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:lightwake_owner@postgres:5432/lightwake
+    ports: ["127.0.0.1:8101:8001"]
+    depends_on: { postgres: { condition: service_healthy } }
+    profiles: ["full"]
+
+  # The Astro SSR app. Same .env as the rest (DEV_AUTH_BYPASS skips sign-in locally); inside the
+  # network it reaches the API as `api:8000` and Better Auth uses the app role (RLS) on the same DB.
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    env_file: .env
+    environment:
+      API_URL: http://api:8000
+      # Local development credentials only, never reuse.
+      WEB_DATABASE_URL: postgresql://lightwake_app:lightwake_app@postgres:5432/lightwake
+      BETTER_AUTH_URL: http://localhost:4321
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-dev-better-auth-secret-change-me}
+      PUBLIC_MCP_URL: http://localhost:8101/mcp
+    ports: ["127.0.0.1:4321:4321"]
+    depends_on: { api: { condition: service_started } }
+    profiles: ["full"]
+
+  worker:
+    build: { context: ., dockerfile: apps/worker/Dockerfile }
+    env_file: .env
+    environment:  # inside the network the database is `postgres:5432`, not localhost:5440
+      DATABASE_URL: postgresql+asyncpg://lightwake_app:lightwake_app@postgres:5432/lightwake
+      OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:lightwake_owner@postgres:5432/lightwake
+    depends_on: { postgres: { condition: service_healthy } }
+    profiles: ["full"]
+
+volumes:
+  postgres_data:

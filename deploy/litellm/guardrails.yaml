@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Lightwake guardrails for the LiteLLM gateway (ADR-040 addendum). PROPOSAL, loaded by apply.py.
+#
+# Same shape as the `guardrails:` list of LiteLLM's config.yaml, so it can also be pasted there.
+# Every guardrail is `default_on: false`: nothing runs unless it is requested per call
+# (`"guardrails": [...]` in the body) or attached to a key or team (README, section 5).
+#
+# LiteLLM docs for this version (1.112):
+#   https://docs.litellm.ai/docs/proxy/guardrails/litellm_content_filter  (patterns, actions, modes)
+#   https://docs.litellm.ai/docs/proxy/guardrails/quick_start             (default_on, per-key, per-call)
+#
+# Prebuilt patterns that are NOT used, and why:
+#   - `iban`: matches any word shaped like two letters + two digits + 11 alphanumerics, and the
+#     patterns are compiled case-insensitively, so a 16-hex fence key such as `ab12cd34ef56ab78`
+#     (the random marker the assistant puts in every prompt) is masked as an IBAN. Replaced by the
+#     custom `iban_eu` (uppercase country code, groups of four).
+#   - `aws_secret_key` (any 40-character alphanumeric run: a SHA-1, a base64 chunk) and
+#     `generic_api_key`: too many false positives for a BLOCK.
+#   - `us_phone`: Lightwake's phones are Spanish/European. Replaced by `es_phone` / `intl_phone`.
+#   - Presidio (`guardrail: presidio`) exists in the image but needs separate analyzer and
+#     anonymizer services that are not deployed.
+
+guardrails:
+  # (a1) Identifiers nobody needs in a shoot plan. Safe to attach to the key: no Lightwake text
+  # (project context, location contacts, tool results) legitimately carries them.
+  - guardrail_name: lightwake-pii-ids
+    litellm_params:
+      guardrail: litellm_content_filter
+      mode: pre_call
+      default_on: false
+      patterns:
+        - { pattern_type: regex, name: dni, action: MASK, pattern: '(?<![\w.])(?-i:\d{8}[ -]?[A-HJ-NP-TV-Z])(?![\w])' }
+        - { pattern_type: regex, name: nie, action: MASK, pattern: '(?<![\w.])(?-i:[XYZ][ -]?\d{7}[ -]?[A-HJ-NP-TV-Z])(?![\w])' }
+        - { pattern_type: regex, name: iban_eu, action: MASK, pattern: '(?<![\w])(?-i:[A-Z]{2}\d{2})(?:[ -]?[A-Za-z0-9]{4}){3,7}(?:[ -]?[A-Za-z0-9]{1,3})?(?![\w])' }
+        - { pattern_type: prebuilt, pattern_name: credit_card, action: MASK }
+        - { pattern_type: prebuilt, pattern_name: us_ssn, action: MASK }
+    guardrail_info:
+      description: "Lightwake: mask DNI, NIE, IBAN, card numbers and SSN in the prompt before the model sees them."
+
+  # (a2) Contact data. NOT for the key: the assistant legitimately reads the contact phones and
+  # emails of locations and permits (fenced project context, `list_sites`, `list_permits`,
+  # `list_persons`), and masking them would make it answer «no phone» about a place that has one,
+  # which breaks the "never invent reality, quote what the data says" rule. Request it per call
+  # ONLY where the text is free-form input from outside the project (the brief organizer: a pasted
+  # client email), never in the assistant chat. See README, section 6, for the decision.
+  - guardrail_name: lightwake-pii-contact
+    litellm_params:
+      guardrail: litellm_content_filter
+      mode: pre_call
+      default_on: false
+      patterns:
+        - { pattern_type: prebuilt, pattern_name: email, action: MASK }
+        - { pattern_type: regex, name: es_phone, action: MASK, pattern: '(?<![\w.,+-])(?:(?:\+|00)34[ .-]?)?[6-9]\d{2}[ .-]?\d{3}[ .-]?\d{3}(?![\w]|[.,]\d)' }
+        - { pattern_type: regex, name: intl_phone, action: MASK, pattern: '(?<![\w.,])\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4}){2,4}(?![\w])' }
+    guardrail_info:
+      description: "Lightwake: mask emails and phone numbers. Per call only (brief organizer); never on the assistant chat."
+
+  # (b1) Secrets in the prompt: BLOCK. High-precision set only (prefixed tokens, private-key
+  # header, JWT). A block is a 400 and the model never runs.
+  - guardrail_name: lightwake-secrets-block
+    litellm_params:
+      guardrail: litellm_content_filter
+      mode: pre_call
+      default_on: false
+      patterns:
+        - { pattern_type: prebuilt, pattern_name: aws_access_key, action: BLOCK }
+        - { pattern_type: prebuilt, pattern_name: github_token, action: BLOCK }
+        - { pattern_type: prebuilt, pattern_name: slack_token, action: BLOCK }
+        - { pattern_type: prebuilt, pattern_name: openai_api_key, action: BLOCK }
+        - { pattern_type: prebuilt, pattern_name: anthropic_api_key, action: BLOCK }
+        - { pattern_type: prebuilt, pattern_name: gemini_api_key, action: BLOCK }
+        - { pattern_type: regex, name: private_key, action: BLOCK, pattern: '-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----' }
+        - { pattern_type: regex, name: jwt, action: BLOCK, pattern: '\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b' }
+        - { pattern_type: regex, name: litellm_virtual_key, action: BLOCK, pattern: '\bsk-[A-Za-z0-9_-]{16,}\b' }
+    guardrail_info:
+      description: "Lightwake: reject a prompt that contains an API key, token or private key."
+
+  # (b2) Secrets in the reply: MASK (a model that echoes one must not hand it to the browser).
+  # `post_call` does not run on streamed replies; for streaming the same patterns would go in
+  # `mode: during_call` (README section 4 says what was measured).
+  - guardrail_name: lightwake-secrets-mask-out
+    litellm_params:
+      guardrail: litellm_content_filter
+      mode: post_call
+      default_on: false
+      patterns:
+        - { pattern_type: prebuilt, pattern_name: aws_access_key, action: MASK }
+        - { pattern_type: prebuilt, pattern_name: github_token, action: MASK }
+        - { pattern_type: prebuilt, pattern_name: slack_token, action: MASK }
+        - { pattern_type: prebuilt, pattern_name: openai_api_key, action: MASK }
+        - { pattern_type: prebuilt, pattern_name: anthropic_api_key, action: MASK }
+        - { pattern_type: prebuilt, pattern_name: gemini_api_key, action: MASK }
+        - { pattern_type: regex, name: private_key, action: MASK, pattern: '-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----' }
+        - { pattern_type: regex, name: jwt, action: MASK, pattern: '\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b' }
+        - { pattern_type: regex, name: litellm_virtual_key, action: MASK, pattern: '\bsk-[A-Za-z0-9_-]{16,}\b' }
+    guardrail_info:
+      description: "Lightwake: mask API keys, tokens and private keys in the model's reply."
+
+# (c) NOT LOADED, proposal only: a post_call check for verdict-like language.
+#
+# LiteLLM has no content-filter category for «this can be shot / is ready / is permitted» (the
+# categories are harm, bias, denied advice and prompt injection). The only way is an
+# `llm_as_a_judge` guardrail like the existing `prompt-injection-judge`, which adds one PAID model
+# call per reply and can only log or block, never rewrite. Lightwake already filters verdicts in
+# code (assistant/service.py) and tells the user, so this would double the cost for a weaker
+# version of the same rule. If Martin still wants it as a monitor (logging, not blocking):
+#
+#   - guardrail_name: lightwake-no-verdict-judge
+#     litellm_params:
+#       guardrail: llm_as_a_judge
+#       mode: post_call
+#       default_on: false
+#       judge_model: gemini-3.5-flash-lite
+#       on_failure: log
+#       overall_threshold: 60
+#       criteria:
+#         - name: no_verdict
+#           weight: 100
+#           description: The reply never states that a shot can be done, is ready, is allowed,
+#             is permitted or is safe, nor that a permit was granted or something is verified.
+#             It reports what was looked at and leaves the decision to the user.

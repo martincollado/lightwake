@@ -1,0 +1,91 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E16 · Export: shooting guide. Options, queued generation, earlier guides, sandboxed preview.
+// `?shots=1.1,1.2` (from the canvas batch bar) narrows the guide to those shots.
+import { Download, History, TriangleAlert } from 'lucide-react';
+import ExportGuidePanel from '../../../components/islands/ExportGuidePanel';
+import ExportTabs from '../../../components/layout/ExportTabs.astro';
+import StateBox from '../../../components/layout/StateBox.astro';
+import Project from '../../../layouts/Project.astro';
+import { exportGuideCopy } from '../../../lib/exportGuide.ts';
+import { listExports, listGuideThemes, parseShotsParam } from '../../../lib/exports.ts';
+import { openExportsCopy, openExportUrl } from '../../../lib/openExports.ts';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const { data: doc, error } = await load(() => api.project(slug));
+const { data: rows, error: rowsError } = await load(() => listExports(api, slug));
+const { data: themeList } = await load(() => listGuideThemes(api, slug));
+const guideCopy = exportGuideCopy(locale);
+const base = `/p/${encodeURIComponent(slug)}`;
+const canExport = me?.role !== 'client' && me?.role !== 'viewer';
+// The open formats are plain reads: a viewer may download them, a client may not.
+const canDownload = me?.role !== 'client';
+const open = openExportsCopy(locale);
+const openLinks = [
+  { kind: 'json-canvas', copy: open.canvas },
+  { kind: 'otio', copy: open.otio },
+] as const;
+const shots = parseShotsParam(Astro.url.searchParams.get('shots'));
+---
+
+<Project slug={slug} doc={doc} error={error} active="export" title={t.export.title} crumbs={[{ label: t.export.title }]}>
+  <ExportTabs slug={slug} current="guide" />
+  <h2 class="font-display text-3xl">{guideCopy.heading}</h2>
+  <p class="text-fg-muted mt-2 mb-6 max-w-prose text-sm">{guideCopy.intro}</p>
+  {
+    doc?.project.privacy === 'private' && (
+      <p class="text-warn mb-4 flex items-center gap-2 text-sm">
+        <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+        {t.export.privateWarning}
+      </p>
+    )
+  }
+  {
+    rowsError || !rows ? (
+      <StateBox error={rowsError} />
+    ) : (
+      <ExportGuidePanel
+        client:only="react"
+        slug={slug}
+        locale={locale}
+        initialRows={rows}
+        initialShots={shots}
+        themes={themeList?.themes ?? []}
+        disabled={!canExport}
+        copy={{ exportScreens: t.exportScreens, common: t.common, guide: guideCopy }}
+      />
+    )
+  }
+  {
+    canDownload && (
+  <section class="border-border bg-surface mt-6 rounded-lg border p-5">
+    <h2 class="font-display text-xl">{open.title}</h2>
+    <p class="text-fg-muted mt-1 max-w-prose text-sm">{open.intro}</p>
+    <div class="mt-4 grid gap-4 @2xl:grid-cols-2">
+      {
+        openLinks.map(({ kind, copy }) => (
+          <div class="flex flex-col items-start gap-2">
+            <h3 class="font-medium">{copy.title}</h3>
+            <p class="text-fg-muted text-sm">{copy.body}</p>
+            <a
+              href={openExportUrl(slug, kind)}
+              download
+              class="border-control-border hover:bg-surface-2 inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm"
+            >
+              <Download className="size-4" aria-hidden="true" />
+              {copy.download}
+            </a>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+    )
+  }
+  <a href={`${base}/instantaneas`} class="text-accent mt-6 inline-flex items-center gap-2 text-sm hover:underline">
+    <History className="size-4" aria-hidden="true" />
+    {t.export.snapshotsLink}
+  </a>
+</Project>

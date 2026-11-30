@@ -1,0 +1,14 @@
+version: '3'
+
+tasks:
+  test:
+    desc: Clipper tests
+    cmds:
+      - pnpm run test
+
+  lint:
+    desc: Clipper biome, typecheck and build
+    cmds:
+      - pnpm run lint:check
+      - pnpm run typecheck
+      - pnpm run build

@@ -1,0 +1,337 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E3 · Project overview: angle, parts strip, pending, sun card and spend placeholder.
+import {
+  ArrowRight,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  Clapperboard,
+  MapPinOff,
+  Minus,
+  Smartphone,
+  Stamp,
+  TriangleAlert,
+} from 'lucide-react';
+import RecentActivity from '../../../components/collab/RecentActivity.astro';
+import FirstSteps from '../../../components/islands/FirstSteps';
+import { SunBar } from '../../../components/SunBar';
+import FrameBox from '../../../components/ui/FrameBox.astro';
+import WeatherCard from '../../../components/WeatherCard.astro';
+import Project from '../../../layouts/Project.astro';
+import { assetUrl } from '../../../lib/api.ts';
+import { deriveSteps, hiddenKey, inputFrom, isComplete } from '../../../lib/firstSteps.ts';
+import { formatDate, formatDuration, todayIn } from '../../../lib/format.ts';
+import { fmt, plural } from '../../../lib/i18n/index.ts';
+import { enumLabel } from '../../../lib/i18n/labels.ts';
+import { load } from '../../../lib/server-api.ts';
+import { formatCost, formatMonth } from '../../../lib/spend.ts';
+import { loadDayWeather } from '../../../lib/weather.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const base = `/p/${encodeURIComponent(slug)}`;
+
+const { data: doc, error } = await load(() => api.project(slug));
+const { data: pending } = await load(() => api.pending(slug));
+const { data: spend } = await load(() => api.spendSummary());
+const { data: recent } = await load(() => api.activity(slug, { limit: '5' }));
+
+const shots = doc?.shots ?? [];
+const parts = doc?.parts ?? [];
+const meta = doc?.project;
+const unshot = shots.filter((s) => s.shoot_status === 'pending').length;
+const lastShot = shots.at(-1);
+const duration = lastShot?.end_s ?? meta?.target_duration_s ?? null;
+
+const partFrames = parts.map((part) => {
+  const inPart = shots.filter((s) => s.code.split('.')[0] === String(part.order));
+  const shot = inPart.find((s) => s.frame) ?? inPart[0] ?? null;
+  return { part, frame: inPart.find((s) => s.frame)?.frame ?? null, frameCode: shot?.code ?? null };
+});
+
+// Sun card: the first location with coordinates, for today (the real shoot dates come later).
+const place = (doc?.locations ?? []).find((l) => l.lat != null && l.lon != null) ?? null;
+const hasLocations = (doc?.locations ?? []).length > 0;
+const today = place ? todayIn(place.timezone) : null;
+const sunResult = place
+  ? await load(() => api.sun({ lat: place.lat as number, lon: place.lon as number, date: today as string, tz: place.timezone }))
+  : null;
+
+// The current stage comes from the chain (computed from the rows), not from a stored field.
+const { data: chain } = await load(() => api.chain(slug));
+const stage = chain?.current ?? '';
+
+// Weather card: the same place as the sun card, on the next shoot day (today if none are set).
+const dayWeather = place ? await loadDayWeather(api, slug, today as string) : null;
+const weatherBlock = place ? (dayWeather?.blocks.get(place.name) ?? null) : null;
+
+// E93c · «Primeros pasos»: only for someone who can edit, and gone once the required steps are done.
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const { data: access } = canEdit ? await load(() => api.projectAccess(slug)) : { data: null };
+const firstSteps = deriveSteps(
+  inputFrom(
+    {
+      parts,
+      shots,
+      documents: doc?.documents ?? [],
+      locations: doc?.locations ?? [],
+    },
+    chain?.stages ?? [],
+    access ? Math.max(access.people.length - 1, 0) : null,
+  ),
+);
+const showFirstSteps = Boolean(doc && me && canEdit && !isComplete(firstSteps));
+const examplesLeft = shots.filter((s) => s.is_example === true).length;
+
+const pendingRows = [
+  pending && pending.to_check.length > 0 && {
+    Icon: CircleAlert,
+    text: plural(locale, t.overview.toCheck, pending.to_check.length),
+    href: `${base}/planos?reality=to_check`,
+  },
+  pending && pending.no_coords.length > 0 && {
+    Icon: MapPinOff,
+    text: plural(locale, t.overview.noCoords, pending.no_coords.length),
+    href: `${base}/sitios`,
+  },
+  pending && pending.permits_not_requested.length > 0 && {
+    Icon: Stamp,
+    text: plural(locale, t.overview.permitsNotRequested, pending.permits_not_requested.length),
+    href: `${base}/permisos`,
+  },
+  pending && pending.no_frame.length > 0 && {
+    Icon: Clapperboard,
+    text: plural(locale, t.overview.noFrameCount, pending.no_frame.length),
+    href: `${base}/planos`,
+  },
+  unshot > 0 && {
+    Icon: Clapperboard,
+    text: plural(locale, t.overview.unshot, unshot),
+    href: `${base}/planos?shoot=pending`,
+  },
+].filter((row) => row !== false && row !== null && row !== undefined);
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="summary"
+  title={t.nav.summary}
+  crumbs={[{ label: t.nav.summary }, ...(meta ? [{ label: meta.title }] : [])]}
+>
+  <Fragment slot="actions">
+    <a
+      href={`${base}/guia`}
+      title={t.overview.openGuide}
+      class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm"
+    >
+      <Smartphone className="size-4" aria-hidden="true" />
+      <span class="tb-label-wide">{t.overview.openGuide}</span>
+    </a>
+    {
+      stage && (
+        <a
+          href={`${base}/cadena/${stage}`}
+          class="bg-primary text-primary-fg inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium hover:opacity-90"
+        >
+          <ArrowRight className="size-4" aria-hidden="true" />
+          {fmt(t.overview.continueIn, { stage: enumLabel(t.enums.stage, stage) })}
+        </a>
+      )
+    }
+  </Fragment>
+
+  {
+    meta && (
+      <>
+        <p class="label-mono">
+          {[
+            `${enumLabel(t.enums.kind, meta.kind)} · ${enumLabel(t.enums.privacy, meta.privacy)}`,
+            duration != null ? formatDuration(duration) : null,
+            plural(locale, t.overview.partsCount, parts.length),
+            plural(locale, t.overview.shotsCount, shots.length),
+            doc.voice_blocks.length > 0
+              ? plural(locale, t.overview.voiceCount, doc.voice_blocks.length)
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        <h1 class="font-display mt-2 text-4xl">{meta.title}</h1>
+        {meta.subtitle && <p class="text-fg-muted mt-2 text-lg">{meta.subtitle}</p>}
+        <div class="mt-4">
+          {meta.angle ? (
+            <p class="border-accent inline-flex flex-wrap items-center gap-3 rounded-md border px-3 py-1.5 text-sm">
+              <span class="text-accent font-mono text-[0.625rem] tracking-[1.5px] uppercase">
+                {t.overview.angle}
+              </span>
+              {meta.angle}
+            </p>
+          ) : (
+            <p class="text-fg-muted text-sm">{t.overview.noAngle}</p>
+          )}
+        </div>
+
+        <section aria-label={t.overview.partsStrip} class="mt-8">
+          {parts.length === 0 ? (
+            <p class="text-fg-muted text-sm">{t.overview.noParts}</p>
+          ) : (
+            <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-4">
+              {partFrames.map(({ part, frame, frameCode }) => (
+                <li>
+                  <FrameBox
+                    src={frame ? assetUrl(frame.asset, 640) : null}
+                    label={t.overview.noFrame}
+                    code={frameCode}
+                    class="border-border aspect-video h-auto rounded-md border"
+                  />
+                  <p class="mt-2 text-sm">
+                    {part.order} · {part.name}
+                  </p>
+                  <p class="data-mono text-fg-muted text-xs">{formatDuration(part.start_s)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <div class="mt-8 grid gap-4 @3xl:grid-cols-2 @4xl:grid-cols-4">
+          <section class="border-border bg-surface rounded-lg border p-5">
+            <h2 class="label-mono">{t.overview.pending}</h2>
+            {pendingRows.length === 0 ? (
+              <p class="text-fg-muted mt-4 text-sm">{t.overview.pendingEmpty}</p>
+            ) : (
+              <ul class="mt-3">
+                {pendingRows.map((row) => (
+                  <li class="border-border border-b last:border-b-0">
+                    <a href={row.href} class="hover:text-accent flex items-center gap-3 py-3 text-sm">
+                      <row.Icon className="text-warn size-4 shrink-0" aria-hidden="true" />
+                      <span class="flex-1">{row.text}</span>
+                      <ChevronRight className="text-fg-muted size-4" aria-hidden="true" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section class="border-border bg-surface rounded-lg border p-5">
+            <h2 class="label-mono">
+              {t.overview.sun}
+              {place && today ? ` · ${formatDate(locale, today)} · ${place.name}` : ''}
+            </h2>
+            <div class="mt-4">
+              {sunResult?.data && place ? (
+                <SunBar
+                  sun={sunResult.data}
+                  locale={locale}
+                  timeZone={place.timezone}
+                  noonLabel={t.overview.sun}
+                />
+              ) : sunResult?.error ? (
+                <p class="text-fg-muted text-sm">{t.overview.sunUnavailable}</p>
+              ) : hasLocations ? (
+                <p class="text-warn text-sm">{t.overview.sunNoCoords}</p>
+              ) : (
+                <p class="text-fg-muted text-sm">{t.overview.sunNoLocation}</p>
+              )}
+            </div>
+            <p class="text-fg-muted mt-4 text-xs">{t.overview.tide}</p>
+          </section>
+
+          <WeatherCard
+            block={weatherBlock}
+            t={t}
+            locale={locale}
+            failed={dayWeather?.failed ?? false}
+            noShootDates={dayWeather?.noShootDates ?? false}
+            horizonDays={dayWeather?.horizonDays}
+          />
+
+          <section class="border-border bg-surface rounded-lg border p-5">
+            <h2 class="label-mono">
+              {t.overview.spend}
+              {spend ? ` · ${formatMonth(locale, spend.month)}` : ''}
+            </h2>
+            {spend ? (
+              <>
+                <p class="font-display data-mono mt-4 text-3xl">
+                  {formatCost(locale, spend.committed, t.common.notRecorded)}
+                </p>
+                <p
+                  class:list={[
+                    'mt-2 flex items-center gap-2 text-sm font-medium',
+                    spend.cap === null
+                      ? 'text-fg-muted'
+                      : spend.within_cap
+                        ? 'text-ok'
+                        : 'text-destructive',
+                  ]}
+                >
+                  {spend.cap === null ? (
+                    <Minus className="size-4" aria-hidden="true" />
+                  ) : spend.within_cap ? (
+                    <CircleCheck className="size-4" aria-hidden="true" />
+                  ) : (
+                    <TriangleAlert className="size-4" aria-hidden="true" />
+                  )}
+                  {spend.cap === null
+                    ? t.spend.capNone
+                    : spend.within_cap
+                      ? t.spend.capWithin
+                      : t.spend.capExceeded}
+                </p>
+                {spend.cap !== null && (
+                  <p class="text-fg-muted data-mono mt-1 text-xs">
+                    {t.spend.cap}: {formatCost(locale, spend.cap, t.common.notRecorded)} ·{' '}
+                    {t.spend.remaining}: {formatCost(locale, spend.remaining, t.common.notRecorded)}
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <p class="font-display mt-4 text-3xl">{t.common.noValue}</p>
+                <p class="text-fg-muted mt-2 text-sm">{t.overview.spendPlaceholder}</p>
+              </>
+            )}
+            <a href={`${base}/gasto`} class="text-accent mt-3 inline-block text-sm hover:underline">
+              {t.nav.spend}
+            </a>
+          </section>
+        </div>
+        {/* E3 order: parts strip, then the cards. «Primeros pasos» only shows while steps are pending
+            and goes below the cards, so it never pushes the strip down the page. */}
+        {
+          showFirstSteps && me && (
+            <>
+              <div id="first-steps" class="mt-8">
+                <FirstSteps
+                  client:load
+                  slug={slug}
+                  userId={me.user_id}
+                  steps={firstSteps}
+                  examples={examplesLeft}
+                  canEdit={canEdit}
+                  copy={{ onboarding: t.onboarding }}
+                  locale={locale}
+                />
+              </div>
+              <script is:inline define:vars={{ key: hiddenKey(me.user_id, slug) }}>
+                // Before first paint: a card the person hid stays hidden (no flash).
+                try {
+                  if (localStorage.getItem(key) === '1') document.getElementById('first-steps').hidden = true;
+                } catch {}
+              </script>
+            </>
+          )
+        }
+
+        <div class="mt-6">
+          <RecentActivity slug={slug} items={recent?.items ?? []} />
+        </div>
+      </>
+    )
+  }
+</Project>

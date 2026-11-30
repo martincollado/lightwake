@@ -1,0 +1,14 @@
+{
+  "cap": 30,
+  "findings": {
+    "note": 1,
+    "warning": 8
+  },
+  "has_key": true,
+  "network_enabled": true,
+  "priced": true,
+  "proposals": 0,
+  "specialist": "location_scout",
+  "state": "active",
+  "used": 0
+}

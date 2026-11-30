@@ -1,0 +1,8 @@
+version: '3'
+
+tasks:
+  test:
+    desc: 'pytest of ee/lightwake_ee (cwd is the repo root, where the pytest config lives)'
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - uv run pytest ee/lightwake_ee -q

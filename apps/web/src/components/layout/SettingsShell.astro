@@ -1,0 +1,108 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Ajustes shell (E90): title, top tabs in three groups (Rodaje · Asistente e IA · Acceso), the
+// section's one-line intro and the content, with an optional side column. The width comes from
+// the container: the content grid fills it up to 70.8 rem (1360 px at 1920) and stays on the
+// left, under the tabs; the tab rule runs the whole width. On a phone there are no tabs: the
+// section opens from the index (SettingsHub) and has a back link.
+import { ChevronLeft } from 'lucide-react';
+import { entryHref, SETTINGS_GROUPS, type SettingsEntry } from '../../lib/settingsNav.ts';
+
+interface Props {
+  /** Current entry: a section of /ajustes, 'notifications' or 'team'. */
+  current: SettingsEntry;
+  /** The section's one-line intro, under the tabs. */
+  description?: string;
+  /** Title on the phone header (the section name). */
+  title: string;
+  /** Hide this content on a phone: the index list shows instead (bare /ajustes). */
+  phoneIndex?: boolean;
+  /** Reserve the side column (the page fills the `aside` slot). Default: only if the slot is non-empty. */
+  aside?: boolean;
+}
+const { current, description, title, phoneIndex = false, aside } = Astro.props;
+const { t } = Astro.locals;
+const s = t.settings;
+
+const label: Record<SettingsEntry, string> = {
+  checklists: s.nav.checklists,
+  sun: s.nav.sun,
+  tides: s.nav.tides,
+  assistant: s.nav.assistant,
+  keys: s.nav.keys,
+  spend: s.nav.spend,
+  tokens: s.nav.tokens,
+  notifications: t.collab.settings.title,
+  team: s.team.title,
+};
+const hasAside = aside ?? Astro.slots.has('aside');
+---
+
+<div class="@container w-full">
+  <header class="hidden @xl:block">
+    <h1 class="font-display text-3xl">{s.title}</h1>
+    <p class="text-fg-muted mt-2 max-w-3xl text-sm">{s.intro}</p>
+  </header>
+
+  <nav aria-label={s.sections} class="mt-5 hidden overflow-x-auto @xl:block">
+    <ul class="border-border flex w-full min-w-max items-stretch border-b">
+      {
+        SETTINGS_GROUPS.map((group, index) => (
+          <>
+            {index > 0 && (
+              <li aria-hidden="true" class="mx-1.5 flex items-center">
+                <span class="bg-control-border block h-5 w-px" />
+              </li>
+            )}
+            {group.entries.map((entry) => (
+              <li>
+                <a
+                  href={entryHref(entry)}
+                  aria-current={current === entry ? 'page' : undefined}
+                  data-current={current === entry ? '' : undefined}
+                  class:list={[
+                    'focus-visible:ring-accent relative inline-flex h-11 items-center px-2.5 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset',
+                    current === entry
+                      ? "text-fg after:bg-accent after:absolute after:inset-x-2.5 after:-bottom-px after:h-0.5 after:content-['']"
+                      : 'text-fg-muted hover:text-fg',
+                  ]}
+                >
+                  {label[entry]}
+                </a>
+              </li>
+            ))}
+          </>
+        ))
+      }
+    </ul>
+  </nav>
+
+  <div class:list={['mt-4 @xl:mt-5', phoneIndex && 'hidden @xl:block']}>
+    <a
+      href="/ajustes"
+      class="text-fg hover:text-fg-muted focus-visible:ring-accent -ml-1 mb-3 inline-flex items-center gap-1.5 rounded-md p-1 text-sm outline-none focus-visible:ring-2 @xl:hidden"
+    >
+      <ChevronLeft className="size-5" aria-hidden="true" />
+      <span class="sr-only">{s.back}</span>
+      <span class="font-display text-xl font-semibold" aria-hidden="true">{title}</span>
+    </a>
+    <h2 class="sr-only">{title}</h2>
+    <div class="max-w-[70.8rem]">
+      {description && <p class="text-fg-muted mb-4 max-w-4xl text-sm">{description}</p>}
+      <div
+        class:list={[
+          'grid grid-cols-[minmax(0,1fr)] items-start gap-5',
+          hasAside && '@3xl:grid-cols-[minmax(0,1fr)_17.6rem]',
+        ]}
+      >
+        <div class="min-w-0"><slot /></div>
+        {hasAside && <aside class="flex min-w-0 flex-col gap-4"><slot name="aside" /></aside>}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // On the tab bar, bring the current tab into view.
+  document.querySelector('nav a[data-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+</script>

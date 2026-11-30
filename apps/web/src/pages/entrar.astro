@@ -1,0 +1,144 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E1 · Sign in. Providers come from the server configuration; language and theme are selectable.
+import Logo from '../components/brand/Logo.astro';
+import LoginPanel from '../components/islands/LoginPanel';
+import PrefsSwitcher from '../components/islands/PrefsSwitcher';
+import Base from '../layouts/Base.astro';
+import { devBypass, instanceName } from '../lib/config.ts';
+import { fmt } from '../lib/i18n/index.ts';
+import { loginErrorKey } from '../lib/loginError.ts';
+import { configuredProviders, googleCredentials } from '../lib/providers.ts';
+
+const { t, locale, themePref, user } = Astro.locals;
+const errorParam = Astro.url.searchParams.get('error');
+const errorKey = loginErrorKey(errorParam);
+
+// Where to go after signing in: only a path on this origin (the MCP consent screen uses it).
+const rawNext = Astro.url.searchParams.get('next') ?? '';
+const next = /^\/(?![/\\])[^\r\n]*$/.test(rawNext) ? rawNext : '/';
+
+if (!errorKey && (user || devBypass())) return Astro.redirect(next);
+
+const providerLabel = {
+  google: t.login.withGoogle,
+  github: t.login.withGithub,
+  magic_link: t.login.withMagicLink,
+} as const;
+const providers = configuredProviders().map((p) => ({
+  id: p.id,
+  label:
+    p.id === 'oidc'
+      ? p.label
+        ? fmt(t.login.withOidcNamed, { name: p.label })
+        : t.login.withOidc
+      : providerLabel[p.id],
+}));
+const name = instanceName();
+// The Google client ID is public (it identifies the app, it does not authenticate): the browser needs
+// it for the official button and One Tap. Same value as the server's GOOGLE_CLIENT_ID, never in git.
+const googleClientId = googleCredentials()?.clientId ?? null;
+const error = errorKey ? t.login.errors[errorKey] : null;
+---
+
+<Base title={t.common.appName}>
+  <!-- E1: the aerial frame bleeds across the left half (a band on top on a phone); the column is on the right. -->
+  <div class="grid min-h-dvh grid-cols-[minmax(0,1fr)] md:grid-cols-2">
+    <aside class="relative h-[38vh] min-h-56 overflow-hidden md:h-auto md:min-h-dvh">
+      <picture>
+        <source
+          type="image/avif"
+          srcset="/entrar/aerial-640.avif 640w, /entrar/aerial-1280.avif 1280w"
+          sizes="(min-width: 768px) 50vw, 100vw"
+        />
+        <source
+          type="image/webp"
+          srcset="/entrar/aerial-640.webp 640w, /entrar/aerial-1280.webp 1280w"
+          sizes="(min-width: 768px) 50vw, 100vw"
+        />
+        <img
+          src="/entrar/aerial-1280.jpg"
+          srcset="/entrar/aerial-640.jpg 640w, /entrar/aerial-1280.jpg 1280w"
+          sizes="(min-width: 768px) 50vw, 100vw"
+          width="1280"
+          height="714"
+          alt=""
+          fetchpriority="high"
+          decoding="async"
+          class="absolute inset-0 size-full object-cover"
+        />
+      </picture>
+      <p
+        class="absolute bottom-[16px] left-[16px] max-w-[calc(100%-32px)] rounded-[4px] bg-[#0a0a0acc] px-[10px] py-[6px] font-mono text-[11px] tracking-[1.5px] text-[#e5e5e5] uppercase md:bottom-[40px] md:left-[40px]"
+      >
+        {t.login.photoCaption}
+      </p>
+    </aside>
+
+    <main class="min-w-0 flex min-h-[62dvh] flex-col justify-center px-6 py-12 sm:px-10 md:min-h-dvh md:px-[clamp(40px,8.34vw,120px)]">
+      <div class="flex w-full max-w-[420px] flex-col gap-[28px]">
+        <h1 class="leading-none"><Logo class="h-auto w-full max-w-[176px]" /></h1>
+        <p class="text-fg-muted max-w-[420px] text-[16px] leading-normal">{t.login.tagline}</p>
+
+        {
+          providers.length > 0 ? (
+            <LoginPanel
+              client:only="react"
+              providers={providers}
+              callbackURL={next}
+              googleClientId={googleClientId}
+              locale={locale}
+              note={name ? fmt(t.login.instanceLine, { name }) : t.login.inviteOnly}
+              labels={{
+                withGoogle: t.login.withGoogle,
+                withGithub: t.login.withGithub,
+                withOidc: t.login.withOidc,
+                withMagicLink: t.login.withMagicLink,
+                emailLabel: t.login.emailLabel,
+                emailPlaceholder: t.login.emailPlaceholder,
+                sendLink: t.login.sendLink,
+                linkSent: t.login.linkSent,
+                failed: t.login.errors.failed.body,
+                notAllowed: t.login.errors.not_allowed.body,
+              }}
+            />
+          ) : (
+            <>
+              <p class="text-warn text-[0.9375rem]" role="status">
+                {t.login.noProviders}
+              </p>
+              <p class="text-fg-muted text-[12px]">{name ? fmt(t.login.instanceLine, { name }) : t.login.inviteOnly}</p>
+            </>
+          )
+        }
+
+
+        {
+          error && (
+            <div role="alert" class="border-destructive rounded-md border p-[14px]">
+              <p class="text-destructive font-mono text-[10px] tracking-[1.5px] uppercase">
+                {fmt(t.login.errorLabel, { reason: error.title })}
+              </p>
+              <p class="mt-[6px] text-[13px] leading-normal">{error.body}</p>
+            </div>
+          )
+        }
+
+        <PrefsSwitcher
+          client:only="react"
+          bare
+          locale={locale}
+          theme={themePref}
+          labels={{
+            language: t.common.language,
+            theme: t.common.theme,
+            system: t.prefs.system,
+            dark: t.prefs.dark,
+            light: t.prefs.light,
+          }}
+        />
+        <p class="label-mono text-[10px] text-balance">{t.common.openSource}</p>
+      </div>
+    </main>
+  </div>
+</Base>

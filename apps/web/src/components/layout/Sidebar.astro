@@ -1,0 +1,80 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Docked sidebar for every normal page. Same model as the board sidebar (lib/navModel.ts): inside a
+// project, and on workspace pages (references, settings...) while a project is remembered, it shows
+// the project block with its switcher, the project groups and the workspace items. Only a person
+// with no project yet sees the short workspace list.
+import { devBypass } from '../../lib/config.ts';
+import { NAV_GROUPS, type NavKey } from '../../lib/nav.ts';
+import { buildNavSections, switchHref, visibleProjects } from '../../lib/navModel.ts';
+import { navLabel, shellCopy } from '../../lib/shell.ts';
+import { toSessionUser } from '../../lib/user.ts';
+import { SIDEBAR_COOKIE_NAME } from '../ui/sidebar.tsx';
+import AppSidebar from './AppSidebar';
+
+interface Props {
+  active?: NavKey;
+  project?: { slug: string; title: string; kind: string; privacy: string } | null;
+  /** Title of the phone's 56px bar: the project, or the page when there is no project. */
+  barTitle?: string;
+}
+const { active, project = null, barTitle } = Astro.props;
+const { t, locale, user, lastProject } = Astro.locals;
+
+const shell = shellCopy(locale);
+const visible = visibleProjects((await Astro.locals.projectList()) ?? []);
+const shown = project ?? visible.find((p) => p.slug === lastProject) ?? null;
+const slug = shown?.slug ?? null;
+
+const sections = buildNavSections(
+  NAV_GROUPS,
+  slug,
+  (key) => navLabel(key, t.nav, shell),
+  (key) => shell.groups[key],
+);
+const metaOf = (kind: string, privacy: string) =>
+  `${t.enums.kind[kind as 'video' | 'photo'] ?? kind} · ${t.enums.privacy[privacy as 'public' | 'private'] ?? privacy}`;
+const pathname = Astro.url.pathname;
+// The open project stays listed even if the list failed or it is archived.
+const choices = project && !visible.some((p) => p.slug === project.slug) ? [project, ...visible] : visible;
+const items = choices.map((p) => ({
+  slug: p.slug,
+  title: p.title,
+  meta: metaOf(p.kind, p.privacy),
+  // The open project links to the page you are on; the others to the same section, else the canvas.
+  href: p.slug === project?.slug ? pathname : switchHref(pathname, p.slug, NAV_GROUPS),
+}));
+const sidebarProject = shown
+  ? { slug: shown.slug, title: shown.title, meta: metaOf(shown.kind, shown.privacy), items }
+  : null;
+const showSignOut = !devBypass();
+const defaultOpen = Astro.cookies.get(SIDEBAR_COOKIE_NAME)?.value !== 'false';
+---
+
+<AppSidebar
+  client:load
+  groups={sections}
+  active={active}
+  inProjects={!project}
+  projectsActive={!project && active === undefined}
+  project={sidebarProject}
+  showSignOut={showSignOut}
+  user={user ? toSessionUser(user) : null}
+  defaultOpen={defaultOpen}
+  barTitle={barTitle}
+  copy={{
+    appName: t.common.appName,
+    projects: t.nav.projects,
+    signOut: t.common.signOut,
+    account: t.common.userMenu,
+    collapse: shell.collapse,
+    expand: shell.expand,
+    openMenu: shell.openMenu,
+    closeMenu: shell.closeMenu,
+    menuTitle: shell.menuTitle,
+    menuDescription: shell.menuDescription,
+    navLabel: slug ? t.common.projectNav : t.common.mainNav,
+    allProjects: shell.allProjects,
+    switchProject: shell.switchProject,
+  }}
+/>

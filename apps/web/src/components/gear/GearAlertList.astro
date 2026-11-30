@@ -1,0 +1,63 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The maintenance block of the inventory (E60): alerts computed by the API, most severe first.
+// Severity is an icon plus a colour; each row ends with the one action that deals with it.
+import { BatteryWarning, CircleAlert, CircleX, Cpu, Info } from 'lucide-react';
+import { type AlertRow, SEVERITY_TONE } from '../../lib/gear.ts';
+
+interface Props {
+  rows: AlertRow[];
+  title: string;
+  /** How many rows are shown while collapsed. */
+  limit?: number;
+  expanded?: boolean;
+  seeAll: { label: string; href: string };
+  seeFewer: { label: string; href: string };
+  none: string;
+}
+const { rows, title, limit = 4, expanded = false, seeAll, seeFewer, none } = Astro.props;
+const shown = expanded ? rows : rows.slice(0, limit);
+const SEVERITY_ICON = { error: CircleX, warn: CircleAlert, note: Info } as const;
+const KIND_ICON: Record<string, typeof Cpu> = {
+  cycles_near_limit: BatteryWarning,
+  cycles_over_limit: BatteryWarning,
+  firmware_stale: Cpu,
+  firmware_unknown: Cpu,
+};
+---
+
+<section class="border-border bg-surface mb-6 rounded-lg border" aria-label={title}>
+  <div class="border-border flex items-center justify-between gap-3 border-b px-4 py-3">
+    <h2 class="label-mono">{title}</h2>
+    {
+      rows.length > limit && (
+        <a href={expanded ? seeFewer.href : seeAll.href} class="text-fg-muted hover:text-fg text-xs">
+          {expanded ? seeFewer.label : seeAll.label}
+        </a>
+      )
+    }
+  </div>
+  {
+    rows.length === 0 ? (
+      <p class="text-fg-muted px-4 py-4 text-sm">{none}</p>
+    ) : (
+      <ul class="divide-border divide-y">
+        {shown.map((row) => {
+          const Icon = KIND_ICON[row.kind] ?? SEVERITY_ICON[row.severity];
+          return (
+            <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+              <Icon className={`size-4 shrink-0 ${SEVERITY_TONE[row.severity]}`} aria-hidden="true" />
+              <div class="min-w-0 flex-1 basis-48">
+                <p class="text-sm">{row.title}</p>
+                {row.detail && <p class="text-fg-muted text-xs">{row.detail}</p>}
+              </div>
+              <a href={row.href} class="text-fg hover:underline shrink-0 text-sm">
+                {row.actionLabel}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    )
+  }
+</section>

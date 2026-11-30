@@ -1,0 +1,12 @@
+Lightwake Enterprise Edition (ee/) - provisional licence notice
+
+Copyright (c) Martin Collado. All rights reserved.
+
+The code under this directory (ee/) is NOT licensed under the GNU AGPL-3.0 that covers the rest of
+this repository. The source is visible so it can be audited, but using it in production requires a
+commercial licence from the copyright holder.
+
+This notice is provisional. The definitive licence text will be written by the copyright holder
+after legal review and will replace this file.
+
+SPDX-License-Identifier: LicenseRef-Lightwake-Commercial

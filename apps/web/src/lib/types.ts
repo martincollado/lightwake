@@ -1,0 +1,707 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Types of the API contract (document format "lightwake/1"). Enumerations follow docs/glossary.md.
+
+export type ProjectKind = 'video' | 'photo';
+export type Privacy = 'public' | 'private';
+export type RealityStatus = 'safe' | 'permit' | 'to_check' | 'changed';
+export type ShootStatus = 'pending' | 'shot' | 'discarded';
+export type Role = 'owner' | 'editor' | 'viewer' | 'client';
+export type ThemePref = 'dark' | 'light' | 'system';
+
+export interface Me {
+  user_id: string;
+  /** The person's `members` row id (comments and notifications belong to it); null without one. */
+  member_id?: string | null;
+  email: string;
+  name: string;
+  role: Role;
+  workspace: { id: string; name: string };
+  language: string | null;
+  theme: ThemePref | null;
+  /** Whether the instance can send email (SMTP configured); the «Por correo» switches need it. */
+  email_enabled?: boolean;
+}
+
+export interface ProjectSummary {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  kind: ProjectKind;
+  privacy: Privacy;
+  status: string;
+  current_stage: string;
+  angle: string | null;
+  /** Shots of the project and the end of the last one (else the target), set in the list for the card. */
+  shot_count?: number | null;
+  duration_s?: number | null;
+  /** The cover image the API serves; `null` while the project has none. */
+  cover?: ProjectCover | null;
+}
+
+/** A project's cover: its asset and the served URLs (`w320`, `w640` pick a rendition). */
+export interface ProjectCover {
+  asset_id: string;
+  url: string;
+  w320: string;
+  w640: string;
+}
+
+export interface NewProject {
+  title: string;
+  subtitle?: string;
+  kind: ProjectKind;
+  privacy: Privacy;
+}
+
+export interface Part {
+  order: number;
+  name: string;
+  subtitle: string | null;
+  start_s: number | null;
+}
+
+export interface FrameRef {
+  version: number;
+  asset: string;
+  mime: string;
+}
+
+export interface Reality {
+  status: RealityStatus;
+  note: string | null;
+  checked_on: string | null;
+}
+
+export type Orientation = 'landscape' | 'portrait' | 'square';
+export type DeliveryTarget = 'web' | 'print' | 'instagram_feed' | 'instagram_story' | 'other';
+
+export interface Shot {
+  code: string;
+  /** The revision this sheet read: sent back as `expected_updated_at` (ADR-038 §3). */
+  updated_at?: string;
+  start_s: number | null;
+  end_s: number | null;
+  group: string | null;
+  what: string | null;
+  text: string | null;
+  spoken: boolean;
+  voice_block: string | null;
+  site: string | null;
+  camera: string | null;
+  height: string | null;
+  light: string | null;
+  sound: string | null;
+  when: string | null;
+  reality: Reality;
+  why: string | null;
+  frame_prompt: string | null;
+  shoot_status: ShootStatus;
+  essential: boolean;
+  /** Still a template example (ADR-043); it only goes false, when the person changes the shot. */
+  is_example?: boolean;
+  shot_size: string | null;
+  movement: string | null;
+  rig: string | null;
+  /** Photo projects only (ADR-007): null on video projects. */
+  orientation: Orientation | null;
+  takes_target: number | null;
+  delivery_target: DeliveryTarget | null;
+  /** Size or aspect of the delivery, free text. */
+  delivery: string | null;
+  locations: string[];
+  permits: string[];
+  frame: FrameRef | null;
+}
+
+export type ShotPatch = Partial<Omit<Shot, 'reality' | 'frame' | 'updated_at'>> & {
+  code: string;
+  /** The shot's shoot window: `dates` (ISO days) and the `light` it asks for (day plan). */
+  window?: { dates?: string[]; light?: string[] };
+  /** The `updated_at` the sheet read: a newer row answers 409 `stale`. */
+  expected_updated_at?: string;
+};
+
+export interface VoiceBlock {
+  code: string;
+  text: string;
+  author: string | null;
+  note: string | null;
+  lead_s: number | null;
+  duck_db: number | null;
+}
+
+export interface Location {
+  name: string;
+  map_query: string | null;
+  lat: number | null;
+  lon: number | null;
+  timezone: string | null;
+  public: boolean;
+  notes: string | null;
+}
+
+export interface Permit {
+  entity: string;
+  scope: string | null;
+  kind: string | null;
+  contact: string | null;
+  status: string;
+  notes: string | null;
+}
+
+export interface ProjectDocument {
+  kind: string;
+  title: string;
+  body_md: string;
+  order: number;
+}
+
+export interface ChecklistItem {
+  list: string;
+  text: string;
+}
+
+export interface ProjectMeta {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  kind: ProjectKind;
+  privacy: Privacy;
+  status: string;
+  current_stage: string;
+  angle: string | null;
+  language?: string | null;
+  target_duration_s?: number | null;
+  cover_asset_id?: string | null;
+  [extra: string]: unknown;
+}
+
+export interface ProjectDoc {
+  format?: string;
+  project: ProjectMeta;
+  parts: Part[];
+  shots: Shot[];
+  voice_blocks: VoiceBlock[];
+  locations: Location[];
+  permits: Permit[];
+  documents: ProjectDocument[];
+  sound_cues?: unknown[];
+  mix_spans?: unknown[];
+  markers?: unknown[];
+  checklists: ChecklistItem[];
+}
+
+export interface Pending {
+  to_check: string[];
+  no_coords: string[];
+  permits_not_requested: string[];
+  no_frame: string[];
+}
+
+export interface Snapshot {
+  id: string;
+  label: string | null;
+  origin?: string | null;
+  created_at: string;
+}
+
+/** What a snapshot restore could not bring back (a frame whose asset row is gone, and so on). */
+export interface RestoreReport {
+  restored: string;
+  safety_snapshot: string;
+  report: {
+    skipped: Record<string, number>;
+    missing_assets: string[];
+    reactivated_frames: number;
+  };
+}
+
+export interface SunWindow {
+  kind: string;
+  start: string;
+  end: string;
+}
+
+export interface Sun {
+  sunrise: string;
+  sunset: string;
+  noon: string;
+  noon_elevation: number;
+  windows: SunWindow[];
+}
+
+// ── Weather (forecast for the shoot) ────────────────────────────────────────
+
+export type WeatherStatus =
+  | 'ok'
+  | 'offline'
+  | 'unavailable'
+  | 'no_coordinates'
+  | 'no_forecast_yet'
+  | 'past';
+
+export type WeatherSeverity = 'info' | 'warn' | 'error';
+
+export interface WeatherFinding {
+  severity: WeatherSeverity;
+  title_key: string;
+  params: Record<string, number | string>;
+  figure: number;
+  unit: string;
+  source: string;
+}
+
+export interface WeatherSummary {
+  start: string;
+  end: string;
+  hours: number;
+  partial: boolean;
+  cloud_pct: number | null;
+  cloud_low_pct: number | null;
+  cloud_mid_pct: number | null;
+  cloud_high_pct: number | null;
+  precip_prob_pct: number | null;
+  precip_mm: number | null;
+  wind_ms: number | null;
+  gust_ms: number | null;
+  visibility_m: number | null;
+  temp_min_c: number | null;
+  temp_max_c: number | null;
+  weather_code: number | null;
+}
+
+export interface WeatherProvenance {
+  source: string;
+  model: string;
+  fetched_at: string;
+  age_h: number;
+  stale: boolean;
+  attribution: string;
+}
+
+export type WeatherLevel = 'ok' | 'caution' | 'warn';
+
+export interface WeatherWindow {
+  kind: string;
+  start: string;
+  end: string;
+  summary: WeatherSummary | null;
+  findings: WeatherFinding[];
+  level: WeatherLevel;
+}
+
+export interface WeatherShot {
+  code: string;
+  basis: 'shot_window' | 'daylight';
+  windows: WeatherWindow[];
+}
+
+export interface WeatherBlock {
+  location: { id: string; name: string; lat: number | null; lon: number | null; timezone: string };
+  date: string;
+  status: WeatherStatus;
+  confidence: 'normal' | 'low' | null;
+  stale: boolean | null;
+  provenance: WeatherProvenance | null;
+  attribution: string;
+  reason?: string | null;
+  day: {
+    summary: WeatherSummary;
+    findings: WeatherFinding[];
+    level: WeatherLevel;
+  } | null;
+  shots: WeatherShot[];
+}
+
+export interface ProjectWeather {
+  project: string;
+  status: 'ok' | 'no_dates';
+  shoot_from: string | null;
+  shoot_to: string | null;
+  next_day: string | null;
+  network_enabled: boolean;
+  attribution: string;
+  horizon_days: number;
+  days: { date: string; locations: WeatherBlock[] }[];
+}
+
+export interface Member {
+  /** The member row id (`/v1/members`), what teams and project access point at. */
+  id?: string;
+  user_id?: string;
+  email: string;
+  name: string | null;
+  role: Role;
+  status?: string | null;
+  provider?: string | null;
+  expires_at?: string | null;
+}
+
+// ── Teams, project access and invitations (ADR-038, E72/E73) ────────────────
+
+export interface TeamPerson {
+  id: string;
+  email: string;
+  name: string | null;
+  role: Role;
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  members: TeamPerson[];
+}
+
+/** A row of `GET /v1/projects/{ref}/members`: one person or one whole team, with the role given. */
+export interface ProjectAccessEntry {
+  id: string;
+  /** The role in the project (editor, viewer or client). */
+  role: Role;
+  kind: 'member' | 'team';
+  member_id?: string;
+  email?: string;
+  name?: string | null;
+  /** The lower of the workspace role and `role`. */
+  effective_role?: Role;
+  team_id?: string;
+  team?: string;
+  members?: { id: string; email: string; name: string | null; effective_role: Role }[];
+}
+
+export interface ProjectAccess {
+  project: string;
+  entries: ProjectAccessEntry[];
+  /** Everyone who sees the project, with their best effective role. The owner is always there. */
+  people: { member_id: string; email: string; name: string | null; role: Role }[];
+}
+
+/** An open invitation. `token` comes back only from the call that creates it. */
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  team_id: string | null;
+  project_id: string | null;
+  project_role: Role | null;
+  expires_at: string;
+  created_at?: string | null;
+  token?: string;
+  /** Only on the answer that creates it: the invitation was also queued by email. */
+  email_sent?: boolean;
+}
+
+export type SpendPolicyKind = 'owner_only' | 'per_user_cap' | 'open';
+
+export interface SpendPolicy {
+  policy: SpendPolicyKind | null;
+  per_user_daily_usd: number | null;
+  assistant_per_user_daily: number | null;
+}
+
+// ── Spend (E18) and the budget dialog (E9) ──────────────────────────────────
+
+export type GenerationStatus =
+  | 'budgeted'
+  | 'approved'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'discarded';
+/** The status shown in the UI: a completed generation registered from outside is `external`. */
+export type SpendStatus = GenerationStatus | 'external';
+
+export interface SpendRow {
+  id: string;
+  project_id: string | null;
+  project_slug: string | null;
+  project_title: string | null;
+  provider: string;
+  model: string | null;
+  kind: string;
+  target: { shot?: string } & Record<string, unknown>;
+  status: GenerationStatus;
+  external: boolean;
+  estimated_cost: number | null;
+  actual_cost: number | null;
+  cost_unit: string;
+  created_at: string | null;
+  approved_at: string | null;
+  error: string | null;
+}
+
+export interface SpendSummary {
+  month: string;
+  unit: string;
+  cap: number | null;
+  estimated_total: number;
+  actual_total: number;
+  committed: number;
+  pending_estimated: number;
+  unrecorded_count: number;
+  remaining: number | null;
+  within_cap: boolean | null;
+  by_provider: {
+    provider: string;
+    count: number;
+    estimated: number;
+    actual: number;
+    committed: number;
+  }[];
+  history: { month: string; committed: number }[];
+  can_edit_cap: boolean;
+  network_enabled: boolean;
+}
+
+export type SettingsSection =
+  | 'checklists'
+  | 'sun'
+  | 'tides'
+  | 'assistant'
+  | 'assistant-enabled'
+  | 'assistant-price'
+  | 'weather';
+
+/** `GET /v1/settings`: every section with its defaults filled in (E20). */
+export interface WorkspaceSettings {
+  checklists: { before_leaving: string[]; sounds: string[]; permits: string[] };
+  sun: { night: number; blue: number; golden: number; low: number };
+  tides: { provider: string | null };
+  assistant: { caps: Record<string, number> };
+  assistant_enabled: { enabled: boolean };
+  /** USD per million tokens, `[input, output]`; null until the owner sets it. */
+  assistant_price: { price_per_mtok: [number, number] | null };
+  weather: { thresholds: Record<string, number> };
+  monthly_cap_usd: number | null;
+  /** ADR-038 §2: the stored rule (policy null = automatic). */
+  spend_policy?: SpendPolicy;
+  /** What is in force now: an unset policy is `owner_only` with more than one member. */
+  spend_policy_effective?: SpendPolicyKind;
+  /** False when the caller would be refused any spend outright (owner-only rule, not the owner). */
+  can_spend?: boolean;
+  specialists: string[];
+  /** E20b: whether the instance lets AI calls leave at all. */
+  ai_network_enabled: boolean;
+  /** E20b: providers with a key, names only (every member sees this). */
+  provider_keys: string[];
+  /** ADR-033: where AI runs. On Vertex, Gemini needs no key and Claude is not used. */
+  ai_backend?: AiBackend;
+}
+
+export interface AiBackend {
+  backend: 'keys' | 'vertex';
+  /** `litellm` when the calls go through the team's LiteLLM gateway (shown as managed AI). */
+  gateway?: 'litellm' | null;
+  vertex: { project: string; location: string } | null;
+  providers: Record<string, 'vertex' | 'not_used'>;
+}
+
+/** E20b · `GET /v1/settings/provider-keys` (owner only): never the key, only its ending. */
+export interface ProviderKeyInfo {
+  provider: string;
+  last4: string;
+  updated_at: string | null;
+}
+
+export interface McpTokenInfo {
+  id: string;
+  name: string;
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+/** The answer to creating a token: the only time the clear `token` is ever sent. */
+export interface McpTokenCreated extends McpTokenInfo {
+  token: string;
+}
+
+/** A shot as the location endpoints list it (E10 and E11). */
+export interface SiteShot {
+  code: string;
+  what: string;
+  start_s: number | null;
+  end_s: number | null;
+  reality: RealityStatus;
+  /** Where the state comes from (the shot's reality note) and the day it was checked. */
+  reality_note?: string | null;
+  reality_checked_on?: string | null;
+  role: string;
+  frame_asset: string | null;
+}
+
+/** What the web writes of a site (`POST` whole, `PATCH` any subset). */
+export interface SiteWrite {
+  name: string;
+  lat: number | null;
+  lon: number | null;
+  timezone: string;
+  public: boolean;
+  access: string | null;
+  notes: string | null;
+  map_query: string | null;
+}
+
+/** A location with its id, a derived slug and its derived status (the worst of its shots). */
+export interface SiteLocation {
+  id: string;
+  /** The revision this sheet read: sent back as `expected_updated_at` (ADR-038 §3). */
+  updated_at?: string;
+  slug: string;
+  name: string;
+  map_query: string | null;
+  lat: number | null;
+  lon: number | null;
+  timezone: string;
+  public: boolean;
+  access: string | null;
+  has_tide_source: boolean;
+  notes: string | null;
+  reality: RealityStatus;
+  shots: SiteShot[];
+}
+
+/** One hourly sample of the sun: local wall-clock `time`, degrees, and the light window it is in. */
+export interface SunSample {
+  time: string;
+  hour: number;
+  azimuth: number;
+  elevation: number;
+  kind: string;
+}
+
+/** `GET /v1/projects/{ref}/locations/{id}/sun`: instants are ISO with the zone's offset. */
+export interface LocationSun {
+  location: { id: string; name: string };
+  date: string;
+  timezone: string;
+  sunrise: string | null;
+  sunrise_azimuth: number | null;
+  sunset: string | null;
+  sunset_azimuth: number | null;
+  noon: string;
+  noon_elevation: number;
+  /** `midnight_sun` / `polar_night`: no sunrise or sunset that day (both null). */
+  state: 'normal' | 'midnight_sun' | 'polar_night';
+  windows: SunWindow[];
+  hourly: SunSample[];
+}
+
+/** The body of the PUT that resolves coordinates by hand: only these three keys. */
+export interface CoordinatesPatch {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+// ── Scouting photos (E12) ───────────────────────────────────────────────────
+
+export type ScoutingSunKind = 'night' | 'blue' | 'golden' | 'low' | 'day';
+
+export interface ScoutingFacts {
+  lat: number | null;
+  lon: number | null;
+  altitude_m: number | null;
+  taken_local: string | null;
+  utc_offset: string | null;
+  offset_source: 'exif' | 'gps' | null;
+  heading: number | null;
+  heading_ref: 'magnetic' | 'true' | null;
+  make: string | null;
+  model: string | null;
+  lens: string | null;
+  focal_mm: number | null;
+  focal_35mm: number | null;
+}
+
+export interface ScoutingSun {
+  at: string;
+  azimuth: number;
+  elevation: number;
+  kind: ScoutingSunKind;
+  /** null: no compass heading, so it is not known. */
+  behind_camera: boolean | null;
+}
+
+export interface ScoutingPlace {
+  id: string;
+  slug: string;
+  name: string;
+  distance_m: number | null;
+  shots: { code: string; what: string }[];
+}
+
+export interface ScoutingPhoto {
+  id: string;
+  name: string | null;
+  mime: string;
+  bytes: number | null;
+  url: string;
+  created_at: string | null;
+  has_gps: boolean;
+  facts: ScoutingFacts;
+  taken: {
+    local: string | null;
+    utc_offset: string | null;
+    offset_source: 'exif' | 'gps' | null;
+    instant: string | null;
+    needs_zone: boolean;
+    timezone: string | null;
+    timezone_source: 'user' | 'location' | null;
+  };
+  sun: ScoutingSun | null;
+  shoot_day: { date: string; behind_camera: { start: string; end: string }[] } | null;
+  location: ScoutingPlace | null;
+  suggestion: ScoutingPlace | null;
+  proposal: { id: string; status: string; name: string } | null;
+}
+
+export interface ScoutingUploadItem {
+  name: string | null;
+  error: string | null;
+  duplicate: boolean;
+  photo: ScoutingPhoto | null;
+}
+
+// ── Tides of a site (E11) ───────────────────────────────────────────────────
+
+export type TideStatus =
+  | 'ok'
+  | 'unconfigured'
+  | 'unavailable'
+  | 'no_data'
+  | 'unknown_station'
+  | 'no_coordinates'
+  | 'no_port_nearby';
+
+export interface TideExtreme {
+  type: 'high' | 'low';
+  /** ISO instant with the site zone's offset. */
+  at: string;
+  /** Local wall-clock `HH:MM` in the site's zone. */
+  time: string;
+  tz: string | null;
+  /** Metres above the port table's datum (not mean sea level). */
+  height_m: number;
+}
+
+/** `GET /v1/projects/{ref}/locations/{key}/tides?date=`: a table prediction or an honest «compruébalo». */
+export interface LocationTides {
+  date: string;
+  location: string;
+  timezone: string;
+  status: TideStatus;
+  check_it: boolean;
+  message: string;
+  station: {
+    id: string;
+    name: string;
+    match: 'assigned' | 'nearest';
+    distance_km: number | null;
+  } | null;
+  /** Present only with a figure. */
+  source?: { label: string; attribution: string; official: boolean; heights: string } | null;
+  days?: { date: string; status: 'ok' | 'no_data'; extremes: TideExtreme[] }[];
+  is_prediction?: boolean;
+}

@@ -1,0 +1,25 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E93b / M93a · New project: the template gallery with its preview panel.
+import TemplateGallery from '../components/islands/TemplateGallery';
+import App from '../layouts/App.astro';
+import { load } from '../lib/server-api.ts';
+
+const { t, api, locale } = Astro.locals;
+const { data, error } = await load(() => api.templates(locale));
+---
+
+<App
+  title={t.onboarding.gallery.title}
+  active={undefined}
+  crumbs={[{ label: t.nav.projects, href: '/' }, { label: t.onboarding.gallery.title }]}
+>
+  <TemplateGallery
+    client:only="react"
+    templates={data ?? []}
+    loadFailed={error !== null}
+    locale={locale}
+    initialMode={Astro.url.searchParams.get('modo') === 'frase' ? 'sentence' : null}
+    copy={{ onboarding: t.onboarding, errors: t.errors }}
+  />
+</App>

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The API's limits on its unauthenticated endpoints (share links, the internal admission check).
+
+The limiter is `lightwake_domain.ratelimit` (shared with the MCP). It is per process, so with N API replicas the real
+ceiling is N times the limit: fine for a handful of client links, and the token itself carries 256
+bits of entropy, so this is about abuse and runaway pages, not about guessing.
+
+Keys are NOT client addresses: behind the web proxy every request comes from one address, so an
+address bucket would throttle every client at once. Valid links are limited per link (a hash of
+the token, never the token); unknown or malformed tokens all share one bucket, so a guessing run
+throttles itself without touching real clients.
+"""
+
+from fastapi import HTTPException
+
+from lightwake_domain.ratelimit import SlidingWindow
+
+# bucket -> (hits, window in seconds)
+LIMITS: dict[str, tuple[int, float]] = {
+    "view": (120, 60.0),  # the page and its data
+    "frame": (600, 60.0),  # one image per shot, loaded together
+    "mark": (30, 60.0),  # favourites and comments
+    "invalid": (30, 60.0),  # unknown, malformed, private or revoked tokens, all together
+    "admission": (300, 60.0),  # the web asking "may this email get a login?" (internal)
+    # Per person (workspace + user), not per address: the clipper and the phone queue captures and
+    # replay them in bursts (ADR-044). 429 + Retry-After tells the client when to resume.
+    "capture": (60, 60.0),
+    "capture_targets": (60, 60.0),
+}
+
+_window = SlidingWindow(LIMITS)
+
+
+def reset() -> None:
+    _window.reset()
+
+
+def hit(bucket: str, key: str, now: float | None = None) -> None:
+    """Counts one request; raises 429 with `Retry-After` when the bucket is full."""
+    retry = _window.hit(bucket, key, now)
+    if retry is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="too many requests",
+            headers={"Retry-After": str(retry)},
+        )

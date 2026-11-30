@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Replaces the three `ingress-nginx` allow policies of the base (deleted in kustomization.yaml): here the
+# only door is the Istio gateway pod of the ingress namespace. The base default-deny also selects the
+# CNPG pods of this namespace, so the database gets its own allow rules at the end.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-to-web
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: web } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress } }
+          podSelector: { matchLabels: { gateway.networking.k8s.io/gateway-name: public-gateway } }
+      ports: [{ protocol: TCP, port: 4321 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-to-mcp
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: mcp } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress } }
+          podSelector: { matchLabels: { gateway.networking.k8s.io/gateway-name: public-gateway } }
+      ports: [{ protocol: TCP, port: 8001 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-from-gateway-and-web
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: api } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress } }
+          podSelector: { matchLabels: { gateway.networking.k8s.io/gateway-name: public-gateway } }
+        - podSelector: { matchLabels: { app.kubernetes.io/name: web } }
+      ports: [{ protocol: TCP, port: 8000 }]
+---
+# PostgreSQL (CNPG cluster `lightwake-db`, other Application): the app pods and the migration Job on 5432;
+# the CNPG operator and the barman-cloud plugin (namespace `cnpg`) on everything they need (status
+# endpoint 8000, plugin gRPC); the instances among themselves for replication.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-db-clients-and-operator
+spec:
+  podSelector: { matchLabels: { cnpg.io/cluster: lightwake-db } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/part-of: lightwake } }
+      ports: [{ protocol: TCP, port: 5432 }]
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: cnpg } }
+    - from:
+        - podSelector: { matchLabels: { cnpg.io/cluster: lightwake-db } }

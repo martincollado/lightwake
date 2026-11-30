@@ -1,0 +1,285 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E8 · Shot sheet.
+import { ChevronLeft, ChevronRight, LocateFixed, MapPinOff, Search, Waves, Waypoints } from 'lucide-react';
+import AnchoredFindings from '../../../../components/assistant/AnchoredFindings';
+import DeleteRows from '../../../../components/islands/DeleteRows';
+import NewFrameVersion from '../../../../components/islands/NewFrameVersion';
+import ShotFrames from '../../../../components/islands/ShotFrames';
+import ShotGear from '../../../../components/islands/ShotGear';
+import ShotSheet from '../../../../components/islands/ShotSheet';
+import StateBox from '../../../../components/layout/StateBox.astro';
+import { SunBar } from '../../../../components/SunBar';
+import WeatherCard from '../../../../components/WeatherCard.astro';
+import Project from '../../../../layouts/Project.astro';
+import { formatDate, formatRange, shotLength, todayIn } from '../../../../lib/format.ts';
+import { fmt } from '../../../../lib/i18n/index.ts';
+import { searchLink, shotQuery } from '../../../../lib/references.ts';
+import { load } from '../../../../lib/server-api.ts';
+import { loadDayWeather } from '../../../../lib/weather.ts';
+
+const { slug = '', code = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const base = `/p/${encodeURIComponent(slug)}`;
+const { data: doc, error } = await load(() => api.project(slug));
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+
+const index = doc ? doc.shots.findIndex((s) => s.code === code) : -1;
+const shot = doc && index >= 0 ? doc.shots[index] : null;
+const prev = doc && index > 0 ? doc.shots[index - 1] : null;
+const next = doc && index >= 0 ? (doc.shots[index + 1] ?? null) : null;
+const link = (c: string) => `${base}/planos/${encodeURIComponent(c)}`;
+
+const frames = shot ? ((await load(() => api.frames(slug, code))).data ?? []) : [];
+
+// ADR-031: the gear of the shot, and the drone check (regime and conflicts at the shoot date).
+const gear = shot ? await load(() => api.shotGear(slug, code)) : null;
+const droneCheck =
+  gear?.data?.some((piece) => piece.category === 'drone')
+    ? ((await load(() => api.droneCheck(slug, code))).data ?? null)
+    : null;
+
+const part = doc && shot ? doc.parts.find((p) => String(p.order) === shot.code.split('.')[0]) : null;
+const locations = doc && shot ? doc.locations.filter((l) => shot.locations.includes(l.name)) : [];
+const located = locations.find((l) => l.lat != null && l.lon != null) ?? null;
+const today = located ? todayIn(located.timezone) : null;
+const sun = located
+  ? await load(() => api.sun({ lat: located.lat as number, lon: located.lon as number, date: today as string, tz: located.timezone }))
+  : null;
+
+// Weather for the shot's place on the next shoot day, over the shot's own light window.
+const dayWeather = located && today ? await loadDayWeather(api, slug, today) : null;
+const weatherBlock = located ? (dayWeather?.blocks.get(located.name) ?? null) : null;
+
+const range = shot ? formatRange(shot.start_s, shot.end_s) : '';
+const length = shot ? shotLength(shot.start_s, shot.end_s) : null;
+const partLine = shot
+  ? fmt(t.shot.partLine, {
+      part: part?.order ?? shot.code.split('.')[0] ?? '',
+      name: part?.name ?? '',
+      range,
+      seconds: length ?? '—',
+      place: shot.group ?? t.common.noValue,
+    })
+  : '';
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="shots"
+  screen="shot"
+  selection={shot ? [{ kind: 'shot', code }] : undefined}
+  title={code}
+  crumbs={[{ label: t.shot.breadcrumbShots, href: `${base}/planos` }, { label: code }]}
+>
+  <Fragment slot="crumb-actions">
+    {
+      shot && (
+        <span class="flex items-center gap-1">
+          {prev ? (
+            <a href={link(prev.code)} aria-label={t.shot.previous} class="border-control-border hover:bg-surface-2 inline-flex size-9 items-center justify-center rounded-md border">
+              <ChevronLeft className="size-4" aria-hidden="true" />
+            </a>
+          ) : null}
+          {next ? (
+            <a href={link(next.code)} aria-label={t.shot.next} class="border-control-border hover:bg-surface-2 inline-flex size-9 items-center justify-center rounded-md border">
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </a>
+          ) : null}
+        </span>
+      )
+    }
+  </Fragment>
+  <Fragment slot="actions">
+    {
+      shot && (
+        <>
+          <a
+            href={`${base}/lienzo`}
+            title={t.shot.openInCanvas}
+            class="border-control-border hover:bg-surface-2 hidden h-10 items-center gap-2 rounded-md border px-4 text-sm md:inline-flex"
+          >
+            <Waypoints className="size-4" aria-hidden="true" />
+            <span class="tb-label-wide">{t.shot.openInCanvas}</span>
+          </a>
+          <a
+            href={searchLink(slug, shot.code, shotQuery(shot))}
+            aria-label={t.references.searchFromShot}
+            title={t.references.searchFromShot}
+            class="border-control-border hover:bg-surface-2 hidden size-10 items-center justify-center rounded-md border md:inline-flex"
+          >
+            <Search className="size-4" aria-hidden="true" />
+          </a>
+          <NewFrameVersion
+            client:only="react"
+            slug={slug}
+            projectTitle={doc?.project.title ?? slug}
+            style={String(doc?.project.frame_style ?? '')}
+            shot={{ code: shot.code, frame_prompt: shot.frame_prompt, what: shot.what }}
+            locale={locale}
+            canEdit={canEdit}
+            copy={{ shot: t.shot, frames: t.frames, spend: t.spend, common: t.common, errors: t.errors, access: { blocked: t.access.blocked } }}
+          />
+        </>
+      )
+    }
+  </Fragment>
+
+  {
+    doc && !shot ? (
+      <StateBox
+        title={t.shot.notFoundTitle}
+        body={fmt(t.shot.notFoundBody, { code })}
+        actionHref={`${base}/planos`}
+        actionLabel={t.shot.backToShots}
+      />
+    ) : (
+      shot && (
+        <>
+          <nav aria-label={t.shot.breadcrumbShots} class="mb-4 flex items-center justify-between gap-3 md:hidden">
+            {prev ? (
+              <a href={link(prev.code)} class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center gap-1 rounded-md border pr-3 pl-2 text-sm">
+                <ChevronLeft className="size-4" aria-hidden="true" />
+                <span class="data-mono">{prev.code}</span>
+              </a>
+            ) : <span />}
+            {next ? (
+              <a href={link(next.code)} class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center gap-1 rounded-md border pr-2 pl-3 text-sm">
+                <span class="data-mono">{next.code}</span>
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </a>
+            ) : null}
+          </nav>
+        <div class="grid gap-8 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div>
+            <ShotFrames
+              client:only="react"
+              slug={slug}
+              code={shot.code}
+              alt={shot.what ?? shot.code}
+              locale={locale}
+              canEdit={canEdit}
+              initial={frames}
+              copy={{ shot: t.shot, frames: t.frames, common: t.common, errors: t.errors }}
+            />
+          </div>
+
+          <div class="flex flex-col gap-5">
+            <div data-entity={`shot:${shot.code}`} class="flex flex-wrap items-center gap-3">
+              <p class="label-mono">{partLine}</p>
+              <span data-anchor-slot></span>
+              <AnchoredFindings client:load kind="shot" copy={t.assistant} />
+            </div>
+            <ShotSheet
+              client:only="react"
+              slug={slug}
+              shot={shot}
+              locale={locale}
+              canEdit={canEdit}
+              kind={doc?.project.kind ?? 'video'}
+              essentials={{ essential: doc?.shots.filter((s) => s.essential).length ?? 0, total: doc?.shots.length ?? 0 }}
+              collab={me ? { copy: t.collab, viewer: { memberId: me.member_id ?? null, role: me.role } } : undefined}
+              copy={{
+                shot: t.shot,
+                enums: t.enums,
+                common: t.common,
+                errors: t.errors,
+                shotSites: t.shotSites,
+                sitesEdit: t.sitesEdit,
+                live: t.live,
+              }}
+            />
+
+            <DeleteRows
+              client:only="react"
+              slug={slug}
+              kind="shots"
+              refs={[shot.code]}
+              name={shot.code}
+              redirect={`${base}/planos`}
+              canEdit={canEdit}
+              copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
+              className="self-start"
+            />
+
+            <ShotGear
+              client:only="react"
+              slug={slug}
+              code={shot.code}
+              initial={gear?.data ?? null}
+              initialDrone={droneCheck}
+              canEdit={canEdit}
+              locale={locale}
+              copy={{ gear: t.gear, common: t.common, errors: t.errors, dayPlan: t.dayPlan, enums: t.enums }}
+            />
+
+            {locations.length === 0 ? (
+              shot.site ? (
+                <section class="border-border rounded-lg border p-4">
+                  <h2 class="label-mono">{t.shot.site}</h2>
+                  <p class="mt-2 text-sm">{shot.site}</p>
+                </section>
+              ) : null
+            ) : (
+              locations.map((location) => (
+                <section class="border-border rounded-lg border p-4">
+                  <div class="flex items-center justify-between gap-3">
+                    <h2 class="text-sm font-medium">{location.name}</h2>
+                    {location.lat == null || location.lon == null ? (
+                      <span class="text-warn inline-flex items-center gap-1.5 font-mono text-[0.625rem] tracking-[1.5px] uppercase">
+                        <MapPinOff className="size-3.5" aria-hidden="true" />
+                        {t.shot.noCoords}
+                      </span>
+                    ) : null}
+                  </div>
+                  {location.notes ? <p class="text-fg-muted mt-2 text-xs">{location.notes}</p> : null}
+                  {location.lat == null || location.lon == null ? (
+                    <button
+                      type="button"
+                      disabled
+                      title={t.shot.resolveCoordsSoon}
+                      class="border-control-border mt-3 inline-flex h-9 items-center gap-2 rounded-md border px-4 text-sm opacity-60"
+                    >
+                      <LocateFixed className="size-4" aria-hidden="true" />
+                      {t.shot.resolveCoords}
+                    </button>
+                  ) : null}
+                </section>
+              ))
+            )}
+
+            <section class="border-border rounded-lg border p-4">
+              {located && today && sun?.data ? (
+                <>
+                  <h2 class="label-mono mb-3">
+                    {fmt(t.shot.sunTitle, { date: formatDate(locale, today), place: located.name })}
+                  </h2>
+                  <SunBar sun={sun.data} locale={locale} timeZone={located.timezone} noonLabel={t.overview.sun} />
+                </>
+              ) : (
+                <p class="text-warn text-sm">{t.shot.sunNoCoords}</p>
+              )}
+            </section>
+            <WeatherCard
+              block={weatherBlock}
+              t={t}
+              locale={locale}
+              shotCode={shot.code}
+              failed={dayWeather?.failed ?? false}
+              noShootDates={dayWeather?.noShootDates ?? false}
+              horizonDays={dayWeather?.horizonDays}
+              class="p-4"
+            />
+            <p class="text-fg-muted flex items-center gap-2 text-xs">
+              <Waves className="size-4 shrink-0" aria-hidden="true" />
+              {t.shot.tide}
+            </p>
+          </div>
+        </div>
+        </>
+      )
+    )
+  }
+</Project>

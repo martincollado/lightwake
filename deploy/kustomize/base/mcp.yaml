@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels: { app.kubernetes.io/name: mcp }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: mcp, app.kubernetes.io/part-of: lightwake }
+    spec:
+      # No docker-link env vars: the Service `mcp` would inject MCP_PORT=tcp://..., which collides with the
+      # setting of the same name and crashes the MCP at start (seen on the first deploy).
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001, seccompProfile: { type: RuntimeDefault }, fsGroup: 1001 }
+      containers:
+        - name: mcp
+          image: ghcr.io/OWNER/lightwake-mcp:latest
+          ports: [{ containerPort: 8001 }]
+          # The MCP app has no health route (every path is auth-gated): the port accepting connections is
+          # the signal, as in its Dockerfile HEALTHCHECK.
+          startupProbe: { tcpSocket: { port: 8001 }, periodSeconds: 3, failureThreshold: 30 }
+          readinessProbe: { tcpSocket: { port: 8001 }, periodSeconds: 10 }
+          livenessProbe: { tcpSocket: { port: 8001 }, periodSeconds: 30, timeoutSeconds: 5 }
+          envFrom:
+            - configMapRef: { name: lightwake-config }
+            - secretRef: { name: lightwake-secrets }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: storage, mountPath: /var/lib/lightwake/storage }
+          resources:
+            # 384Mi: the local E5 model for cine_search adds ~60 MB anonymous plus its mmap page cache (ADR-030)
+            requests: { cpu: 100m, memory: 384Mi }
+            limits: { memory: 384Mi }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        # The MCP writes frames (add_frame): same claim as api and worker.
+        - { name: storage, persistentVolumeClaim: { claimName: lightwake-storage } }

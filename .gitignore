@@ -1,0 +1,48 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+.ruff_cache/
+.pytest_cache/
+node_modules/
+dist/
+.astro/
+coverage/
+
+# Personal reference material: kept on disk, never in the repo
+design/img/
+design/capturas/
+design/lightwake.pen
+design/estudio-voz.pen
+fixtures/private/
+var/
+
+# Agent worktrees
+.claude/worktrees/
+
+# QA captures may show private projects: never committed
+docs/qa/capturas/
+
+# QA sweeps (they name the owner's personal projects) and review screenshots: local only
+docs/qa/
+design/logo/capturas/
+design/colaboracion.pen
+
+# Real-Resolve test media (synthetic, local only)
+.tmp-rushes/
+
+# WXT output and generated types (apps/clipper)
+.wxt/
+.output/
+
+# Enterprise licence signing keys (ee/scripts/license_tool.py refuses to write them in the repo;
+# this catches an accidental copy)
+*license-signing*.key
+*license-signing*.pem
+ee/.keys/
+
+# Instance-specific release settings (see scripts/release.env.example)
+scripts/release.env

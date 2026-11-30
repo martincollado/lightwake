@@ -1,0 +1,12 @@
+[
+  {
+    "name": "delete-untagged-after-7d",
+    "action": {"type": "Delete"},
+    "condition": {"tagState": "untagged", "olderThan": "604800s"}
+  },
+  {
+    "name": "keep-anything-tagged",
+    "action": {"type": "Keep"},
+    "condition": {"tagState": "tagged"}
+  }
+]

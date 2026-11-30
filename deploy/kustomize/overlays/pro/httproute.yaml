@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# https://lightwake.example.com on the public Gateway ingress/public-gateway, listener
+# `https-lightwake` (terminates the apex with a certificate managed with the Gateway, so this namespace
+# issues none). The apex is the one origin: www. and app. answer 301 to it (route
+# lightwake-subdomain-redirect below). Same single origin as deploy/Caddyfile, as Gateway API rules:
+#   /mcp, /oauth/*, /.well-known/oauth-*  -> mcp:8001
+#   /api/v1/*, /api/healthz               -> api:8000, the /api prefix stripped (the API has none);
+#                                            this rule also carries the project live WebSocket
+#                                            (/api/v1/projects/<slug>/live): Envoy upgrades it, no
+#                                            `timeouts` are set so none cuts it, and the API pings
+#                                            every 25 s (docs/configuration.md, "Live collaboration")
+#   everything else (pages, /api/auth/*)  -> web:4321
+# PathPrefix matches whole path segments, so the OAuth discovery documents are Exact matches. Rule
+# precedence in Gateway API is the longest path match, so `/` only receives what no rule above claims.
+#
+# Prerequisites outside this repo: the listeners `http`, `https-lightwake` and
+# `https-lightwake-sub` of the Gateway admit this namespace, and the DNS records of the host (apex and
+# www) point at the public load balancer.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: lightwake
+  labels: { app.kubernetes.io/part-of: lightwake }
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: public-gateway
+      namespace: ingress
+      sectionName: https-lightwake
+  hostnames:
+    - lightwake.example.com
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: /mcp }
+        - path: { type: PathPrefix, value: /oauth }
+        - path: { type: Exact, value: /.well-known/oauth-authorization-server }
+        - path: { type: Exact, value: /.well-known/oauth-protected-resource }
+        - path: { type: Exact, value: /.well-known/oauth-protected-resource/mcp }
+      backendRefs:
+        - { group: "", kind: Service, name: mcp, port: 8001, weight: 1 }
+    - matches:
+        - path: { type: PathPrefix, value: /api/v1 }
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path: { type: ReplacePrefixMatch, replacePrefixMatch: /v1 }
+      backendRefs:
+        - { group: "", kind: Service, name: api, port: 8000, weight: 1 }
+    - matches:
+        - path: { type: Exact, value: /api/healthz }
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path: { type: ReplaceFullPath, replaceFullPath: /healthz }
+      backendRefs:
+        - { group: "", kind: Service, name: api, port: 8000, weight: 1 }
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - { name: Strict-Transport-Security, value: max-age=31536000 }
+              - { name: X-Content-Type-Options, value: nosniff }
+              - { name: Referrer-Policy, value: strict-origin-when-cross-origin }
+      backendRefs:
+        - { group: "", kind: Service, name: web, port: 4321, weight: 1 }
+---
+# www.lightwake.example.com and app.lightwake.example.com -> https://lightwake.example.com, path and query kept (301).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: lightwake-subdomain-redirect
+  labels: { app.kubernetes.io/part-of: lightwake }
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: public-gateway
+      namespace: ingress
+      sectionName: https-lightwake-sub
+  hostnames:
+    - www.lightwake.example.com
+    - app.lightwake.example.com
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      filters:
+        - type: RequestRedirect
+          requestRedirect: { hostname: lightwake.example.com, statusCode: 301 }
+---
+# http:// -> https://lightwake.example.com (301) on the `http` listener of the same Gateway. This is for clients that
+# ask over http.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: lightwake-http-redirect
+  labels: { app.kubernetes.io/part-of: lightwake }
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: public-gateway
+      namespace: ingress
+      sectionName: http
+  hostnames:
+    - lightwake.example.com
+    - www.lightwake.example.com
+    - app.lightwake.example.com
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      filters:
+        - type: RequestRedirect
+          requestRedirect: { scheme: https, hostname: lightwake.example.com, statusCode: 301 }

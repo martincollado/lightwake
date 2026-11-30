@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="{{ locale }}">
+<head>
+<meta charset="utf-8">
+<title>{{ data.project.title }} · {{ t["dossier.title_suffix"] }}</title>
+<style>
+:root{
+  --paper:{{ theme.paper }};--ink:{{ theme.ink }};--muted:{{ theme.muted }};--line:{{ theme.line }};
+  --accent:{{ theme.accent }};--night:{{ theme.night }};--real:{{ theme.real }};--done:{{ theme.done }};
+  --serif:{{ theme.serif|safe }};--sans:{{ theme.sans|safe }};
+}
+@page{
+  size:A4;margin:24mm 16mm 20mm;
+  {% if data.private %}
+  @top-center{content:"{{ t['dossier.private']|upper }}";font:700 9pt var(--sans);letter-spacing:.25em;color:#fff;background:var(--real);padding:1.2mm 6mm;border-radius:1mm;height:7mm;line-height:7mm;margin-top:6mm;box-sizing:border-box}
+  {% endif %}
+  @bottom-left{content:string(doctitle);font:8pt var(--sans);color:var(--muted)}
+  @bottom-right{content:"{{ t['dossier.page'] }} " counter(page) " / " counter(pages);font:8pt var(--sans);color:var(--muted)}
+}
+*{box-sizing:border-box}
+html{font:9.5pt/1.45 var(--sans);color:var(--ink);background:var(--paper)}
+body{margin:0}
+h1,h2,h3{font-family:var(--serif);font-weight:400;margin:0}
+.cover{position:relative;overflow:hidden;min-height:225mm;display:flex;flex-direction:column;justify-content:flex-end;background:var(--night);color:#f8f9f6;padding:18mm 14mm;border-radius:2mm;break-after:page}
+.cover .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cover .bg~*{position:relative}
+.cover .scrim{position:absolute;inset:0;background:linear-gradient(to top,rgba(14,17,20,.92),rgba(14,17,20,.35))}
+.cover h1{font-size:34pt;line-height:1.05;string-set:doctitle content()}
+.cover .sub{font-size:13pt;opacity:.85;margin-top:3mm}
+.cover .meta{display:flex;flex-wrap:wrap;gap:2mm 8mm;margin-top:12mm;font-size:9pt;opacity:.9}
+.cover .meta b{display:block;font:600 7pt var(--sans);letter-spacing:.14em;text-transform:uppercase;opacity:.7}
+.cover .priv{margin-top:8mm;font-size:9pt;color:#f3d28a}
+.cover .prepared{margin-top:6mm;font-size:8pt;opacity:.7}
+.angle{margin-bottom:8mm}
+h2{font-size:18pt;margin:0 0 4mm;padding-bottom:1.5mm;border-bottom:.4mm solid var(--accent)}
+.angle p{font:13pt/1.5 var(--serif);margin:0 0 5mm}
+.angle ul{margin:0;padding-left:5mm}
+.lab{font:600 7.5pt var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:5mm 0 1.5mm}
+section.block{margin-bottom:8mm}
+.part{margin:6mm 0 3mm;display:flex;gap:4mm;align-items:baseline;break-after:avoid}
+.part .n{font:300 26pt/1 var(--serif);color:var(--accent)}
+.part h3{font-size:14pt}.part .s{color:var(--muted);font-size:8.5pt}
+.shot{display:flex;gap:4mm;margin:0 0 4mm;padding:3mm;border:.3mm solid var(--line);border-radius:1.5mm;break-inside:avoid}
+.shot .pic{width:58mm;flex:none}
+.shot .pic img,.shot .pic .noimg{width:58mm;height:32.6mm;object-fit:cover;border-radius:1mm;display:block;background:#e8eaea}
+.shot .pic .noimg{display:flex;align-items:center;justify-content:center;font-size:7.5pt;color:var(--muted)}
+.shot .body{flex:1;min-width:0}
+.code{display:inline-block;background:var(--night);color:#fff;font:600 8pt var(--sans);padding:.4mm 2mm;border-radius:1mm;margin-right:2mm}
+.time{font-size:8pt;color:var(--muted)}
+.what{font:10.5pt/1.4 var(--serif);margin:1.5mm 0}
+.said{font:italic 9pt/1.4 var(--serif);color:var(--muted);margin:1mm 0}
+.said::before{content:"«"}.said::after{content:"»"}
+dl{display:grid;grid-template-columns:17mm 1fr;gap:.6mm 3mm;margin:1.5mm 0 0;font-size:8.5pt}
+dt{color:var(--muted)}dd{margin:0}
+.reality{display:inline-block;font:600 7.5pt var(--sans);padding:.3mm 2mm;border-radius:1mm;border:.3mm solid var(--c)}
+.reality.safe{--c:var(--done);color:var(--done)}.reality.permit{--c:var(--accent);color:var(--accent)}
+.reality.to_check,.reality.changed{--c:var(--real);color:var(--real)}
+.place{margin:0 0 4mm;padding:3mm;border:.3mm solid var(--line);border-radius:1.5mm;break-inside:avoid}
+.place h3{font-size:12pt}
+.place .co{font:8.5pt var(--sans);color:var(--muted);margin:1mm 0}
+.sun{width:100%;border-collapse:collapse;font-size:8.5pt;margin-top:2mm}
+.sun th,.sun td{text-align:left;padding:.8mm 2mm;border-top:.3mm solid var(--line)}
+.sun th{font:600 7.5pt var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+table.list{width:100%;border-collapse:collapse;font-size:9pt}
+table.list td,table.list th{text-align:left;padding:1.5mm 2mm;border-top:.3mm solid var(--line);vertical-align:top}
+table.list th{font:600 7.5pt var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.refs{display:flex;flex-wrap:wrap;gap:4mm}
+.ref{width:55mm;break-inside:avoid}
+.ref .pic{position:relative}
+.ref img,.ref .noimg{width:55mm;height:36mm;object-fit:cover;border-radius:1mm;display:block;background:#e8eaea}
+.ref .tag{position:absolute;left:1.5mm;top:1.5mm;background:var(--real);color:#fff;font:700 6.5pt var(--sans);letter-spacing:.1em;text-transform:uppercase;padding:.6mm 1.8mm;border-radius:.8mm}
+.ref .ttl{font-size:8.5pt;margin-top:1mm}.ref .src{font-size:7pt;color:var(--muted);word-break:break-all}
+.note{font-size:8.5pt;color:var(--muted);margin:0 0 3mm}
+.none{color:var(--muted);font-style:italic}
+</style>
+</head>
+<body>
+<section class="cover">
+  {% if data.cover_img %}<img class="bg" src="{{ data.cover_img }}" alt=""><div class="scrim"></div>{% endif %}
+  <h1>{{ data.project.title }}</h1>
+  {% if data.project.subtitle %}<div class="sub">{{ data.project.subtitle }}</div>{% endif %}
+  <div class="meta">
+    <div><b>{{ data.project.kind }}</b>{{ data.counts.shots }} {{ t["dossier.shots"] }} · {{ data.counts.parts }} {{ t["dossier.parts"] }} · {{ data.counts.places }} {{ t["dossier.places"] }}</div>
+    {% if data.project.duration is not none %}<div><b>{{ t["dossier.duration"] }}</b>{{ data.project.duration }}</div>{% endif %}
+    {% if data.project.shoot %}<div><b>{{ t["dossier.shoot_dates"] }}</b>{{ data.project.shoot }}</div>{% endif %}
+  </div>
+  {% if data.private %}<div class="priv">{{ t["dossier.private_note"] }}</div>{% endif %}
+  <div class="prepared">{{ data.prepared }}</div>
+</section>
+
+{% if data.project.angle or data.project.contrasts %}
+<section class="angle">
+  <h2>{{ t["dossier.angle"] }}</h2>
+  {% if data.project.angle %}<p>{{ data.project.angle }}</p>{% endif %}
+  {% if data.project.contrasts %}
+  <div class="lab">{{ t["dossier.contrasts"] }}</div>
+  <ul>{% for c in data.project.contrasts %}<li>{{ c }}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="block">
+  <h2>{{ t["dossier.parts_title"] }}</h2>
+  {% for p in data.parts %}
+  <div class="part"><span class="n">{{ p.order }}</span><div><h3>{{ p.name }}</h3>{% if p.subtitle %}<div class="s">{{ p.subtitle }}</div>{% endif %}</div></div>
+  {% for s in p.shots %}
+  <article class="shot">
+    <div class="pic">{% if s.img %}<img src="{{ s.img }}" alt="">{% else %}<div class="noimg">{{ t["dossier.no_image"] }}</div>{% endif %}</div>
+    <div class="body">
+      <div><span class="code">{{ s.code }}</span>{% if s.start is not none and s.end is not none %}<span class="time">{{ s.start }}–{{ s.end }}</span>{% endif %} <span class="reality {{ s.reality }}">{{ s.reality_label }}</span></div>
+      <div class="what">{{ s.what }}</div>
+      {% if s.spoken %}<div class="said">{{ s.spoken }}</div>{% endif %}
+      <dl>
+        {% if s.site %}<dt>{{ t["dossier.where"] }}</dt><dd>{{ s.site }}</dd>{% endif %}
+        {% if s.when %}<dt>{{ t["dossier.when"] }}</dt><dd>{{ s.when }}</dd>{% endif %}
+        {% if s.camera %}<dt>{{ t["dossier.camera"] }}</dt><dd>{{ s.camera }}{% if s.height %} · {{ s.height }}{% endif %}</dd>{% endif %}
+        {% if s.light %}<dt>{{ t["dossier.light"] }}</dt><dd>{{ s.light }}</dd>{% endif %}
+        {% if s.sound %}<dt>{{ t["dossier.sound"] }}</dt><dd>{{ s.sound }}</dd>{% endif %}
+        {% for k, v in s.photo %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}
+        {% if s.permits %}<dt>{{ t["dossier.permit"] }}</dt><dd>{{ s.permits }}</dd>{% endif %}
+      </dl>
+    </div>
+  </article>
+  {% endfor %}
+  {% endfor %}
+</section>
+
+<section class="block">
+  <h2>{{ t["dossier.places_title"] }}</h2>
+  <p class="note">{{ t["dossier.map_offline"] }}{% if not data.has_dates %} {{ t["dossier.no_sun"] }}{% endif %}</p>
+  {% for pl in data.places %}
+  <div class="place">
+    <h3>{{ pl.name }}</h3>
+    <div class="co">
+      {% if pl.coords %}{{ t["dossier.coordinates"] }}: {{ pl.coords }}
+      {% else %}{{ t["dossier.no_coordinates"] }}{% endif %}
+      {% if pl.shots %} · {{ t["dossier.shots_here"] }}: {{ pl.shots|join(", ") }}{% endif %}
+    </div>
+    {% if pl.sun %}
+    <table class="sun">
+      <tr><th></th><th>{{ t["dossier.sunrise"] }}</th><th>{{ t["dossier.sunset"] }}</th><th>{{ t["dossier.golden"] }}</th></tr>
+      {% for d in pl.sun %}<tr><td>{{ d.date.strftime("%d/%m") }}</td><td>{{ d.sunrise or "—" }}</td><td>{{ d.sunset or "—" }}</td><td>{{ d.golden|join(" · ") or "—" }}</td></tr>{% endfor %}
+    </table>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if not data.places %}<p class="none">{{ t["dossier.none"] }}</p>{% endif %}
+</section>
+
+<section class="block">
+  <h2>{{ t["dossier.permits_title"] }}</h2>
+  {% if data.permits %}
+  <table class="list">
+    {% for p in data.permits %}<tr><td><b>{{ p.entity }}</b>{% if p.scope %}<br>{{ p.scope }}{% endif %}</td><td>{{ p.kind }}</td><td>{{ p.status }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="none">{{ t["dossier.none"] }}</p>{% endif %}
+</section>
+
+<section class="block">
+  <h2>{{ t["dossier.people_title"] }}</h2>
+  {% if data.people %}
+  <table class="list">
+    {% for p in data.people %}<tr><td><b>{{ p.name }}</b></td><td>{{ p.role }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="none">{{ t["dossier.none"] }}</p>{% endif %}
+</section>
+
+{% if data.references %}
+<section class="block">
+  <h2>{{ t["dossier.references_title"] }}</h2>
+  <p class="note">{{ t["dossier.reference_note"] }}</p>
+  <div class="refs">
+    {% for r in data.references %}
+    <div class="ref">
+      <div class="pic">{% if r.img %}<img src="{{ r.img }}" alt="">{% else %}<div class="noimg"></div>{% endif %}<span class="tag">{{ t["dossier.only_reference"] }}</span></div>
+      <div class="ttl">{{ r.title }}</div>
+      {% if r.source %}<div class="src">{{ t["dossier.source"] }}: {{ r.source }}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+</body>
+</html>

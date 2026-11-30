@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp
+spec:
+  selector: { app.kubernetes.io/name: mcp }
+  ports:
+    - { name: http, port: 8001, targetPort: 8001 }

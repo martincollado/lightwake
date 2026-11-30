@@ -1,0 +1,628 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// M6 · Day plan, mobile first: date chips, sun bands, weather strip, the day's timeline in travel
+// order, clashes, people and permits. Server rendered; only the progress upload is an island.
+// Every time is a proposal from the light a shot asks for, and says so. Tides are «check it».
+import {
+  Backpack,
+  Check,
+  CloudOff,
+  EyeOff,
+  Flag,
+  Info,
+  KeyRound,
+  MapPin,
+  MapPinOff,
+  OctagonAlert,
+  Sun,
+  TriangleAlert,
+  Waves,
+} from 'lucide-react';
+import { assetUrl } from '../lib/api.ts';
+import {
+  bandsOf,
+  conflictText,
+  type DayPlan,
+  ESSENTIAL_FILTER,
+  essentialsOf,
+  formatLongDay,
+  hiddenCodes,
+  lightGroups,
+  proposedRange,
+} from '../lib/dayPlan.ts';
+import type { FormatLocale } from '../lib/format.ts';
+import { formatClock, formatDate } from '../lib/format.ts';
+import { checklistText } from '../lib/gear.ts';
+import { fmt, type Messages, plural } from '../lib/i18n/index.ts';
+import { enumLabel } from '../lib/i18n/labels.ts';
+import { photoRows } from '../lib/photoFields.ts';
+import type { WeatherLevel, WeatherSummary } from '../lib/types.ts';
+import { formatPercent, formatTemp, type SkyKind, skyKind } from '../lib/weather.ts';
+import AssignSite from './islands/AssignSite';
+import MarkShot from './islands/MarkShot';
+import ProgressImport from './islands/ProgressImport';
+import StateBox from './layout/StateBox.astro';
+import { RealityBadge } from './RealityBadge';
+import FrameBox from './ui/FrameBox.astro';
+
+interface Props {
+  plan: DayPlan;
+  slug: string;
+  projectId?: string;
+  t: Messages;
+  locale: FormatLocale;
+  canImport: boolean;
+  /** The project has no shoot dates, so the plan is today's. */
+  noShootDates?: boolean;
+  /** The project's sites, for «Asignar sitio» on a shot that has none. */
+  sites?: { id: string; name: string }[];
+  /** The «only essentials» filter is on (`?solo=imprescindibles`). */
+  onlyEssential?: boolean;
+  /** The active frame of each shot (code to asset id), for the 60×40 thumbnail. */
+  frames?: Record<string, string>;
+}
+const { plan, slug, projectId, t, locale, canImport, noShootDates = false, sites = [], onlyEssential = false, frames = {} } =
+  Astro.props;
+const d = t.dayPlan;
+const dl = t.sitesEdit.day;
+// Permit statuses and gear statuses share one table: a conflict names whichever it carries.
+const conflictStatus = { ...t.enums.permitStatus, ...t.gear.status };
+const gearLines = plan.gear_checklist?.lines ?? [];
+const base = `/p/${encodeURIComponent(slug)}`;
+const essentials = essentialsOf(plan);
+const filtering = onlyEssential && essentials.total > 0;
+const shown = filtering ? plan.shots.filter((shot) => shot.essential) : plan.shots;
+const groups = lightGroups(plan, shown);
+const hidden = filtering ? hiddenCodes(plan) : [];
+const e = d.essentials;
+const filterQuery = filtering ? `?solo=${ESSENTIAL_FILTER}` : '';
+const dayHref = `${base}/dia/${plan.date}`;
+const places = Object.values(plan.locations);
+const unassigned = plan.shots.filter((shot) => !shot.location_id).length;
+const pending = plan.shots.filter((shot) => shot.shoot_status === 'pending').length;
+const lead = plan.sun ? plan.locations[plan.sun.location_id] : null;
+const leadTz = lead?.timezone ?? plan.timezone;
+const SEVERITY_ICON = { error: OctagonAlert, warn: TriangleAlert, note: Info } as const;
+const SEVERITY_TONE = { error: 'text-destructive', warn: 'text-warn', note: 'text-fg-muted' } as const;
+const LEVEL_TONE = { ok: 'text-ok', caution: 'text-warn', warn: 'text-destructive' } as const;
+const BAND_COLOR = {
+  night: 'var(--sun-night)',
+  day: 'var(--sun-day)',
+  blue: 'var(--sun-blue)',
+  golden: 'var(--sun-golden)',
+  raking: 'var(--sun-raking)',
+} as const;
+const statusText: Record<string, string> = {
+  no_coordinates: t.weather.status.noCoordinates,
+  no_forecast_yet: fmt(t.weather.status.noForecastYet, { days: 16 }),
+  past: t.weather.status.past,
+  offline: t.weather.status.offline,
+  unavailable: t.weather.status.unavailable,
+};
+const anyWeather = places.some((p) => p.weather?.status === 'ok');
+// Places with a forecast get a row each; the rest are grouped by why there is none, so an offline
+// instance says it once instead of once per place.
+type WeatherRow =
+  | { kind: 'ok'; place: (typeof places)[number]; summary: WeatherSummary; level: WeatherLevel; sky: SkyKind | null }
+  | { kind: 'status'; status: string; names: string[] };
+const weatherRows: WeatherRow[] = [];
+for (const place of places) {
+  const block = place.weather;
+  if (block?.status === 'ok' && block.day) {
+    weatherRows.push({
+      kind: 'ok',
+      place,
+      summary: block.day.summary,
+      level: block.day.level,
+      sky: skyKind(block.day.summary.weather_code),
+    });
+    continue;
+  }
+  const status = block?.status ?? 'unavailable';
+  const group = weatherRows.find((r) => r.kind === 'status' && r.status === status);
+  if (group && group.kind === 'status') group.names.push(place.name);
+  else weatherRows.push({ kind: 'status', status, names: [place.name] });
+}
+---
+
+<div class="flex w-full flex-col gap-5">
+  <div class="grid gap-5 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div class="flex min-w-0 flex-col gap-4">
+      <header class="pt-1">
+        <h1 class="font-display text-3xl">{d.title}</h1>
+        <p class="text-fg-muted mt-1 text-sm">
+          {noShootDates ? `${d.todayPrefix} · ` : ''}{formatLongDay(locale, plan.date)}
+          {
+            plan.sun?.sunrise && plan.sun.sunset
+              ? ` · ${fmt(d.sunLine, {
+                  rise: formatClock(locale, plan.sun.sunrise, leadTz),
+                  set: formatClock(locale, plan.sun.sunset, leadTz),
+                })}`
+              : ` · ${d.sunUnknown}`
+          }
+          {
+            plan.status !== 'no_shots' &&
+              ` · ${
+                filtering
+                  ? fmt(e.filtered, { shown: shown.length, total: plan.shots.length })
+                  : `${plural(locale, dl.shotsOfDay, plan.shots.length)} ${places.length > 0 ? fmt(d.inPlaces, { places: plural(locale, dl.placesOfDay, places.length) }) : ''}`.trim()
+              }`
+          }
+        </p>
+        {
+          plan.status !== 'no_shots' && (pending > 0 || unassigned > 0) && (
+            <ul aria-label={dl.summaryTitle} class="data-mono text-fg-muted mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              <li>{plural(locale, dl.pendingOfDay, pending)}</li>
+              {unassigned > 0 && <li class="text-warn">{plural(locale, dl.unassignedOfDay, unassigned)}</li>}
+            </ul>
+          )
+        }
+      </header>
+      {
+        essentials.total > 0 && (
+          <nav aria-label={e.filterLabel} class="flex flex-wrap gap-2">
+            <a
+              href={dayHref}
+              aria-current={filtering ? undefined : 'true'}
+              class:list={[
+                'inline-flex min-h-9 items-center gap-2 rounded-md border px-3 text-sm',
+                filtering ? 'border-control-border text-fg-muted hover:bg-surface-2' : 'border-fg bg-surface-2 text-fg font-medium',
+              ]}
+            >
+              {e.filterAll}
+              <span class="data-mono text-xs">{plan.shots.length}</span>
+            </a>
+            <a
+              href={`${dayHref}?solo=${ESSENTIAL_FILTER}`}
+              aria-current={filtering ? 'true' : undefined}
+              class:list={[
+                'inline-flex min-h-9 items-center gap-2 rounded-md border px-3 text-sm',
+                filtering ? 'border-fg bg-surface-2 text-fg font-medium' : 'border-control-border text-fg-muted hover:bg-surface-2',
+              ]}
+            >
+              <Flag className="size-3.5" aria-hidden="true" />
+              {e.filterEssential}
+              <span class="data-mono text-xs">{essentials.total}</span>
+            </a>
+          </nav>
+        )
+      }
+
+      {
+        noShootDates && (
+          <p class="text-fg-muted flex items-start gap-2 text-sm">
+            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span><strong class="text-fg">{d.noDatesTitle}.</strong> {d.noDatesBody}</span>
+          </p>
+        )
+      }
+
+      {
+        plan.dates.length > 0 && (
+          <nav aria-label={d.chipsLabel} class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+            {plan.dates.map((chip) => (
+              <a
+                href={`${base}/dia/${chip.date}${filterQuery}`}
+                aria-current={chip.date === plan.date ? 'page' : undefined}
+                class:list={[
+                  'flex min-h-11 shrink-0 flex-col justify-center rounded-md border px-3 py-1 text-sm',
+                  chip.date === plan.date
+                    ? 'border-accent bg-accent-soft text-fg'
+                    : 'border-control-border text-fg-muted hover:bg-surface-2',
+                ]}
+              >
+                <span>{formatDate(locale, chip.date)}</span>
+                {chip.shots > 0 && (
+                  <span class="data-mono text-[0.625rem]">{fmt(d.chipShots, { n: chip.shots })}</span>
+                )}
+              </a>
+            ))}
+          </nav>
+        )
+      }
+
+      {
+        lead?.sun && (
+          <div>
+            <div
+              class="relative h-2 w-full overflow-hidden rounded-full"
+              role="img"
+              aria-label={fmt(d.bandLabel, { place: lead.name })}
+            >
+              {bandsOf(lead).map((band) => (
+                <span
+                  class="absolute top-0 h-full"
+                  style={`left:${band.left}%;width:${band.width}%;background:${BAND_COLOR[band.kind]}`}
+                />
+              ))}
+            </div>
+            <p class="text-fg-muted mt-2 text-xs">{d.proposalNote}</p>
+          </div>
+        )
+      }
+    </div>
+
+    <div class="flex min-w-0 flex-col gap-4 self-start">
+      {
+        essentials.total > 0 && (
+          <section aria-label={e.title} class="border-border bg-surface rounded-lg border p-4">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 class="flex items-center gap-2 text-sm">
+                <Flag className="size-4" aria-hidden="true" />
+                {e.title}
+              </h2>
+              <p class="font-display text-xl">{fmt(e.progress, { shot: essentials.shot, total: essentials.total })}</p>
+            </div>
+            <div
+              role="progressbar"
+              aria-label={e.barLabel}
+              aria-valuemin="0"
+              aria-valuemax={essentials.total}
+              aria-valuenow={essentials.shot}
+              class="bg-surface-2 mt-3 h-1.5 w-full overflow-hidden rounded-full"
+            >
+              <div class="bg-ok h-full rounded-full" style={`width:${essentials.percent}%`} />
+            </div>
+            <p class="text-fg-muted mt-3 text-xs">
+              {essentials.pending.length === 0
+                ? e.allDone
+                : plural(locale, e.left, essentials.pending.length, { codes: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(essentials.pending) })}
+              {essentials.lightEnds &&
+                ` ${fmt(e.light, { code: essentials.lightEnds.code, time: formatClock(locale, essentials.lightEnds.at, essentials.lightEnds.tz) })}`}
+            </p>
+          </section>
+        )
+      }
+    <section aria-label={d.weatherTitle} class="border-border bg-surface min-w-0 self-start rounded-lg border p-4">
+      <h2 class="label-mono">{d.weatherTitle}</h2>
+      {
+        places.length === 0 ? (
+          <p class="text-fg-muted mt-2 text-sm">{d.weatherNoPlaces}</p>
+        ) : (
+          <ul class="mt-2 flex flex-col gap-2">
+            {weatherRows.map((row) =>
+              row.kind === 'ok' ? (
+                <li class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-sm">
+                  <span class="font-medium">{row.place.name}</span>
+                  <span class="data-mono text-fg-muted flex flex-wrap items-center gap-x-3 text-xs">
+                    {row.sky && <span>{(t.weather.sky as Record<string, string>)[row.sky]}</span>}
+                    <span>
+                      {formatTemp(locale, row.summary.temp_min_c)} – {formatTemp(locale, row.summary.temp_max_c)}
+                    </span>
+                    <span>{fmt(d.rain, { p: formatPercent(locale, row.summary.precip_prob_pct) })}</span>
+                    <span class={`inline-flex items-center gap-1 ${LEVEL_TONE[row.level]}`}>
+                      {row.level === 'ok' ? <Check className="size-3.5" aria-hidden="true" /> : <TriangleAlert className="size-3.5" aria-hidden="true" />}
+                      {t.weather.level[row.level]}
+                    </span>
+                  </span>
+                </li>
+              ) : (
+                <li class="text-fg-muted flex items-start gap-1.5 text-xs">
+                  {row.status === 'no_coordinates' ? (
+                    <MapPinOff className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <CloudOff className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
+                    {/* More than three places: a count, not a wall of names (QA 2026-11-23). */}
+                    <span class="text-fg">
+                      {`${
+                        row.names.length > 3
+                          ? plural(locale, d.weatherPlaces, row.names.length)
+                          : row.names.join(', ')
+                      }.`}
+                    </span>{' '}
+                    {statusText[row.status] ?? t.weather.status.unavailable}
+                    {row.status === 'no_coordinates' && (
+                      <>
+                        {' '}
+                        <a href={`${base}/sitios`} class="text-accent underline-offset-2 hover:underline">
+                          {d.weatherToSites}
+                        </a>
+                      </>
+                    )}
+                  </span>
+                </li>
+              ),
+            )}
+          </ul>
+        )
+      }
+      {
+        anyWeather && (
+          <p class="text-fg-muted mt-3 text-xs">
+            {t.weather.disclaimer} {t.weather.attributionPrefix}{' '}
+            <a href="https://open-meteo.com/" rel="noopener" class="underline">Open-Meteo.com</a>{' '}
+            {t.weather.attributionSuffix}
+          </p>
+        )
+      }
+      <p class="text-fg-muted mt-2 flex items-center gap-1.5 text-xs">
+        <Waves className="size-3.5 shrink-0" aria-hidden="true" />
+        {d.tide}
+      </p>
+    </section>
+    </div>
+  </div>
+
+  <div class="grid items-start gap-5 @5xl:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)]">
+    <div class="@container min-w-0">
+      {
+        plan.status === 'no_shots' ? (
+          <StateBox title={d.emptyTitle} body={d.emptyBody} />
+        ) : (
+          <div class="flex flex-col gap-3">
+            <div class="border-border bg-surface divide-border divide-y overflow-hidden rounded-lg border">
+              {groups.map((group) => {
+                const clock = group.at ? formatClock(locale, group.at, group.tz) : null;
+                const name = group.kind === 'blue' || group.kind === 'golden' || group.kind === 'night' ? d.light[group.kind] : group.kind === 'daylight' ? d.light.daylight : d.light.none;
+                return (
+                  <section
+                    aria-label={clock ? `${clock} · ${name}` : name}
+                    class="grid gap-x-6 gap-y-2 px-4 py-4 @2xl:grid-cols-[7.5rem_minmax(0,1fr)]"
+                  >
+                    <header class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 @2xl:block">
+                      {clock && <p class="data-mono text-base leading-6">{clock}</p>}
+                      <p class="text-fg-muted text-xs leading-5">{name}</p>
+                      {clock && <p class="label-mono text-[0.5625rem]">{d.proposed}</p>}
+                    </header>
+                    <ul class="flex min-w-0 flex-col gap-4">
+                      {group.shots.map((shot) => {
+                        const done = shot.shoot_status === 'shot';
+                        const wx = shot.weather;
+                        const title = shot.what || shot.site;
+                        const range = proposedRange(locale, shot, plan);
+                        const place = shot.location_id ? plan.locations[shot.location_id] : null;
+                        const sheet = `${base}/planos/${encodeURIComponent(shot.code)}`;
+                        return (
+                          <li class="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-3 gap-y-2 @2xl:grid-cols-[3.75rem_minmax(0,1fr)_auto] @2xl:gap-x-4">
+                            <a href={sheet} tabindex="-1" aria-hidden="true" class="block h-10 w-[3.75rem] overflow-hidden rounded-sm">
+                              <FrameBox src={frames[shot.code] ? assetUrl(frames[shot.code] as string, 320) : null} code={shot.code} />
+                            </a>
+                            <div class="min-w-0">
+                              <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <a href={sheet} class="data-mono text-accent text-sm leading-5 hover:underline">{shot.code}</a>
+                                {shot.essential && (
+                                  <span class="border-control-border text-fg inline-flex items-center gap-1 rounded-md border px-2 py-px text-[0.6875rem] font-medium">
+                                    <Flag className="size-3 shrink-0" aria-hidden="true" />
+                                    {e.marker}
+                                  </span>
+                                )}
+                              </p>
+                              <a href={sheet} class="block text-sm leading-6 hover:underline">{title}</a>
+                              <p class="text-fg-muted data-mono mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                                {place ? (
+                                  <span class="inline-flex min-w-0 items-center gap-1.5">
+                                    <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+                                    <a href={`${base}/sitios/${encodeURIComponent(place.id)}`} class="min-w-0 truncate hover:underline">{place.name}</a>
+                                  </span>
+                                ) : (
+                                  <span class="text-warn inline-flex items-center gap-1.5">
+                                    <MapPinOff className="size-3.5 shrink-0" aria-hidden="true" />
+                                    {dl.noSiteGroup}
+                                  </span>
+                                )}
+                                {place && place.lat == null && (
+                                  <span class="text-warn inline-flex items-center gap-1.5">
+                                    <MapPinOff className="size-3.5 shrink-0" aria-hidden="true" />
+                                    {t.sites.noCoords}
+                                  </span>
+                                )}
+                                {range && (
+                                  <span class="inline-flex items-center gap-1.5">
+                                    <Sun className="size-3.5 shrink-0" aria-hidden="true" />
+                                    {range}
+                                  </span>
+                                )}
+                              </p>
+                            {shot.photo && (
+                              <p class="text-fg-muted data-mono mt-0.5 text-[0.6875rem]">
+                                {photoRows(shot.photo, {
+                                  orientation: t.shot.orientation,
+                                  takes: t.shot.takesTarget,
+                                  delivery: t.shot.deliveryTarget,
+                                  orientations: t.enums.orientation,
+                                  targets: t.enums.deliveryTarget,
+                                }).map(([, value]) => value).join(' · ')}
+                              </p>
+                            )}
+                            {shot.reality.note && shot.reality.status !== 'safe' && (
+                              <p class="text-fg-muted text-xs">{shot.reality.note}</p>
+                            )}
+                            {shot.permits.length > 0 && (
+                              <div class="mt-1 flex flex-wrap gap-1.5">
+                                {shot.permits.map((permit) => (
+                                  <span class="border-info text-info inline-flex max-w-full items-start gap-1.5 rounded-2xl border px-2.5 py-0.5 text-[0.6875rem]">
+                                    <KeyRound className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                                    <span class="min-w-0 break-words">
+                                      {fmt(d.permit, {
+                                        entity: permit.entity,
+                                        status: enumLabel(t.enums.permitStatus, permit.status),
+                                      })}
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {shot.tide && (
+                              <p class="text-warn mt-1 flex items-center gap-1.5 text-xs">
+                                <Waves className="size-3.5 shrink-0" aria-hidden="true" />
+                                {d.tide} · {fmt(d.tideAsks, { condition: shot.tide.condition })}
+                              </p>
+                            )}
+                            {shot.tide_forecast?.status === 'ok' && shot.tide_forecast.next && (
+                              <p class="text-fg-muted mt-1 flex items-center gap-1.5 text-xs">
+                                <Waves className="size-3.5 shrink-0" aria-hidden="true" />
+                                {fmt(d.tideNow, {
+                                  state: shot.tide_forecast.state === 'rising' ? d.tideRising : d.tideFalling,
+                                  height: shot.tide_forecast.height_m ?? '',
+                                  kind: shot.tide_forecast.next.type === 'high' ? d.tideHigh : d.tideLow,
+                                  time: `${shot.tide_forecast.next.time} ${shot.tide_forecast.next.tz}`,
+                                  station: shot.tide_forecast.station?.name ?? '',
+                                })}
+                              </p>
+                            )}
+                            {wx && wx.level !== 'ok' && (
+                              <p class={`mt-1 flex items-center gap-1.5 text-xs ${LEVEL_TONE[wx.level]}`}>
+                                <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                                {t.weather.level[wx.level]}
+                              </p>
+                            )}
+                            {shot.gear && shot.gear.length > 0 && (
+                              <p class="text-fg-muted mt-1 flex items-start gap-1.5 text-xs">
+                                <Backpack className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                                <span class="min-w-0">
+                                  <span class="label-mono mr-1">{t.gear.dayPlan.gearLine}</span>
+                                  {shot.gear.map((piece, index) => (
+                                    <>
+                                      {index > 0 && ' · '}
+                                      <span class:list={[(piece.status === 'in_repair' || piece.status === 'lost' || piece.status === 'retired') && 'text-destructive']}>
+                                        {piece.name}
+                                        {piece.status !== 'ready' && piece.status !== 'needs_attention' && ` (${t.gear.status[piece.status as keyof typeof t.gear.status] ?? piece.status})`}
+                                      </span>
+                                    </>
+                                  ))}
+                                </span>
+                              </p>
+                            )}
+                            {shot.scope === 'open' && (
+                              <p class="text-fg-muted mt-1 text-[0.6875rem]">{d.scope.open}</p>
+                            )}
+                            </div>
+                            <div class="col-span-2 flex flex-wrap items-start gap-1.5 @2xl:col-span-1 @2xl:flex-col @2xl:items-end">
+                              {shot.reality.status !== 'safe' && (
+                                <RealityBadge status={shot.reality.status} label={enumLabel(t.enums.reality, shot.reality.status)} />
+                              )}
+                              {done && (
+                                <span class="border-ok text-ok inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[0.6875rem] tracking-[1.5px] whitespace-nowrap uppercase">
+                                  <Check className="size-3.5" aria-hidden="true" />
+                                  {d.done}
+                                </span>
+                              )}
+                              {!done && canImport && (
+                                <MarkShot client:load slug={slug} code={shot.code} copy={{ dayPlan: t.dayPlan, errors: t.errors }} />
+                              )}
+                              {!shot.location_id && canImport && (
+                                <button
+                                  type="button"
+                                  data-assign-site={shot.code}
+                                  aria-label={fmt(t.sitesEdit.assign.actionLabel, { code: shot.code })}
+                                  class="border-control-border hover:bg-surface-2 focus-visible:ring-accent inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[0.8125rem] outline-none focus-visible:ring-2"
+                                >
+                                  <MapPin className="size-3.5" aria-hidden="true" />
+                                  {t.sitesEdit.assign.action}
+                                </button>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
+            {filtering && hidden.length > 0 && (
+              <p class="text-fg-muted flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
+                <span class="inline-flex items-center gap-2">
+                  <EyeOff className="size-4 shrink-0" aria-hidden="true" />
+                  {plural(locale, e.hidden, hidden.length, { codes: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(hidden) })}
+                </span>
+                <a href={dayHref} class="border-control-border text-fg hover:bg-surface-2 inline-flex min-h-9 items-center rounded-md px-3">{e.showAll}</a>
+              </p>
+            )}
+          </div>
+        )
+      }
+    </div>
+
+    <aside aria-label={dl.sidebarLabel} class="flex min-w-0 flex-col gap-5">
+      <section class="border-border bg-surface rounded-lg border p-4" aria-label={d.conflictsTitle}>
+        <h2 class="label-mono">{d.conflictsTitle}</h2>
+        {
+          plan.conflicts.length === 0 ? (
+            <p class="text-ok mt-2 flex items-center gap-2 text-sm">
+              <Check className="size-4" aria-hidden="true" />
+              {d.conflictsNone}
+            </p>
+          ) : (
+            <ul class="mt-2 flex flex-col gap-2.5">
+              {plan.conflicts.map((conflict) => {
+                const Icon = SEVERITY_ICON[conflict.severity];
+                return (
+                  <li class="flex items-start gap-2 text-sm">
+                    <Icon className={`mt-0.5 size-4 shrink-0 ${SEVERITY_TONE[conflict.severity]}`} aria-hidden="true" />
+                    <span>
+                      <span class={`label-mono mr-1.5 text-[0.625rem] ${SEVERITY_TONE[conflict.severity]}`}>
+                        {d.severity[conflict.severity]}
+                      </span>
+                      {conflictText({ kinds: d.conflict, window: d.window, status: conflictStatus, locale }, conflict)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )
+        }
+      </section>
+
+      {
+        gearLines.length > 0 && (
+          <section class="border-border bg-surface rounded-lg border p-4" aria-label={t.gear.dayPlan.beforeLeavingTitle}>
+            <h2 class="label-mono">{t.gear.dayPlan.beforeLeavingTitle}</h2>
+            <ul class="mt-3 flex flex-col gap-2 text-sm">
+              {gearLines.map((line) => (
+                <li class="flex items-start gap-3">
+                  <span class="border-control-border mt-0.5 size-4 shrink-0 rounded-sm border" aria-hidden="true" />
+                  {checklistText(t.gear.check, line)}
+                </li>
+              ))}
+            </ul>
+            <p class="text-fg-muted mt-3 text-xs">{t.gear.dayPlan.beforeLeavingNote}</p>
+          </section>
+        )
+      }
+
+      {
+        (plan.people.length > 0 || plan.permits.length > 0) && (
+          <section class="border-border bg-surface grid gap-4 rounded-lg border p-4">
+            {plan.permits.length > 0 && (
+              <div>
+                <h2 class="label-mono">{d.permitsTitle}</h2>
+                <ul class="mt-2 flex flex-col gap-1.5 text-sm">
+                  {plan.permits.map((permit) => (
+                    <li>
+                      <span class="font-medium">{permit.entity}</span> · {enumLabel(t.enums.permitStatus, permit.status)}
+                      <span class="data-mono text-fg-muted block text-xs">{fmt(d.shotsOf, { codes: permit.shots.join(', ') })}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {plan.people.length > 0 && (
+              <div>
+                <h2 class="label-mono">{d.peopleTitle}</h2>
+                <ul class="mt-2 flex flex-col gap-1.5 text-sm">
+                  {plan.people.map((person) => (
+                    <li>
+                      <span class="font-medium">{person.name}</span>
+                      <span class="data-mono text-fg-muted block text-xs">{fmt(d.shotsOf, { codes: person.shots.join(', ') })}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        )
+      }
+
+      <ProgressImport client:load slug={slug} projectId={projectId} canImport={canImport} copy={{ dayPlan: t.dayPlan, errors: t.errors }} />
+    </aside>
+  </div>
+
+  {
+    canImport && unassigned > 0 && (
+      <AssignSite client:load slug={slug} sites={sites} copy={{ sitesEdit: t.sitesEdit, common: t.common, errors: t.errors }} />
+    )
+  }
+</div>

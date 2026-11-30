@@ -1,0 +1,579 @@
+{
+  "format": "lightwake/2",
+  "template": {
+    "id": "videoclip",
+    "kind": "video",
+    "name": "Videoclip",
+    "description": "Imagen al servicio de una canción: introducción, estrofas, estribillo, puente y final.",
+    "language": "es",
+    "duration_hint_s": 210.0
+  },
+  "project": {
+    "title": "Videoclip",
+    "kind": "video",
+    "language": "es",
+    "target_duration_s": 210.0
+  },
+  "brief": {
+    "piece_type": "Videoclip",
+    "deliverables": [
+      {
+        "name": "Versión principal",
+        "format": "MP4 · 1080p",
+        "duration_s": 210.0,
+        "orientation": "landscape"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "order": 1,
+      "name": "Introducción",
+      "subtitle": "Atmósfera antes de la voz",
+      "start_s": 0
+    },
+    {
+      "order": 2,
+      "name": "Estrofa 1",
+      "subtitle": "Presentar el mundo de la canción",
+      "start_s": 34.5
+    },
+    {
+      "order": 3,
+      "name": "Estribillo",
+      "subtitle": "La imagen que se recuerda",
+      "start_s": 72.0
+    },
+    {
+      "order": 4,
+      "name": "Estrofa 2",
+      "subtitle": "Giro del mundo ya conocido",
+      "start_s": 100.0
+    },
+    {
+      "order": 5,
+      "name": "Puente",
+      "subtitle": "El momento de calma o de ruptura",
+      "start_s": 135.5
+    },
+    {
+      "order": 6,
+      "name": "Estribillo final",
+      "subtitle": "La imagen principal, con todo",
+      "start_s": 173.0
+    }
+  ],
+  "shots": [
+    {
+      "code": "1.1",
+      "start_s": 0,
+      "end_s": 10.0,
+      "what": "El espacio de la canción, vacío, con una luz muy marcada",
+      "site": "Exterior o nave, el escenario principal",
+      "camera": "24 mm, trípode",
+      "light": "luz dura de contraluz",
+      "when": "atardecer",
+      "sound": "sin voz: solo ambiente y la canción",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.2",
+      "start_s": 10.0,
+      "end_s": 15.0,
+      "what": "Un objeto del intérprete en primer plano, con profundidad",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz lateral dura",
+      "when": "atardecer",
+      "sound": "sonido de apoyo sincronizado al tempo",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.3",
+      "start_s": 15.0,
+      "end_s": 23.0,
+      "what": "El intérprete cruza el espacio hacia cámara",
+      "site": "Mismo lugar",
+      "camera": "24 mm, estabilizador",
+      "light": "luz de contraluz",
+      "when": "atardecer",
+      "sound": "pasos al ritmo del compás",
+      "shot_size": "wide",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "1.4",
+      "start_s": 23.0,
+      "end_s": 29.5,
+      "what": "Su cara, quieta, antes de que entre la voz",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz dura lateral",
+      "when": "atardecer",
+      "sound": "respiración antes de cantar",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.5",
+      "start_s": 29.5,
+      "end_s": 34.5,
+      "what": "Manos o instrumento: el primer gesto de la música",
+      "site": "Mismo lugar",
+      "camera": "100 mm, trípode",
+      "light": "luz lateral",
+      "when": "atardecer",
+      "sound": "el sonido real del instrumento",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.1",
+      "start_s": 34.5,
+      "end_s": 42.5,
+      "what": "El intérprete canta mirando a cámara",
+      "site": "Mismo lugar",
+      "camera": "35 mm, a mano",
+      "light": "luz cálida lateral",
+      "when": "atardecer",
+      "sound": "playback a su voz real",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "2.2",
+      "start_s": 42.5,
+      "end_s": 49.0,
+      "what": "Primer plano de la voz: labios, mirada, gesto",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz suave frontal",
+      "when": "atardecer",
+      "sound": "playback cercano",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.3",
+      "start_s": 49.0,
+      "end_s": 59.0,
+      "what": "Cámara en órbita alrededor del intérprete",
+      "site": "Mismo lugar",
+      "camera": "24 mm, estabilizador",
+      "light": "contraluz",
+      "when": "atardecer",
+      "sound": "playback con ambiente",
+      "shot_size": "wide",
+      "movement": "orbit",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "2.4",
+      "start_s": 59.0,
+      "end_s": 64.0,
+      "what": "Un elemento de la letra hecho imagen",
+      "site": "Mismo lugar",
+      "camera": "50 mm, a mano",
+      "light": "luz lateral",
+      "when": "atardecer",
+      "sound": "sonido de apoyo",
+      "shot_size": "detail",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "2.5",
+      "start_s": 64.0,
+      "end_s": 72.0,
+      "what": "Camina por el espacio, la letra en movimiento",
+      "site": "Mismo lugar",
+      "camera": "35 mm, estabilizador",
+      "light": "luz de contraluz",
+      "when": "atardecer",
+      "sound": "playback con pasos",
+      "shot_size": "full",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "3.1",
+      "start_s": 72.0,
+      "end_s": 78.5,
+      "what": "Plano amplio con todo el grupo o el espacio lleno de energía",
+      "site": "Mismo lugar, con más luz",
+      "camera": "24 mm, trípode",
+      "light": "luz de color fuerte",
+      "when": "atardecer o noche",
+      "sound": "playback a todo volumen",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.2",
+      "start_s": 78.5,
+      "end_s": 83.5,
+      "what": "El intérprete canta con todo, la cámara se mueve con él",
+      "site": "Mismo lugar",
+      "camera": "35 mm, a mano",
+      "light": "luz de color",
+      "when": "noche",
+      "sound": "playback",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "3.3",
+      "start_s": 83.5,
+      "end_s": 88.5,
+      "what": "Cara y emoción en el punto más alto de la canción",
+      "site": "Mismo lugar",
+      "camera": "50 mm, a mano",
+      "light": "luz intensa",
+      "when": "noche",
+      "sound": "playback",
+      "shot_size": "close_up",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "3.4",
+      "start_s": 88.5,
+      "end_s": 92.0,
+      "what": "Un elemento visual que se repite en cada estribillo",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz de color",
+      "when": "noche",
+      "sound": "sonido de apoyo marcado",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.5",
+      "start_s": 92.0,
+      "end_s": 100.0,
+      "what": "Plano alto con el espacio entero iluminado",
+      "site": "Exterior (comprueba si se puede volar)",
+      "camera": "dron 24 mm, subida",
+      "light": "luz de noche con focos",
+      "when": "noche",
+      "sound": "playback y ambiente",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "drone",
+      "is_example": true
+    },
+    {
+      "code": "4.1",
+      "start_s": 100.0,
+      "end_s": 108.0,
+      "what": "Otro rincón del mismo mundo, con otro color",
+      "site": "Segundo rincón del escenario",
+      "camera": "50 mm, trípode",
+      "light": "luz cálida",
+      "when": "noche",
+      "sound": "playback",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.2",
+      "start_s": 108.0,
+      "end_s": 114.5,
+      "what": "El intérprete canta con otra emoción, más íntima",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz suave",
+      "when": "noche",
+      "sound": "playback",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.3",
+      "start_s": 114.5,
+      "end_s": 122.5,
+      "what": "Giro lento por el espacio mostrando algo nuevo",
+      "site": "Mismo lugar",
+      "camera": "35 mm, trípode",
+      "light": "luz de color",
+      "when": "noche",
+      "sound": "playback y ambiente",
+      "shot_size": "wide",
+      "movement": "pan",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.4",
+      "start_s": 122.5,
+      "end_s": 127.5,
+      "what": "Un objeto cambia de lugar, avanza la historia",
+      "site": "Mismo lugar",
+      "camera": "50 mm, a mano",
+      "light": "luz lateral",
+      "when": "noche",
+      "sound": "sonido de apoyo",
+      "shot_size": "detail",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "4.5",
+      "start_s": 127.5,
+      "end_s": 135.5,
+      "what": "El intérprete interactúa con un compañero o con el espacio",
+      "site": "Mismo lugar",
+      "camera": "35 mm, a mano",
+      "light": "luz de color",
+      "when": "noche",
+      "sound": "playback y movimiento",
+      "shot_size": "full",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "5.1",
+      "start_s": 135.5,
+      "end_s": 145.5,
+      "what": "Plano muy abierto y quieto: la música baja y la imagen respira",
+      "site": "Exterior o interior amplio",
+      "camera": "24 mm, trípode",
+      "light": "luz de noche suave",
+      "when": "noche",
+      "sound": "la canción más suave, ambiente real",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.2",
+      "start_s": 145.5,
+      "end_s": 153.5,
+      "what": "Una cara en silencio, ni canta ni habla",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz muy suave",
+      "when": "noche",
+      "sound": "respiración y música baja",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.3",
+      "start_s": 153.5,
+      "end_s": 160.0,
+      "what": "Manos, objeto o luz: un instante íntimo",
+      "site": "Mismo lugar",
+      "camera": "100 mm macro, trípode",
+      "light": "luz de vela o lámpara",
+      "when": "noche",
+      "sound": "sonido real muy cercano",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.4",
+      "start_s": 160.0,
+      "end_s": 166.5,
+      "what": "El espacio sin nadie, pero distinto al del principio",
+      "site": "Mismo lugar",
+      "camera": "35 mm, trípode",
+      "light": "luz azul",
+      "when": "noche",
+      "sound": "ambiente",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.5",
+      "start_s": 166.5,
+      "end_s": 173.0,
+      "what": "El intérprete vuelve a entrar en cuadro, despacio",
+      "site": "Mismo lugar",
+      "camera": "50 mm, trípode",
+      "light": "luz que sube de intensidad",
+      "when": "noche",
+      "sound": "la música vuelve a crecer",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "6.1",
+      "start_s": 173.0,
+      "end_s": 181.0,
+      "what": "Todo el espacio en movimiento, la cámara cruza entre la gente",
+      "site": "Escenario principal",
+      "camera": "24 mm, estabilizador",
+      "light": "luz de color intensa",
+      "when": "noche",
+      "sound": "playback a todo volumen",
+      "shot_size": "wide",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "6.2",
+      "start_s": 181.0,
+      "end_s": 187.5,
+      "what": "El intérprete canta el último estribillo, ya sin contenerse",
+      "site": "Mismo lugar",
+      "camera": "50 mm, a mano",
+      "light": "luz de color",
+      "when": "noche",
+      "sound": "playback",
+      "shot_size": "close_up",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "6.3",
+      "start_s": 187.5,
+      "end_s": 192.5,
+      "what": "El objeto o la imagen que resume el videoclip",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz lateral de color",
+      "when": "noche",
+      "sound": "sonido de apoyo marcado",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "6.4",
+      "start_s": 192.5,
+      "end_s": 202.5,
+      "what": "El plano más amplio del videoclip, con toda la energía",
+      "site": "Exterior (comprueba si se puede volar)",
+      "camera": "dron 24 mm, subida rápida",
+      "light": "luz de noche con focos",
+      "when": "noche",
+      "sound": "playback y ambiente",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "drone",
+      "is_example": true
+    },
+    {
+      "code": "6.5",
+      "start_s": 202.5,
+      "end_s": 210.0,
+      "what": "Último plano: el intérprete sale de cuadro y deja el espacio vacío",
+      "site": "Mismo lugar",
+      "camera": "50 mm, trípode",
+      "light": "luz que se apaga",
+      "when": "noche",
+      "sound": "la canción termina; queda ambiente",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    }
+  ],
+  "voice_blocks": [],
+  "documents": [
+    {
+      "kind": "vision",
+      "title": "Visión de director",
+      "body_md": "## La emoción final\nCuando acabe, ¿qué quiero que se quede dentro de quien lo ha visto? Nombra una emoción concreta, no un tema.\n\n## La idea, en una línea\nResume de qué va en una sola frase. Si no te cabe, aún no la tienes.\n\n## Lo que se queda fuera\nElegir es dirigir. Anota qué dejas fuera aunque te guste.\n",
+      "order": 1
+    },
+    {
+      "kind": "note",
+      "title": "Criterios del director",
+      "body_md": "Criterios para quien te ayude (persona o asistente). Edítalos a tu manera.\n\n- Corta a ritmo: los cambios de plano caen en el compás, no en cualquier sitio.\n- Repite una imagen en cada estribillo para que se quede en la memoria.\n- El puente es el momento de respirar: menos planos, más silencio.\n- Graba cada plano con y sin playback, para tener sonido real de apoyo.\n- Cuida la continuidad de vestuario y luz entre tomas.",
+      "order": 2
+    }
+  ],
+  "checklists": [
+    {
+      "list": "before_leaving",
+      "text": "Canción final en el móvil y en un altavoz del rodaje"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Cuaderno de planos con el tempo y los compases"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Baterías y tarjetas de sobra: se repiten muchas tomas"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Autorizaciones de imagen de quienes salen"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Luces, filtros de color y alargadores"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Vestuario y utilería del intérprete"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Dron y comprobación de si se puede volar"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Un ensayo corto antes de rodar cada plano"
+    },
+    {
+      "list": "sounds",
+      "text": "Sonidos reales de apoyo para el montaje: golpes, roces, pasos"
+    },
+    {
+      "list": "sounds",
+      "text": "Ambiente del escenario en silencio"
+    },
+    {
+      "list": "sounds",
+      "text": "Aplausos o voces de ambiente, si hay gente"
+    }
+  ]
+}

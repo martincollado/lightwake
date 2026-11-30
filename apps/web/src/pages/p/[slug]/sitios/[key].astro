@@ -1,0 +1,281 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E11 · Location sheet: coordinates, access, public or private, the sun of a day by hour (with a
+// date selector), the tide of that day (IHM table prediction, or «compruébalo»), the shots that use
+// it, a mini map and the forecast card.
+import { Camera, Map as MapIcon, MapPinOff, Moon, Search, Sun, SunMedium, Sunrise, Sunset } from 'lucide-react';
+import SiteSheetThreads from '../../../../components/collab/SheetThreads';
+import DeleteRows from '../../../../components/islands/DeleteRows';
+import SiteEditButton from '../../../../components/islands/SiteEditButton';
+import SiteMiniMap from '../../../../components/islands/SiteMiniMap';
+import SiteShots from '../../../../components/islands/SiteShots';
+import SiteStatus from '../../../../components/islands/SiteStatus';
+import SunChart from '../../../../components/islands/SunChart';
+import TideCard from '../../../../components/islands/TideCard';
+import StateBox from '../../../../components/layout/StateBox.astro';
+import WeatherCard from '../../../../components/WeatherCard.astro';
+import Project from '../../../../layouts/Project.astro';
+import { assetUrl } from '../../../../lib/api.ts';
+import { formatCoords, todayIn } from '../../../../lib/format.ts';
+import { fmt } from '../../../../lib/i18n/index.ts';
+import { hasCoords } from '../../../../lib/mapGeo.ts';
+import { clockOf, formatTaken, SUN_TOKEN } from '../../../../lib/scouting.ts';
+import { load } from '../../../../lib/server-api.ts';
+import { loadDayWeather } from '../../../../lib/weather.ts';
+
+const { slug = '', key = '' } = Astro.params;
+const { t, api, locale, me } = Astro.locals;
+const base = `/p/${encodeURIComponent(slug)}`;
+const [{ data: doc, error: docError }, { data: location, error: locationError }] = await Promise.all([
+  load(() => api.project(slug)),
+  load(() => api.location(slug, key)),
+]);
+const located = location ? hasCoords(location) : false;
+const sun = location && located ? await load(() => api.locationSun(slug, location.id)) : null;
+const initialDate = sun?.data?.date ?? (location ? todayIn(location.timezone) : '');
+// The tide of the same day: a place with a port assigned has a tide even without coordinates.
+const tides = location ? await load(() => api.locationTides(slug, location.id, initialDate)) : null;
+// Forecast of the place for the next shoot day (today when none are set): the card says so.
+const dayWeather = location && located ? await loadDayWeather(api, slug, initialDate) : null;
+const weatherBlock = location ? (dayWeather?.blocks.get(location.name) ?? null) : null;
+const photos = location ? ((await load(() => api.locationScouting(location.id))).data ?? []) : [];
+const SUN_ICON = { night: Moon, blue: Sunrise, golden: Sunset, low: SunMedium, day: Sun } as const;
+const s = t.siteSheet;
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const copy = { siteSheet: s, sitesMap: t.sitesMap, common: t.common };
+const editCopy = { sitesEdit: t.sitesEdit, common: t.common, errors: t.errors, live: t.live };
+const shotsCopy = { sitesEdit: t.sitesEdit, siteSheet: s, enums: t.enums, common: t.common, errors: t.errors };
+// Every shot of the project with the places it is at, for the «add a shot» picker.
+const projectShots = (doc?.shots ?? []).map((shot) => ({
+  code: shot.code,
+  what: shot.what ?? '',
+  places: shot.locations,
+}));
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={docError ?? locationError}
+  active="sites"
+  title={location?.name ?? t.sites.title}
+  crumbs={[
+    { label: t.sites.title, href: `${base}/sitios` },
+    { label: location?.name ?? key },
+  ]}
+>
+  {
+    location && (
+      <a
+        slot="actions"
+        class="border-control-border hover:bg-surface-2 inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"
+        href={`${base}/sitios?sel=${encodeURIComponent(location.id)}`}
+      >
+        <MapIcon className="size-4" aria-hidden="true" />
+        {s.openInMap}
+      </a>
+    )
+  }
+  {
+    location && canEdit && (
+      <SiteEditButton
+        slot="actions"
+        client:load
+        slug={slug}
+        location={location}
+        copy={editCopy}
+      />
+    )
+  }
+  {
+    location && (
+      <DeleteRows
+        slot="actions"
+        client:only="react"
+        slug={slug}
+        kind="locations"
+        refs={[location.id]}
+        name={location.name}
+        redirect={`${base}/sitios`}
+        canEdit={canEdit}
+        copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
+      />
+    )
+  }
+  {
+    location && (
+      <div class="grid gap-8 @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        <div class="grid min-w-0 content-start gap-6">
+          {located ? (
+            <SiteMiniMap
+              client:only="react"
+              id={location.id}
+              name={location.name}
+              lat={location.lat as number}
+              lon={location.lon as number}
+              status={location.reality}
+              locale={locale}
+              copy={{ siteSheet: s, sitesMap: t.sitesMap }}
+            />
+          ) : (
+            <StateBox
+              title={s.noCoordsTitle}
+              body={s.noCoordsBody}
+              actionHref={canEdit ? `${base}/sitios` : undefined}
+              actionLabel={canEdit ? s.resolve : undefined}
+            />
+          )}
+          {located ? (
+            <SunChart
+              client:only="react"
+              slug={slug}
+              locationId={location.id}
+              timeZone={location.timezone}
+              locale={locale}
+              copy={copy}
+              initialDate={initialDate}
+              initialSun={sun?.data ?? null}
+            />
+          ) : (
+            <p class="text-fg-muted flex items-center gap-2 text-sm">
+              <MapPinOff className="text-warn size-4" aria-hidden="true" />
+              {s.sunNoCoords}
+            </p>
+          )}
+        </div>
+
+        {/* Below xl the columns stack: the sheet's identity comes first, then the map and the sun. */}
+        <div class="order-first min-w-0 space-y-6 @3xl:order-none">
+          <header class="space-y-2">
+            <p class="label-mono text-[0.6875rem]">{s.kicker}</p>
+            <h1 class="font-display text-3xl">{location.name}</h1>
+            <p class="data-mono text-fg-muted text-xs">
+              {located ? formatCoords(location.lat, location.lon) : t.sites.noCoords}
+              {` · ${location.timezone} · ${location.public ? s.publicAccess : s.privateAccess}`}
+            </p>
+            <SiteStatus client:load id={location.id} initial={location.reality} enums={t.enums} />
+            {!located && location.map_query ? (
+              <a
+                class="text-accent inline-flex items-center gap-1.5 text-sm hover:underline"
+                href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(location.map_query)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Search className="size-3.5" aria-hidden="true" />
+                {t.sites.openMap}
+              </a>
+            ) : null}
+          </header>
+
+          <section class="space-y-1">
+            <h2 class="label-mono text-[0.6875rem]">{s.access}</h2>
+            <p class="text-sm">{location.access ?? s.noAccess}</p>
+            {location.notes ? <p class="text-fg-muted text-sm">{location.notes}</p> : null}
+          </section>
+
+          {
+            me && (
+              <SiteSheetThreads
+                client:only="react"
+                slug={slug}
+                siteName={location.name}
+                copy={t.collab}
+                viewer={{ memberId: me.member_id ?? null, role: me.role }}
+                locale={locale}
+                fields={[
+                  { key: 'access', label: s.access, value: location.access },
+                  { key: 'notes', label: t.sitesEdit.fields.notes, value: location.notes },
+                  { key: 'map_query', label: t.sitesEdit.fields.mapQuery, value: location.map_query },
+                ]}
+              />
+            )
+          }
+
+          <TideCard
+            client:only="react"
+            slug={slug}
+            locationId={location.id}
+            timeZone={location.timezone}
+            locale={locale}
+            copy={{ siteTides: t.siteTides, siteSheet: s }}
+            initialDate={initialDate}
+            initial={tides?.data ?? null}
+          />
+
+          <div
+            data-slot="weather"
+            data-project={slug}
+            data-location-id={location.id}
+            data-lat={location.lat ?? undefined}
+            data-lon={location.lon ?? undefined}
+            data-timezone={location.timezone}
+            class="empty:hidden"
+          >
+            {
+              dayWeather && (
+                <WeatherCard
+                  block={weatherBlock}
+                  t={t}
+                  locale={locale}
+                  failed={dayWeather.failed}
+                  noShootDates={dayWeather.noShootDates}
+                  horizonDays={dayWeather.horizonDays}
+                />
+              )
+            }
+          </div>
+
+          <SiteShots
+            client:load
+            slug={slug}
+            locale={locale}
+            location={location}
+            projectShots={projectShots}
+            canEdit={canEdit}
+            copy={shotsCopy}
+          />
+
+          <section class="space-y-2">
+            <h2 class="label-mono text-[0.6875rem]">{s.scoutingHeading}</h2>
+            {
+              photos.length === 0 ? (
+                <div class="border-border text-fg-muted flex flex-col items-center gap-2 rounded-lg border border-dashed p-5 text-center text-sm">
+                  <Camera className="size-5" aria-hidden="true" />
+                  {s.scoutingEmpty}
+                </div>
+              ) : (
+                <ul class="grid grid-cols-2 gap-3">
+                  {photos.map((photo, i) => {
+                    const Icon = photo.sun ? SUN_ICON[photo.sun.kind] : null;
+                    return (
+                      <li class="space-y-1.5">
+                        <a href={`${base}/sitios/scouting`} class="bg-surface-2 block aspect-[3/2] overflow-hidden rounded-lg">
+                          <img
+                            src={assetUrl(photo.id, 640)}
+                            alt={fmt(t.scouting.photoAlt, { n: i + 1 })}
+                            loading="lazy"
+                            class="size-full object-cover"
+                          />
+                        </a>
+                        <p class="data-mono text-fg-muted text-xs">
+                          {formatTaken(locale, photo.taken.local) ?? t.scouting.sheet.unknownTime}
+                        </p>
+                        {photo.sun && Icon && (
+                          <p class={`flex items-center gap-1.5 text-xs ${SUN_TOKEN[photo.sun.kind]}`}>
+                            <Icon className="size-3.5" aria-hidden="true" />
+                            {t.scouting.sunKind[photo.sun.kind]}
+                            <span class="data-mono text-fg-muted">{clockOf(photo.sun.at)}</span>
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )
+            }
+          </section>
+        </div>
+      </div>
+    )
+  }
+</Project>

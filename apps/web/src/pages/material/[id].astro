@@ -1,0 +1,69 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E61 · Sheet of one piece (ADR-031). The page loads the piece (with its kits, shots, history,
+// papers and alerts), the papers of the workspace (the regime of a drone is crossed with them) and,
+// when the piece came from the catalogue, the maker's sheet to name as the source.
+import GearItemSheet from '../../components/islands/GearItemSheet';
+import StateBox from '../../components/layout/StateBox.astro';
+import App from '../../layouts/App.astro';
+import { MAINTENANCE_KINDS, type MaintenanceKind, maskNumber } from '../../lib/gear.ts';
+import { modelIdOfKey } from '../../lib/gearEnrich.ts';
+import { load } from '../../lib/server-api.ts';
+
+const { id = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const g = t.gear;
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+
+const { data: item, error } = await load(() => api.gearItem(id));
+// The sheet only ever shows a paper number masked: the full one stays on the papers page.
+const documents = ((await load(() => api.gearDocuments())).data ?? []).map((doc) => ({
+  ...doc,
+  number: maskNumber(doc.number),
+}));
+const catalog =
+  item?.catalog_key
+    ? ((await load(() => api.gearCatalog(item.model ?? item.name))).data ?? []).find(
+        (m) => m.key === item.catalog_key,
+      )
+    : undefined;
+
+// A piece added from an accepted sheet of this instance (`model:<id>`) can be checked for firmware.
+const modelId = modelIdOfKey(item?.catalog_key);
+const model = modelId ? (await load(() => api.gearModel(modelId))).data : null;
+
+const requested = Astro.url.searchParams.get('mantenimiento');
+const openMaintenance: MaintenanceKind | null =
+  canEdit && (MAINTENANCE_KINDS as readonly string[]).includes(requested ?? '')
+    ? (requested as MaintenanceKind)
+    : null;
+const today = new Date().toISOString().slice(0, 10);
+---
+
+<App
+  title={item?.name ?? g.title}
+  active="gear"
+  project={null}
+  crumbs={[{ label: g.breadcrumb, href: '/material' }, { label: item?.name ?? '…' }]}
+>
+  <Fragment slot="actions"><div id="gear-actions" class="flex flex-wrap items-center gap-2"></div></Fragment>
+
+  {
+    error || !item ? (
+      <StateBox error={error} actionHref="/material" actionLabel={g.actions.back} />
+    ) : (
+      <GearItemSheet
+        client:only="react"
+        initial={{ ...item, documents: item.documents.map((doc) => ({ ...doc, number: maskNumber(doc.number) })) }}
+        documents={documents}
+        sourceUrl={catalog?.source_url ?? null}
+        model={model && model.status === 'accepted' ? model : null}
+        today={today}
+        canEdit={canEdit}
+        locale={locale}
+        openMaintenance={openMaintenance}
+        copy={{ gear: g, common: t.common, errors: t.errors }}
+      />
+    )
+  }
+</App>

@@ -1,0 +1,7 @@
+{
+  "code": "provider_error",
+  "context": {},
+  "status": 502,
+  "title": "assistant provider error",
+  "type": "about:blank#provider_error"
+}

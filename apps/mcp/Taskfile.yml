@@ -1,0 +1,20 @@
+version: '3'
+
+tasks:
+  test:
+    desc: 'pytest of mcp (cwd is the repo root, where the pytest config lives)'
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - uv run pytest apps/mcp -q
+
+  run:
+    desc: MCP server
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - uv run python -m lightwake_mcp.main
+
+  docker-build:
+    desc: Build the lightwake-mcp:local image
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - docker build -f apps/mcp/Dockerfile -t lightwake-mcp:local .

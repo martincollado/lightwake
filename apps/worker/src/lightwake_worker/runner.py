@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Claim one job, run it in its workspace scope, record the outcome."""
+
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+import uuid
+
+import httpx
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+import structlog
+
+from lightwake_domain.ai.specs_researchers import SpecsResearcherFactory
+from lightwake_domain.auth import Actor, system_actor
+from lightwake_domain.db import owner_scope, workspace_scope
+from lightwake_domain.enums import JobStatus
+from lightwake_domain.persistence.models import Export
+from lightwake_domain.services import jobs
+from lightwake_domain.storage import Storage
+
+log = structlog.get_logger()
+
+
+@dataclass(frozen=True)
+class AIConfig:
+    """What a job needs to call a paid provider. `researcher` builds the adapter for a provider and
+    its key (tests inject a fake)."""
+
+    network_enabled: bool = False
+    secrets_key: str = ""
+    researcher: SpecsResearcherFactory | None = None
+    # Providers the instance serves without a workspace key (Vertex AI, ADR-033).
+    managed_providers: frozenset[str] = frozenset()
+
+
+@dataclass
+class Context:
+    session: AsyncSession  # APP role, bound to the job's workspace
+    actor: Actor
+    job_id: uuid.UUID
+    payload: dict[str, Any]
+    storage: Storage
+    http: httpx.AsyncClient
+    # provider -> hosts that result downloads may come from (empty = nothing is fetched)
+    download_hosts: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    # OWNER role, for the few jobs that write instance-level tables the app role may only read
+    # (the cinematography corpus, ADR-030). Everything else stays on `session`.
+    owner: async_sessionmaker[AsyncSession] | None = None
+    # AI jobs (enrich_gear): the APP-role sessionmaker, to commit the claim before a paid call,
+    # and the pieces a provider adapter needs. Off by default: no key is ever read without them.
+    scope: async_sessionmaker[AsyncSession] | None = None
+    ai: AIConfig | None = None
+
+
+Handler = Callable[[Context], Awaitable[dict[str, Any] | None]]
+
+
+async def _fail_export(
+    app: async_sessionmaker[AsyncSession], workspace_id: uuid.UUID, export_id: str, error: str
+) -> None:
+    try:
+        target = uuid.UUID(export_id)
+    except ValueError:
+        log.warning("job.bad_export_id", export_id=export_id[:80])
+        return  # a malformed payload must not kill the worker loop
+    async with workspace_scope(app, workspace_id) as s:
+        await s.execute(
+            update(Export).where(Export.id == target).values(status="failed", error=error[:2000])
+        )
+
+
+async def process_one(
+    owner: async_sessionmaker[AsyncSession],
+    app: async_sessionmaker[AsyncSession],
+    storage: Storage,
+    http: httpx.AsyncClient,
+    handlers: dict[str, Handler],
+    now: datetime | None = None,
+    download_hosts: Mapping[str, Sequence[str]] | None = None,
+    ai: AIConfig | None = None,
+) -> bool:
+    """Returns False when nothing was due."""
+    async with owner_scope(owner) as s:
+        job = await jobs.claim_next(s, now)
+        if job is None:
+            return False
+        job_id, kind, ws, payload, attempts = (
+            job.id,
+            job.kind,
+            job.workspace_id,
+            dict(job.payload),
+            job.attempts,
+        )
+    bound = log.bind(job_id=str(job_id), kind=kind, workspace_id=str(ws), attempt=attempts)
+    bound.info("job.start")
+    try:
+        handler = handlers.get(kind)
+        if handler is None:
+            raise LookupError(f"no handler for job kind {kind!r}")
+        async with workspace_scope(app, ws) as session:
+            ctx = Context(
+                session,
+                system_actor(ws),
+                job_id,
+                payload,
+                storage,
+                http,
+                download_hosts or {},
+                owner=owner,
+                scope=app,
+                ai=ai,
+            )
+            result = await handler(ctx)
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        async with owner_scope(owner) as s:
+            status = await jobs.mark_failed(s, job_id, error, now)
+        bound.warning("job.failed", error=error, final=status == JobStatus.FAILED)
+        if status == JobStatus.FAILED and payload.get("export_id"):
+            await _fail_export(app, ws, str(payload["export_id"]), error)
+        return True
+    async with owner_scope(owner) as s:
+        await jobs.mark_done(s, job_id, result)
+    bound.info("job.done")
+    return True

@@ -1,0 +1,5 @@
+{"event": "turn", "thread_id": "00000000-0000-4000-8000-000000000013", "turn_id": "00000000-0000-4000-8000-000000000014"}
+{"event": "step", "id": "reading_project", "text": "Leyendo el proyecto"}
+{"event": "step", "id": "computing_findings", "text": "Calculando los hallazgos"}
+{"event": "step", "id": "drafting", "text": "Redactando"}
+{"code": "provider_error", "event": "error", "message": "No se pudo obtener la respuesta del modelo."}

@@ -1,0 +1,81 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "data": {
+      "additionalProperties": true,
+      "title": "Data",
+      "type": "object"
+    },
+    "index": {
+      "title": "Index",
+      "type": "integer"
+    },
+    "op": {
+      "title": "Op",
+      "type": "string"
+    },
+    "paid": {
+      "title": "Paid",
+      "type": "boolean"
+    },
+    "params": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Params",
+      "type": "object"
+    },
+    "proposal_id": {
+      "title": "Proposal Id",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "applied",
+        "discarded",
+        "error"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "title_key": {
+      "title": "Title Key",
+      "type": "string"
+    },
+    "why": {
+      "title": "Why",
+      "type": "string"
+    }
+  },
+  "required": [
+    "index",
+    "proposal_id",
+    "op",
+    "data",
+    "why",
+    "paid",
+    "state",
+    "reason",
+    "title_key",
+    "params",
+    "title"
+  ],
+  "title": "CardOut",
+  "type": "object"
+}

@@ -1,0 +1,39 @@
+{
+  "counts": {
+    "note": 1,
+    "warning": 1
+  },
+  "findings": [
+    {
+      "entity": {
+        "kind": "checklist",
+        "name": "before_leaving"
+      },
+      "figure": 0,
+      "id": "first_ad.no_before_leaving",
+      "params": {},
+      "severity": "warning",
+      "source": "checklists.before_leaving",
+      "source_label": "«before leaving» list",
+      "title": "The «before leaving» list is empty",
+      "title_key": "finding.no_before_leaving",
+      "unit": "items"
+    },
+    {
+      "entity": {
+        "kind": "project"
+      },
+      "figure": null,
+      "id": "first_ad.no_shoot_dates",
+      "params": {},
+      "severity": "note",
+      "source": "project.shoot_dates",
+      "source_label": "project shoot dates",
+      "title": "The project has no shoot dates: the sun is not computed",
+      "title_key": "finding.no_shoot_dates",
+      "unit": null
+    }
+  ],
+  "locale": "en",
+  "specialist": "first_ad"
+}

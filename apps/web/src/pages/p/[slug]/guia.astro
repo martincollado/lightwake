@@ -1,0 +1,51 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The shooting guide full-screen in the browser (QA 2026-11-23): the stored HTML is an attachment
+// with `CSP: sandbox`, so it cannot be opened by URL. Here the server reads it and shows it in a
+// sandboxed `srcdoc` frame (scripts allowed, no same-origin), so the guide's own script runs in an
+// opaque origin and cannot reach the session or the API. With no ready guide, back to Exportar.
+import Base from '../../../layouts/Base.astro';
+import { DEV_BYPASS_TOKEN } from '../../../lib/api.ts';
+import { apiUrl, devBypass } from '../../../lib/config.ts';
+import { guideExports, listExports } from '../../../lib/exports.ts';
+import { load } from '../../../lib/server-api.ts';
+
+export const prerender = false;
+
+const { slug = '' } = Astro.params;
+const { t, api } = Astro.locals;
+const base = `/p/${encodeURIComponent(slug)}`;
+const wanted = Astro.url.searchParams.get('id');
+
+const { data: rows } = await load(() => listExports(api, slug));
+const ready = guideExports(rows ?? []).filter((row) => row.status === 'done' && row.asset_id);
+const guide = ready.find((row) => row.id === wanted) ?? ready[0] ?? null;
+
+let html: string | null = null;
+if (guide?.asset_id) {
+  const headers: Record<string, string> = {};
+  if (devBypass()) headers.authorization = `Bearer ${DEV_BYPASS_TOKEN}`;
+  else {
+    const cookie = Astro.request.headers.get('cookie');
+    if (cookie) headers.cookie = cookie;
+  }
+  try {
+    const response = await fetch(`${apiUrl()}/v1/assets/${encodeURIComponent(guide.asset_id)}`, {
+      headers,
+    });
+    if (response.ok) html = await response.text();
+  } catch {
+    html = null;
+  }
+}
+if (html === null) return Astro.redirect(`${base}/exportar`);
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+
+<Base title={`${t.exportScreens.guideViewTitle} · ${t.common.appName}`}>
+  <iframe
+    title={t.exportScreens.previewFrame}
+    srcdoc={html}
+    sandbox="allow-scripts"
+    class="fixed inset-0 h-dvh w-full border-0 bg-white"></iframe>
+</Base>

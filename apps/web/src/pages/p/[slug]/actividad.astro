@@ -1,0 +1,39 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E79a · Project activity (DESIGN.md §6g): the project's audit trail by day, with person, type and
+// period filters. Never the assistant conversations of anyone.
+import ActivityFeed from '../../../components/collab/ActivityFeed';
+import StateBox from '../../../components/layout/StateBox.astro';
+import Project from '../../../layouts/Project.astro';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const c = t.collab;
+const { data: doc, error } = await load(() => api.project(slug));
+const since = new Date(Date.now() - 7 * 86400_000).toISOString();
+const { data: page, error: pageError } = await load(() => api.activity(slug, { since, limit: '20' }));
+const { data: access } = await load(() => api.projectAccess(slug));
+---
+
+<Project slug={slug} doc={doc} error={error} active="activity" title={c.activity.title} crumbs={[{ label: doc?.project.title ?? slug, href: `/p/${encodeURIComponent(slug)}` }, { label: c.activity.title }]}>
+  <div class="max-w-5xl">
+    <h1 class="font-display text-3xl">{c.activity.title}</h1>
+    <p class="text-fg-muted mt-2 mb-6 text-sm">{c.activity.intro}</p>
+    {
+      pageError || !page ? (
+        <StateBox error={pageError} />
+      ) : (
+        <ActivityFeed
+          client:only="react"
+          slug={slug}
+          copy={c}
+          locale={locale}
+          meId={me?.member_id ?? null}
+          people={(access?.people ?? []).map((p) => ({ member_id: p.member_id, name: p.name, email: p.email }))}
+          initial={page}
+        />
+      )
+    }
+  </div>
+</Project>

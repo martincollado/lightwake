@@ -1,0 +1,25 @@
+version: '3'
+
+tasks:
+  test:
+    desc: 'pytest of api (cwd is the repo root, where the pytest config lives)'
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - uv run pytest apps/api -q
+
+  run:
+    desc: API on 127.0.0.1:8100 with reload
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - uv run granian --interface asgi --host 127.0.0.1 --port 8100 --reload lightwake_api.main:app
+
+  migrate:
+    desc: alembic upgrade head
+    cmds:
+      - uv run alembic upgrade head
+
+  docker-build:
+    desc: Build the lightwake-api:local image
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - docker build -f apps/api/Dockerfile -t lightwake-api:local .

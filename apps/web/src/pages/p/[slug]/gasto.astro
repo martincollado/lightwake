@@ -1,0 +1,33 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E18 · Spend: the workspace's generations of a month against the monthly cap.
+import SpendPanel from '../../../components/islands/SpendPanel';
+import StateBox from '../../../components/layout/StateBox.astro';
+import Project from '../../../layouts/Project.astro';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const { data: doc, error } = await load(() => api.project(slug));
+const { data: summary, error: summaryError } = await load(() => api.spendSummary());
+const { data: rows, error: rowsError } = await load(() => api.spendGenerations());
+const failure = summaryError ?? rowsError;
+---
+
+<Project slug={slug} doc={doc} error={error} active="spend" title={t.spend.title} crumbs={[{ label: t.spend.title }]}>
+  {
+    failure || !summary || !rows ? (
+      <StateBox error={failure} />
+    ) : (
+      <SpendPanel
+        client:only="react"
+        slug={slug}
+        initialSummary={summary}
+        initialRows={rows}
+        locale={locale}
+        role={me?.role ?? null}
+        copy={{ spend: t.spend, common: t.common, errors: t.errors, batch: t.batch, access: { blocked: t.access.blocked } }}
+      />
+    )
+  }
+</Project>

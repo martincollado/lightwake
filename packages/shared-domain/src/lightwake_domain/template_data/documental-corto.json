@@ -1,0 +1,446 @@
+{
+  "format": "lightwake/2",
+  "template": {
+    "id": "documental-corto",
+    "kind": "video",
+    "name": "Documental corto",
+    "description": "Retrato breve de una persona, un oficio o un lugar, con imagen real y una voz que acompaña.",
+    "language": "es",
+    "duration_hint_s": 420.0
+  },
+  "project": {
+    "title": "Documental corto",
+    "kind": "video",
+    "language": "es",
+    "target_duration_s": 420.0
+  },
+  "brief": {
+    "piece_type": "Documental corto",
+    "deliverables": [
+      {
+        "name": "Versión principal",
+        "format": "MP4 · 1080p",
+        "duration_s": 420.0,
+        "orientation": "landscape"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "order": 1,
+      "name": "Apertura",
+      "subtitle": "El lugar antes de que empiece el día",
+      "start_s": 0
+    },
+    {
+      "order": 2,
+      "name": "La persona",
+      "subtitle": "Quién es y qué hace",
+      "start_s": 105.0
+    },
+    {
+      "order": 3,
+      "name": "El oficio",
+      "subtitle": "Las manos, el ritmo, lo que se repite",
+      "start_s": 214.5
+    },
+    {
+      "order": 4,
+      "name": "Cierre",
+      "subtitle": "Lo que queda cuando se va la luz",
+      "start_s": 315.0
+    }
+  ],
+  "shots": [
+    {
+      "code": "1.1",
+      "start_s": 0,
+      "end_s": 26.0,
+      "what": "El lugar entero en la primera luz, todavía sin gente",
+      "site": "Exterior, el lugar del oficio",
+      "camera": "24 mm, trípode",
+      "light": "luz azul previa al amanecer",
+      "when": "antes del amanecer",
+      "sound": "ambiente quieto del lugar",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.2",
+      "start_s": 26.0,
+      "end_s": 48.0,
+      "what": "Los elementos del lugar que van despertando",
+      "site": "Mismo lugar",
+      "camera": "35 mm, giro lento",
+      "light": "primeros rayos",
+      "when": "amanecer",
+      "sound": "sonidos que empiezan: agua, viento, motores lejanos",
+      "shot_size": "wide",
+      "movement": "pan",
+      "rig": "tripod",
+      "is_example": true,
+      "voice_block": "V1",
+      "text": "Presenta el lugar y quién trabaja en él, en dos frases.",
+      "spoken": true
+    },
+    {
+      "code": "1.3",
+      "start_s": 48.0,
+      "end_s": 65.5,
+      "what": "Una herramienta o un objeto del oficio, en reposo",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz lateral suave",
+      "when": "amanecer",
+      "sound": "roce de la herramienta al cogerla",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.4",
+      "start_s": 65.5,
+      "end_s": 87.5,
+      "what": "La persona llega y empieza a preparar la jornada",
+      "site": "Mismo lugar",
+      "camera": "50 mm, trípode",
+      "light": "luz de primera hora",
+      "when": "amanecer",
+      "sound": "pasos y voz baja",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.5",
+      "start_s": 87.5,
+      "end_s": 105.0,
+      "what": "Su cara, serena, antes de empezar",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz suave de lado",
+      "when": "amanecer",
+      "sound": "silencio con ambiente",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.1",
+      "start_s": 105.0,
+      "end_s": 140.0,
+      "what": "Entrevista: sentada en su sitio de siempre, mira un poco fuera de cámara",
+      "site": "Interior, su lugar de trabajo o su casa",
+      "camera": "50 mm, trípode",
+      "light": "luz de ventana",
+      "when": "mañana",
+      "sound": "su voz limpia, sala en silencio",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.2",
+      "start_s": 140.0,
+      "end_s": 157.5,
+      "what": "Plano de reacción: escucha una pregunta y sonríe o duda",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz de ventana",
+      "when": "mañana",
+      "sound": "sala en silencio",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.3",
+      "start_s": 157.5,
+      "end_s": 175.0,
+      "what": "Sus manos mientras habla: marcas, cicatrices, gestos",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz lateral",
+      "when": "mañana",
+      "sound": "roce de las manos",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.4",
+      "start_s": 175.0,
+      "end_s": 192.5,
+      "what": "Un objeto personal en la pared o en una estantería",
+      "site": "Mismo lugar",
+      "camera": "35 mm, trípode",
+      "light": "luz de ventana",
+      "when": "mañana",
+      "sound": "ambiente del interior",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.5",
+      "start_s": 192.5,
+      "end_s": 214.5,
+      "what": "La persona recorre su espacio, mostrando sin explicar",
+      "site": "Mismo lugar",
+      "camera": "35 mm, a mano",
+      "light": "luz natural",
+      "when": "mañana",
+      "sound": "pasos y voz en off",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true,
+      "voice_block": "V2",
+      "text": "Cuenta qué le gusta de lo que hace, con sus palabras.",
+      "spoken": true
+    },
+    {
+      "code": "3.1",
+      "start_s": 214.5,
+      "end_s": 240.5,
+      "what": "Trabaja: el gesto completo, de principio a fin",
+      "site": "El lugar del oficio",
+      "camera": "35 mm, a mano",
+      "light": "luz de día",
+      "when": "media mañana",
+      "sound": "el sonido real del trabajo, limpio",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "3.2",
+      "start_s": 240.5,
+      "end_s": 258.0,
+      "what": "Las manos haciendo el gesto, muy de cerca",
+      "site": "Mismo lugar",
+      "camera": "85 mm macro o cercano",
+      "light": "luz lateral",
+      "when": "media mañana",
+      "sound": "el gesto, sin música",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.3",
+      "start_s": 258.0,
+      "end_s": 280.0,
+      "what": "Se mueve por el espacio, atravesado por la luz",
+      "site": "Mismo lugar",
+      "camera": "24 mm, estabilizador",
+      "light": "luz de día",
+      "when": "mediodía",
+      "sound": "pasos y ambiente",
+      "shot_size": "wide",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "3.4",
+      "start_s": 280.0,
+      "end_s": 297.5,
+      "what": "Su cara concentrada en lo que hace",
+      "site": "Mismo lugar",
+      "camera": "50 mm, a mano",
+      "light": "luz natural",
+      "when": "mediodía",
+      "sound": "respiración y herramienta",
+      "shot_size": "close_up",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "3.5",
+      "start_s": 297.5,
+      "end_s": 315.0,
+      "what": "El resultado del trabajo, ya terminado, sobre una superficie",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz suave",
+      "when": "mediodía",
+      "sound": "silencio, un sonido de apoyo",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.1",
+      "start_s": 315.0,
+      "end_s": 337.0,
+      "what": "El lugar a media tarde, con otra luz que al empezar",
+      "site": "Mismo lugar de la apertura",
+      "camera": "24 mm, mismo encuadre que el primero",
+      "light": "luz cálida de tarde",
+      "when": "tarde",
+      "sound": "ambiente del lugar",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.2",
+      "start_s": 337.0,
+      "end_s": 359.0,
+      "what": "La persona recoge, ordena, deja todo listo para el día siguiente",
+      "site": "Mismo lugar",
+      "camera": "50 mm, trípode",
+      "light": "luz cálida",
+      "when": "tarde",
+      "sound": "sonido de recoger",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.3",
+      "start_s": 359.0,
+      "end_s": 376.5,
+      "what": "Mira el lugar una última vez antes de irse",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz de atardecer",
+      "when": "atardecer",
+      "sound": "silencio",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true,
+      "voice_block": "V3",
+      "text": "Cierra con una frase corta que deje respirar la imagen.",
+      "spoken": true
+    },
+    {
+      "code": "4.4",
+      "start_s": 376.5,
+      "end_s": 402.5,
+      "what": "Se aleja por el camino y el lugar queda solo en cuadro",
+      "site": "Exterior, el camino de salida",
+      "camera": "24 mm, trípode",
+      "light": "luz de atardecer",
+      "when": "atardecer",
+      "sound": "pasos que se alejan",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.5",
+      "start_s": 402.5,
+      "end_s": 420.0,
+      "what": "El mismo objeto de la apertura, ahora en reposo otra vez",
+      "site": "El mismo sitio del plano 1.3",
+      "camera": "85 mm, trípode",
+      "light": "luz azul",
+      "when": "hora azul",
+      "sound": "silencio largo para cerrar",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    }
+  ],
+  "voice_blocks": [
+    {
+      "code": "V1",
+      "text": "Presenta el lugar y quién trabaja en él, en dos frases.",
+      "note": "Texto de ejemplo: reescríbelo con tus palabras."
+    },
+    {
+      "code": "V2",
+      "text": "Cuenta qué le gusta de lo que hace, con sus palabras.",
+      "note": "Texto de ejemplo: reescríbelo con tus palabras."
+    },
+    {
+      "code": "V3",
+      "text": "Cierra con una frase corta que deje respirar la imagen.",
+      "note": "Texto de ejemplo: reescríbelo con tus palabras."
+    }
+  ],
+  "documents": [
+    {
+      "kind": "vision",
+      "title": "Visión de director",
+      "body_md": "## La emoción final\nCuando acabe, ¿qué quiero que se quede dentro de quien lo ha visto? Nombra una emoción concreta, no un tema.\n\n## La idea, en una línea\nResume de qué va en una sola frase. Si no te cabe, aún no la tienes.\n\n## Lo que se queda fuera\nElegir es dirigir. Anota qué dejas fuera aunque te guste.\n",
+      "order": 1
+    },
+    {
+      "kind": "note",
+      "title": "Criterios del director",
+      "body_md": "Criterios para quien te ayude (persona o asistente). Edítalos a tu manera.\n\n- Mostrar antes que explicar: el gesto vale más que la frase que lo cuenta.\n- La voz acompaña, no tapa: no más de la mitad del tiempo con voz.\n- Deja siempre un par de segundos de silencio antes y después de lo importante.\n- Primero el sonido real del lugar; la música, si llega, llega tarde y baja pronto.\n- Cierra con la imagen con la que abriste, vista ya con otros ojos.",
+      "order": 2
+    }
+  ],
+  "checklists": [
+    {
+      "list": "before_leaving",
+      "text": "Lista de preguntas de la entrevista, abierta y corta"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Autorización de imagen firmada por quien sale"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Baterías, tarjetas y trípode comprobados"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Micrófono de corbata y grabadora aparte"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Hora de salida del sol y de la luz de ventana"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Permiso del lugar, si no es un espacio público"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Agua y algo de comer: un documental se alarga"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Dos líneas para explicar a quien sale qué vas a hacer"
+    },
+    {
+      "list": "sounds",
+      "text": "Tono de sala: un minuto de silencio del lugar de la entrevista"
+    },
+    {
+      "list": "sounds",
+      "text": "El sonido completo del trabajo, sin voces encima"
+    },
+    {
+      "list": "sounds",
+      "text": "Ambiente del lugar al amanecer y a la tarde"
+    },
+    {
+      "list": "sounds",
+      "text": "Pasos y puertas del lugar"
+    }
+  ]
+}

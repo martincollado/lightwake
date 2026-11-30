@@ -1,0 +1,7 @@
+{
+  "code": "assistant_off",
+  "context": {},
+  "status": 409,
+  "title": "the assistant is switched off",
+  "type": "about:blank#assistant_off"
+}

@@ -1,0 +1,266 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: CI
+
+# Triggers: every PR, pushes to develop and main, and by hand. Fork PRs run only after a maintainer
+# approves them, and only on GitHub-hosted runners: this repository has no self-hosted runners.
+# A green `verify` on a commit of develop is what the official instance's (private) deployment waits for.
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+# A new push to a PR cancels the previous run; main is never cancelled.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Ruff and ty: cheap, no database.
+  lint:
+    name: Lint (ruff, ty)
+    runs-on: ${{ vars.RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          python-version: "3.15.2"
+
+      - name: Install workspace
+        run: uv sync --all-packages --frozen
+
+      - name: Ruff (lint)
+        run: uv run --frozen ruff check $(git ls-files '*.py')
+
+      - name: Ruff (format)
+        run: uv run --frozen ruff format --check $(git ls-files '*.py')
+
+      - name: ty ratchet
+        run: uv run --frozen python scripts/ty_ratchet.py
+
+  # One job per pytest suite (ADR-045): in-job parallelism measured slower on the runner. Each job has
+  # its own Postgres service (and the GCS emulator / ffmpeg / Pango only where its suite needs them).
+  # Locally `task test` runs the same suites in parallel.
+  python:
+    name: Python (${{ matrix.suite }})
+    runs-on: ${{ vars.RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: shared-domain, task: "shared-domain:test", db: true, gcs: true }
+          - { suite: api, task: "api:test", db: true }
+          - { suite: mcp, task: "mcp:test", db: true }
+          # WeasyPrint dossier PDF (Pango + a font) and the audio/mix tests (ffmpeg).
+          - { suite: worker, task: "worker:test", db: true, pango: true, ffmpeg: true }
+          # The package-runner tests run real ffmpeg when it is installed.
+          - { suite: local, task: "local:test", ffmpeg: true }
+          # Enterprise edition (ee/, ADR-046): licence, entry-point registration, audit export.
+          - { suite: ee, task: "ee:test" }
+          - { suite: scripts, task: "scripts-test" }
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18-trixie  # postgres:18 on trixie + pgvector (ADR-030)
+        env:
+          POSTGRES_DB: lightwake
+          POSTGRES_USER: lightwake
+          POSTGRES_PASSWORD: lightwake
+        ports: ["5432"]  # random host port: several jobs share a self-hosted runner host
+        options: >-
+          --health-cmd "pg_isready -U lightwake -d lightwake"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Same shape as docker-compose.yml / .env.example, pointed at the service container.
+      # The DB suites build their URLs from this host (lightwake_domain.testing): one database per
+      # package/module (scripts/test_dbs.sh).
+      # CI=true (set by GitHub) turns an unreachable database into a failure instead of a skip, so a
+      # broken service container can never pass silently.
+      CI: "true"
+      TEST_GCS_BUCKET: lightwake-test
+      DEV_AUTH_BYPASS: "false"
+      AI_NETWORK_ENABLED: "false"
+      MCP_API_KEY: ci-mcp-key
+      SECRETS_KEY: ci-secrets-key
+    steps:
+      - uses: actions/checkout@v7
+
+      # DATABASE_URL, OWNER_DATABASE_URL and TEST_DB_HOST point at this job's own Postgres port, so
+      # parallel jobs on one self-hosted host never collide. `job.services` is only available in steps.
+      - name: Point the suites at this job's service ports
+        env:
+          PG_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          {
+            echo "PGPORT=$PG_PORT"
+            echo "DATABASE_URL=postgresql+asyncpg://lightwake_app:lightwake_app@localhost:$PG_PORT/lightwake"
+            echo "OWNER_DATABASE_URL=postgresql+asyncpg://lightwake_owner:lightwake_owner@localhost:$PG_PORT/lightwake"
+            echo "TEST_DB_HOST=localhost:$PG_PORT"
+          } >> "$GITHUB_ENV"
+
+      # The client dossier PDF (WeasyPrint, apps/worker/tests/test_dossier.py) needs Pango and a font.
+      - name: Install Pango and a font for the dossier PDF
+        if: matrix.pango
+        # Self-hosted hosts have them preinstalled (scripts/ci_runner_install.sh): skip apt there, since
+        # parallel jobs on one host would fight over the apt lock. Otherwise wait for the lock.
+        run: |
+          pkgs="libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core"
+          # shellcheck disable=SC2086
+          dpkg -s $pkgs >/dev/null 2>&1 && exit 0
+          sudo apt-get -o DPkg::Lock::Timeout=600 update
+          # shellcheck disable=SC2086
+          sudo apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends $pkgs
+
+      - name: Install ffmpeg for the audio tests
+        if: matrix.ffmpeg
+        run: |
+          command -v ffmpeg >/dev/null && exit 0
+          sudo apt-get -o DPkg::Lock::Timeout=600 update
+          sudo apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends ffmpeg
+
+      # GCS emulator for packages/shared-domain/tests/test_storage_gcs.py. Started here rather than
+      # as a service because the image needs command-line flags, which services cannot pass. The
+      # tests create the bucket themselves.
+      - name: Start GCS emulator
+        if: matrix.gcs
+        run: |
+          # A free port per job (the emulator must know its public host before it starts).
+          port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+          name="fake-gcs-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ strategy.job-index }}"
+          echo "FAKE_GCS_NAME=$name" >> "$GITHUB_ENV"
+          echo "TEST_GCS_ENDPOINT=http://127.0.0.1:$port" >> "$GITHUB_ENV"
+          docker run -d --name "$name" -p "127.0.0.1:$port:4443" fsouza/fake-gcs-server:latest \
+            -scheme http -public-host "127.0.0.1:$port"
+          for _ in $(seq 1 30); do
+            curl -fsS "http://127.0.0.1:$port/storage/v1/b?project=test" >/dev/null && exit 0
+            sleep 1
+          done
+          docker logs "$name"
+          exit 1
+
+      # Mirrors deploy/postgres/init-roles.sql: restricted app role (NOBYPASSRLS), the owner role
+      # (BYPASSRLS, not a superuser) plus the test databases (the list lives in scripts/test_dbs.sh).
+      # The test suites themselves create the schema as the service's superuser (`lightwake`)
+      # because they drop and recreate it.
+      - name: Create application role and test databases
+        if: matrix.db
+        env:
+          PGPASSWORD: lightwake
+        run: |
+          psql -h localhost -U lightwake -d lightwake -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE lightwake_app LOGIN PASSWORD 'lightwake_app' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+          CREATE ROLE lightwake_owner LOGIN PASSWORD 'lightwake_owner' NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE;
+          GRANT CONNECT ON DATABASE lightwake TO lightwake_app;
+          CREATE EXTENSION IF NOT EXISTS vector;
+          SQL
+          PSQL="psql -h localhost -U lightwake -d postgres -v ON_ERROR_STOP=1 -qtA" scripts/test_dbs.sh
+
+      - uses: go-task/setup-task@v2
+        with:
+          version: 3.46.4
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          python-version: "3.15.2"
+
+      - name: Install workspace
+        run: uv sync --all-packages --frozen
+
+      # Each package's tests/ share module names: one pytest process per suite (cwd = repo root).
+      - name: Tests
+        run: task ${{ matrix.task }}
+
+      # Self-hosted hosts keep containers a step started by hand; service containers are removed by
+      # the runner itself.
+      - name: Remove the GCS emulator
+        if: always() && env.FAKE_GCS_NAME != ''
+        run: docker rm -f "$FAKE_GCS_NAME"
+
+  web:
+    name: Web (biome, astro check, tests)
+    runs-on: ${{ vars.RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Detect web app
+        id: detect
+        run: |
+          if [ -f apps/web/package.json ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+
+      # Node BEFORE pnpm (same order as Aerset): the pnpm installer uses the Node on the PATH; the second
+      # setup-node, already with pnpm, caches the store.
+      - uses: actions/setup-node@v7
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: 26
+
+      - uses: pnpm/action-setup@v6
+        if: steps.detect.outputs.present == 'true'
+        with:
+          version: 11.3.0
+          dest: ${{ runner.temp }}/setup-pnpm
+
+      - uses: actions/setup-node@v7
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Biome (lint and format check)
+        if: steps.detect.outputs.present == 'true'
+        working-directory: apps/web
+        run: pnpm run lint:check
+
+      - name: Astro check
+        if: steps.detect.outputs.present == 'true'
+        working-directory: apps/web
+        run: pnpm exec astro check
+
+      - name: Tests
+        if: steps.detect.outputs.present == 'true'
+        working-directory: apps/web
+        run: pnpm run test
+
+      - name: Canvas package
+        if: steps.detect.outputs.present == 'true'
+        working-directory: packages/canvas-ui
+        run: pnpm run typecheck && pnpm run lint && pnpm run test
+
+      # The browser clipper (ADR-044 client): the build proves the manifest and both entrypoints
+      # bundle. It is not deployed, so it has no image and no release of its own.
+      - name: Clipper (biome, typecheck, tests, build)
+        if: steps.detect.outputs.present == 'true'
+        working-directory: apps/clipper
+        run: pnpm run lint:check && pnpm run typecheck && pnpm run test && pnpm run build
+
+  # The single required status check: green here means green in the PR.
+  verify:
+    name: verify
+    runs-on: ${{ vars.RUNNER || 'ubuntu-24.04' }}
+    needs: [lint, python, web]
+    if: always()
+    steps:
+      - name: Require every job to pass
+        run: |
+          echo "lint: ${{ needs.lint.result }}"
+          echo "python: ${{ needs.python.result }}"
+          echo "web: ${{ needs.web.result }}"
+          test "${{ needs.lint.result }}" = "success"
+          test "${{ needs.python.result }}" = "success"
+          test "${{ needs.web.result }}" = "success"

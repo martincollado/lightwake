@@ -1,0 +1,38 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The page an invitation link opens (E72/E73). By the time it renders, the middleware has kept the
+// token, sent a signed-out person to sign in, and let a new person join with it. A person who was
+// already a member gets the team and project of the invitation applied here.
+import Logo from '../../components/brand/Logo.astro';
+import Base from '../../layouts/Base.astro';
+import { ApiError } from '../../lib/api.ts';
+
+export const prerender = false;
+
+const { t, api } = Astro.locals;
+const token = Astro.params.token ?? '';
+const l = t.access.landing;
+
+let accepted = false;
+try {
+  await api.acceptInvitation(token);
+  accepted = true;
+} catch (error) {
+  // Not found: already applied when the person joined, used before, expired or for another address.
+  if (!(error instanceof ApiError) || error.status >= 500) throw error;
+}
+---
+
+<Base title={`${l.title} · ${t.common.appName}`}>
+  <main class="mx-auto flex min-h-dvh max-w-md flex-col items-start justify-center gap-5 px-6">
+    <Logo class="h-5 w-auto" />
+    <h1 class="font-display text-2xl">{l.title}</h1>
+    <p class="text-fg-muted text-sm" role="status">{accepted ? l.accepted : l.invalid}</p>
+    <a
+      href="/"
+      class="bg-primary text-primary-fg focus-visible:ring-accent inline-flex h-10 items-center rounded-md px-4 text-sm font-medium outline-none hover:opacity-90 focus-visible:ring-2"
+    >
+      {l.open}
+    </a>
+  </main>
+</Base>

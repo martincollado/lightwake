@@ -1,0 +1,487 @@
+{
+  "format": "lightwake/2",
+  "template": {
+    "id": "cortometraje",
+    "kind": "video",
+    "name": "Short film",
+    "description": "A short story with an arc: setup, inciting incident, complication, climax and resolution.",
+    "language": "en",
+    "duration_hint_s": 540.0
+  },
+  "project": {
+    "title": "Short film",
+    "kind": "video",
+    "language": "en",
+    "target_duration_s": 540.0
+  },
+  "brief": {
+    "piece_type": "Fiction short film",
+    "deliverables": [
+      {
+        "name": "Main version",
+        "format": "MP4 · 1080p",
+        "duration_s": 540.0,
+        "orientation": "landscape"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "order": 1,
+      "name": "Setup",
+      "subtitle": "Who they are and what their world is like",
+      "start_s": 0
+    },
+    {
+      "order": 2,
+      "name": "Inciting incident",
+      "subtitle": "Something breaks the routine",
+      "start_s": 107.5
+    },
+    {
+      "order": 3,
+      "name": "Complication",
+      "subtitle": "Trying, and it costs",
+      "start_s": 194.5
+    },
+    {
+      "order": 4,
+      "name": "Climax",
+      "subtitle": "The moment of decision",
+      "start_s": 297.0
+    },
+    {
+      "order": 5,
+      "name": "Resolution",
+      "subtitle": "A place different from where it began",
+      "start_s": 420.5
+    }
+  ],
+  "shots": [
+    {
+      "code": "1.1",
+      "start_s": 0,
+      "end_s": 25.5,
+      "what": "Establishing shot: the place where the story lives, with nobody in it yet",
+      "site": "Exterior, the main location of the story",
+      "camera": "24 mm, tripod",
+      "light": "soft early light",
+      "when": "first thing in the morning",
+      "sound": "ambience of the place, no music",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.2",
+      "start_s": 25.5,
+      "end_s": 46.0,
+      "what": "The protagonist in their routine, doing something with their hands",
+      "site": "Interior, home or workplace",
+      "camera": "35 mm, handheld",
+      "light": "natural window light",
+      "when": "morning",
+      "sound": "sounds of the routine: cutlery, footsteps, a door",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "1.3",
+      "start_s": 46.0,
+      "end_s": 61.5,
+      "what": "An object that will matter later, shown without making a point of it",
+      "site": "Interior, on a table or shelf",
+      "camera": "85 mm, tripod",
+      "light": "soft side light",
+      "when": "morning",
+      "sound": "the object as it moves",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.4",
+      "start_s": 61.5,
+      "end_s": 82.0,
+      "what": "Their face as they look at something off-screen",
+      "site": "Interior, next to a window",
+      "camera": "50 mm, tripod",
+      "light": "window light, soft backlight",
+      "when": "morning",
+      "sound": "breathing, silence",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.5",
+      "start_s": 82.0,
+      "end_s": 107.5,
+      "what": "They leave the house and walk out into the world",
+      "site": "Exterior, street or path",
+      "camera": "35 mm, gimbal",
+      "light": "daylight still low",
+      "when": "mid-morning",
+      "sound": "footsteps and the door closing",
+      "shot_size": "full",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "2.1",
+      "start_s": 107.5,
+      "end_s": 128.0,
+      "what": "Something unexpected arrives: a person, news, an object",
+      "site": "Exterior or interior, the place of the routine",
+      "camera": "50 mm, tripod",
+      "light": "neutral daylight",
+      "when": "midday",
+      "sound": "a sound that cuts through the ambience",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.2",
+      "start_s": 128.0,
+      "end_s": 153.5,
+      "what": "The protagonist's reaction: they say nothing, but it shows in everything",
+      "site": "Same place as the previous shot",
+      "camera": "85 mm, tripod",
+      "light": "soft light without harsh shadows",
+      "when": "midday",
+      "sound": "silence with background ambience",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.3",
+      "start_s": 153.5,
+      "end_s": 169.0,
+      "what": "Hands hesitating before picking up what has arrived",
+      "site": "Same place",
+      "camera": "50 mm macro or close focus",
+      "light": "side light",
+      "when": "midday",
+      "sound": "the rustle of the object",
+      "shot_size": "detail",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "2.4",
+      "start_s": 169.0,
+      "end_s": 194.5,
+      "what": "They look around and the place feels different",
+      "site": "Same place, seen in a new way",
+      "camera": "24 mm, slow pan",
+      "light": "high daylight",
+      "when": "midday",
+      "sound": "ambience that becomes more present",
+      "shot_size": "wide",
+      "movement": "pan",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.1",
+      "start_s": 194.5,
+      "end_s": 220.0,
+      "what": "They set off with a clear goal and little idea how",
+      "site": "Exterior, long path or street",
+      "camera": "35 mm, gimbal",
+      "light": "afternoon light getting lower",
+      "when": "early afternoon",
+      "sound": "footsteps, breathing, ambience",
+      "shot_size": "full",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "3.2",
+      "start_s": 220.0,
+      "end_s": 240.5,
+      "what": "First obstacle: someone or something blocks their way",
+      "site": "Exterior or interior, a passageway",
+      "camera": "35 mm, handheld",
+      "light": "afternoon light",
+      "when": "afternoon",
+      "sound": "voices, a slammed door",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "3.3",
+      "start_s": 240.5,
+      "end_s": 256.0,
+      "what": "They insist, change plan; the camera moves in on their face",
+      "site": "Same place",
+      "camera": "50 mm, handheld",
+      "light": "warm afternoon light",
+      "when": "afternoon",
+      "sound": "their breathing",
+      "shot_size": "close_up",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "3.4",
+      "start_s": 256.0,
+      "end_s": 271.5,
+      "what": "A clock, a screen or a lengthening shadow: time is running out",
+      "site": "Interior or exterior, a detail of the place",
+      "camera": "85 mm, tripod",
+      "light": "raking light",
+      "when": "afternoon",
+      "sound": "real ticking or tense ambience",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.5",
+      "start_s": 271.5,
+      "end_s": 297.0,
+      "what": "They look small in the frame, alone before something bigger than they are",
+      "site": "Open exterior",
+      "camera": "24 mm, tripod",
+      "light": "sunset light",
+      "when": "sunset",
+      "sound": "wind or distant noise",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.1",
+      "start_s": 297.0,
+      "end_s": 328.0,
+      "what": "Face to face with what they came to find or to say",
+      "site": "The place where everything is decided",
+      "camera": "50 mm, tripod",
+      "light": "golden hour light",
+      "when": "golden hour",
+      "sound": "long silence, just enough ambience",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.2",
+      "start_s": 328.0,
+      "end_s": 348.5,
+      "what": "Shot and reverse shot: each listens to the other",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "soft golden hour light",
+      "when": "golden hour",
+      "sound": "a short line, or none",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.3",
+      "start_s": 348.5,
+      "end_s": 364.0,
+      "what": "The hands make the gesture that decides: let go, hand over, open",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "warm side light",
+      "when": "golden hour",
+      "sound": "the sound of the gesture, crisp",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.4",
+      "start_s": 364.0,
+      "end_s": 389.5,
+      "what": "Both in the same frame, the distance between them has changed",
+      "site": "Same place",
+      "camera": "35 mm, tripod",
+      "light": "sunset backlight",
+      "when": "sunset",
+      "sound": "ambience fading down",
+      "shot_size": "full",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.5",
+      "start_s": 389.5,
+      "end_s": 420.5,
+      "what": "High shot: the whole place, them as tiny dots",
+      "site": "Open exterior (check whether flying is allowed)",
+      "camera": "24 mm drone, slow rise",
+      "light": "sunset light",
+      "when": "sunset",
+      "sound": "wide ambience, wind",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "drone",
+      "is_example": true
+    },
+    {
+      "code": "5.1",
+      "start_s": 420.5,
+      "end_s": 446.0,
+      "what": "The opening location, now with different light and a different mood",
+      "site": "The same place as shot 1.1",
+      "camera": "24 mm, same framing as the first shot",
+      "light": "blue light at the end of the day",
+      "when": "blue hour",
+      "sound": "the same ambience as at the start, calmer",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.2",
+      "start_s": 446.0,
+      "end_s": 466.5,
+      "what": "The protagonist repeats the opening routine, but differently",
+      "site": "The same interior as shot 1.2",
+      "camera": "35 mm, handheld",
+      "light": "warm interior light",
+      "when": "night",
+      "sound": "the sounds of the routine, now slower",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "5.3",
+      "start_s": 466.5,
+      "end_s": 482.0,
+      "what": "The opening object, now with its meaning in plain view",
+      "site": "The same spot as shot 1.3",
+      "camera": "85 mm, tripod",
+      "light": "soft side light",
+      "when": "night",
+      "sound": "silence",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.4",
+      "start_s": 482.0,
+      "end_s": 507.5,
+      "what": "Their face, this time not looking off-screen: looking straight ahead",
+      "site": "The same spot as shot 1.4",
+      "camera": "50 mm, tripod",
+      "light": "window light, blue",
+      "when": "night",
+      "sound": "breathing and one last real sound",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.5",
+      "start_s": 507.5,
+      "end_s": 540.0,
+      "what": "Long final shot, let the sound close the story",
+      "site": "Exterior, the main location",
+      "camera": "24 mm, tripod",
+      "light": "night light",
+      "when": "night",
+      "sound": "ambience that fades out before the cut",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    }
+  ],
+  "voice_blocks": [],
+  "documents": [
+    {
+      "kind": "vision",
+      "title": "Director's vision",
+      "body_md": "## The final emotion\nWhen it ends, what do I want to stay with whoever watched it? Name a specific emotion, not a theme.\n\n## The idea, in one line\nSum up what it is about in a single sentence. If it will not fit, you do not have it yet.\n\n## What stays out\nChoosing is directing. Note what you leave out even though you like it.\n",
+      "order": 1
+    },
+    {
+      "kind": "note",
+      "title": "Director's guidelines",
+      "body_md": "Guidelines for whoever helps you (a person or an assistant). Edit them your own way.\n\n- The arc rules: by the end, the character or the place must be somewhere different from where they began.\n- Better three short shots and one long one than four identical ones: alternate tension and breathing room.\n- Real sound comes before music; silence is also a shot.\n- Every shot should be able to answer what it feels like here, not just what you see.\n- The closing shot repeats the opening frame so that what has changed shows.",
+      "order": 2
+    }
+  ],
+  "checklists": [
+    {
+      "list": "before_leaving",
+      "text": "Script and shot list printed or on your phone"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Batteries charged and cards formatted"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Tripod, gimbal and lenses clean"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Shooting permit and image release forms, if needed"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Sunrise and sunset times for the shoot day"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Sound recorder and handheld microphone"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Water, food and a plan B in case of rain"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Contact sheet for the people on camera"
+    },
+    {
+      "list": "sounds",
+      "text": "One minute of silence from the room or location (room tone)"
+    },
+    {
+      "list": "sounds",
+      "text": "Footsteps on the location's floor, at different paces"
+    },
+    {
+      "list": "sounds",
+      "text": "Doors, keys and objects that appear on camera"
+    },
+    {
+      "list": "sounds",
+      "text": "Exterior ambience with no voices, at least one minute"
+    }
+  ]
+}

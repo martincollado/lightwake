@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Shared helpers: scoped lookups (always by workspace), audit and slugs."""
+
+from collections.abc import Generator, Iterable
+from contextlib import contextmanager
+from contextvars import ContextVar
+import re
+import unicodedata
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+import structlog
+
+from lightwake_domain.auth import Actor
+from lightwake_domain.enums import Role
+from lightwake_domain.errors import NotFoundError, ValidationError
+from lightwake_domain.extensions import AuditRecord, get_extensions
+from lightwake_domain.persistence.models import AuditEntry, Part, Project, Shot, VoiceBlock
+from lightwake_domain.services import access
+
+
+def slugify(text: str) -> str:
+    norm = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", norm.lower()).strip("-")
+    return slug[:100] or "project"
+
+
+def shot_code(part_order: int, shot_order: int) -> str:
+    """The visible code is derived, never stored as a key (ADR-014)."""
+    return f"{part_order}.{shot_order}"
+
+
+def voice_code(order: int) -> str:
+    return f"V{order}"
+
+
+def parse_shot_code(code: str) -> tuple[int, int]:
+    try:
+        a, b = code.split(".")
+        return int(a), int(b)
+    except ValueError as exc:
+        raise ValidationError("invalid shot code", code=code) from exc
+
+
+async def get_project(
+    session: AsyncSession, actor: Actor, ref: str | uuid.UUID, need: Role = Role.VIEWER
+) -> Project:
+    """By id or slug, inside the actor's workspace AND only if the actor sees the project
+    (ADR-038): a project they are not a member of does not exist for them (`NotFoundError`).
+    `need` is the effective role the call requires (min of workspace and project role): a write
+    passes `Role.EDITOR`, so a project viewer is refused (`ForbiddenError`) even when their role in
+    the workspace is editor."""
+    actor.read()
+    stmt = select(Project).where(Project.workspace_id == actor.workspace_id)
+    try:
+        pid = ref if isinstance(ref, uuid.UUID) else uuid.UUID(str(ref))
+        stmt = stmt.where(Project.id == pid)
+    except ValueError:
+        stmt = stmt.where(Project.slug == str(ref))
+    project = (await session.execute(stmt)).scalar_one_or_none()
+    if project is None:
+        raise NotFoundError("project not found", ref=str(ref))
+    await access.require_project(session, actor, project.id, need)
+    return project
+
+
+async def get_part(session: AsyncSession, project: Project, order: int) -> Part:
+    part = (
+        await session.execute(
+            select(Part).where(Part.project_id == project.id, Part.order == order)
+        )
+    ).scalar_one_or_none()
+    if part is None:
+        raise NotFoundError("part not found", order=order)
+    return part
+
+
+async def get_shot_by_code(session: AsyncSession, project: Project, code: str) -> Shot:
+    p, o = parse_shot_code(code)
+    shot = (
+        await session.execute(
+            select(Shot)
+            .join(Part, Part.id == Shot.part_id)
+            .where(Shot.project_id == project.id, Part.order == p, Shot.order == o)
+        )
+    ).scalar_one_or_none()
+    if shot is None:
+        raise NotFoundError("shot not found", code=code)
+    return shot
+
+
+async def get_voice_block(session: AsyncSession, project: Project, code: str) -> VoiceBlock:
+    try:
+        order = int(code.lstrip("Vv"))
+    except ValueError as exc:
+        raise ValidationError("invalid voice block code", code=code) from exc
+    block = (
+        await session.execute(
+            select(VoiceBlock).where(VoiceBlock.project_id == project.id, VoiceBlock.order == order)
+        )
+    ).scalar_one_or_none()
+    if block is None:
+        raise NotFoundError("voice block not found", code=code)
+    return block
+
+
+def audit(
+    session: AsyncSession, actor: Actor, action: str, target: str | None = None, **detail: object
+) -> None:
+    """Writes the `audit_log` row and hands the same record to the edition's `AuditSink`
+    (structlog in Community). The sink is called now, before commit; it never breaks the caller."""
+    who = f"{actor.via}:{actor.user_id}"
+    text = {k: str(v) for k, v in detail.items()}
+    session.add(
+        AuditEntry(
+            workspace_id=actor.workspace_id, actor=who, action=action, target=target, detail=text
+        )
+    )
+    try:
+        get_extensions().audit.emit(
+            AuditRecord(
+                workspace_id=actor.workspace_id,
+                actor=who,
+                action=action,
+                target=target,
+                detail=text,
+            )
+        )
+    except Exception:
+        structlog.get_logger(__name__).exception("audit_sink_failed", action=action)
+
+
+_QUIET: ContextVar[bool] = ContextVar("lightwake_audit_quiet", default=False)
+
+#: How many ids a one-row summary of a batch keeps (the detail is a string, the row stays small).
+SUMMARY_IDS = 5
+
+
+@contextmanager
+def quiet_audit() -> Generator[None]:
+    """Inside this block `record` writes nothing. A service that calls other audited services
+    (accepting a proposal, restoring a snapshot) writes ONE entry of its own, not a burst."""
+    token = _QUIET.set(True)
+    try:
+        yield
+    finally:
+        _QUIET.reset(token)
+
+
+def record(
+    session: AsyncSession, actor: Actor, action: str, target: str | None = None, **detail: object
+) -> None:
+    """`audit` for the batch writes that a caller may nest: skipped under `quiet_audit`."""
+    if not _QUIET.get():
+        audit(session, actor, action, target, **detail)
+
+
+def summary_ids(ids: Iterable[object]) -> str:
+    """The first few ids joined, for an audit detail (the count says the rest)."""
+    return ",".join(str(i) for i in list(ids)[:SUMMARY_IDS])

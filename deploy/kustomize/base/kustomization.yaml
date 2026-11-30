@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - api.yaml
+  - api-service.yaml
+  - mcp.yaml
+  - mcp-service.yaml
+  - worker.yaml
+  - web.yaml
+  - web-service.yaml
+  - migrate-job.yaml
+  - configmap.yaml
+  - storage-pvc.yaml
+  - networkpolicy.yaml

@@ -1,0 +1,60 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E10 · Locations map. `?shots=1.1,1.2` (the canvas batch bar links here) highlights the sites of
+// those shots; `?sel=<id>` opens with one site selected (the sheet's «Abrir en el mapa»).
+import { Camera } from 'lucide-react';
+import LocationsMap from '../../../../components/islands/LocationsMap';
+import Project from '../../../../layouts/Project.astro';
+import { fmt } from '../../../../lib/i18n/index.ts';
+import { parseShotsParam } from '../../../../lib/mapGeo.ts';
+import { load } from '../../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, api, locale, me } = Astro.locals;
+const [{ data: doc, error }, { data: locations, error: locationsError }] = await Promise.all([
+  load(() => api.project(slug)),
+  load(() => api.locations(slug)),
+]);
+const highlightCodes = parseShotsParam(Astro.url.searchParams.get('shots'));
+const sel = Astro.url.searchParams.get('sel');
+const initialSelected = locations?.some((l) => l.id === sel) ? sel : null;
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const count = locations?.length ?? 0;
+const copy = {
+  sites: t.sites,
+  sitesMap: t.sitesMap,
+  sitesEdit: t.sitesEdit,
+  enums: t.enums,
+  errors: t.errors,
+  common: t.common,
+  onboarding: t.onboarding,
+};
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error ?? locationsError}
+  active="sites"
+  title={t.sites.title}
+  crumbs={[{ label: t.sites.title }, { label: fmt(t.sites.breadcrumb, { n: count }) }]}
+>
+  <a
+    slot="actions"
+    class="border-control-border hover:bg-surface-2 inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"
+    href={`/p/${encodeURIComponent(slug)}/sitios/scouting`}
+  >
+    <Camera className="size-4" aria-hidden="true" />
+    {t.scouting.linkLabel}
+  </a>
+  <LocationsMap
+    client:only="react"
+    slug={slug}
+    locale={locale}
+    copy={copy}
+    initialLocations={locations ?? []}
+    highlightCodes={highlightCodes}
+    initialSelected={initialSelected}
+    canEdit={canEdit}
+  />
+</Project>

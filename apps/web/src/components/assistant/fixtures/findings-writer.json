@@ -1,0 +1,72 @@
+{
+  "counts": {
+    "note": 2,
+    "warning": 2
+  },
+  "findings": [
+    {
+      "entity": {
+        "code": "V1",
+        "kind": "voice_block"
+      },
+      "figure": null,
+      "id": "writer.voice_block_empty.V1",
+      "params": {
+        "code": "V1"
+      },
+      "severity": "warning",
+      "source": "voice_blocks.usage",
+      "source_label": "voice blocks",
+      "title": "Voice block V1 has no text",
+      "title_key": "finding.voice_block_empty",
+      "unit": null
+    },
+    {
+      "entity": {
+        "code": "V2",
+        "kind": "voice_block"
+      },
+      "figure": null,
+      "id": "writer.voice_block_empty.V2",
+      "params": {
+        "code": "V2"
+      },
+      "severity": "warning",
+      "source": "voice_blocks.usage",
+      "source_label": "voice blocks",
+      "title": "Voice block V2 has no text",
+      "title_key": "finding.voice_block_empty",
+      "unit": null
+    },
+    {
+      "entity": {
+        "kind": "project"
+      },
+      "figure": null,
+      "id": "writer.no_angle",
+      "params": {},
+      "severity": "note",
+      "source": "project.angle",
+      "source_label": "project angle",
+      "title": "The project has no angle",
+      "title_key": "finding.no_angle",
+      "unit": null
+    },
+    {
+      "entity": {
+        "kind": "project"
+      },
+      "figure": null,
+      "id": "writer.no_documents",
+      "params": {},
+      "severity": "note",
+      "source": "documents",
+      "source_label": "project documents",
+      "title": "The project has no supporting documents or sources",
+      "title_key": "finding.no_documents",
+      "unit": null
+    }
+  ],
+  "locale": "en",
+  "specialist": "writer"
+}

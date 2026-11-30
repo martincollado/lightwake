@@ -1,0 +1,55 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E5 · One stage of the guided chain: counters, what is missing (with links to fix it), what
+// goes in and comes out, and the suggested prompt for Claude. One generic layout for all stages.
+import { Waypoints } from 'lucide-react';
+import StageDetail from '../../../../components/chain/StageDetail.astro';
+import StateBox from '../../../../components/layout/StateBox.astro';
+import Project from '../../../../layouts/Project.astro';
+import { parseStage } from '../../../../lib/chain.ts';
+import { load } from '../../../../lib/server-api.ts';
+
+const { slug = '', stage: stageParam } = Astro.params;
+const { t, api } = Astro.locals;
+const base = `/p/${encodeURIComponent(slug)}`;
+const stage = parseStage(stageParam);
+if (!stage) return new Response(null, { status: 404 });
+
+const { data: doc, error } = await load(() => api.project(slug));
+const { data: chain, error: chainError } = await load(() => api.chain(slug));
+const state = chain?.stages.find((s) => s.stage === stage) ?? null;
+// A stage this kind of project skips (sound in a photo project) does not exist for it.
+if (chain && !state) return new Response(null, { status: 404 });
+
+const name = t.enums.stage[stage];
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="chain"
+  title={name}
+  crumbs={[
+    { label: t.nav.chain, href: `${base}/cadena` },
+    { label: state ? `${state.number} · ${name}` : name },
+  ]}
+>
+  <Fragment slot="actions">
+    <a
+      href={`${base}/lienzo`}
+      class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm"
+    >
+      <Waypoints className="size-4" aria-hidden="true" />
+      {t.chain.seeCanvas}
+    </a>
+  </Fragment>
+
+  {
+    chainError || !chain || !state ? (
+      <StateBox error={chainError} variant="error" />
+    ) : (
+      <StageDetail state={state} base={base} />
+    )
+  }
+</Project>

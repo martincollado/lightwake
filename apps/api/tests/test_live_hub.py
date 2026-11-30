@@ -1,0 +1,362 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The hub without sockets or a database: routing, backpressure and what presence may carry."""
+
+import asyncio
+import json
+import uuid
+
+from lightwake_api.live.hub import (
+    CLOSE_ACCESS_CHANGED,
+    CLOSE_TRY_AGAIN,
+    MAX_SELECTION,
+    Hub,
+    HubConfig,
+    Peer,
+    PeerInfo,
+    clean_state,
+    color_of,
+    pick_color,
+)
+from lightwake_domain import live
+
+WS, OTHER_WS = uuid.uuid4(), uuid.uuid4()
+P1, P2 = uuid.uuid4(), uuid.uuid4()
+
+
+class Wire:
+    """A fake socket: records frames, can be slowed down, remembers how it was closed."""
+
+    def __init__(self, delay: float = 0.0) -> None:
+        self.frames: list[dict] = []
+        self.closed: int | None = None
+        self.delay = delay
+
+    async def send(self, text: str) -> None:
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        self.frames.append(json.loads(text))
+
+    async def close(self, code: int) -> None:
+        self.closed = code
+
+    def of(self, kind: str) -> list[dict]:
+        return [f for f in self.frames if f["type"] == kind]
+
+
+def peer(hub: Hub, name: str, *, ws=WS, project=P1, member=None, delay=0.0) -> tuple[Peer, Wire]:
+    wire = Wire(delay)
+    info = PeerInfo(
+        peer=name, user=name, member=member or str(uuid.uuid4()), name=name, image=None, color=0
+    )
+    p = Peer(info=info, workspace_id=ws, project_id=project, send=wire.send, close=wire.close)
+    hub.join(p)
+    return p, wire
+
+
+def event(project=P1, ws=WS, kind=live.SHOTS, ids=None) -> str:
+    return json.dumps(
+        {"v": 1, "id": str(uuid.uuid7()), "ws": str(ws), "project": str(project) if project else None, "kind": kind,
+         "ids": ids, "by": "u", "via": "web"}
+    )  # fmt: skip
+
+
+async def settle() -> None:
+    await asyncio.sleep(0.05)
+
+
+async def test_an_event_only_reaches_the_room_it_names():
+    hub = Hub()
+    _, mine = peer(hub, "mine")
+    _, other_project = peer(hub, "other-project", project=P2)
+    _, other_workspace = peer(hub, "other-workspace", ws=OTHER_WS)  # same project id, other tenant
+    hub.on_event(event())
+    await settle()
+    assert [e["kind"] for e in mine.of("event")] == [live.SHOTS]
+    assert other_project.of("event") == []
+    assert other_workspace.of("event") == []
+    await hub.stop()
+
+
+async def test_a_malformed_event_is_ignored():
+    hub = Hub()
+    _, mine = peer(hub, "mine")
+    for junk in ("not json", "{}", json.dumps({"ws": "x", "kind": "shots", "project": "y"})):
+        hub.on_event(junk)
+    await settle()
+    assert mine.of("event") == []
+    await hub.stop()
+
+
+async def test_events_without_a_project_reach_nobody():
+    hub = Hub()
+    _, mine = peer(hub, "mine")
+    hub.on_event(json.dumps({"ws": str(WS), "project": None, "kind": "marker", "ids": None}))
+    await settle()
+    assert mine.of("event") == []
+    await hub.stop()
+
+
+async def test_a_slow_client_skips_presence_but_never_data():
+    hub = Hub(HubConfig(max_queue=1000))
+    slow, wire = peer(hub, "slow", delay=0.004)
+    other, _ = peer(hub, "other")
+    for n in range(200):
+        other.state = {"cursor": {"x": n, "y": n}}
+        hub._flush_presence(other)
+        hub.on_event(event(ids=[str(n)]))
+    await asyncio.sleep(2.5)
+    assert len(wire.of("event")) == 200  # every data event arrived, in order
+    assert [e["ids"] for e in wire.of("event")] == [[str(n)] for n in range(200)]
+    frames = wire.of("presence")
+    assert 1 <= len(frames) < 200  # presence is latest-wins: the missed frames were dropped
+    assert frames[-1]["state"]["cursor"] == {"x": 199, "y": 199}
+    assert slow.control == type(slow.control)()  # nothing left waiting
+    await hub.stop()
+
+
+async def test_a_client_that_cannot_keep_up_with_data_is_closed_to_resync():
+    hub = Hub(HubConfig(max_queue=5, send_timeout_s=5))
+    _, wire = peer(hub, "stuck", delay=0.5)
+    for n in range(20):
+        hub.on_event(event(ids=[str(n)]))
+    await asyncio.sleep(0.1)
+    assert wire.closed == CLOSE_TRY_AGAIN
+    assert hub.rooms == {}
+    await hub.stop()
+
+
+async def test_presence_from_another_replica_joins_updates_and_expires():
+    hub = Hub(HubConfig(presence_ttl_s=0.01))
+    _, wire = peer(hub, "here")
+    remote = {
+        "inst": "another-replica", "ws": str(WS), "project": str(P1), "peer": "far", "op": "state",
+        "info": {"peer": "far", "name": "Far", "member": None, "user": "u", "image": None, "color": 3},
+        "state": {"cursor": {"x": 1, "y": 2}},
+    }  # fmt: skip
+    hub.on_presence(json.dumps(remote))
+    await settle()
+    assert wire.of("joined")[0]["peer"]["name"] == "Far"
+    hub.on_presence(json.dumps(remote | {"state": {"cursor": {"x": 5, "y": 6}}}))
+    await settle()
+    assert wire.of("presence")[-1]["state"]["cursor"] == {"x": 5.0, "y": 6.0}
+    # its own echo is ignored
+    hub.on_presence(json.dumps(remote | {"inst": hub.instance_id, "peer": "me-again"}))
+    # a newcomer is told about the remote person in its hello
+    _, late = peer(hub, "late")
+    await settle()
+    assert [p["peer"] for p in late.of("hello")[0]["peers"]].count("far") == 1
+    hub.on_presence(json.dumps(remote | {"op": "left"}))
+    await settle()
+    assert wire.of("left")[-1]["peer"] == "far"
+    await hub.stop()
+
+
+async def test_presence_of_another_project_is_not_shown():
+    hub = Hub()
+    _, wire = peer(hub, "here")
+    foreign = {
+        "inst": "x", "ws": str(WS), "project": str(P2), "peer": "far", "op": "state",
+        "info": {"peer": "far", "name": "Far", "color": 0}, "state": {},
+    }  # fmt: skip
+    hub.on_presence(json.dumps(foreign))
+    await settle()
+    assert wire.of("joined") == []
+    await hub.stop()
+
+
+async def test_revoke_closes_only_that_member_on_that_project():
+    hub = Hub()
+    member = str(uuid.uuid4())
+    _, a = peer(hub, "a", member=member)
+    _, b = peer(hub, "b", member=member, project=P2)
+    _, c = peer(hub, "c")
+    assert hub.revoke(member, P1) == 1
+    await settle()
+    assert a.closed == CLOSE_ACCESS_CHANGED
+    assert b.closed is None
+    assert c.closed is None
+    assert hub.revoke(member) == 1  # everywhere
+    await settle()
+    assert b.closed == CLOSE_ACCESS_CHANGED
+    await hub.stop()
+
+
+def access_event(ws, ids, project=None) -> str:
+    return json.dumps(
+        {"v": 1, "id": str(uuid.uuid7()), "ws": str(ws), "project": str(project) if project else None,
+         "kind": live.ACCESS_REVOKED, "ids": ids, "by": "u", "via": "web"}
+    )  # fmt: skip
+
+
+async def test_revoke_everyone_only_touches_the_rooms_of_its_workspace():
+    hub = Hub()
+    _, mine = peer(hub, "mine")
+    _, mine_elsewhere = peer(hub, "mine-elsewhere", project=P2)
+    _, other_workspace = peer(hub, "other-workspace", ws=OTHER_WS)  # same project id, other tenant
+    hub.on_event(access_event(WS, [live.EVERYONE]))
+    await settle()
+    assert mine.closed == CLOSE_ACCESS_CHANGED
+    assert mine_elsewhere.closed == CLOSE_ACCESS_CHANGED
+    assert other_workspace.closed is None
+    hub.on_event(access_event(OTHER_WS, [live.EVERYONE], P1))  # one project of the OTHER workspace
+    await settle()
+    assert other_workspace.closed == CLOSE_ACCESS_CHANGED
+    await hub.stop()
+
+
+async def test_an_access_event_drops_cached_actors_before_closing_sockets():
+    hub = Hub()
+    order: list[str] = []
+    hub.on_access_event = lambda: order.append("cache dropped")
+    member = str(uuid.uuid4())
+    _, wire = peer(hub, "a", member=member)
+    original = wire.close
+
+    async def closing(code: int) -> None:
+        order.append("socket closed")
+        await original(code)
+
+    hub.rooms[(WS, P1)]["a"].close = closing
+    hub.on_event(access_event(WS, [member]))
+    hub.on_event(event())  # a data event is not an access change
+    await settle()
+    assert order == ["cache dropped", "socket closed"]
+    await hub.stop()
+
+
+async def test_a_member_revocation_is_scoped_by_workspace_and_project():
+    hub = Hub()
+    member = str(uuid.uuid4())
+    _, a = peer(hub, "a", member=member)
+    _, b = peer(hub, "b", member=member, project=P2)
+    _, elsewhere = peer(hub, "c", member=member, ws=OTHER_WS)  # impossible id clash, but scoped
+    hub.on_event(access_event(WS, [member], P1))
+    await settle()
+    assert (a.closed, b.closed, elsewhere.closed) == (CLOSE_ACCESS_CHANGED, None, None)
+    assert hub.revoke(member, workspace_id=WS) == 1  # b only: a already closed and left
+    await settle()
+    assert b.closed == CLOSE_ACCESS_CHANGED and elsewhere.closed is None
+    await hub.stop()
+
+
+async def test_resync_is_sent_to_everyone():
+    hub = Hub()
+    _, a = peer(hub, "a")
+    _, b = peer(hub, "b", project=P2)
+    hub.resync()
+    await settle()
+    assert len(a.of("resync")) == len(b.of("resync")) == 1
+    await hub.stop()
+
+
+def test_clean_state_keeps_only_the_known_shape():
+    assert clean_state("nope") == {}
+    assert clean_state({"cursor": {"x": "1", "y": 2}}) == {}
+    assert clean_state({"cursor": {"x": True, "y": 2}}) == {}
+    assert clean_state({"cursor": None, "editing": None, "viewport": None}) == {
+        "cursor": None,
+        "editing": None,
+        "viewport": None,
+    }
+    big = clean_state({"selection": [f"n{i}" for i in range(500)] + [1, None, ""]})
+    assert len(big["selection"]) == MAX_SELECTION
+    assert clean_state({"viewport": {"x": 1, "y": 2, "zoom": 0}}) == {}
+    assert clean_state({"editing": {"kind": "shot"}}) == {}
+    assert clean_state({"script": "<b>", "html": 1}) == {}
+
+
+def test_a_person_has_one_colour_everywhere():
+    ident = str(uuid.uuid4())
+    assert color_of(ident) == color_of(ident)
+    assert {color_of(str(uuid.uuid4())) for _ in range(200)} == set(range(8))
+
+
+def test_colour_is_the_hash_one_or_the_next_free_and_stable_per_person():
+    ident = str(uuid.uuid4())
+    start = color_of(ident)
+    assert pick_color(ident, "me", {}) == start
+    # taken by someone else: the next free one, wrapping round
+    assert pick_color(ident, "me", {"other": start}) == (start + 1) % 8
+    taken = {f"u{i}": (start + i) % 8 for i in range(3)}
+    assert pick_color(ident, "me", taken) == (start + 3) % 8
+    # a second tab of the same person keeps their colour
+    assert pick_color(ident, "me", {"me": 5, "other": start}) == 5
+    # everyone different while there are colours left
+    seen: dict[str, int] = {}
+    for n in range(8):
+        seen[f"u{n}"] = pick_color(str(uuid.uuid4()), f"u{n}", seen)
+    assert sorted(seen.values()) == list(range(8))
+    # a ninth person falls back to the hash colour
+    assert pick_color(ident, "ninth", seen) == start
+
+
+async def test_colours_in_a_room_cover_local_and_other_replicas():
+    hub = Hub(HubConfig())
+    p, _ = peer(hub, "here")
+    hub.on_presence(
+        json.dumps(
+            {
+                "inst": "x",
+                "ws": str(WS),
+                "project": str(P1),
+                "peer": "far",
+                "op": "state",
+                "info": {
+                    "peer": "far",
+                    "name": "F",
+                    "member": None,
+                    "user": "u9",
+                    "image": None,
+                    "color": 4,
+                },
+                "state": {},
+            }
+        )
+    )
+    got = hub.colors_in(p.workspace_id, p.project_id)
+    assert got["u9"] == 4 and got[p.info.user] == p.info.color
+
+
+def test_clean_state_keeps_page_field_and_a_move_and_drops_junk():
+    assert clean_state({"page": "shots"}) == {"page": "shots"}
+    assert clean_state({"page": 3, "moving": {"id": "n", "x": 1}}) == {}
+    assert clean_state({"editing": {"kind": "shot", "id": "2.1", "field": "camera"}}) == {
+        "editing": {"kind": "shot", "id": "2.1", "field": "camera"}
+    }
+    mv = {"id": "n1", "x": 1, "y": 2, "fromX": 0, "fromY": 0}
+    assert clean_state({"moving": mv}) == {
+        "moving": {"id": "n1", "x": 1.0, "y": 2.0, "fromX": 0.0, "fromY": 0.0}
+    }
+    assert clean_state({"moving": None, "page": None}) == {"moving": None, "page": None}
+
+
+def test_clean_state_keeps_the_move_label_and_the_part_of_the_board():
+    mv = {"id": "n1", "x": 1, "y": 2, "fromX": 0, "fromY": 0, "label": "V5" * 40}
+    assert len(clean_state({"moving": mv})["moving"]["label"]) == 32
+    assert clean_state({"part": 2}) == {"part": 2}
+    assert clean_state({"part": None}) == {"part": None}
+    assert clean_state({"part": "2"}) == {}
+    assert clean_state({"part": True}) == {}
+
+
+def test_the_hash_colour_is_the_one_of_the_web_avatars():
+    # the same vectors live in apps/web/src/lib/access.test.ts (colorSlot = index + 1)
+    assert color_of("00000000-0000-0000-0000-000000000000") == 1
+    assert color_of("3f2b8c1e-9d4a-4e7b-a1c5-0d6e8f9a2b34") == 7
+    assert color_of("member-1") == 1
+
+
+async def test_a_notification_reaches_only_that_members_sockets_in_any_room_of_the_workspace():
+    hub = Hub()
+    me, other = str(uuid.uuid4()), str(uuid.uuid4())
+    _, here = peer(hub, "me-here", member=me, project=P1)
+    _, there = peer(hub, "me-there", member=me, project=P2)  # same person, another project
+    _, someone = peer(hub, "someone", member=other, project=P1)
+    _, elsewhere = peer(hub, "me-other-ws", member=me, ws=OTHER_WS)  # same id, another workspace
+    note = uuid.uuid4()
+    hub.on_event(event(project=None, kind=live.NOTIFICATION, ids=[me, str(note)]))
+    await settle()
+    for wire in (here, there):
+        [got] = wire.of("event")
+        assert got["kind"] == live.NOTIFICATION and got["ids"] == [str(note)]
+    assert someone.of("event") == [] and elsewhere.of("event") == []

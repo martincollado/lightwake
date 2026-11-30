@@ -1,0 +1,18 @@
+{
+  "data": {
+    "name": "Faro API B",
+    "notes": null
+  },
+  "index": 0,
+  "op": "create_location",
+  "paid": false,
+  "params": {
+    "name": "Faro API B"
+  },
+  "proposal_id": "00000000-0000-4000-8000-000000000012",
+  "reason": "not_found",
+  "state": "error",
+  "title": "Localización Faro API B",
+  "title_key": "card.create_location",
+  "why": "plan B"
+}

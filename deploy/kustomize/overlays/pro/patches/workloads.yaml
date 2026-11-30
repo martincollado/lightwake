@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Production specifics for the four workloads. One replica each (single-user instance); the worker is
+# always one (Recreate in the base). Secrets are hand-created Secrets read with secretKeyRef: nothing
+# here, in the ConfigMap or in git carries a value (list of names in the GitOps repo README).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+  template:
+    spec:
+      serviceAccountName: lightwake-app
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: gcp-registry-pull
+      volumes:
+        # The `local` storage claim does not exist here (no RWX class on the cluster): GCS instead.
+        - name: storage
+          $patch: delete
+        - name: gcp-wif-token
+          projected:
+            sources:
+              - serviceAccountToken: { audience: gcp-wif-lightwake, expirationSeconds: 3600, path: token }
+        - name: gcp-wif-config
+          configMap: { name: lightwake-gcp-wif }
+      containers:
+        - name: api
+          # Only the non-secret ConfigMap; every secret is one explicit key below, so a pod holds only
+          # what its service needs (the web app never gets the owner database URL).
+          envFrom:
+            - configMapRef: { name: lightwake-config }
+          env:
+            - { name: DB_APP_USER, valueFrom: { secretKeyRef: { name: lightwake-db-app, key: username } } }
+            - { name: DB_APP_PASSWORD, valueFrom: { secretKeyRef: { name: lightwake-db-app, key: password } } }
+            - { name: DB_OWNER_USER, valueFrom: { secretKeyRef: { name: lightwake-db-owner, key: username } } }
+            - { name: DB_OWNER_PASSWORD, valueFrom: { secretKeyRef: { name: lightwake-db-owner, key: password } } }
+            - { name: DATABASE_URL, value: "postgresql+asyncpg://$(DB_APP_USER):$(DB_APP_PASSWORD)@lightwake-db-rw:5432/lightwake" }
+            - { name: OWNER_DATABASE_URL, value: "postgresql+asyncpg://$(DB_OWNER_USER):$(DB_OWNER_PASSWORD)@lightwake-db-rw:5432/lightwake" }
+            - { name: SECRETS_KEY, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SECRETS_KEY } } }
+            - { name: SMTP_URL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_URL, optional: true } } }
+            - { name: SMTP_FROM, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_FROM, optional: true } } }
+            - { name: OWNER_EMAIL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: OWNER_EMAIL } } }
+            # Verifies the capture tokens (ADR-044) that the MCP's OAuth server signs: the SAME key as the
+            # MCP's (Secret lightwake-secrets); MCP_PUBLIC_URL comes from the ConfigMap above.
+            # Optional: without it only the clipper and app tokens of /v1/captures answer 401.
+            - { name: MCP_JWT_SECRET, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: MCP_JWT_SECRET, optional: true } } }
+            - { name: GOOGLE_APPLICATION_CREDENTIALS, value: /etc/gcp-wif/credential-config.json }
+            - { name: LITELLM_API_KEY, valueFrom: { secretKeyRef: { name: lightwake-litellm, key: LITELLM_API_KEY, optional: true } } }
+          volumeMounts:
+            - mountPath: /var/lib/lightwake/storage
+              $patch: delete
+            - { name: gcp-wif-token, mountPath: /var/run/secrets/gcp-wif, readOnly: true }
+            - { name: gcp-wif-config, mountPath: /etc/gcp-wif, readOnly: true }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp
+spec:
+  replicas: 1
+  template:
+    spec:
+      serviceAccountName: lightwake-app
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: gcp-registry-pull
+      volumes:
+        # The `local` storage claim does not exist here (no RWX class on the cluster): GCS instead.
+        - name: storage
+          $patch: delete
+        - name: gcp-wif-token
+          projected:
+            sources:
+              - serviceAccountToken: { audience: gcp-wif-lightwake, expirationSeconds: 3600, path: token }
+        - name: gcp-wif-config
+          configMap: { name: lightwake-gcp-wif }
+      containers:
+        - name: mcp
+          # Only the non-secret ConfigMap; every secret is one explicit key below, so a pod holds only
+          # what its service needs (the web app never gets the owner database URL).
+          envFrom:
+            - configMapRef: { name: lightwake-config }
+          env:
+            - { name: DB_APP_USER, valueFrom: { secretKeyRef: { name: lightwake-db-app, key: username } } }
+            - { name: DB_APP_PASSWORD, valueFrom: { secretKeyRef: { name: lightwake-db-app, key: password } } }
+            - { name: DB_OWNER_USER, valueFrom: { secretKeyRef: { name: lightwake-db-owner, key: username } } }
+            - { name: DB_OWNER_PASSWORD, valueFrom: { secretKeyRef: { name: lightwake-db-owner, key: password } } }
+            - { name: DATABASE_URL, value: "postgresql+asyncpg://$(DB_APP_USER):$(DB_APP_PASSWORD)@lightwake-db-rw:5432/lightwake" }
+            - { name: OWNER_DATABASE_URL, value: "postgresql+asyncpg://$(DB_OWNER_USER):$(DB_OWNER_PASSWORD)@lightwake-db-rw:5432/lightwake" }
+            - { name: SECRETS_KEY, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SECRETS_KEY } } }
+            - { name: SMTP_URL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_URL, optional: true } } }
+            - { name: SMTP_FROM, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_FROM, optional: true } } }
+            - { name: OWNER_EMAIL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: OWNER_EMAIL } } }
+            - { name: MCP_API_KEY, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: MCP_API_KEY } } }
+            - { name: MCP_JWT_SECRET, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: MCP_JWT_SECRET } } }
+            - { name: GOOGLE_APPLICATION_CREDENTIALS, value: /etc/gcp-wif/credential-config.json }
+            - { name: LITELLM_API_KEY, valueFrom: { secretKeyRef: { name: lightwake-litellm, key: LITELLM_API_KEY, optional: true } } }
+          volumeMounts:
+            - mountPath: /var/lib/lightwake/storage
+              $patch: delete
+            - { name: gcp-wif-token, mountPath: /var/run/secrets/gcp-wif, readOnly: true }
+            - { name: gcp-wif-config, mountPath: /etc/gcp-wif, readOnly: true }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  template:
+    spec:
+      serviceAccountName: lightwake-app
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: gcp-registry-pull
+      volumes:
+        # The `local` storage claim does not exist here (no RWX class on the cluster): GCS instead.
+        - name: storage
+          $patch: delete
+        - name: gcp-wif-token
+          projected:
+            sources:
+              - serviceAccountToken: { audience: gcp-wif-lightwake, expirationSeconds: 3600, path: token }
+        - name: gcp-wif-config
+          configMap: { name: lightwake-gcp-wif }
+      containers:
+        - name: worker
+          # Only the non-secret ConfigMap; every secret is one explicit key below, so a pod holds only
+          # what its service needs (the web app never gets the owner database URL).
+          envFrom:
+            - configMapRef: { name: lightwake-config }
+          env:
+            - { name: DB_APP_USER, valueFrom: { secretKeyRef: { name: lightwake-db-app, key: username } } }
+            - { name: DB_APP_PASSWORD, valueFrom: { secretKeyRef: { name: lightwake-db-app, key: password } } }
+            - { name: DB_OWNER_USER, valueFrom: { secretKeyRef: { name: lightwake-db-owner, key: username } } }
+            - { name: DB_OWNER_PASSWORD, valueFrom: { secretKeyRef: { name: lightwake-db-owner, key: password } } }
+            - { name: DATABASE_URL, value: "postgresql+asyncpg://$(DB_APP_USER):$(DB_APP_PASSWORD)@lightwake-db-rw:5432/lightwake" }
+            - { name: OWNER_DATABASE_URL, value: "postgresql+asyncpg://$(DB_OWNER_USER):$(DB_OWNER_PASSWORD)@lightwake-db-rw:5432/lightwake" }
+            - { name: SECRETS_KEY, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SECRETS_KEY } } }
+            - { name: SMTP_URL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_URL, optional: true } } }
+            - { name: SMTP_FROM, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_FROM, optional: true } } }
+            - { name: GOOGLE_APPLICATION_CREDENTIALS, value: /etc/gcp-wif/credential-config.json }
+            - { name: LITELLM_API_KEY, valueFrom: { secretKeyRef: { name: lightwake-litellm, key: LITELLM_API_KEY, optional: true } } }
+          volumeMounts:
+            - mountPath: /var/lib/lightwake/storage
+              $patch: delete
+            - { name: gcp-wif-token, mountPath: /var/run/secrets/gcp-wif, readOnly: true }
+            - { name: gcp-wif-config, mountPath: /etc/gcp-wif, readOnly: true }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  template:
+    spec:
+      serviceAccountName: lightwake-app
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: gcp-registry-pull
+      containers:
+        - name: web
+          # Only the non-secret ConfigMap; every secret is one explicit key below, so a pod holds only
+          # what its service needs (the web app never gets the owner database URL).
+          envFrom:
+            - configMapRef: { name: lightwake-config }
+          env:
+            - { name: DB_APP_USER, valueFrom: { secretKeyRef: { name: lightwake-db-app, key: username } } }
+            - { name: DB_APP_PASSWORD, valueFrom: { secretKeyRef: { name: lightwake-db-app, key: password } } }
+            - { name: WEB_DATABASE_URL, value: "postgresql://$(DB_APP_USER):$(DB_APP_PASSWORD)@lightwake-db-rw:5432/lightwake" }
+            - { name: BETTER_AUTH_SECRET, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: BETTER_AUTH_SECRET } } }
+            - { name: OWNER_EMAIL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: OWNER_EMAIL } } }
+            - { name: GOOGLE_CLIENT_ID, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: GOOGLE_CLIENT_ID, optional: true } } }
+            - { name: GOOGLE_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: GOOGLE_CLIENT_SECRET, optional: true } } }
+            - { name: SMTP_URL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_URL, optional: true } } }
+            - { name: SMTP_FROM, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_FROM, optional: true } } }

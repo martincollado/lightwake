@@ -1,0 +1,186 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E27 + E73 · Team and access: people, teams (E73a/b/d), invitations (E73c), sign-in providers,
+// and the language and theme of the account. The sections are a chip sub-nav (`?tab=`).
+import InvitationsPanel from '../../components/access/InvitationsPanel';
+import MembersTable, { type PersonRow } from '../../components/access/MembersTable';
+import SignInMethods from '../../components/access/SignInMethods.astro';
+import TeamsPanel from '../../components/access/TeamsPanel';
+import InviteCard from '../../components/islands/InviteCard';
+import InviteDialog from '../../components/islands/InviteDialog';
+import PrefsSwitcher from '../../components/islands/PrefsSwitcher';
+import SettingsShell from '../../components/layout/SettingsShell.astro';
+import StateBox from '../../components/layout/StateBox.astro';
+import App from '../../layouts/App.astro';
+import { daysUntil } from '../../lib/format.ts';
+import { fmt } from '../../lib/i18n/index.ts';
+import { enumLabel } from '../../lib/i18n/labels.ts';
+import { load } from '../../lib/server-api.ts';
+import { loadTeamsData } from '../../lib/teamsData.ts';
+
+const { t, locale, themePref, api, me } = Astro.locals;
+const tabParam = Astro.url.searchParams.get('tab');
+const TABS = ['members', 'teams', 'invitations', 'access', 'language'];
+const tab = TABS.includes(tabParam ?? '') ? (tabParam as string) : 'members';
+const isOwner = me?.role === 'owner';
+const a = t.access;
+
+// The owner reads everything the tabs need in one go; anyone else only sees the people list.
+const teamsData = isOwner ? await load(() => loadTeamsData(api, tab === 'teams')) : { data: null, error: null };
+const membersLoaded = !isOwner && tab === 'members' ? await load(() => api.members()) : { data: teamsData.data?.members ?? null, error: null };
+const memberList = membersLoaded.data;
+const error = tab === 'members' ? (membersLoaded.error ?? teamsData.error) : tab === 'teams' || tab === 'invitations' ? teamsData.error : null;
+const pending = teamsData.data?.invitations.length ?? 0;
+const teamsOf = (id?: string) =>
+  (teamsData.data?.teams ?? []).filter((team) => team.members.some((m) => m.id === id)).map((team) => team.name);
+const selectedTeam = Astro.url.searchParams.get('team');
+const providerNames = t.team.providers as Record<string, string>;
+
+const rows: PersonRow[] = (memberList ?? []).map((member) => {
+  const days = daysUntil(member.expires_at);
+  const note = [
+    member.status ? enumLabel(t.enums.providerStatus, member.status) : null,
+    days != null ? fmt(t.team.expiresIn, { n: days }) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return {
+    id: member.id,
+    avatarId: member.id ?? member.email,
+    name: member.name,
+    email: member.email,
+    role: member.role,
+    teams: teamsOf(member.id),
+    enters: member.provider ? (providerNames[member.provider] ?? member.provider) : null,
+    note: note || null,
+  };
+});
+
+const chips = [
+  { key: 'members', label: a.teams.tabPeople, count: memberList?.length ?? null },
+  { key: 'teams', label: a.teams.tabTeams, count: teamsData.data?.teams.length ?? null },
+  { key: 'invitations', label: a.teams.tabInvitations, count: isOwner ? pending : null },
+  { key: 'access', label: a.teams.tabAccess, count: null },
+  { key: 'language', label: a.teams.tabLanguage, count: null },
+];
+const intro: Record<string, string> = {
+  members: a.teams.intro,
+  teams: a.teams.introTeams,
+  invitations: a.teams.introInvitations,
+  access: a.teams.introAccess,
+  language: a.teams.introLanguage,
+};
+const teamOptions = (teamsData.data?.teams ?? []).map((team) => ({ id: team.id, name: team.name }));
+const accessCopy = { access: a, common: t.common, errors: t.errors, roles: t.enums.role };
+const inviteCopy = { team: t.team, common: t.common, errors: t.errors, roles: t.enums.role, access: a };
+const chipBase =
+  'focus-visible:ring-accent inline-flex h-11 items-center gap-2 rounded-md border px-3.5 text-sm outline-none transition-colors focus-visible:ring-2 @xl:h-10';
+---
+
+<App
+  title={t.team.title}
+  active="settings"
+  project={null}
+  crumbs={[{ label: t.team.breadcrumbSettings, href: '/ajustes' }, { label: t.team.title }]}
+>
+  <Fragment slot="actions">
+    {isOwner && tab === 'teams' && <InviteDialog client:only="react" variant="outline" teams={teamOptions} copy={inviteCopy} />}
+  </Fragment>
+
+  <SettingsShell current="team" title={t.team.title} description={intro[tab]} aside={tab === "members" && !error}>
+    <nav aria-label={a.teams.chipsLabel} class="mb-5 flex flex-wrap gap-2">
+      {
+        chips.map((chip) => (
+          <a
+            href={`?tab=${chip.key}`}
+            aria-current={tab === chip.key ? 'page' : undefined}
+            class:list={[chipBase, tab === chip.key ? 'border-accent bg-accent-soft text-fg' : 'border-control-border text-fg hover:bg-surface-2']}
+          >
+            {chip.label}
+            {chip.count != null && <span class="text-fg-muted font-mono text-xs">{chip.count}</span>}
+          </a>
+        ))
+      }
+    </nav>
+
+    {
+      tab === 'members' &&
+        (error ? (
+          <StateBox error={error} />
+        ) : rows.length === 0 ? (
+          <StateBox body={t.team.noMembers} />
+        ) : (
+          <>
+            <MembersTable client:only="react" rows={rows} canEdit={isOwner} copy={accessCopy} />
+            <p class="text-fg-muted mt-4 text-xs">{t.team.rolesHelp}</p>
+          </>
+        ))
+    }
+    {
+      tab === 'teams' &&
+        (!isOwner ? (
+          <StateBox body={a.teams.ownerOnly} />
+        ) : error || !teamsData.data ? (
+          <StateBox error={error} />
+        ) : (
+          <TeamsPanel client:only="react" initial={teamsData.data} selectedId={selectedTeam} locale={locale} copy={accessCopy} />
+        ))
+    }
+    {
+      tab === 'invitations' &&
+        (!isOwner ? (
+          <StateBox body={a.invitations.ownerOnly} />
+        ) : error || !teamsData.data ? (
+          <StateBox error={error} />
+        ) : (
+          <InvitationsPanel
+            client:only="react"
+            initial={teamsData.data.invitations}
+            teams={teamsData.data.teams}
+            projects={teamsData.data.projects}
+            locale={locale}
+            copy={accessCopy}
+            inviteCopy={inviteCopy}
+          />
+        ))
+    }
+    {
+      tab === 'language' && (
+        <section class="border-border bg-surface rounded-lg border p-5">
+          <h2 class="font-display mb-4 text-base font-semibold">{t.team.languageTitle}</h2>
+          <PrefsSwitcher
+            client:only="react"
+            stacked
+            locale={locale}
+            theme={themePref}
+            labels={{
+              language: t.common.language,
+              theme: t.common.theme,
+              system: t.prefs.system,
+              dark: t.prefs.dark,
+              light: t.prefs.light,
+            }}
+          />
+        </section>
+      )
+    }
+    {
+      tab === 'access' && (
+        <div class="max-w-xl">
+          <SignInMethods />
+        </div>
+      )
+    }
+
+    <Fragment slot="aside">
+      {
+        tab === 'members' && !error && (
+          <>
+            {isOwner && <InviteCard client:only="react" teams={teamOptions} copy={inviteCopy} />}
+            <SignInMethods />
+          </>
+        )
+      }
+    </Fragment>
+  </SettingsShell>
+</App>

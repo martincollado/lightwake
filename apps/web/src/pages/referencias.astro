@@ -1,0 +1,51 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E28/E29 · Reference library and visual search (ADR-026). `?tab=buscar&q=&shot=&project=` comes
+// from the shot sheet and opens the search prefilled.
+import ReferencesPage from '../components/islands/ReferencesPage';
+import StateBox from '../components/layout/StateBox.astro';
+import App from '../layouts/App.astro';
+import type { LibraryReference, ProjectRef, ProviderStatus } from '../lib/references.ts';
+import { load } from '../lib/server-api.ts';
+
+const { t, locale, api, me } = Astro.locals;
+const params = Astro.url.searchParams;
+const tab = params.get('tab') === 'buscar' ? 'search' : 'library';
+const query = (params.get('q') ?? '').slice(0, 200);
+const shot = params.get('shot')?.slice(0, 20) || null;
+const project = params.get('project')?.slice(0, 120) || null;
+
+const json = async <T,>(path: string) => (await (await api.raw(path)).json()) as T;
+const library = await load(() => json<LibraryReference[]>('/v1/references'));
+// Viewers cannot search (403): the page still opens on the library.
+const providers = await load(() => json<ProviderStatus[]>('/v1/references/search/providers'));
+// Project titles name the `project:<slug>` tags of the cards. Without them the chips are left out.
+const projects = await load(() => api.projects());
+const projectRefs: ProjectRef[] = (projects.data ?? []).map(({ id, slug, title }) => ({
+  id,
+  slug,
+  title,
+}));
+---
+
+<App title={t.references.title} active="references" project={null} crumbs={[{ label: t.references.breadcrumb }]}>
+  {
+    library.error || !library.data ? (
+      <StateBox error={library.error} />
+    ) : (
+      <ReferencesPage
+        client:only="react"
+        initialLibrary={library.data}
+        initialProviders={providers.data ?? []}
+        projects={projectRefs}
+        locale={locale}
+        role={me?.role ?? null}
+        copy={{ references: t.references, errors: t.errors }}
+        initialTab={tab}
+        initialQuery={query}
+        shot={shot}
+        project={project}
+      />
+    )
+  }
+</App>

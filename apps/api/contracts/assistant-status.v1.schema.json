@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "Counts": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "title": "Note",
+          "type": "integer"
+        },
+        "warning": {
+          "title": "Warning",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "warning",
+        "note"
+      ],
+      "title": "Counts",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "cap": {
+      "title": "Cap",
+      "type": "integer"
+    },
+    "findings": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Counts"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "has_key": {
+      "title": "Has Key",
+      "type": "boolean"
+    },
+    "network_enabled": {
+      "title": "Network Enabled",
+      "type": "boolean"
+    },
+    "priced": {
+      "title": "Priced",
+      "type": "boolean"
+    },
+    "proposals": {
+      "title": "Proposals",
+      "type": "integer"
+    },
+    "specialist": {
+      "enum": [
+        "writer",
+        "director",
+        "location_scout",
+        "art_director",
+        "sound_editor",
+        "first_ad"
+      ],
+      "title": "Specialist",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "active",
+        "no_key",
+        "cap",
+        "offline",
+        "off"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "used": {
+      "title": "Used",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "specialist",
+    "state",
+    "used",
+    "cap",
+    "has_key",
+    "network_enabled",
+    "priced",
+    "findings",
+    "proposals"
+  ],
+  "title": "StatusOut",
+  "type": "object"
+}

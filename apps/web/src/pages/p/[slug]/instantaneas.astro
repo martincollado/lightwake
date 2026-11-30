@@ -1,0 +1,39 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E19 · Snapshots.
+import SnapshotsPanel from '../../../components/islands/SnapshotsPanel';
+import StateBox from '../../../components/layout/StateBox.astro';
+import Project from '../../../layouts/Project.astro';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const { data: doc, error } = await load(() => api.project(slug));
+const { data: snapshots, error: snapshotsError } = await load(() => api.snapshots(slug));
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const base = `/p/${encodeURIComponent(slug)}`;
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="export"
+  title={t.snapshots.title}
+  crumbs={[{ label: t.export.title, href: `${base}/exportar` }, { label: t.snapshots.title }]}
+>
+  {
+    snapshotsError ? (
+      <StateBox error={snapshotsError} />
+    ) : (
+      <SnapshotsPanel
+        client:only="react"
+        slug={slug}
+        initial={snapshots ?? []}
+        locale={locale}
+        canEdit={canEdit}
+        copy={{ snapshots: t.snapshots, common: t.common, errors: t.errors }}
+      />
+    )
+  }
+</Project>

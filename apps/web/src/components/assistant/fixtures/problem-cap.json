@@ -1,0 +1,9 @@
+{
+  "code": "assistant_cap",
+  "context": {
+    "cap": "0"
+  },
+  "status": 409,
+  "title": "daily cap reached",
+  "type": "about:blank#assistant_cap"
+}

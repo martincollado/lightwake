@@ -1,0 +1,95 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Phone index of Ajustes (M90a): the nine entries in their three groups, each with a one-line
+// summary. On a wide container the tabs replace it, so this is hidden there.
+import {
+  Bell,
+  Bot,
+  ChevronRight,
+  CircleAlert,
+  KeyRound,
+  ListChecks,
+  Sun,
+  Terminal,
+  Users,
+  Wallet,
+  Waves,
+} from 'lucide-react';
+import type { HubLine } from '../../lib/settingsHub.ts';
+import { entryHref, SETTINGS_GROUPS, type SettingsEntry } from '../../lib/settingsNav.ts';
+
+interface Props {
+  lines: Record<SettingsEntry, HubLine | null>;
+}
+const { lines } = Astro.props;
+const { t } = Astro.locals;
+const s = t.settings;
+
+const label: Record<SettingsEntry, string> = {
+  checklists: s.nav.checklists,
+  sun: s.nav.sun,
+  tides: s.nav.tides,
+  assistant: s.nav.assistant,
+  keys: s.nav.keys,
+  spend: s.nav.spend,
+  tokens: s.nav.tokens,
+  notifications: t.collab.settings.title,
+  team: s.team.title,
+};
+const icon = {
+  checklists: ListChecks,
+  sun: Sun,
+  tides: Waves,
+  assistant: Bot,
+  keys: KeyRound,
+  spend: Wallet,
+  tokens: Terminal,
+  notifications: Bell,
+  team: Users,
+};
+---
+
+<div class="@xl:hidden">
+  <h1 class="font-display text-2xl">{s.title}</h1>
+  <p class="text-fg-muted mt-2 text-sm">{s.intro}</p>
+  {
+    SETTINGS_GROUPS.map((group) => (
+      <section class="mt-5" aria-labelledby={`hub-${group.id}`}>
+        <h2 id={`hub-${group.id}`} class="text-fg-muted mb-2 font-sans text-[0.8125rem] font-medium">
+          {s.groups[group.id]}
+        </h2>
+        <ul class="border-border bg-surface divide-border divide-y overflow-hidden rounded-[var(--radius)] border">
+          {group.entries.map((entry) => {
+            const Icon = icon[entry];
+            const line = lines[entry];
+            return (
+              <li>
+                <a
+                  href={entryHref(entry)}
+                  class="hover:bg-surface-2/60 focus-visible:ring-accent flex min-h-14 items-center gap-3.5 px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                >
+                  <Icon className="text-fg size-5 shrink-0" aria-hidden="true" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block text-sm font-medium">{label[entry]}</span>
+                    {line && (
+                      <span
+                        class:list={[
+                          'mt-0.5 flex items-center gap-1.5 text-[0.8125rem]',
+                          line.tone === 'warn' ? 'text-warn' : 'text-fg-muted',
+                        ]}
+                      >
+                        {line.tone === 'warn' && <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />}
+                        {line.text}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronRight className="text-fg-muted size-4 shrink-0" aria-hidden="true" />
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    ))
+  }
+</div>

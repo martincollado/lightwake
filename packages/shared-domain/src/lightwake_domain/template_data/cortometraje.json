@@ -1,0 +1,487 @@
+{
+  "format": "lightwake/2",
+  "template": {
+    "id": "cortometraje",
+    "kind": "video",
+    "name": "Cortometraje",
+    "description": "Una historia corta con arco: planteamiento, detonante, complicación, clímax y cierre.",
+    "language": "es",
+    "duration_hint_s": 540.0
+  },
+  "project": {
+    "title": "Cortometraje",
+    "kind": "video",
+    "language": "es",
+    "target_duration_s": 540.0
+  },
+  "brief": {
+    "piece_type": "Cortometraje de ficción",
+    "deliverables": [
+      {
+        "name": "Versión principal",
+        "format": "MP4 · 1080p",
+        "duration_s": 540.0,
+        "orientation": "landscape"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "order": 1,
+      "name": "Planteamiento",
+      "subtitle": "Quién es y cómo es su mundo",
+      "start_s": 0
+    },
+    {
+      "order": 2,
+      "name": "Detonante",
+      "subtitle": "Algo rompe la rutina",
+      "start_s": 107.5
+    },
+    {
+      "order": 3,
+      "name": "Complicación",
+      "subtitle": "Intentarlo y que cueste",
+      "start_s": 194.5
+    },
+    {
+      "order": 4,
+      "name": "Clímax",
+      "subtitle": "El momento de decidir",
+      "start_s": 297.0
+    },
+    {
+      "order": 5,
+      "name": "Cierre",
+      "subtitle": "Un lugar distinto al del principio",
+      "start_s": 420.5
+    }
+  ],
+  "shots": [
+    {
+      "code": "1.1",
+      "start_s": 0,
+      "end_s": 25.5,
+      "what": "Plano de situación: el lugar donde vive la historia, sin nadie todavía",
+      "site": "Exterior, el lugar principal de la historia",
+      "camera": "24 mm, trípode",
+      "light": "luz suave de primera hora",
+      "when": "primera hora de la mañana",
+      "sound": "ambiente del lugar, sin música",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.2",
+      "start_s": 25.5,
+      "end_s": 46.0,
+      "what": "El protagonista en su rutina, hace algo con las manos",
+      "site": "Interior, casa o lugar de trabajo",
+      "camera": "35 mm, a mano",
+      "light": "luz natural de ventana",
+      "when": "mañana",
+      "sound": "ruidos de la rutina: cubiertos, pasos, puerta",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "1.3",
+      "start_s": 46.0,
+      "end_s": 61.5,
+      "what": "Un objeto que más tarde importará, mostrado sin darle importancia",
+      "site": "Interior, sobre una mesa o repisa",
+      "camera": "85 mm, trípode",
+      "light": "luz lateral suave",
+      "when": "mañana",
+      "sound": "el objeto al moverse",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.4",
+      "start_s": 61.5,
+      "end_s": 82.0,
+      "what": "Su cara mientras mira algo fuera de plano",
+      "site": "Interior, junto a una ventana",
+      "camera": "50 mm, trípode",
+      "light": "luz de ventana, contraluz suave",
+      "when": "mañana",
+      "sound": "respiración, silencio",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.5",
+      "start_s": 82.0,
+      "end_s": 107.5,
+      "what": "Sale de casa y camina hacia el mundo exterior",
+      "site": "Exterior, calle o camino",
+      "camera": "35 mm, estabilizador",
+      "light": "luz de día todavía baja",
+      "when": "media mañana",
+      "sound": "pasos y puerta que se cierra",
+      "shot_size": "full",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "2.1",
+      "start_s": 107.5,
+      "end_s": 128.0,
+      "what": "Llega algo inesperado: una persona, una noticia, un objeto",
+      "site": "Exterior o interior, el lugar de la rutina",
+      "camera": "50 mm, trípode",
+      "light": "luz neutra de día",
+      "when": "mediodía",
+      "sound": "un sonido que corta el ambiente",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.2",
+      "start_s": 128.0,
+      "end_s": 153.5,
+      "what": "Reacción del protagonista: no dice nada, se le nota todo",
+      "site": "Mismo lugar del plano anterior",
+      "camera": "85 mm, trípode",
+      "light": "luz suave sin sombras duras",
+      "when": "mediodía",
+      "sound": "silencio con ambiente de fondo",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.3",
+      "start_s": 153.5,
+      "end_s": 169.0,
+      "what": "Las manos que dudan antes de coger lo que ha llegado",
+      "site": "Mismo lugar",
+      "camera": "50 mm macro o cercano",
+      "light": "luz lateral",
+      "when": "mediodía",
+      "sound": "el roce del objeto",
+      "shot_size": "detail",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "2.4",
+      "start_s": 169.0,
+      "end_s": 194.5,
+      "what": "Mira a su alrededor y el lugar le parece distinto",
+      "site": "Mismo lugar, visto de otra manera",
+      "camera": "24 mm, giro lento",
+      "light": "luz alta de día",
+      "when": "mediodía",
+      "sound": "ambiente que se hace más presente",
+      "shot_size": "wide",
+      "movement": "pan",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.1",
+      "start_s": 194.5,
+      "end_s": 220.0,
+      "what": "Se pone en camino con una meta clara y poca idea de cómo",
+      "site": "Exterior, camino o calle larga",
+      "camera": "35 mm, estabilizador",
+      "light": "luz de tarde que baja",
+      "when": "primera tarde",
+      "sound": "pasos, respiración, ambiente",
+      "shot_size": "full",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "3.2",
+      "start_s": 220.0,
+      "end_s": 240.5,
+      "what": "Primer obstáculo: alguien o algo le cierra el paso",
+      "site": "Exterior o interior, lugar de paso",
+      "camera": "35 mm, a mano",
+      "light": "luz de tarde",
+      "when": "tarde",
+      "sound": "voces, un portazo",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "3.3",
+      "start_s": 240.5,
+      "end_s": 256.0,
+      "what": "Insiste, cambia de plan; la cámara se acerca a su cara",
+      "site": "Mismo lugar",
+      "camera": "50 mm, a mano",
+      "light": "luz cálida de tarde",
+      "when": "tarde",
+      "sound": "su respiración",
+      "shot_size": "close_up",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "3.4",
+      "start_s": 256.0,
+      "end_s": 271.5,
+      "what": "Un reloj, una pantalla o una sombra que alarga: el tiempo se acaba",
+      "site": "Interior o exterior, un detalle del lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz rasante",
+      "when": "tarde",
+      "sound": "tic-tac real o ambiente tenso",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.5",
+      "start_s": 271.5,
+      "end_s": 297.0,
+      "what": "Queda pequeño en el encuadre, solo ante algo mayor que él",
+      "site": "Exterior abierto",
+      "camera": "24 mm, trípode",
+      "light": "luz de atardecer",
+      "when": "atardecer",
+      "sound": "viento o ruido lejano",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.1",
+      "start_s": 297.0,
+      "end_s": 328.0,
+      "what": "Cara a cara con lo que ha venido a buscar o a decir",
+      "site": "El lugar donde todo se decide",
+      "camera": "50 mm, trípode",
+      "light": "luz de hora dorada",
+      "when": "hora dorada",
+      "sound": "silencio largo, lo justo de ambiente",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.2",
+      "start_s": 328.0,
+      "end_s": 348.5,
+      "what": "Plano y contraplano: cada uno escucha al otro",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz de hora dorada, suave",
+      "when": "hora dorada",
+      "sound": "una frase corta, o ninguna",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.3",
+      "start_s": 348.5,
+      "end_s": 364.0,
+      "what": "Las manos hacen el gesto que decide: soltar, entregar, abrir",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz lateral cálida",
+      "when": "hora dorada",
+      "sound": "el sonido del gesto, nítido",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.4",
+      "start_s": 364.0,
+      "end_s": 389.5,
+      "what": "Los dos en el mismo encuadre, la distancia entre ellos ha cambiado",
+      "site": "Mismo lugar",
+      "camera": "35 mm, trípode",
+      "light": "contraluz de atardecer",
+      "when": "atardecer",
+      "sound": "ambiente que baja",
+      "shot_size": "full",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.5",
+      "start_s": 389.5,
+      "end_s": 420.5,
+      "what": "Plano alto: el lugar entero, ellos como puntos pequeños",
+      "site": "Exterior abierto (comprueba si se puede volar)",
+      "camera": "dron 24 mm, subida lenta",
+      "light": "luz de atardecer",
+      "when": "atardecer",
+      "sound": "ambiente amplio, viento",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "drone",
+      "is_example": true
+    },
+    {
+      "code": "5.1",
+      "start_s": 420.5,
+      "end_s": 446.0,
+      "what": "El lugar del principio, ahora con otra luz y otro ánimo",
+      "site": "El mismo lugar del plano 1.1",
+      "camera": "24 mm, mismo encuadre que el primer plano",
+      "light": "luz azul del final del día",
+      "when": "hora azul",
+      "sound": "el mismo ambiente que al inicio, más tranquilo",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.2",
+      "start_s": 446.0,
+      "end_s": 466.5,
+      "what": "El protagonista repite la rutina del principio, pero distinta",
+      "site": "El mismo interior del plano 1.2",
+      "camera": "35 mm, a mano",
+      "light": "luz cálida de interior",
+      "when": "noche",
+      "sound": "los ruidos de la rutina, ahora más lentos",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "5.3",
+      "start_s": 466.5,
+      "end_s": 482.0,
+      "what": "El objeto del principio, ahora con su sentido a la vista",
+      "site": "El mismo sitio del plano 1.3",
+      "camera": "85 mm, trípode",
+      "light": "luz lateral suave",
+      "when": "noche",
+      "sound": "silencio",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.4",
+      "start_s": 482.0,
+      "end_s": 507.5,
+      "what": "Su cara, esta vez sin mirar fuera: mira al frente",
+      "site": "El mismo sitio del plano 1.4",
+      "camera": "50 mm, trípode",
+      "light": "luz de ventana, azul",
+      "when": "noche",
+      "sound": "respiración y un último sonido real",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "5.5",
+      "start_s": 507.5,
+      "end_s": 540.0,
+      "what": "Plano final largo, deja que el sonido cierre la historia",
+      "site": "Exterior, el lugar principal",
+      "camera": "24 mm, trípode",
+      "light": "luz de noche",
+      "when": "noche",
+      "sound": "ambiente que se apaga antes del corte",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    }
+  ],
+  "voice_blocks": [],
+  "documents": [
+    {
+      "kind": "vision",
+      "title": "Visión de director",
+      "body_md": "## La emoción final\nCuando acabe, ¿qué quiero que se quede dentro de quien lo ha visto? Nombra una emoción concreta, no un tema.\n\n## La idea, en una línea\nResume de qué va en una sola frase. Si no te cabe, aún no la tienes.\n\n## Lo que se queda fuera\nElegir es dirigir. Anota qué dejas fuera aunque te guste.\n",
+      "order": 1
+    },
+    {
+      "kind": "note",
+      "title": "Criterios del director",
+      "body_md": "Criterios para quien te ayude (persona o asistente). Edítalos a tu manera.\n\n- El arco manda: al acabar, el personaje o el lugar tienen que estar en otro punto que al empezar.\n- Mejor tres planos cortos y uno largo que cuatro iguales: alterna tensión y respiro.\n- El sonido real entra antes que la música; el silencio también es un plano.\n- Cada plano debe poder responder a qué se siente aquí, no solo qué se ve.\n- El plano de cierre repite el encuadre de apertura para que se note lo que ha cambiado.",
+      "order": 2
+    }
+  ],
+  "checklists": [
+    {
+      "list": "before_leaving",
+      "text": "Guion y lista de planos impresos o en el móvil"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Baterías cargadas y tarjetas formateadas"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Trípode, estabilizador y objetivos limpios"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Permiso de rodaje y autorizaciones de imagen, si hacen falta"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Hora de salida y puesta del sol del día de rodaje"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Grabadora de sonido y micrófono de mano"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Agua, comida y un plan B si llueve"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Hoja de contactos de quienes salen"
+    },
+    {
+      "list": "sounds",
+      "text": "Un minuto de silencio de la sala o del lugar (tono de sala)"
+    },
+    {
+      "list": "sounds",
+      "text": "Pasos sobre el suelo del lugar, a distintos ritmos"
+    },
+    {
+      "list": "sounds",
+      "text": "Puertas, llaves y objetos que salen en cámara"
+    },
+    {
+      "list": "sounds",
+      "text": "Ambiente exterior sin voces, al menos un minuto"
+    }
+  ]
+}

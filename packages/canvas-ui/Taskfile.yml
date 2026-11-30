@@ -1,0 +1,13 @@
+version: '3'
+
+tasks:
+  test:
+    desc: canvas-ui tests
+    cmds:
+      - pnpm run test
+
+  lint:
+    desc: canvas-ui typecheck and lint
+    cmds:
+      - pnpm run typecheck
+      - pnpm run lint

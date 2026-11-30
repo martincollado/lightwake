@@ -1,0 +1,32 @@
+# Design helpers (logo sheet builders) are not app code; the Taskfile passes every tracked file,
+# so force-exclude makes the exclusion hold for explicit paths too.
+extend-exclude = ["design"]
+force-exclude = true
+
+target-version = "py314"
+line-length = 100
+
+[lint]
+# Same rule set as Aerset (the reference project); long lines are the formatter's job.
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF", "N"]
+ignore = [
+    "E501",
+    "B008",     # FastAPI Depends in defaults
+    "RUF001",   # typographic dashes and quotes in user-facing copy are intended
+    "RUF002",
+    "RUF003",
+]
+
+[lint.per-file-ignores]
+"apps/api/alembic/versions/*.py" = ["E501", "ERA001"]
+"apps/api/alembic/env.py" = ["ANN"]
+"**/tests/**/*.py" = ["ANN", "N806", "RUF002", "RUF059", "E501"]
+"scripts/*.py" = ["ANN", "E501"]
+
+[lint.isort]
+known-first-party = ["lightwake_domain", "lightwake_api", "lightwake_mcp", "lightwake_worker", "lightwake_local", "lightwake_ee"]
+force-sort-within-sections = true
+
+[format]
+quote-style = "double"
+indent-style = "space"

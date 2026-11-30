@@ -1,0 +1,39 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E12 · Scouting from photos: «Sitios › Scouting». Drop photos, read their EXIF, see the sun at the
+// moment of each photo and accept or discard the site it proposes.
+import ScoutingPage from '../../../../components/islands/ScoutingPage';
+import Project from '../../../../layouts/Project.astro';
+import { load } from '../../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, api, locale, me } = Astro.locals;
+const base = `/p/${encodeURIComponent(slug)}`;
+const [{ data: doc, error }, { data: photos }, { data: locations }] = await Promise.all([
+  load(() => api.project(slug)),
+  load(() => api.scouting(slug)),
+  load(() => api.locations(slug)),
+]);
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const copy = { scouting: t.scouting, errors: t.errors };
+const places = (locations ?? []).map((l) => ({ id: l.id, name: l.name }));
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="sites"
+  title={t.scouting.title}
+  crumbs={[{ label: t.sites.title, href: `${base}/sitios` }, { label: t.scouting.title }]}
+>
+  <ScoutingPage
+    client:load
+    slug={slug}
+    locale={locale}
+    copy={copy}
+    initialPhotos={photos ?? []}
+    places={places}
+    canEdit={canEdit}
+  />
+</Project>

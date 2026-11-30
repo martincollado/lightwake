@@ -1,0 +1,319 @@
+{
+  "format": "lightwake/2",
+  "template": {
+    "id": "sesion-de-foto",
+    "kind": "photo",
+    "name": "Sesión de foto",
+    "description": "Una sesión fotográfica con tres bloques: retratos, detalles y ambiente, con tomas por foto.",
+    "language": "es",
+    "duration_hint_s": null
+  },
+  "project": {
+    "title": "Sesión de foto",
+    "kind": "photo",
+    "language": "es"
+  },
+  "brief": {
+    "piece_type": "Sesión de fotos",
+    "deliverables": [
+      {
+        "name": "Selección final",
+        "format": "JPEG · 10 fotos",
+        "orientation": "landscape"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "order": 1,
+      "name": "Retratos",
+      "subtitle": "Personas, mirada y gesto"
+    },
+    {
+      "order": 2,
+      "name": "Detalles",
+      "subtitle": "Manos, objetos y texturas"
+    },
+    {
+      "order": 3,
+      "name": "Ambiente",
+      "subtitle": "El lugar y la luz"
+    }
+  ],
+  "shots": [
+    {
+      "code": "1.1",
+      "what": "Retrato cercano con la mirada a cámara",
+      "camera": "85 mm f/2, trípode",
+      "light": "luz suave de ventana",
+      "when": "mañana",
+      "site": "Por elegir",
+      "shot_size": "close_up",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 6,
+      "delivery_target": "web",
+      "delivery": "4:5",
+      "is_example": true
+    },
+    {
+      "code": "1.2",
+      "what": "Retrato a media figura, de lado, mirando fuera de campo",
+      "camera": "50 mm f/2.8",
+      "light": "luz de ventana lateral",
+      "when": "mañana",
+      "site": "Por elegir",
+      "shot_size": "medium",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 6,
+      "delivery_target": "web",
+      "delivery": "4:5",
+      "is_example": true
+    },
+    {
+      "code": "1.3",
+      "what": "Cuerpo entero con el entorno y espacio libre alrededor",
+      "camera": "35 mm f/4",
+      "light": "luz natural suave",
+      "when": "mañana",
+      "site": "Por elegir",
+      "shot_size": "full",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 4,
+      "delivery_target": "web",
+      "delivery": "4:5",
+      "is_example": true
+    },
+    {
+      "code": "1.4",
+      "what": "Retrato en blanco y negro, contraste suave",
+      "camera": "85 mm f/2.8",
+      "light": "luz lateral suave",
+      "when": "mañana",
+      "site": "Por elegir",
+      "shot_size": "close_up",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 6,
+      "delivery_target": "print",
+      "delivery": "30x40 cm",
+      "is_example": true
+    },
+    {
+      "code": "1.5",
+      "what": "Gesto espontáneo, sin posar",
+      "camera": "50 mm f/2.8",
+      "light": "luz natural",
+      "when": "mañana",
+      "site": "Por elegir",
+      "shot_size": "medium",
+      "rig": "tripod",
+      "orientation": "square",
+      "takes_target": 8,
+      "delivery_target": "instagram_feed",
+      "delivery": "1:1",
+      "is_example": true
+    },
+    {
+      "code": "2.1",
+      "what": "Manos en acción: un gesto que cuenta algo",
+      "camera": "100 mm macro f/4",
+      "light": "luz lateral suave",
+      "when": "mediodía",
+      "site": "Por elegir",
+      "shot_size": "detail",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 6,
+      "delivery_target": "web",
+      "delivery": "3:2",
+      "is_example": true
+    },
+    {
+      "code": "2.2",
+      "what": "Un objeto con textura, de cerca",
+      "camera": "100 mm macro f/5.6",
+      "light": "luz lateral",
+      "when": "mediodía",
+      "site": "Por elegir",
+      "shot_size": "detail",
+      "rig": "tripod",
+      "orientation": "square",
+      "takes_target": 4,
+      "delivery_target": "instagram_feed",
+      "delivery": "1:1",
+      "is_example": true
+    },
+    {
+      "code": "2.3",
+      "what": "Un detalle de la ropa o del material",
+      "camera": "85 mm f/4",
+      "light": "luz suave",
+      "when": "mediodía",
+      "site": "Por elegir",
+      "shot_size": "detail",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 4,
+      "delivery_target": "web",
+      "delivery": "4:5",
+      "is_example": true
+    },
+    {
+      "code": "2.4",
+      "what": "Un objeto sobre un fondo neutro, bien iluminado",
+      "camera": "85 mm f/8, trípode",
+      "light": "luz de estudio o ventana grande",
+      "when": "mediodía",
+      "site": "Por elegir",
+      "shot_size": "close_up",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 4,
+      "delivery_target": "print",
+      "delivery": "30x40 cm",
+      "is_example": true
+    },
+    {
+      "code": "2.5",
+      "what": "Un detalle en vertical con espacio para texto",
+      "camera": "50 mm f/2.8",
+      "light": "luz suave",
+      "when": "mediodía",
+      "site": "Por elegir",
+      "shot_size": "detail",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 3,
+      "delivery_target": "instagram_story",
+      "delivery": "9:16",
+      "is_example": true
+    },
+    {
+      "code": "3.1",
+      "what": "El lugar entero con la luz de la hora elegida",
+      "camera": "24 mm f/8, trípode",
+      "light": "luz de hora dorada",
+      "when": "hora dorada",
+      "site": "Por elegir",
+      "shot_size": "wide",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 5,
+      "delivery_target": "web",
+      "delivery": "3:2",
+      "is_example": true
+    },
+    {
+      "code": "3.2",
+      "what": "Plano amplio con mucho aire, pensado para imprimir grande",
+      "camera": "16-35 mm f/11, trípode",
+      "light": "luz de atardecer",
+      "when": "atardecer",
+      "site": "Por elegir",
+      "shot_size": "extreme_wide",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 5,
+      "delivery_target": "print",
+      "delivery": "40x60 cm",
+      "is_example": true
+    },
+    {
+      "code": "3.3",
+      "what": "Una persona pequeña dentro del lugar",
+      "camera": "35 mm f/5.6",
+      "light": "luz de contraluz",
+      "when": "hora dorada",
+      "site": "Por elegir",
+      "shot_size": "medium",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 6,
+      "delivery_target": "web",
+      "delivery": "3:2",
+      "is_example": true
+    },
+    {
+      "code": "3.4",
+      "what": "El lugar en vertical, con el cielo arriba",
+      "camera": "24 mm f/8",
+      "light": "luz de atardecer",
+      "when": "atardecer",
+      "site": "Por elegir",
+      "shot_size": "wide",
+      "rig": "tripod",
+      "orientation": "portrait",
+      "takes_target": 4,
+      "delivery_target": "instagram_story",
+      "delivery": "9:16",
+      "is_example": true
+    },
+    {
+      "code": "3.5",
+      "what": "La luz sobre una superficie del lugar, muy de cerca",
+      "camera": "85 mm f/5.6",
+      "light": "luz rasante",
+      "when": "hora dorada",
+      "site": "Por elegir",
+      "shot_size": "detail",
+      "rig": "tripod",
+      "orientation": "landscape",
+      "takes_target": 4,
+      "delivery_target": "web",
+      "delivery": "3:2",
+      "is_example": true
+    }
+  ],
+  "voice_blocks": [],
+  "documents": [
+    {
+      "kind": "vision",
+      "title": "Visión de director",
+      "body_md": "## La emoción de la serie\nCuando alguien vea las fotos juntas, ¿qué quiero que sienta? Nombra una emoción concreta, no un tema.\n\n## La idea, en una línea\n¿Qué tienen en común todas las imágenes? Resúmelo en una sola frase.\n\n## Lo que se queda fuera\nAnota lo que no entrará en la selección final aunque salga bien.\n",
+      "order": 1
+    },
+    {
+      "kind": "note",
+      "title": "Criterios del director",
+      "body_md": "Criterios para quien te ayude (persona o asistente). Edítalos a tu manera.\n\n- Una intención por foto: decide antes de disparar qué cuenta la imagen.\n- La luz primero: cuando es mala, cambia de sitio o de hora, no de ajustes.\n- Haz varias tomas del mismo encuadre y elige después; cambia solo una cosa cada vez.\n- Alterna verticales y horizontales, generales y detalles, para tener serie y no solo fotos.\n- Piensa en el formato de entrega desde el encuadre: deja margen para recortar.",
+      "order": 2
+    }
+  ],
+  "checklists": [
+    {
+      "list": "before_leaving",
+      "text": "Lista de fotos con el orden de rodaje"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Baterías cargadas y tarjetas formateadas"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Objetivos limpios y un paño de microfibra"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Trípode y rótula comprobados"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Reflector y difusor para la luz"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Autorizaciones de imagen firmadas"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Hora de la luz buena del día de la sesión"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Agua, comida y una carpeta en el móvil para las referencias"
+    }
+  ]
+}

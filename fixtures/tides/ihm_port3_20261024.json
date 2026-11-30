@@ -1,0 +1,35 @@
+{
+  "mareas": {
+    "copyright": "© Instituto Hidrográfico de la Marina (2026)",
+    "id": "3",
+    "puerto": "Puerto Norte",
+    "fecha": "2026-10-24",
+    "ndatos": "4",
+    "lat": "43.761667",
+    "lon": "-3.790000",
+    "datos": {
+      "marea": [
+        {
+          "hora": "01:51",
+          "altura": "3.964",
+          "tipo": "pleamar"
+        },
+        {
+          "hora": "07:54",
+          "altura": "1.036",
+          "tipo": "bajamar"
+        },
+        {
+          "hora": "14:05",
+          "altura": "4.228",
+          "tipo": "pleamar"
+        },
+        {
+          "hora": "20:13",
+          "altura": "0.822",
+          "tipo": "bajamar"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Manual only: builds the four images and runs scripts/smoke_deploy.sh against a throwaway
+# compose stack (random secrets, magic link caught by Mailpit, backup round trip).
+name: Deploy smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Self-hosting smoke test
+    runs-on: ${{ vars.RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Smoke test
+        run: scripts/smoke_deploy.sh

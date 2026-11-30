@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Uploaded and generated files (STORAGE_BACKEND=local). Shared by api (2 replicas), mcp and worker, so
+# the storage class must support ReadWriteMany (NFS, CephFS, Filestore...). Include it in backups.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lightwake-storage
+spec:
+  accessModes: [ReadWriteMany]
+  resources:
+    requests: { storage: 20Gi }

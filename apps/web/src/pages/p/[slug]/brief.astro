@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E81 · The project brief: what the client asked for, in fields; the assistant proposes, you accept.
+import BriefPage from '../../../components/brief/BriefPage';
+import Project from '../../../layouts/Project.astro';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const { data: doc, error: docError } = await load(() => api.project(slug));
+const { data: brief, error: briefError } = await load(() => api.brief(slug));
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={docError ?? briefError}
+  active="brief"
+  title={t.brief.title}
+  crumbs={[{ label: t.brief.crumb }]}
+>
+  {
+    brief && (
+      <BriefPage
+        client:load
+        slug={slug}
+        locale={locale}
+        initial={brief}
+        canEdit={canEdit}
+        copy={{ brief: t.brief, common: t.common, errors: t.errors, enums: t.enums, quality: t.quality }}
+      />
+    )
+  }
+</Project>

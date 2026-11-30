@@ -1,0 +1,74 @@
+{
+  "proyecto": "Marea baja · corto de ejemplo",
+  "duracion": 120,
+  "nota": "Proyecto inventado para pruebas y demos. Pueblo, sitios y textos son ficticios.",
+  "partes": [
+    {"n": "1", "nom": "Antes del día", "sub": "El puerto todavía duerme", "t": 0},
+    {"n": "2", "nom": "La faena", "sub": "Manos, redes y hielo", "t": 55}
+  ],
+  "planos": [
+    {
+      "id": "1.1", "t": [0, 12], "lugar": "Muelle",
+      "sitio": "Muelle viejo de Villaverde de Mar, desde el espigón norte. Plan B: la rampa de las barcas.",
+      "que": "Las farolas del muelle se reflejan en el agua quieta; una barca sale sin hacer ruido",
+      "texto": "el mar aún no ha decidido qué día va a ser", "se_dice": false,
+      "camara": "Cámara de cine · 70-200 a 200 mm, trípode", "altura": "a la altura del espigón",
+      "luz": "hora azul, antes del sol", "sonido": "agua contra la piedra, motor lejano",
+      "cuando": "madrugada sin viento, en bajamar", "permiso": "",
+      "prompt": "a small fishing boat leaving a quiet harbour at blue hour, harbour lights reflected on still water, telephoto",
+      "realidad": {"estado": "seguro", "nota": "Muelle público, acceso libre a cualquier hora."},
+      "mapa": "Muelle viejo Villaverde de Mar"
+    },
+    {
+      "id": "1.2", "t": [12, 30], "lugar": "Muelle",
+      "sitio": "Pasarela del muelle viejo, junto a los norays",
+      "que": "Un pescador se ata las botas sentado en un cajón; detrás, la primera luz",
+      "texto": "Mi padre decía que el mar se escucha antes de verlo.", "se_dice": true,
+      "camara": "Cámara de cine · 24-105 a 50 mm, a mano", "altura": "sentado, a la altura de sus manos",
+      "luz": "primera luz, contraluz suave", "sonido": "cuero de las botas, gaviotas",
+      "cuando": "la misma madrugada", "permiso": "Autorización de imagen firmada",
+      "prompt": "an old fisherman tying his boots on a crate at dawn, backlit, harbour behind",
+      "realidad": {"estado": "permiso", "nota": "Hay que llevar la autorización de imagen firmada."},
+      "mapa": "Muelle viejo Villaverde de Mar", "voz": "V1",
+      "porque": "La voz entra aquí para presentar a quien recuerda; la imagen enseña sus manos, no su cara."
+    },
+    {
+      "id": "1.3", "t": [30, 55], "lugar": "Costa",
+      "sitio": "Acantilado del faro de Punta Gris, mirador del camino de ronda",
+      "que": "El faro se apaga cuando el sol sale; abajo, la marea vacía la ensenada",
+      "texto": null, "se_dice": false,
+      "camara": "Dron · 24 mm, subida lenta", "altura": "a 60 m sobre el mirador",
+      "luz": "salida del sol", "sonido": "viento alto, olas lejanas",
+      "cuando": "amanecer despejado, en bajamar", "permiso": "ENAIRE Drones",
+      "prompt": "aerial shot of a lighthouse on a cliff at sunrise, low tide revealing the cove",
+      "realidad": {"estado": "comprobar", "nota": "Falta comprobar en la app de drones si la zona está restringida."},
+      "mapa": "Faro de Punta Gris"
+    },
+    {
+      "id": "2.1", "t": [55, 80], "lugar": "Lonja",
+      "sitio": "Lonja de Villaverde de Mar, nave de subasta",
+      "que": "Cajas de pescado sobre hielo; manos que las colocan y una pizarra con precios",
+      "texto": "Todo lo que sale del agua tiene prisa.", "se_dice": true,
+      "camara": "Cámara de cine · 24-105 a 85 mm, a mano", "altura": "a la altura de las cajas",
+      "luz": "fluorescentes de la nave", "sonido": "hielo, cajas, el pitido de la subasta",
+      "cuando": "durante la subasta", "permiso": "Cofradía de pescadores",
+      "prompt": "fish crates on ice in an auction hall, hands arranging them, fluorescent light",
+      "realidad": {"estado": "permiso", "nota": "La cofradía permite rodar si se avisa con un día de antelación."},
+      "mapa": "Lonja Villaverde de Mar", "voz": "V2"
+    },
+    {
+      "id": "2.2", "t": [80, 120], "lugar": "Costa",
+      "sitio": "Ensenada bajo el faro, en la arena que deja la bajamar",
+      "que": "Las barcas varadas en la arena; el agua vuelve despacio",
+      "texto": null, "se_dice": false,
+      "camara": "Cámara de cine · 16-35 a 16 mm, trípode", "altura": "a ras de arena",
+      "luz": "sol bajo de media mañana", "sonido": "agua que vuelve, silencio",
+      "cuando": "dos horas después de la bajamar", "permiso": "",
+      "prompt": "boats stranded on wet sand at low tide, water slowly returning, wide angle",
+      "realidad": {"estado": "cambiado", "nota": "La ensenada del faro no tiene barcas: se rueda en la playa del puerto."},
+      "mapa": "Playa del puerto Villaverde de Mar",
+      "porque": "Final sin voz: la marea vuelve y cierra el día."
+    }
+  ],
+  "estilo_vinetas": "Cinematic film still, 16:9, natural available light, muted colour with one warm accent, fine grain."
+}

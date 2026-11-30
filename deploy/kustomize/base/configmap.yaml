@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Non-secret configuration only. Secrets live in the external Secret "lightwake-secrets".
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lightwake-config
+data:
+  DEV_AUTH_BYPASS: "false"
+  # `local` on the shared volume (storage-pvc.yaml) works out of the box: api and worker mount the
+  # same claim, so it needs ReadWriteMany (an emptyDir would lose files on restart). On GKE use
+  # Google Cloud Storage instead: set STORAGE_BACKEND: gcs and GCS_BUCKET: my-lightwake-media-<env>, then
+  # drop the claim from api.yaml and worker.yaml. No keys: bind the pods' ServiceAccount to a Google
+  # service account with Workload Identity (annotate the KSA with
+  # iam.gke.io/gcp-service-account: <gsa>@<project>.iam.gserviceaccount.com and grant that GSA
+  # roles/storage.objectAdmin on the bucket, plus roles/iam.serviceAccountTokenCreator on itself
+  # only if presigned URLs are needed).
+  STORAGE_BACKEND: local
+  STORAGE_LOCAL_PATH: /var/lib/lightwake/storage
+  AI_NETWORK_ENABLED: "false"
+  WEATHER_NETWORK_ENABLED: "false"
+  TIDES_NETWORK_ENABLED: "false"
+  GEAR_PHOTO_NETWORK_ENABLED: "false"
+  WEB_ORIGIN: https://lightwake.example.com
+  BETTER_AUTH_URL: https://lightwake.example.com
+  API_URL: http://api:8000

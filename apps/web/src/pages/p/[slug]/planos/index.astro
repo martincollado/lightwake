@@ -1,0 +1,55 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E7 · Shots table.
+import ShotsTable from '../../../../components/islands/ShotsTable';
+import EmptyState from '../../../../components/ui/EmptyState';
+import Project from '../../../../layouts/Project.astro';
+import { formatDuration } from '../../../../lib/format.ts';
+import { fmt } from '../../../../lib/i18n/index.ts';
+import { load } from '../../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, api, me } = Astro.locals;
+const { data: doc, error } = await load(() => api.project(slug));
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const shots = doc?.shots ?? [];
+const duration = shots.at(-1)?.end_s ?? null;
+const heading = fmt(t.shots.breadcrumb, { n: shots.length, duration: formatDuration(duration) });
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="shots"
+  title={t.shots.title}
+  crumbs={[{ label: t.shots.title }, { label: heading }]}
+>
+
+  {
+    doc && shots.length === 0 ? (
+      <EmptyState
+        client:load
+        icon="shots"
+        title={t.onboarding.empty.shots.title}
+        body={t.onboarding.empty.shots.body}
+        primary={canEdit ? { label: t.onboarding.empty.shots.primary, icon: 'sparkles', assistant: true } : undefined}
+        secondary={canEdit ? { label: t.onboarding.empty.shots.secondary, icon: 'plus', href: `/p/${encodeURIComponent(slug)}/cadena/shots` } : undefined}
+      />
+    ) : (
+      doc && (
+        <ShotsTable
+          client:only="react"
+          slug={slug}
+          initialShots={shots}
+          parts={doc.parts}
+          copy={{ shots: t.shots, enums: t.enums, common: t.common, assistant: t.assistant, deletes: t.deletes, errors: t.errors, onboarding: t.onboarding }}
+          canEdit={canEdit}
+          initialReality={Astro.url.searchParams.get('reality')}
+          initialShoot={Astro.url.searchParams.get('shoot')}
+        />
+      )
+    )
+  }
+  <p class="text-fg-muted mt-6 text-xs md:hidden">{t.common.readOnlyMobile}</p>
+</Project>

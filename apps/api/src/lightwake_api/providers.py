@@ -1,0 +1,262 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The only place the API touches the network: an httpx transport and the provider wiring.
+
+Nothing here runs unless `AI_NETWORK_ENABLED` is on and the workspace stored a key. Tests swap
+`get_transport` and `get_generator_factory` through FastAPI dependency overrides.
+"""
+
+from collections.abc import Awaitable, Callable
+from typing import Annotated, Literal
+
+from fastapi import Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lightwake_api.settings import Settings
+from lightwake_domain.ai.agents import AgentAssistant, claude_choice, gemini_choice
+from lightwake_domain.ai.assistant import AssistantProvider, FakeAssistant
+from lightwake_domain.ai.endpoints import GeminiEndpoint, VertexConfig, gemini_endpoint
+from lightwake_domain.ai.gemini_models import VERTEX_IMAGE_MODEL
+from lightwake_domain.ai.generators import (
+    ElevenLabs,
+    ElevenLabsMusic,
+    ElevenLabsSfx,
+    GeminiImage,
+    Generator,
+    LyriaMusic,
+)
+from lightwake_domain.ai.httpx_transport import HttpxTransport
+from lightwake_domain.ai.specs_researchers import (
+    SpecsResearcherFactory,
+    default_researcher,
+)
+from lightwake_domain.ai.transport import HttpRequest, ProviderError, Transport
+from lightwake_domain.assistant.model import AgentSpecialist, FakeSpecialist, SpecialistModel
+from lightwake_domain.auth import Actor
+from lightwake_domain.errors import ValidationError
+from lightwake_domain.services import provider_keys
+
+# ── Key check (E20b): one free, read-only request per provider, nothing generated or billed ──
+
+KeyCheck = Literal["ok", "invalid", "unreachable"]
+AI_PROVIDERS = frozenset({"anthropic", "gemini", "elevenlabs"})
+
+
+def key_check_request(provider: str, api_key: str) -> HttpRequest:
+    """The cheapest authenticated call each provider offers: list models, or read the account."""
+    if provider == "anthropic":
+        return HttpRequest(
+            "GET",
+            "https://api.anthropic.com/v1/models?limit=1",
+            {"x-api-key": api_key, "anthropic-version": "2023-06-01"},
+            timeout_s=15,
+        )
+    if provider == "gemini":
+        return HttpRequest(
+            "GET",
+            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+            {"x-goog-api-key": api_key},
+            timeout_s=15,
+        )
+    if provider == "elevenlabs":
+        return HttpRequest(
+            "GET", "https://api.elevenlabs.io/v1/user", {"xi-api-key": api_key}, timeout_s=15
+        )
+    if provider == "pexels":
+        return HttpRequest(
+            "GET",
+            "https://api.pexels.com/v1/search?query=film&per_page=1",
+            {"authorization": api_key},
+            timeout_s=15,
+        )
+    if provider == "unsplash":
+        return HttpRequest(
+            "GET",
+            "https://api.unsplash.com/photos?per_page=1",
+            {"authorization": f"Client-ID {api_key}"},
+            timeout_s=15,
+        )
+    raise ValidationError("unknown provider", provider=provider)
+
+
+async def check_key(
+    provider: str, api_key: str, transport: Transport
+) -> tuple[KeyCheck, int | None]:
+    """`ok` on 2xx; `invalid` when the provider refuses the credential (400 with Gemini's
+    API_KEY_INVALID, 401, 403); `unreachable` for anything else (network, 429, 5xx)."""
+    try:
+        r = await transport(key_check_request(provider, api_key))
+    except ProviderError:
+        return "unreachable", None
+    if 200 <= r.status < 300:
+        return "ok", r.status
+    if r.status in (401, 403) or (r.status == 400 and b"API_KEY_INVALID" in r.body):
+        return "invalid", r.status
+    return "unreachable", r.status
+
+
+VERTEX_ERRORS = {
+    401: "vertex_permission",  # LiteLLM: virtual key missing or refused
+    403: "vertex_permission",  # permission; or LiteLLM: model not allowed for the virtual key
+    404: "vertex_model_unavailable",
+    429: "vertex_quota",
+}
+
+
+def vertex_check_request(vertex: VertexConfig, model: str) -> HttpRequest:
+    """The free call that proves the identity may use Gemini: token counting, nothing billed."""
+    return gemini_endpoint(None, vertex).request(
+        model,
+        {"contents": [{"role": "user", "parts": [{"text": "ping"}]}]},
+        timeout_s=15,
+        method="countTokens",
+    )
+
+
+async def check_vertex(
+    vertex: VertexConfig, model: str, transport: Transport
+) -> tuple[str, int | None]:
+    """`ok`, or one of the `vertex_*` codes (403 permission or model not enabled in Model Garden,
+    404 model unavailable in the region, 429 quota); anything else is `unreachable`."""
+    try:
+        r = await vertex.bind(transport)(vertex_check_request(vertex, model))
+    except ProviderError:
+        return "unreachable", None
+    if 200 <= r.status < 300:
+        return "ok", r.status
+    return VERTEX_ERRORS.get(r.status, "unreachable"), r.status
+
+
+def get_transport() -> Transport:
+    return HttpxTransport()
+
+
+# (provider, kind, api key or None for estimate-only or Vertex) -> generator
+GeneratorFactory = Callable[[str, str, str | None], Generator]
+
+
+def default_generator_factory(
+    provider: str,
+    kind: str,
+    api_key: str | None,
+    transport: Transport | None = None,
+    vertex: VertexConfig | None = None,
+    music_location: str | None = None,
+) -> Generator:
+    transport = transport or HttpxTransport()
+    if (provider, kind) == ("gemini", "image"):
+        return GeminiImage(
+            api_key or "",
+            transport,
+            model=VERTEX_IMAGE_MODEL if vertex else GeminiImage.DEFAULT_MODEL,
+            endpoint=gemini_endpoint(api_key, vertex),
+        )
+    if (provider, kind) == ("elevenlabs", "voice"):
+        return ElevenLabs(api_key or "", transport)
+    if (provider, kind) == ("elevenlabs", "music"):
+        return ElevenLabsMusic(api_key or "", transport)
+    if (provider, kind) == ("elevenlabs", "sfx"):
+        return ElevenLabsSfx(api_key or "", transport)
+    if (provider, kind) == ("gemini", "music"):
+        if vertex is None:  # Lyria has no key path: it is Vertex with the instance identity
+            raise ValidationError("Lyria needs the Vertex AI backend on this instance")
+        return LyriaMusic(transport, GeminiEndpoint(vertex=vertex.in_location(music_location)))
+    raise ValidationError("no generator for this provider and kind", provider=provider, kind=kind)
+
+
+def get_generator_factory(request: Request) -> GeneratorFactory:
+    settings = request.app.state.settings
+    vertex, where = settings.vertex, settings.vertex_music_location
+    return lambda provider, kind, key: default_generator_factory(
+        provider, kind, key, vertex=vertex, music_location=where
+    )
+
+
+async def key_for(
+    session: AsyncSession, actor: Actor, settings: Settings, provider: str
+) -> str | None:
+    """The workspace key an adapter needs; None when the instance serves the provider (Vertex)."""
+    if provider in settings.managed_providers:
+        return None
+    return await provider_keys.load_for_adapter(
+        session, actor, provider, secrets_key=settings.secrets_key
+    )
+
+
+def get_specs_researcher_factory(
+    request: Request, transport: Transport = Depends(get_transport)
+) -> SpecsResearcherFactory:
+    """(provider, key or None) -> spec-sheet researcher. Tests swap it for a fake."""
+    vertex = request.app.state.settings.vertex
+    model = request.app.state.settings.research_model
+    return lambda provider, key: default_researcher(
+        provider,
+        key,
+        transport,
+        vertex=vertex if provider == "gemini" else None,
+        gemini_model=model if provider == "gemini" else None,
+    )
+
+
+def app_settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+AppSettings = Annotated[Settings, Depends(app_settings)]
+TransportDep = Annotated[Transport, Depends(get_transport)]
+GeneratorFactoryDep = Annotated[GeneratorFactory, Depends(get_generator_factory)]
+
+
+async def assistant_for(
+    session: AsyncSession, actor: Actor, settings: Settings, transport: Transport
+) -> AssistantProvider:
+    """The real assistant when the network is allowed: Gemini on a Vertex or gateway instance (no
+    key), else Claude with the workspace key; otherwise the fake. Pydantic AI runs all of them
+    (ADR-040)."""
+    if settings.ai_network_enabled and settings.vertex is not None:
+        return AgentAssistant(gemini_choice(settings.vertex, settings.gemini_model_assistant))
+    if settings.ai_network_enabled and "anthropic" in await provider_keys.configured_providers(
+        session, actor
+    ):
+        key = await provider_keys.load_for_adapter(
+            session, actor, "anthropic", secrets_key=settings.secrets_key
+        )
+        return AgentAssistant(claude_choice(key))
+    return FakeAssistant()
+
+
+def specialist_model_for(
+    settings: Settings, transport: Transport
+) -> Callable[[AsyncSession, Actor], Awaitable[SpecialistModel]]:
+    """The assistant's model: Gemini on a gateway or Vertex instance (the gateway's OpenAI route
+    for `litellm`, Pydantic AI's Google provider for `vertex`); else Claude with a workspace key
+    AND the network allowed; in any other case the deterministic fake, which never leaves the
+    process. The service reports the truthful state (`no_key`, `offline`) separately."""
+
+    async def make(session: AsyncSession, actor: Actor) -> SpecialistModel:
+        if settings.ai_network_enabled and settings.vertex is not None:
+            return AgentSpecialist(
+                gemini_choice(settings.vertex, settings.gemini_model_assistant),
+                gemini_choice(settings.vertex, settings.gemini_model_writer),
+            )
+        if settings.ai_network_enabled and "anthropic" in await provider_keys.configured_providers(
+            session, actor
+        ):
+            key = await provider_keys.load_for_adapter(
+                session, actor, "anthropic", secrets_key=settings.secrets_key
+            )
+            return AgentSpecialist(claude_choice(key))
+        return FakeSpecialist()
+
+    return make
+
+
+ModelFor = Callable[[AsyncSession, Actor], Awaitable[SpecialistModel]]
+
+
+def get_model_for(settings: AppSettings, transport: TransportDep) -> ModelFor:
+    """Dependency so tests can swap the assistant's model (they never reach the network)."""
+    return specialist_model_for(settings, transport)
+
+
+ModelForDep = Annotated[ModelFor, Depends(get_model_for)]
+SpecsResearcherDep = Annotated[SpecsResearcherFactory, Depends(get_specs_researcher_factory)]

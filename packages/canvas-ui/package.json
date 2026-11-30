@@ -1,0 +1,66 @@
+{
+  "name": "@lightwake/canvas-ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Project canvas (React Flow) for the shoot-planning platform",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "main": "./dist/canvas-ui.js",
+  "module": "./dist/canvas-ui.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/canvas-ui.js"
+    },
+    "./style.css": {
+      "source": "./src/styles.css",
+      "default": "./dist/canvas-ui.css"
+    },
+    "./tokens.css": "./tokens.css"
+  },
+  "files": [
+    "dist",
+    "src",
+    "tokens.css",
+    "README.md"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "scripts": {
+    "dev": "vite --config vite.demo.config.ts",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check ."
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "dependencies": {
+    "@xyflow/react": "^13.0.2",
+    "lucide-react": "^1.77.0",
+    "perfect-freehand": "^1.2.3",
+    "radix-ui": "^1.8.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.8",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

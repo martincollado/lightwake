@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[project]
+name = "lightwake-local"
+version = "0.1.0"
+description = "Desktop runner: DaVinci Resolve and ffmpeg (dry-run by default)"
+requires-python = ">=3.15"
+license = "AGPL-3.0-or-later"
+dependencies = [
+    "httpx>=0.28.1,<1",
+    "pydantic>=2.14.4,<3",
+]
+
+[project.scripts]
+lightwake-local = "lightwake_local.__main__:main"
+
+# Only the audio parity test imports the domain package: the runner itself must install lean on a
+# Mac (`uvx` fetches this wheel; the domain pulls SQLAlchemy, asyncpg, numpy, sentencepiece...).
+[dependency-groups]
+dev = ["lightwake-domain"]
+
+[tool.uv.sources]
+lightwake-domain = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lightwake_local"]

@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Design tokens from DESIGN.md §2. For the standalone demo only: the host app
+   supplies its own theme (apps/web global.css) with the same variable names. */
+:root,
+[data-theme="dark"] {
+  --bg: #0a0a0a;
+  --surface: #141414;
+  --surface-2: #1f1f1f;
+  --fg: #fafafa;
+  --fg-muted: #a1a1a1;
+  --border: #262626;
+  --control-border: #717171;
+  --primary: #e5e5e5;
+  --primary-fg: #171717;
+  --accent: #4fb6bf;
+  --accent-soft: #0f2a2d;
+  --ok: #56d980;
+  --info: #60b0ff;
+  --warn: #f5aa00;
+  --destructive: #ff6467;
+  /* Colour per person (DESIGN.md §6f): cursors, others' selection and avatars only; never a state. */
+  --presence-1: #ff7ab8;
+  --presence-2: #ff8f4a;
+  --presence-3: #f0dc4e;
+  --presence-4: #a6e34f;
+  --presence-5: #92a0ff;
+  --presence-6: #d87cf2;
+  --presence-7: #d1ab82;
+  --presence-8: #b6becb;
+  --presence-fg: #0a0a0a;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-text: "DM Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+[data-theme="light"] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f5f5f5;
+  --fg: #0a0a0a;
+  --fg-muted: #6f6f6f;
+  --border: #e5e5e5;
+  --control-border: #868686;
+  --primary: #171717;
+  --primary-fg: #fafafa;
+  --accent: #0e6b75;
+  --accent-soft: #e3f2f3;
+  --ok: #008235;
+  --info: #186bc5;
+  --warn: #874f00;
+  --destructive: #dd0000;
+  /* Colour per person (DESIGN.md §6f): cursors, others' selection and avatars only; never a state. */
+  --presence-1: #b8105f;
+  --presence-2: #b24a00;
+  --presence-3: #7d6400;
+  --presence-4: #427000;
+  --presence-5: #3f4dd0;
+  --presence-6: #9327b8;
+  --presence-7: #7a5a33;
+  --presence-8: #4b5563;
+  --presence-fg: #ffffff;
+}

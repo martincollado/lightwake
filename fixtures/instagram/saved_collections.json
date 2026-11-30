@@ -1,0 +1,32 @@
+{
+  "saved_saved_collections": [
+    {
+      "title": "Collection",
+      "string_map_data": {"Name": {"value": "Light & Mood", "timestamp": 1699999000}}
+    },
+    {
+      "title": "",
+      "string_map_data": {"Name": {"href": "https://www.instagram.com/p/AAAAA11111/", "value": "example.studio", "timestamp": 1700000500}}
+    },
+    {
+      "title": "",
+      "string_map_data": {"Name": {"href": "https://www.instagram.com/reel/BBBBB22222/", "value": "demo_reels", "timestamp": 1700000600}}
+    },
+    {
+      "title": "Collection",
+      "string_map_data": {"Name": {"value": "Cocina Ã±ora", "timestamp": 1699999100}}
+    },
+    {
+      "title": "",
+      "string_map_data": {"Name": {"href": "https://www.instagram.com/reel/BBBBB22222/", "value": "demo_reels", "timestamp": 1700000700}}
+    },
+    {
+      "title": "",
+      "string_map_data": {"Name": {"href": "https://www.instagram.com/stories/demo_reels/123456/", "value": "demo_reels", "timestamp": 1700000750}}
+    },
+    {
+      "title": "",
+      "string_map_data": {"Name": {"href": "https://www.instagram.com/p/FFFFF66666/", "value": "sample.maker", "timestamp": 1700000800}}
+    }
+  ]
+}

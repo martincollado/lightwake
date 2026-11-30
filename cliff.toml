@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# git-cliff configuration for the per-service changelogs apps/<service>/CHANGELOG.md (ADR-035).
+# scripts/release.sh pins the version and, per service, substitutes @SERVICE@ and passes
+# `--include-path` (the service's paths from release.toml) and `--tag-pattern`:
+#   uvx git-cliff@2.14.2 --config <this, @SERVICE@ replaced> --include-path ... --tag-pattern ...
+
+[changelog]
+header = """
+# Changelog of @SERVICE@
+
+All notable changes to the Lightwake `@SERVICE@` service. Generated from conventional commits by git-cliff; do not edit by hand.
+Versions follow pre-1.0 SemVer, tags `@SERVICE@-vX.Y.Z`, see docs/releases.md.
+
+"""
+body = """
+{% if version %}\
+## [{{ version | split(pat="v") | last }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+{% else %}\
+## [Unreleased]
+{% endif %}\
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim | upper_first }}
+{% for commit in commits %}
+- {% if commit.scope %}**{{ commit.scope }}**: {% endif %}\
+{% if commit.breaking %}[**breaking**] {% endif %}\
+{{ commit.message | split(pat="\n") | first | upper_first | trim }}\
+{% endfor %}
+{% endfor %}
+"""
+footer = ""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = false
+split_commits = false
+protect_breaking_commits = true
+filter_commits = false
+# tag_pattern is given on the command line by scripts/release.sh (shared vX.Y.Z plus this service's tags).
+sort_commits = "oldest"
+commit_parsers = [
+  { message = "^chore\\(release\\)", skip = true },
+  { message = "^feat", group = "<!-- 0 -->Features" },
+  { message = "^fix", group = "<!-- 1 -->Fixes" },
+  { message = "^perf", group = "<!-- 2 -->Performance" },
+  { message = "^docs", group = "<!-- 3 -->Docs" },
+  { message = ".*", group = "<!-- 4 -->Other" },
+]

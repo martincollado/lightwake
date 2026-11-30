@@ -1,0 +1,14 @@
+{
+  "answers": 4,
+  "days": 7,
+  "down": 1,
+  "instructions": {
+    "source": "lightwake",
+    "specialists": []
+  },
+  "lens": {
+    "url": null
+  },
+  "traces": false,
+  "up": 0
+}

@@ -1,0 +1,34 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The three sections of Material (E60 / E62 / E63) with their counts. A tab is a real page, so the
+// current one is `aria-current` and each is reachable without JavaScript.
+interface Props {
+  current: 'pieces' | 'kits' | 'papers';
+  counts: { pieces: number | null; kits: number | null; papers: number | null };
+}
+const { current, counts } = Astro.props;
+const { t } = Astro.locals;
+const tabs = [
+  { key: 'pieces', href: '/material', label: t.gear.tabs.pieces },
+  { key: 'kits', href: '/material/kits', label: t.gear.tabs.kits },
+  { key: 'papers', href: '/material/papeles', label: t.gear.tabs.papers },
+] as const;
+---
+
+<nav aria-label={t.gear.tabs.label} class="border-border mb-6 flex gap-6 overflow-x-auto border-b">
+  {
+    tabs.map((tab) => (
+      <a
+        href={tab.href}
+        aria-current={current === tab.key ? 'page' : undefined}
+        class:list={[
+          '-mb-px flex items-center gap-2 border-b-2 px-0.5 pb-2.5 text-sm whitespace-nowrap',
+          current === tab.key ? 'border-accent text-fg' : 'text-fg-muted hover:text-fg border-transparent',
+        ]}
+      >
+        {tab.label}
+        {counts[tab.key] !== null && <span class="data-mono text-fg-muted text-xs">{counts[tab.key]}</span>}
+      </a>
+    ))
+  }
+</nav>

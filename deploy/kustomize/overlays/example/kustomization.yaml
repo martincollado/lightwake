@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Example overlay: copy to overlays/<instance>, set your registry, hosts and secret source.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: lightwake
+resources:
+  - ../../base
+  - namespace.yaml
+  - external-secret.yaml
+images:
+  - name: ghcr.io/OWNER/lightwake-api
+    newName: ghcr.io/OWNER/lightwake-api
+    newTag: latest
+  - name: ghcr.io/OWNER/lightwake-mcp
+    newName: ghcr.io/OWNER/lightwake-mcp
+    newTag: latest
+  - name: ghcr.io/OWNER/lightwake-worker
+    newName: ghcr.io/OWNER/lightwake-worker
+    newTag: latest
+  - name: ghcr.io/OWNER/lightwake-web
+    newName: ghcr.io/OWNER/lightwake-web
+    newTag: latest
+patches:
+  - target: { kind: ConfigMap, name: lightwake-config }
+    patch: |-
+      - op: replace
+        path: /data/WEB_ORIGIN
+        value: https://lightwake.example.com
+      - op: replace
+        path: /data/BETTER_AUTH_URL
+        value: https://lightwake.example.com

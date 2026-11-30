@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Things of the base that do not apply here.
+# No RWX storage class on the cluster (csi-rbd-* are RWO): pro uses Google Cloud Storage.
+$patch: delete
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lightwake-storage
+---
+# Replaced by the gateway policies of networkpolicy.yaml (the base assumes ingress-nginx).
+$patch: delete
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-web-from-ingress
+---
+# Replaced by the gateway policies of networkpolicy.yaml (the base assumes ingress-nginx).
+$patch: delete
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-mcp-from-ingress
+---
+# Replaced by the gateway policies of networkpolicy.yaml (the base assumes ingress-nginx).
+$patch: delete
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-from-web-and-ingress

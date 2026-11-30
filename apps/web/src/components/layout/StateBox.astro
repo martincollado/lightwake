@@ -1,0 +1,59 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Empty / error states with an optional action. Error variants take an ApiError.
+import { CircleAlert, Inbox } from 'lucide-react';
+import type { ApiError } from '../../lib/api.ts';
+
+interface Props {
+  variant?: 'empty' | 'error';
+  title?: string;
+  body?: string;
+  error?: ApiError | null;
+  actionHref?: string;
+  actionLabel?: string;
+}
+const { variant = 'empty', title, body, error = null, actionHref, actionLabel } = Astro.props;
+const { t } = Astro.locals;
+
+let shownTitle = title;
+let shownBody = body;
+if (error) {
+  const map = {
+    not_found: [t.states.notFoundTitle, t.states.notFoundBody],
+    forbidden: [t.states.forbiddenTitle, t.states.forbiddenBody],
+    network: [t.states.unavailableTitle, t.states.unavailableBody],
+  } as const;
+  const hit = map[error.kind as keyof typeof map];
+  shownTitle = hit?.[0] ?? t.states.errorTitle;
+  shownBody = hit?.[1] ?? t.errors[error.kind] ?? t.states.errorBody;
+}
+const isError = variant === 'error' || error !== null;
+---
+
+<div
+  role={isError ? 'alert' : undefined}
+  class:list={[
+    'rounded-lg border border-dashed p-8 text-center',
+    isError ? 'border-destructive' : 'border-control-border',
+  ]}
+>
+  {
+    isError ? (
+      <CircleAlert className="text-destructive mx-auto size-6" aria-hidden="true" />
+    ) : (
+      <Inbox className="text-fg-muted mx-auto size-6" aria-hidden="true" />
+    )
+  }
+  {shownTitle && <h2 class="font-display mt-3 text-lg">{shownTitle}</h2>}
+  {shownBody && <p class="text-fg-muted mx-auto mt-1 max-w-prose text-sm">{shownBody}</p>}
+  {
+    actionHref && actionLabel && (
+      <a
+        href={actionHref}
+        class="border-control-border hover:bg-surface-2 mt-4 inline-flex h-9 items-center rounded-md border px-4 text-sm"
+      >
+        {actionLabel}
+      </a>
+    )
+  }
+</div>

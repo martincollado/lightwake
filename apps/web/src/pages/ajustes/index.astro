@@ -1,0 +1,251 @@
+---
+import { parseQuality } from '../../components/assistant/quality.ts';
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E90 · Settings: template lists, sun limits, tides, assistant, AI keys, spend and MCP tokens, one
+// section per URL (`?s=`), under the tabs of SettingsShell. On a phone the bare /ajustes is the
+// index list (SettingsHub). Notifications (E78d) and team (E27) have their own pages.
+import McpTokens, { McpConnectCard } from '../../components/islands/McpTokens';
+import ProviderKeys from '../../components/islands/ProviderKeys';
+import SettingsHub from '../../components/layout/SettingsHub.astro';
+import SettingsShell from '../../components/layout/SettingsShell.astro';
+import StateBox from '../../components/layout/StateBox.astro';
+import {
+  AssistantCaps,
+  AssistantPrice,
+  AssistantSwitch,
+} from '../../components/settings/AssistantForms';
+import { ManagedInstructions, QualityCard } from '../../components/settings/AssistantQuality';
+import ChecklistsForm from '../../components/settings/ChecklistsForm';
+import { InfoCard } from '../../components/settings/Panel';
+import { KeysStoreCard, SpendCapCard } from '../../components/settings/SpendCapCard';
+import SpendSettings from '../../components/settings/SpendSettings';
+import SunForm from '../../components/settings/SunForm';
+import { TidesExamples, TidesPanel } from '../../components/settings/TidesPanel';
+import App from '../../layouts/App.astro';
+import { managedVia, missingKeys, type ProviderId } from '../../lib/aiKeys.ts';
+import { mcpUrl } from '../../lib/config.ts';
+import { fmt } from '../../lib/i18n/index.ts';
+import { load } from '../../lib/server-api.ts';
+import { hubLines } from '../../lib/settingsHub.ts';
+import { type SettingsEntry, sectionFrom } from '../../lib/settingsNav.ts';
+
+const { t, locale, api, me } = Astro.locals;
+const s = t.settings;
+const isOwner = me?.role === 'owner';
+
+const requested = Astro.url.searchParams.get('s');
+const bare = requested === null;
+const section = sectionFrom(requested);
+const isSpend = section === 'spend';
+const isKeys = section === 'keys';
+
+const none = { data: null, error: null };
+// The phone index also needs the summaries, so the bare URL loads what each line says.
+const [settings, tokens, projects, providerKeys, spend, members, invitations, today, approvals, qualityRaw] = await Promise.all([
+  load(() => api.settings()),
+  section === 'tokens' || bare ? load(() => api.mcpTokens()) : Promise.resolve(none),
+  ['checklists', 'keys', 'spend'].includes(section) ? load(() => api.projects()) : Promise.resolve(none),
+  // The key endings are the owner's only; other members get the provider names from settings.
+  isOwner && isKeys ? load(() => api.providerKeys()) : Promise.resolve(none),
+  isKeys || isSpend || bare ? load(() => api.spendSummary()) : Promise.resolve(none),
+  isSpend || (bare && isOwner) ? load(() => api.members()) : Promise.resolve(none),
+  bare && isOwner ? load(() => api.invitations()) : Promise.resolve(none),
+  isSpend ? load(() => api.spendToday()) : Promise.resolve(none),
+  isSpend && isOwner ? load(() => api.notifications({ filter: 'approvals' })) : Promise.resolve(none),
+  section === 'assistant' ? load(() => api.assistantQuality()) : Promise.resolve(none),
+]);
+const quality = parseQuality(qualityRaw.data);
+const error = settings.error ?? tokens.error;
+const copy = { settings: t.settings, common: t.common, errors: t.errors };
+const projectList = (projects.data ?? []).map((p) => ({ slug: p.slug, title: p.title }));
+const tidesOn = !settings.data?.tides.provider || settings.data.tides.provider === 'ihm';
+const spendHref = projectList[0] ? `/p/${encodeURIComponent(projectList[0].slug)}/gasto` : null;
+
+const backend = settings.data?.ai_backend ?? null;
+const via = managedVia(backend);
+const keysIntro =
+  via === null
+    ? s.keys.body
+    : fmt(s.keys.introManaged, { via: via === 'litellm' ? s.keys.viaLitellm : s.keys.viaVertex });
+const intro: Record<string, string> = {
+  checklists: s.checklists.body,
+  sun: s.sun.body,
+  tides: s.tides.body,
+  assistant: s.assistant.intro,
+  keys: keysIntro,
+  spend: t.access.spend.intro,
+  tokens: s.tokens.body,
+};
+const current: SettingsEntry = section;
+const title = s.nav[section];
+
+const configured = new Set(settings.data?.provider_keys ?? []);
+const missing = settings.data
+  ? missingKeys(backend, (id: ProviderId) => configured.has(id)).length
+  : 0;
+const hub =
+  bare && settings.data
+    ? hubLines(
+        {
+          checklists: settings.data.checklists,
+          sun: settings.data.sun,
+          tidesOn,
+          assistantEnabled: settings.data.assistant_enabled.enabled,
+          // The names of the providers with a key are in the settings every member gets.
+          missingKeys: missing,
+          spend: spend.data ? { committed: spend.data.committed, cap: spend.data.cap } : null,
+          tokenCount: tokens.data ? tokens.data.length : null,
+          people: members.data ? members.data.length : null,
+          invitations: invitations.data ? invitations.data.length : null,
+        },
+        s.hub,
+        locale,
+      )
+    : null;
+---
+
+<App title={s.title} active="settings" project={null} crumbs={[{ label: s.breadcrumb }]}>
+  {hub && <SettingsHub lines={hub} />}
+  <SettingsShell current={current} title={title} description={intro[section]} phoneIndex={bare} aside={['keys', 'sun', 'tides', 'assistant', 'tokens'].includes(section)}>
+    {
+      error || !settings.data ? (
+        <StateBox error={error} />
+      ) : (
+        <>
+          {section === 'checklists' && (
+            <ChecklistsForm
+              client:only="react"
+              initial={settings.data.checklists}
+              projects={projectList}
+              canEdit={isOwner}
+              locale={locale}
+              copy={copy}
+            />
+          )}
+
+          {section === 'sun' && (
+            <SunForm client:only="react" initial={settings.data.sun} canEdit={isOwner} copy={copy} />
+          )}
+
+          {section === 'tides' && (
+            <TidesPanel on={tidesOn} source={settings.data.tides.provider} copy={s.tides} />
+          )}
+
+          {section === 'assistant' && (
+            <div class="flex flex-col gap-5">
+              <AssistantSwitch
+                client:only="react"
+                initial={settings.data.assistant_enabled.enabled}
+                canEdit={isOwner}
+                copy={copy}
+              />
+              {quality?.instructions && (
+                <ManagedInstructions
+                  source={quality.instructions.source}
+                  specialists={quality.instructions.specialists}
+                  names={s.assistant.specialists}
+                  copy={t.quality.settings.instructions}
+                />
+              )}
+              <AssistantCaps
+                client:only="react"
+                initial={settings.data.assistant.caps}
+                specialists={settings.data.specialists}
+                canEdit={isOwner}
+                copy={copy}
+              />
+            </div>
+          )}
+
+          {section === 'keys' && (
+            <div class="mb-5 @3xl:hidden">
+              <SpendCapCard
+                spent={spend.data?.committed ?? 0}
+                cap={settings.data.monthly_cap_usd}
+                isOwner={isOwner}
+                href="/ajustes?s=spend"
+                locale={locale}
+                copy={s.meter}
+              />
+            </div>
+          )}
+          {section === 'keys' && (
+            <ProviderKeys
+              client:only="react"
+              initialKeys={providerKeys.data}
+              configured={settings.data.provider_keys ?? []}
+              isOwner={isOwner}
+              networkEnabled={settings.data.ai_network_enabled ?? true}
+              backend={backend}
+              locale={locale}
+              copy={copy}
+            />
+          )}
+
+          {section === 'spend' && spend.data && (
+            <SpendSettings
+              client:only="react"
+              isOwner={isOwner}
+              locale={locale}
+              meMemberId={me?.member_id ?? null}
+              summary={spend.data}
+              stored={settings.data.spend_policy ?? { policy: null, per_user_daily_usd: null, assistant_per_user_daily: null }}
+              effective={settings.data.spend_policy_effective ?? 'open'}
+              members={members.data ?? []}
+              today={today.data?.people ?? []}
+              approvals={(approvals.data?.items ?? []).filter((item) => item.actionable)}
+              projectHref={spendHref}
+              copy={{ settings: t.settings, access: t.access, collab: t.collab, common: t.common, errors: t.errors, roles: t.enums.role }}
+            />
+          )}
+          {section === 'spend' && !spend.data && <StateBox error={spend.error} />}
+
+          {section === 'tokens' && tokens.data && (
+            <McpTokens client:only="react" initial={tokens.data} locale={locale} mcpUrl={mcpUrl()} copy={copy} />
+          )}
+        </>
+      )
+    }
+    <Fragment slot="aside">
+      {
+        settings.data && section === 'keys' && (
+          <>
+            <div class="hidden @3xl:block">
+              <SpendCapCard
+                spent={spend.data?.committed ?? 0}
+                cap={settings.data.monthly_cap_usd}
+                isOwner={isOwner}
+                href="/ajustes?s=spend"
+                locale={locale}
+                copy={s.meter}
+              />
+            </div>
+            <KeysStoreCard title={s.keys.storeTitle} body={s.keys.storeBody} body2={s.keys.storeBody2} />
+          </>
+        )
+      }
+      {
+        settings.data && section === 'sun' && (
+          <InfoCard title={s.sun.howTitle} paragraphs={[s.sun.howBody1, s.sun.howBody2]} />
+        )
+      }
+      {settings.data && section === 'tides' && <TidesExamples copy={s.tides} />}
+      {
+        settings.data && section === 'assistant' && (
+          <>
+            <AssistantPrice
+              client:only="react"
+              initial={settings.data.assistant_price.price_per_mtok}
+              canEdit={isOwner}
+              copy={copy}
+            />
+            <QualityCard client:only="react" initial={quality} copy={t.quality.settings} />
+          </>
+        )
+      }
+      {
+        settings.data && section === 'tokens' && <McpConnectCard client:only="react" mcpUrl={mcpUrl()} copy={copy} />
+      }
+    </Fragment>
+  </SettingsShell>
+</App>

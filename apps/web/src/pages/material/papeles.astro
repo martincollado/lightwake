@@ -1,0 +1,52 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E63 · Drone papers (ADR-031). Paper numbers are masked for people who cannot edit them.
+import GearTabs from '../../components/gear/GearTabs.astro';
+import GearDocuments, { type PaperItem } from '../../components/islands/GearDocuments';
+import StateBox from '../../components/layout/StateBox.astro';
+import App from '../../layouts/App.astro';
+import { maskNumber } from '../../lib/gear.ts';
+import { load } from '../../lib/server-api.ts';
+
+const { t, locale, api, me } = Astro.locals;
+const g = t.gear;
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+
+const [docsRes, itemsRes, kitsRes] = await Promise.all([
+  load(() => api.gearDocuments()),
+  load(() => api.gearItems()),
+  load(() => api.gearKits()),
+]);
+const documents = (docsRes.data ?? []).map((doc) => (canEdit ? doc : { ...doc, number: maskNumber(doc.number) }));
+// Only what the screen needs of a piece: never its serial number or notes.
+const items: PaperItem[] = (itemsRes.data ?? [])
+  .filter((i) => i.status !== 'retired')
+  .map((i) => ({
+    id: i.id,
+    name: i.name,
+    category: i.category,
+    summary: i.summary,
+    profile: i.profile,
+  }));
+---
+
+<App title={g.tabs.papers} active="gear" project={null} crumbs={[{ label: g.breadcrumb, href: '/material' }, { label: g.crumbs.papers }]}>
+  <Fragment slot="actions"><div id="gear-actions" class="flex flex-wrap items-center gap-2"></div></Fragment>
+
+  <GearTabs current="papers" counts={{ pieces: itemsRes.data ? itemsRes.data.length : null, kits: kitsRes.data ? kitsRes.data.length : null, papers: docsRes.data ? documents.length : null }} />
+
+  {
+    docsRes.error || !docsRes.data ? (
+      <StateBox error={docsRes.error} />
+    ) : (
+      <GearDocuments
+        client:only="react"
+        initialDocuments={documents}
+        items={items}
+        canEdit={canEdit}
+        locale={locale}
+        copy={{ gear: g, common: t.common, errors: t.errors }}
+      />
+    )
+  }
+</App>

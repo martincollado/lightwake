@@ -1,0 +1,72 @@
+{
+  "counts": {
+    "note": 2,
+    "warning": 1
+  },
+  "findings": [
+    {
+      "entity": {
+        "codes": [
+          "1.1",
+          "1.2",
+          "1.3",
+          "2.1",
+          "2.2"
+        ],
+        "kind": "shots"
+      },
+      "figure": 5,
+      "id": "director.criteria.light_with_time",
+      "params": {
+        "criterion": "light_with_time",
+        "shots": "1.1, 1.2, 1.3, 2.1, 2.2"
+      },
+      "severity": "warning",
+      "source": "criteria",
+      "source_label": "director criteria",
+      "title": "Light goes with time",
+      "title_key": "criteria.light_with_time.name",
+      "unit": "shots"
+    },
+    {
+      "entity": {
+        "kind": "project"
+      },
+      "figure": null,
+      "id": "director.criteria.contrast",
+      "params": {
+        "criterion": "contrast",
+        "shots": ""
+      },
+      "severity": "note",
+      "source": "criteria",
+      "source_label": "director criteria",
+      "title": "Contrast",
+      "title_key": "criteria.contrast.name",
+      "unit": null
+    },
+    {
+      "entity": {
+        "codes": [
+          "1.2",
+          "2.1"
+        ],
+        "kind": "shots"
+      },
+      "figure": 2,
+      "id": "director.criteria.j_cut",
+      "params": {
+        "criterion": "j_cut",
+        "shots": "1.2, 2.1"
+      },
+      "severity": "note",
+      "source": "criteria",
+      "source_label": "director criteria",
+      "title": "Sound before picture",
+      "title_key": "criteria.j_cut.name",
+      "unit": "shots"
+    }
+  ],
+  "locale": "en",
+  "specialist": "director"
+}

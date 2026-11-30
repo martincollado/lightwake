@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Release notes
+# A service release tag `<svc>-vX.Y.Z` (pushed by the promotion, or by hand) gets its GitHub Release
+# with git-cliff notes: the commits since the service's previous tag that touch its paths
+# (scripts/next_version.py paths), minus the files that never reach an image (release.toml excludes).
+# Re-run it, or `gh workflow run release.yaml -f tag=<svc>-vX.Y.Z`, if a Release is missing.
+
+on:
+  push:
+    tags: ["api-v*", "mcp-v*", "worker-v*", "web-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag (<svc>-vX.Y.Z)."
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: GitHub Release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Repo scripts target Python 3.15 (ruff py314 syntax); never the runner's system python3.
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: "3.15.2"
+          activate-environment: true
+      - name: Notes and Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^(api|mcp|worker|web)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::not a release tag: $TAG"; exit 1; }
+          svc=${BASH_REMATCH[1]} ver=${BASH_REMATCH[2]}
+          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "::error::tag $TAG does not exist"; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists"; exit 0; fi
+          src=$(git rev-list -n 1 "$TAG")
+          cfg="$(mktemp -d)/cliff.toml"; sed "s/@SERVICE@/$svc/g" cliff.toml > "$cfg"
+          # previous release of the service: the latest <svc>-v* tag before the commit being released
+          base=$(git tag --list "$svc-v*" --merged "${src}^" | sort -V | tail -1 || true)
+          args=(--config "$cfg" --tag "$TAG" --tag-pattern "^$svc-v[0-9]+\\.[0-9]+\\.[0-9]+\$" --strip header)
+          while IFS= read -r g; do args+=(--include-path "$g"); done < <(python3 scripts/next_version.py paths "$svc")
+          # Files that never reach an image (release.toml [images] exclude, tests above all) must not
+          # list a commit in the notes; a commit that also touches source stays.
+          while IFS= read -r g; do args+=(--exclude-path "$g"); done < <(python3 scripts/next_version.py excludes)
+          if [ -n "$base" ]; then args+=("$base..$src"); fi
+          uvx git-cliff@2.14.2 "${args[@]}" --output notes.md
+          gh release create "$TAG" --verify-tag --latest=false --title "$svc v$ver" --notes-file notes.md

@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="{{ locale }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ data.project.title }} · {{ t["guide.title_suffix"] }}</title>
+<style>
+:root{
+  --bg:{{ theme.bg }};--paper:{{ theme.paper }};--ink:{{ theme.ink }};--muted:{{ theme.muted }};
+  --line:{{ theme.line }};--accent:{{ theme.accent }};--night:{{ theme.night }};--voice:{{ theme.voice }};
+  --music:{{ theme.music }};--real:{{ theme.real }};--done:{{ theme.done }};
+  --serif:{{ theme.serif|safe }};--sans:{{ theme.sans|safe }};color-scheme:{{ theme.scheme or 'light' }};
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}img,audio{max-width:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--sans)}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+header.top{background:var(--night);color:#f8f9f6;padding:22px 0 18px}
+header.top h1{font:300 30px/1.05 var(--serif);margin:0}
+header.top .brand{display:flex;align-items:center;gap:8px;margin:0 0 14px;font:600 11px/1 var(--sans);letter-spacing:1.5px;text-transform:uppercase;opacity:.82}
+header.top .brand svg{width:16px;height:16px;flex:none}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.counter{text-align:right}.counter b{font:400 30px var(--serif);color:var(--accent);display:block}
+.counter span{font-size:11px;opacity:.8}
+.strip{position:relative;height:36px;margin:16px 0 6px;background:#0b1a20;border-radius:4px;overflow:hidden}
+.strip button{position:absolute;top:0;bottom:0;border:0;padding:0;background:#24363d center/cover;cursor:pointer;border-right:1px solid #0b1a20}
+.lane{position:relative;height:7px;margin:4px 0;background:#ffffff10;border-radius:3px}
+.lane i{position:absolute;top:0;bottom:0;border-radius:2px}
+.lane.v i{background:var(--voice)}.lane.r i{background:var(--real)}.lane.m i{background:var(--music)}
+.legend{display:flex;gap:14px;font-size:11px;opacity:.85;margin-top:6px}
+.legend span::before{content:"";display:inline-block;width:10px;height:6px;border-radius:2px;margin-right:5px;vertical-align:middle;background:currentColor}
+.filters{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line);padding:12px 0}
+.filters .label{font-size:10px;font-weight:600;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:8px 0}
+.chips button{border:1px solid var(--line);background:none;border-radius:99px;padding:6px 10px;font:500 13px var(--sans);color:var(--ink);white-space:nowrap;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.chips small{opacity:.6;margin-left:4px}
+label.missing{font-size:13px;display:flex;gap:8px;align-items:center}
+.part{margin:22px 0 4px;display:flex;gap:12px;align-items:flex-end}
+.part .n{font:300 40px/1 var(--serif)}.part h2{font:400 20px var(--serif);margin:0}.part p{margin:0;color:var(--muted);font-size:12px}
+article.card{margin:12px 0 24px;border-radius:10px;overflow:hidden;background:var(--paper)}
+.then{background:var(--night);color:#f8f9f6}
+.then .img{height:206px;background:#24363d center/cover;padding:10px;cursor:pointer}
+.code{display:inline-block;background:#0f2a33cc;color:#f8f9f6;font:600 12px var(--sans);padding:2px 7px;border-radius:4px}
+.then .q{padding:16px}
+.tag{font-size:10px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;opacity:.75}
+q{display:block;font:italic 17px/1.4 var(--serif);margin:10px 0;quotes:"«" "»"}
+.how{font-size:12px;opacity:.85}.how::before{content:"";display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--c);margin-right:6px}
+.today{padding:16px;display:grid;gap:12px}
+.today .what{font:17px/1.4 var(--serif)}
+.reality{border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 10%,transparent);padding:8px 12px;border-radius:6px;font-size:12px}
+.reality b{color:var(--c)}
+.player{margin-top:14px}.stage{position:relative;aspect-ratio:16/9;max-height:42vh;background:#0b1a20;border-radius:6px;overflow:hidden}.stimg{position:absolute;inset:0;background:center/cover;transform-origin:center}.stempty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#fff9;font:500 13px var(--sans)}.stempty b{font:600 22px var(--sans);color:#fff}.stempty[hidden]{display:none}.sub{position:absolute;left:0;right:0;bottom:0;padding:10px 12px;font:italic 15px/1.35 var(--serif);text-align:center;background:linear-gradient(transparent,#000a)}.ctl{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:8px}button.play{white-space:nowrap;border:0;border-radius:99px;padding:9px 16px;background:var(--accent);color:var(--night);font:600 13px var(--sans);cursor:pointer}.mixbtn{white-space:nowrap;margin-left:auto;border:1px solid currentColor;background:none;color:inherit;border-radius:99px;padding:9px 12px;min-height:40px;font:600 12px var(--sans);cursor:pointer}.mixbtn[aria-pressed=false]{opacity:.6;text-decoration:line-through}.clockt{white-space:nowrap;font:500 13px var(--sans);font-variant-numeric:tabular-nums}.strip .head{position:absolute;top:0;bottom:0;width:2px;background:#fff;left:0;pointer-events:none}.ruler{position:relative;height:16px;font-size:10px;opacity:.75;overflow:hidden}.ruler span{position:absolute;top:2px;white-space:nowrap}.grid h3{font:400 15px var(--serif);margin:12px 0 6px}.grid .g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.tile{position:relative;width:100%;min-width:0;align-self:start;border:0;padding:0;border-radius:4px;background:#24363d center/cover;cursor:pointer;aspect-ratio:3/2}.tile.portrait{aspect-ratio:2/3}.tile.square{aspect-ratio:1}.tile.done{opacity:.55}.tile .code{position:absolute;left:4px;top:4px}dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 10px;margin:0;font-size:13px}dt{color:var(--muted)}dd{margin:0}
+dd a{color:var(--accent)}
+.sun{font-size:12px;border-top:1px solid var(--line);padding-top:10px}
+.sun .warn{color:#8a5a00}
+.why{font-size:12px;color:var(--muted)}
+.wx{margin:18px 0 4px;background:var(--paper);border-radius:10px;padding:14px 16px;font-size:13px}
+.wx h2{font:400 20px var(--serif);margin:0 0 6px}
+.wx-note{margin:0 0 8px}.wx-row{border-top:1px solid var(--line);padding:8px 0}
+.wx-head{font-weight:600}.wx-find{color:#8a5a00}.wx-meta{font-size:11px;color:var(--muted)}
+.foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}
+button.mark{border:0;border-radius:99px;padding:10px 16px;background:var(--ink);color:var(--paper);font:600 13px var(--sans);cursor:pointer}
+article.done{opacity:.6}article.done button.mark{background:var(--done)}
+.lists{padding:10px 0 30px}.lists h2{font:400 22px var(--serif);margin:22px 0 8px}
+.lists li{padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;list-style:none}
+.lists ul{padding:0;margin:0}
+button.export{width:100%;border:1px solid var(--ink);background:none;border-radius:99px;padding:12px;font:600 14px var(--sans);cursor:pointer;margin-top:18px}
+footer{font-size:11px;color:var(--muted);text-align:center;padding:10px 16px 30px}
+.credits{text-align:left;max-width:760px;margin:0 auto 18px;overflow-wrap:anywhere}.credits ul{margin:2px 0 8px;padding-left:16px}.credits span{text-transform:uppercase;letter-spacing:1.2px;font-size:10px}
+dialog{border:0;padding:0;width:min(100%,520px);max-height:100vh;border-radius:12px}
+dialog::backdrop{background:#000a}
+dialog header{display:flex;justify-content:space-between;align-items:center;background:var(--night);color:#fff;padding:12px 16px}
+dialog nav{display:flex;gap:8px;padding:12px}
+dialog nav button{flex:1;border-radius:99px;padding:12px 0;border:1px solid var(--muted);background:none;font:500 14px var(--sans);cursor:pointer}
+dialog nav .mark{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.brief{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+.brief summary{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;list-style:none;min-height:48px}
+.brief summary::-webkit-details-marker{display:none}
+.brief summary b{display:block;font:600 14px var(--sans)}.brief summary span.l{display:block;font-size:12px;color:var(--muted)}
+.brief summary .go{margin-left:auto;font:600 13px var(--sans);text-decoration:underline;text-underline-offset:3px;flex:none}
+.brief summary:focus-visible,.ess button:focus-visible,.ess summary:focus-visible,.filters button:focus-visible,.chips button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.brief .body{padding:0 14px 14px;display:grid;gap:10px;font-size:13px;border-top:1px solid var(--line)}
+.brief h3{font:600 10px var(--sans);letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:12px 0 2px}
+.brief ul{margin:0;padding-left:18px}.brief p{margin:0}.brief .ro{font-size:12px;color:var(--muted)}
+.ess{margin:16px 0 8px;background:var(--paper);border:2px solid var(--ink);border-radius:12px;padding:14px}
+.ess h2{display:flex;align-items:center;gap:8px;margin:0;font:600 16px var(--sans)}.ess h2 svg{width:18px;height:18px;flex:none}
+.ess .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.ess .cnt{font:600 14px var(--sans);font-variant-numeric:tabular-nums}
+.ess .bar{height:6px;margin:10px 0 8px;background:var(--line);border-radius:99px;overflow:hidden}.ess .bar i{display:block;height:100%;background:var(--ink);border-radius:99px}
+.ess .note{margin:0 0 6px;font-size:13px;color:var(--muted)}
+.ess ul{list-style:none;margin:0;padding:0}
+.ess li.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.ess li.row .t{flex:1;min-width:0}.ess li.row .t b{font:600 11px var(--sans);color:var(--muted);display:block}.ess li.row .t span{display:block;font:600 15px/1.3 var(--sans)}.ess li.row .t small{display:block;font-size:12px;color:var(--muted)}
+.ess li.row.is-done .t span{font-weight:500;color:var(--muted)}
+.ess button.tick{flex:none;width:44px;height:44px;border-radius:99px;border:2px solid var(--ink);background:var(--paper);color:var(--paper);display:grid;place-items:center;cursor:pointer;padding:0}
+.ess button.tick svg{width:22px;height:22px}.ess button.tick[aria-pressed=true]{background:var(--done);border-color:var(--done)}
+.ess li.row.is-done button.tick{width:36px;height:36px}
+.ess details{border-top:1px solid var(--line)}.ess details summary{padding:12px 0;cursor:pointer;font:600 13px var(--sans);display:flex;justify-content:space-between;list-style:none;min-height:44px;align-items:center}
+.ess details summary::-webkit-details-marker{display:none}.ess details summary span.go{text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.ess details li.row{border-top:1px solid var(--line)}.ess .allok{margin:0;font:600 14px var(--sans)}
+@media (prefers-reduced-motion:no-preference){article.card{transition:opacity .2s}}
+{% if theme.scheme == 'dark' %}.sun .warn,.wx-find{color:var(--real)}
+{% endif %}</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="brand"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5" cy="7" r="3"/><circle cx="10" cy="4" r="1.1"/><circle cx="13" cy="6" r="1.1"/><circle cx="14" cy="9" r="1.1"/><rect x="1" y="11" width="14" height="2" rx="0.5"/></svg><span>{{ t["guide.brand"] }} · {{ t["guide.title_suffix"] }}</span></div>
+  <div class="row">
+    <div><h1>{{ data.project.title }}</h1>{% if data.project.subtitle %}<div style="font-size:12px;opacity:.8;margin-top:6px">{{ data.project.subtitle }}</div>{% endif %}</div>
+    <div class="counter"><b id="done">0</b><span>/ {{ data.shots|length }} {{ t["guide.shot_done"] }}</span></div>
+  </div>
+  {% if data.is_photo %}
+  <section id="photogrid" class="grid" aria-label="{{ t["guide.photo_grid"] }}"></section>
+  {% else %}
+  <section class="player" id="animatic" aria-label="{{ t["guide.animatic"] }}">
+    <div class="stage"><div id="stImg" class="stimg"></div><div id="stEmpty" class="stempty" hidden></div><div id="sub" class="sub"></div></div>
+    <div class="ctl"><button type="button" id="play" class="play">{{ t["guide.play"] }}</button><span id="clock" class="clockt">0:00 / {{ data.voice_share.total }}</span>{% if data.audio %}<button type="button" id="mixBtn" class="mixbtn" aria-pressed="true">{{ t["guide.mix"] }}</button>{% endif %}</div>
+    {% if data.audio %}<audio id="mix" preload="auto" src="{{ data.audio }}"></audio>{% endif %}
+  </section>
+  <div id="strip" class="strip" aria-hidden="true"></div>
+  <div id="ruler" class="ruler" aria-hidden="true"></div>
+  <div id="laneV" class="lane v" aria-hidden="true"></div>
+  <div id="laneR" class="lane r" aria-hidden="true"></div>
+  {% if data.music %}<div id="laneM" class="lane m" aria-hidden="true"></div>{% endif %}
+  <div class="legend"><span style="color:var(--voice)">{{ t["guide.spoken"] }}</span><span style="color:var(--real)">{{ t["guide.sound"] }}</span>{% if data.music %}<span style="color:var(--music)">{{ t["guide.music"] }}</span>{% endif %}</div>
+  {% endif %}
+</div></header>
+<div class="filters"><div class="wrap">
+  <div class="label">{{ t["guide.where"] }}</div>
+  <div class="chips" id="chips" role="toolbar"></div>
+  <label class="missing"><input type="checkbox" id="missing"> {{ t["guide.only_missing"] }}</label>
+</div></div>
+<main class="wrap">
+  {% if data.brief %}
+  <details class="brief" id="brief">
+    <summary><div><b>{{ data.brief.title }}</b>{% if data.brief.line %}<span class="l">{{ data.brief.line }}</span>{% endif %}</div><span class="go">{{ t["guide.brief_open"] }}</span></summary>
+    <div class="body">
+      {% for b in data.brief.blocks %}<div><h3>{{ b.label }}</h3>{% if b.text %}<p>{{ b.text }}</p>{% endif %}{% if b["items"] %}<ul>{% for i in b["items"] %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}</div>{% endfor %}
+      <p class="ro">{{ t["guide.brief_readonly"] }}</p>
+    </div>
+  </details>
+  {% endif %}
+  <section class="ess" id="essentials" aria-labelledby="essH" hidden></section>
+  {% if data.weather %}
+  <section class="wx" id="weather" aria-label="{{ t["guide.weather"] }}">
+    <h2>{{ t["guide.weather"] }}</h2>
+    <p class="wx-note"><b>{{ t["guide.weather_note"] }}</b></p>
+    {% for r in data.weather %}
+    <div class="wx-row">
+      <div class="wx-head">{{ r.date }} · {{ r.place }}</div>
+      {% if r.lines %}<div>{{ r.lines|join(" · ") }}</div>{% endif %}
+      {% for f in r.findings %}<div class="wx-find">{{ f }}</div>{% endfor %}
+      {% for n in r.notes %}<div class="wx-meta">{{ n }}</div>{% endfor %}
+    </div>
+    {% endfor %}
+    <p class="wx-meta">{{ data.weather_attribution }}</p>
+  </section>
+  {% endif %}
+  {% if data.tides %}
+  <section class="wx" id="tides" aria-label="{{ t["guide.tides"] }}">
+    <h2>{{ t["guide.tides"] }}</h2>
+    <p class="wx-note"><b>{{ t["guide.tides_note"] }}</b></p>
+    {% for r in data.tides %}
+    <div class="wx-row">
+      <div class="wx-head">{{ r.date }} · {{ r.place }}</div>
+      {% if r.lines %}<div>{{ r.lines|join(" · ") }}</div>{% endif %}
+      {% for f in r.findings %}<div class="wx-find">{{ f }}</div>{% endfor %}
+      {% for n in r.notes %}<div class="wx-meta">{{ n }}</div>{% endfor %}
+    </div>
+    {% endfor %}
+    <p class="wx-meta">{{ data.tides_attribution }}</p>
+  </section>
+  {% endif %}
+  <div id="parts"></div>
+  <section class="lists">
+    {% if not data.is_photo %}<h2>{{ t["guide.breathes"] }}</h2>
+    <p style="font-size:13px">{{ t["guide.voice_share"].format(voice=data.voice_share.voice, total=data.voice_share.total) }}</p>
+    <ul id="moments">{% for m in data.moments %}<li><b>{{ m.when }} · {{ m.name }}</b><br>{{ m.text }}</li>{% endfor %}</ul>{% endif %}
+    <h2>{{ t["guide.before_leaving"] }}</h2><ul id="before"></ul>
+    {% if not data.is_photo %}<h2>{{ t["guide.sounds"] }}</h2><ul id="sounds">{% for s in data.sounds %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+    <h2>{{ t["guide.permits"] }}</h2><ul>{% for p in data.permits %}<li>{{ p }}</li>{% endfor %}</ul>
+    <button class="export" id="export" type="button">{{ t["guide.export_progress"] }}</button>
+  </section>
+</main>
+<footer>
+  {% if data.credits.texts or data.credits.music %}<section class="credits" aria-label="{{ t["guide.credits"] }}">
+    <b>{{ t["guide.credits"] }}</b>
+    {% if data.credits.texts %}<div><span>{{ t["guide.credits_texts"] }}</span><ul>{% for c in data.credits.texts %}<li>{{ c }}</li>{% endfor %}</ul></div>{% endif %}
+    {% if data.credits.music %}<div><span>{{ t["guide.credits_music"] }}</span><ul>{% for c in data.credits.music %}<li>{{ c }}</li>{% endfor %}</ul></div>{% endif %}
+  </section>{% endif %}
+  {{ t["guide.saved_here"] }}
+</footer>
+<dialog id="viewer" aria-modal="true">
+  <header><span id="vTitle"></span><button type="button" id="vClose" style="background:none;border:1px solid #fff6;color:#fff;border-radius:99px;padding:6px 12px">{{ t["guide.close"] }}</button></header>
+  <div id="vBody"></div>
+  <nav><button type="button" id="vPrev">‹ {{ t["guide.previous"] }}</button><button type="button" class="mark" id="vMark">{{ t["guide.mark"] }}</button><button type="button" id="vNext">{{ t["guide.next"] }} ›</button></nav>
+</dialog>
+<script>
+const D = JSON.parse({{ payload|tojson }});
+const T = D.t, K = D.storage_key, S = D.shots, TOTAL = D.duration || 1;
+const store = {get(k,d){try{const v=localStorage.getItem(K+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(K+k,JSON.stringify(v))}catch(e){}}};
+let done = new Set(store.get("done", S.filter(s => s.status === "shot").map(s => s.code))), place = store.get("place", ""), missing = store.get("missing", false), current = 0, visible = [];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pc = x => (x / TOTAL * 100) + "%";
+const fmt = x => Math.floor(x / 60) + ":" + String(Math.round(x % 60)).padStart(2, "0");
+const REAL = {% if theme.scheme == 'dark' %}{safe:"#56D980", permit:"#60B0FF", to_check:"#F5AA00", changed:"#A1A1A1"}{% else %}{safe:"#2C7556", permit:"#186BC5", to_check:"#8A5A00", changed:"#6F6F6F"}{% endif %};
+const mapUrl = s => s.coords ? `https://www.google.com/maps/search/?api=1&query=${s.coords[0]},${s.coords[1]}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.map || "")}`;
+const PHOTO = D.is_photo, REDUCED = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const TIMED = S.filter(s => s.t[0] != null), mix = $("#mix");
+let playing = false, clock = 0, last = 0, shown = null, mixOk = Boolean(mix);
+const FRAME = 1 / (D.fps || 25);
+// While the audio plays it IS the clock (video follows sound, so they cannot drift); once it has
+// ended, or the phone refused to play it, the wall clock takes over.
+const live = () => mix && mixOk && !mix.ended && !mix.paused;
+const cur = t => TIMED.find(s => t >= s.t[0] && t < s.t[1]) || null;
+function draw(){
+  const s = cur(clock), el = $("#stImg");
+  if (s) {
+    if (shown !== s.code) {
+      shown = s.code; el.style.backgroundImage = s.img ? `url(${s.img})` : "none";
+      // Without a frame the stage still says which shot is playing, not just a dark box.
+      const empty = $("#stEmpty"); empty.hidden = Boolean(s.img);
+      empty.innerHTML = s.img ? "" : `<b>${esc(s.code)}</b><span>${esc(T["guide.no_frame"])}</span>`;
+    }
+    const p = (clock - s.t[0]) / (s.t[1] - s.t[0]);
+    el.style.transform = REDUCED ? "none" : `scale(${1 + 0.04 * (TIMED.indexOf(s) % 2 ? 1 - p : p)})`;
+  }
+  const v = D.voice.find(([a, b]) => clock >= a && clock < b);
+  $("#sub").textContent = v ? v[2] : "";
+  $("#clock").textContent = fmt(clock) + " / " + fmt(TOTAL);
+  const h = $("#head"); if (h) h.style.left = pc(clock);
+}
+function tick(now){
+  if (!playing) return;
+  clock = live() ? Math.min(mix.currentTime, TOTAL) : clock + (now - last) / 1000; last = now;
+  if (clock >= TOTAL) { stop(); clock = 0; }
+  draw(); if (playing) requestAnimationFrame(tick);
+}
+function stop(){ playing = false; if (mix) mix.pause(); $("#play").textContent = T["guide.play"]; }
+function seek(t){ clock = t; if (mix) { try { mix.currentTime = Math.min(t, Math.max(0, (mix.duration || TOTAL) - FRAME)); } catch (e) {} } draw(); }
+function strip(){
+  if (PHOTO) return;
+  if (!TIMED.length) { for (const id of ["#animatic", "#strip", "#ruler", "#laneV", "#laneR", "#laneM"]) $(id)?.remove(); document.querySelector(".legend").remove(); return; }
+  $("#strip").innerHTML = TIMED.map(s => `<button type="button" data-c="${esc(s.code)}" style="left:${pc(s.t[0])};width:${pc(s.t[1]-s.t[0])};${s.img?`background-image:url(${s.img})`:""}" title="${esc(s.code)}"></button>`).join("") + '<i id="head" class="head"></i>';
+  $("#strip").querySelectorAll("button").forEach(b => b.onclick = () => seek(TIMED.find(s => s.code === b.dataset.c).t[0]));
+  // As many labels as fit (about 48 px each), on a round step; the last one aligns to the right edge.
+  const fit = Math.max(2, Math.floor(($("#ruler").clientWidth || 340) / 48));
+  const step = [5, 10, 15, 30, 60, 120, 300, 600, 1200].find(n => TOTAL / n <= fit) || 1200; let rl = "";
+  for (let x = 0; x <= TOTAL; x += step) rl += `<span style="left:${pc(x)};${x ? `transform:translateX(${x + step > TOTAL ? -100 : -50}%)` : ""}">${fmt(x)}</span>`;
+  $("#ruler").innerHTML = rl;
+  $("#laneV").innerHTML = D.voice.map(([a,b]) => `<i style="left:${pc(a)};width:${pc(b-a)}"></i>`).join("");
+  $("#laneR").innerHTML = D.real.map(([a,b]) => `<i style="left:${pc(a)};width:${pc(b-a)}"></i>`).join("");
+  if ($("#laneM")) $("#laneM").innerHTML = D.music.map(([a,b,n]) => `<i style="left:${pc(a)};width:${pc(b-a)}" title="${esc(n)}"></i>`).join("");
+  const mb = $("#mixBtn");
+  if (mb) {
+    // Muting keeps the audio running as the clock: only what you hear changes.
+    const on = store.get("mix", true); mix.muted = !on; mb.setAttribute("aria-pressed", on);
+    mb.onclick = () => { mix.muted = !mix.muted; mb.setAttribute("aria-pressed", !mix.muted); store.set("mix", !mix.muted); };
+  }
+  if (mix) {
+    // A data: URI cannot always be sought on iOS; the same bytes as a Blob can.
+    try {
+      const [head, b64] = mix.getAttribute("src").split(","), bin = atob(b64), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      mix.src = URL.createObjectURL(new Blob([u], {type: head.slice(5).split(";")[0]}));
+    } catch (e) {}
+    mix.onpause = () => { if (playing && !mix.ended && mix.currentTime > 0) { stop(); } };
+  }
+  $("#play").onclick = () => {
+    if (playing) { stop(); return; }
+    playing = true; last = performance.now(); $("#play").textContent = T["guide.pause"];
+    if (mix) { mixOk = true; try { mix.currentTime = clock; } catch (e) {} mix.play().catch(() => { mixOk = false; }); }
+    requestAnimationFrame(tick);
+  };
+  draw();
+}
+function grid(){
+  $("#photogrid").innerHTML = D.parts.map(p => {
+    const all = S.filter(s => s.part === String(p.order));
+    return `<h3>${p.order} · ${esc(p.name)}</h3><div class="g">${all.map(s => `<button type="button" class="tile ${esc(s.orientation || "")} ${done.has(s.code) ? "done" : ""}" data-c="${esc(s.code)}" style="${s.img ? `background-image:url(${s.img})` : ""}"><span class="code">${esc(s.code)}</span></button>`).join("")}</div>`;
+  }).join("");
+  $("#photogrid").querySelectorAll("button").forEach(b => b.onclick = () => open(b.dataset.c));
+}
+const passes = s => (!place || s.group === place) && (!missing || !done.has(s.code));
+function chips(){
+  const places = [...new Set(S.map(s => s.group).filter(Boolean))];
+  const count = p => S.filter(s => (!p || s.group === p) && (!missing || !done.has(s.code))).length;
+  $("#chips").innerHTML = [["", T["guide.all"]], ...places.map(p => [p, p])].map(([v, l]) => `<button type="button" data-p="${esc(v)}" aria-pressed="${v === place}">${esc(l)}<small>${count(v)}</small></button>`).join("");
+  $("#chips").querySelectorAll("button").forEach(b => b.onclick = () => { place = b.dataset.p; store.set("place", place); paint(); });
+  $("#missing").checked = missing;
+}
+function how(s){ return s.voice ? [T["guide.spoken"] + ` (${s.voice})`, "var(--voice)"] : s.text ? [T["guide.inspires"], "var(--real)"] : [T["guide.silent"], "var(--muted)"]; }
+function details(s){
+  const sun = s.sun.length ? s.sun.map(d => `${d.date}: ${T["guide.sunrise"]} ${d.sunrise} · ${T["guide.golden"]} ${d.golden.join(", ")}`).join("<br>") : `<span class="warn">${T["guide.no_coords"]}</span>`;
+  return `<dl><dt>${T["guide.where_field"]}</dt><dd><a href="${mapUrl(s)}" target="_blank" rel="noopener">${esc(s.site)}</a></dd>
+    <dt>${T["guide.when"]}</dt><dd>${esc(s.when)}</dd><dt>${T["guide.light"]}</dt><dd>${esc(s.light)}</dd>
+    <dt>${T["guide.camera"]}</dt><dd>${esc(s.camera)}${s.height ? ", " + esc(s.height) : ""}</dd>${(s.framing.concat(s.extra)).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}${PHOTO ? "" : `<dt>${T["guide.sound"]}</dt><dd>${esc(s.sound)}</dd>`}${s.gear && s.gear.length ? `<dt>${esc(T["guide.gear"])}</dt><dd>${s.gear.map(g => esc(g.name) + (g.summary ? " · " + esc(g.summary) : "")).join("<br>")}</dd>` : ""}
+    ${s.permit ? `<dt>${T["guide.permit"]}</dt><dd>${esc(s.permit)}</dd>` : ""}</dl>
+    <div class="sun">${T["guide.sun"]}: ${sun}<br><span class="warn">${T["guide.tide_check"]}</span></div>`;
+}
+function card(s){
+  const [h, c] = how(s), r = s.reality || {}, rc = REAL[r.status] || "#6F6F6F";
+  return `<article class="card ${done.has(s.code) ? "done" : ""}" id="s-${esc(s.code.replace(".", "-"))}">
+    <div class="then"><div class="img" data-c="${esc(s.code)}" style="${s.img ? `background-image:url(${s.img})` : ""}"><span class="code">${esc(s.code)}</span></div>
+      <div class="q"><div class="tag">${T["guide.then"]}</div>${s.text ? `<q>${esc(s.text)}</q>` : ""}${PHOTO ? "" : `<div class="how" style="--c:${c}">${esc(h)}</div>`}</div></div>
+    <div class="today"><div class="tag">${T["guide.today"]}</div><div class="what">${esc(s.what)}</div>
+      <div class="reality" style="--c:${rc}"><b>${esc(T["reality." + r.status] || "")}</b>${r.note ? " · " + esc(r.note) : ""}</div>
+      ${details(s)}
+      ${s.why ? `<div class="why"><b>${T["guide.why"]}</b> · ${esc(s.why)}</div>` : ""}
+      <div class="foot"><span>${s.t[0] != null ? `${T["guide.on_screen"]} ${fmt(s.t[0])}–${fmt(s.t[1])}` : ""}</span><button type="button" class="mark" data-c="${esc(s.code)}">${done.has(s.code) ? T["guide.marked"] : T["guide.mark"]}</button></div></div></article>`;
+}
+const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const FLAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4"/><path d="M4 4h13l-2 4 2 4H4"/></svg>';
+const fill = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+const ESS = S.filter(s => s.essential && s.status !== "discarded"), essOpen = new Set();
+function essRow(s, doneRow){
+  const on = done.has(s.code), sub = [s.site, s.when].filter(Boolean).join(" · ");
+  return `<li class="row ${on ? "is-done" : ""}"><div class="t"><b>${esc(s.code)}</b><span>${esc(s.what)}</span>${doneRow ? "" : `<small>${esc(sub)}</small>`}</div>
+    <button type="button" class="tick" data-ess="${esc(s.code)}" aria-pressed="${on}" aria-label="${esc(T["guide.mark"])} ${esc(s.code)}">${TICK}</button></li>`;
+}
+function essentials(){
+  const box = $("#essentials");
+  if (!ESS.length) { box.hidden = true; return; }
+  const pend = ESS.filter(s => !done.has(s.code)), shot = ESS.filter(s => done.has(s.code)), rest = S.filter(s => !ESS.includes(s) && s.status !== "discarded");
+  const left = pend.length ? fill(T["guide.essentials_left"], {n: pend.length}) : T["guide.essentials_done"];
+  const group = (key, rows, id, doneRow) => rows.length ? `<details data-d="${id}" ${essOpen.has(id) ? "open" : ""}><summary><span>${esc(fill(T[key], {n: rows.length}))}</span><span class="go">${esc(T[essOpen.has(id) ? "guide.essentials_hide" : "guide.essentials_show"])}</span></summary><ul>${rows.map(s => essRow(s, doneRow)).join("")}</ul></details>` : "";
+  box.hidden = false;
+  box.innerHTML = `<div class="hd"><h2 id="essH">${FLAG}${esc(T["guide.essentials"])}</h2><span class="cnt">${esc(fill(T["guide.essentials_progress"], {done: shot.length, total: ESS.length}))}</span></div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${ESS.length}" aria-valuenow="${shot.length}" aria-label="${esc(T["guide.essentials"])}"><i style="width:${Math.round(shot.length / ESS.length * 100)}%"></i></div>
+    <p class="note">${esc(left)}</p>
+    ${pend.length ? `<ul>${pend.map(s => essRow(s, false)).join("")}</ul>` : ""}
+    ${group("guide.essentials_shot", shot, "shot", true)}
+    ${group(pend.length ? "guide.essentials_later" : "guide.essentials_rest", rest, "rest", false)}`;
+  box.querySelectorAll("button[data-ess]").forEach(b => b.onclick = () => toggle(b.dataset.ess));
+  box.querySelectorAll("details").forEach(d => d.ontoggle = () => { d.open ? essOpen.add(d.dataset.d) : essOpen.delete(d.dataset.d); d.querySelector(".go").textContent = T[d.open ? "guide.essentials_hide" : "guide.essentials_show"]; });
+}
+function paint(){
+  essentials(); chips(); visible = S.filter(passes); if (PHOTO) grid();
+  $("#done").textContent = done.size;
+  $("#parts").innerHTML = D.parts.map(p => {
+    const all = S.filter(s => s.part === String(p.order)), vis = all.filter(passes);
+    if (!vis.length && (place || missing)) return "";
+    return `<section><div class="part"><div class="n">${p.order}</div><div><h2>${esc(p.name)}</h2><p>${esc(p.subtitle || "")} · ${all.length} ${T["guide.part_shots"]}</p></div></div>
+      ${vis.length ? vis.map(card).join("") : `<p>${T["guide.all_done"]}</p>`}</section>`;
+  }).join("");
+  document.querySelectorAll(".then .img").forEach(e => e.onclick = () => open(e.dataset.c));
+  document.querySelectorAll("button.mark[data-c]").forEach(b => b.onclick = () => toggle(b.dataset.c));
+}
+function toggle(code){ done.has(code) ? done.delete(code) : done.add(code); store.set("done", [...done]); paint(); if ($("#viewer").open) show(); }
+function open(code){ current = Math.max(0, S.findIndex(s => s.code === code)); show(); $("#viewer").showModal(); }
+function show(){
+  const s = S[current]; $("#vTitle").textContent = s.code;
+  $("#vBody").innerHTML = card(s).replace('class="card', 'style="margin:0" class="card');
+  $("#vMark").textContent = done.has(s.code) ? T["guide.marked"] : T["guide.mark"];
+}
+$("#vClose").onclick = () => $("#viewer").close();
+$("#vPrev").onclick = () => { current = (current - 1 + S.length) % S.length; show(); };
+$("#vNext").onclick = () => { current = (current + 1) % S.length; show(); };
+$("#vMark").onclick = () => toggle(S[current].code);
+$("#missing").onchange = e => { missing = e.target.checked; store.set("missing", missing); paint(); };
+// Ticks are kept by stable key. Older guides stored positions (numbers): the hand-written lines come
+// first and keep their positions, so a stored number maps onto the same line's key.
+const KEYS = D.before_keys || D.before.map((_, i) => String(i));
+const before = new Set(store.get("before", []).map(v => typeof v === "number" ? KEYS[v] : v));
+$("#before").innerHTML = D.before.map((b, i) => `<li><label><input type="checkbox" data-k="${esc(KEYS[i])}" ${before.has(KEYS[i]) ? "checked" : ""}> ${esc(b)}</label></li>`).join("");
+$("#before").querySelectorAll("input").forEach(c => c.onchange = () => { c.checked ? before.add(c.dataset.k) : before.delete(c.dataset.k); store.set("before", [...before]); });
+$("#export").onclick = () => {
+  const blob = new Blob([JSON.stringify({format: "lightwake-progress/2", project: {id: D.project.id, slug: D.project.slug}, exported_at: new Date().toISOString(), shot: [...done]}, null, 2)], {type: "application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = K + "progress.json"; a.click();
+};
+const bc = $("#brief");
+if (bc) bc.ontoggle = () => { bc.querySelector(".go").textContent = T[bc.open ? "guide.brief_close" : "guide.brief_open"]; };
+strip(); paint();
+</script>
+</body>
+</html>

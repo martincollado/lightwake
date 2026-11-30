@@ -1,0 +1,36 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Switch between the two export screens: E16 (guide) and E17 (animatic).
+import { deliveryCopy } from '../../lib/delivery.ts';
+
+interface Props {
+  slug: string;
+  current: 'guide' | 'animatic' | 'delivery';
+}
+const { slug, current } = Astro.props;
+const { t, locale } = Astro.locals;
+const delivery = deliveryCopy(locale);
+const base = `/p/${encodeURIComponent(slug)}/exportar`;
+const tabs = [
+  { key: 'guide', href: base, label: t.exportScreens.tabGuide },
+  { key: 'animatic', href: `${base}/animatic`, label: t.exportScreens.tabAnimatic },
+  { key: 'delivery', href: `${base}/cliente`, label: delivery.tab },
+] as const;
+---
+
+<nav aria-label={t.exportScreens.tabsLabel} class="border-border bg-surface mb-6 inline-flex max-w-full gap-1 overflow-x-auto rounded-lg border p-1">
+  {
+    tabs.map((tab) => (
+      <a
+        href={tab.href}
+        aria-current={tab.key === current ? 'page' : undefined}
+        class:list={[
+          'rounded-md px-3 py-1.5 text-sm whitespace-nowrap',
+          tab.key === current ? 'bg-surface-2 text-fg font-medium' : 'text-fg-muted hover:text-fg',
+        ]}
+      >
+        {tab.label}
+      </a>
+    ))
+  }
+</nav>

@@ -1,0 +1,155 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E4 · Guided chain overview: every stage with its status and what is missing.
+import { ArrowRight, ChevronRight, Waypoints } from 'lucide-react';
+import StageDetail from '../../../components/chain/StageDetail.astro';
+import StateBox from '../../../components/layout/StateBox.astro';
+import { StageMark } from '../../../components/StageMark';
+import Project from '../../../layouts/Project.astro';
+import { parseStage, summaryLine } from '../../../lib/chain.ts';
+import { formatDuration } from '../../../lib/format.ts';
+import { fmt, plural } from '../../../lib/i18n/index.ts';
+import { enumLabel } from '../../../lib/i18n/labels.ts';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api } = Astro.locals;
+const base = `/p/${encodeURIComponent(slug)}`;
+const { data: doc, error } = await load(() => api.project(slug));
+const { data: chain, error: chainError } = await load(() => api.chain(slug));
+const meta = doc?.project;
+// Wide screens show one stage open beside the list: the one asked for (?etapa=), else the current one.
+const asked = parseStage(Astro.url.searchParams.get('etapa') ?? undefined);
+const openState =
+  chain?.stages.find((s) => s.stage === (asked ?? chain.current)) ?? chain?.stages[0] ?? null;
+// The length the shots really add up to (as Summary and Shots show), with the target only noted.
+const target = meta?.target_duration_s ?? null;
+const placedEnd = doc?.shots?.at(-1)?.end_s ?? null;
+const duration = placedEnd ?? target;
+const targetNote =
+  placedEnd != null && target != null && Math.round(placedEnd) !== Math.round(target)
+    ? fmt(t.chain.targetNote, { d: formatDuration(target) })
+    : null;
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="chain"
+  title={t.nav.chain}
+  crumbs={[{ label: t.nav.chain }, { label: t.chain.crumb }]}
+>
+  <Fragment slot="actions">
+    <a
+      href={`${base}/lienzo`}
+      class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm"
+    >
+      <Waypoints className="size-4" aria-hidden="true" />
+      {t.chain.seeCanvas}
+    </a>
+  </Fragment>
+
+  {
+    meta && (
+      <>
+        <div class="flex flex-wrap items-end justify-between gap-6">
+          <div class="page-prose">
+            <p class="label-mono">
+              {[
+                meta.title,
+                enumLabel(t.enums.kind, meta.kind),
+                duration != null ? formatDuration(duration) : null,
+                targetNote,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            <h1 class="font-display mt-2 text-4xl">{t.chain.title}</h1>
+            <p class="text-fg-muted mt-2 text-sm">{t.chain.intro}</p>
+          </div>
+          {chain && (
+            <div>
+              <p class="font-display text-4xl">
+                {fmt(t.chain.doneOf, { done: chain.done_count, total: chain.total })}
+              </p>
+              <p class="label-mono mt-1">{t.chain.doneLabel}</p>
+            </div>
+          )}
+        </div>
+
+        {chainError || !chain ? (
+          <div class="mt-8">
+            <StateBox error={chainError} variant="error" />
+          </div>
+        ) : (
+          <>
+            {chain.current === null && (
+              <p class="text-ok mt-6 text-sm">{t.chain.allDone}</p>
+            )}
+            <div class="mt-8 grid items-start gap-6 @3xl:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+            <ol class="border-border bg-surface overflow-hidden rounded-lg border">
+              {chain.stages.map((state) => {
+                const isCurrent = state.stage === chain.current;
+                const isOpen = state.stage === openState?.stage;
+                const name = t.enums.stage[state.stage];
+                return (
+                  <li class="border-border border-b last:border-b-0">
+                    <a
+                      href={`${base}/cadena/${state.stage}`}
+                      class={`hover:bg-surface-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 @3xl:hidden ${isCurrent ? 'bg-accent-soft' : ''}`}
+                    >
+                      <span class={`data-mono w-6 text-xs ${isCurrent ? 'text-accent' : 'text-fg-muted'}`}>
+                        {String(state.number).padStart(2, '0')}
+                      </span>
+                      <StageMark status={state.status} label={t.chain.status[state.status]} />
+                      <span class="w-40 shrink-0 text-sm font-medium">{name}</span>
+                      <span class="text-fg-muted min-w-56 flex-1 basis-64 text-sm">
+                        {summaryLine(t, locale, state)}
+                      </span>
+                      {state.missing_count > 0 && (
+                        <span class="label-mono shrink-0 whitespace-nowrap">
+                          {plural(locale, t.chain.missingShort, state.missing_count)}
+                        </span>
+                      )}
+                      {isCurrent ? (
+                        <span class="bg-primary text-primary-fg inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-4 text-sm font-medium">
+                          <ArrowRight className="size-4" aria-hidden="true" />
+                          {t.chain.continueHere}
+                        </span>
+                      ) : (
+                        <ChevronRight className="text-fg-muted ml-auto size-4" aria-hidden="true" />
+                      )}
+                    </a>
+                    <a
+                      href={`${base}/cadena?etapa=${state.stage}`}
+                      aria-current={isOpen ? 'true' : undefined}
+                      class={`hover:bg-surface-2 hidden items-center gap-3 border-l-2 px-4 py-3 @3xl:flex ${isOpen ? 'border-accent bg-accent-soft' : 'border-transparent'}`}
+                    >
+                      <span class={`data-mono w-6 text-xs ${isCurrent ? 'text-accent' : 'text-fg-muted'}`}>
+                        {String(state.number).padStart(2, '0')}
+                      </span>
+                      <StageMark status={state.status} label={t.chain.status[state.status]} />
+                      <span class="flex-1 text-sm font-medium">{name}</span>
+                      {state.missing_count > 0 && (
+                        <span class="label-mono shrink-0 whitespace-nowrap">
+                          {plural(locale, t.chain.missingShort, state.missing_count)}
+                        </span>
+                      )}
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+            {openState && (
+              <div class="hidden @3xl:block">
+                <StageDetail state={openState} base={base} pane />
+              </div>
+            )}
+            </div>
+          </>
+        )}
+      </>
+    )
+  }
+</Project>

@@ -1,0 +1,316 @@
+{
+  "format": "lightwake/2",
+  "template": {
+    "id": "pieza-de-marca",
+    "kind": "video",
+    "name": "Brand piece",
+    "description": "A short ad for a brand or product: hook, product in use and a closing call to action.",
+    "language": "en",
+    "duration_hint_s": 50.0
+  },
+  "project": {
+    "title": "Brand piece",
+    "kind": "video",
+    "language": "en",
+    "target_duration_s": 50.0
+  },
+  "brief": {
+    "piece_type": "Brand piece",
+    "deliverables": [
+      {
+        "name": "Main version",
+        "format": "MP4 · 1080p",
+        "duration_s": 50.0,
+        "orientation": "landscape"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "order": 1,
+      "name": "Hook",
+      "subtitle": "The first three seconds",
+      "start_s": 0
+    },
+    {
+      "order": 2,
+      "name": "Product in use",
+      "subtitle": "Seeing it work, without explaining it",
+      "start_s": 14.5
+    },
+    {
+      "order": 3,
+      "name": "Closing",
+      "subtitle": "Brand and call to action",
+      "start_s": 35.0
+    }
+  ],
+  "shots": [
+    {
+      "code": "1.1",
+      "start_s": 0,
+      "end_s": 2.5,
+      "what": "A very close everyday gesture that announces the product without showing it",
+      "site": "Studio or a clean corner",
+      "camera": "100 mm macro, tripod",
+      "light": "soft studio light",
+      "when": "interior, any time of day",
+      "sound": "a crisp, short sound that grabs attention",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.2",
+      "start_s": 2.5,
+      "end_s": 6.5,
+      "what": "The person rushes into frame and the product appears in their hand",
+      "site": "Bright interior",
+      "camera": "35 mm, gimbal",
+      "light": "plenty of natural light",
+      "when": "morning",
+      "sound": "footsteps and ambience",
+      "shot_size": "medium",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "1.3",
+      "start_s": 6.5,
+      "end_s": 10.5,
+      "what": "A face looking at the product with curiosity",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "soft front light",
+      "when": "morning",
+      "sound": "silence with one sound detail",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true,
+      "voice_block": "V1",
+      "text": "A short sentence that sets up the problem or the desire.",
+      "spoken": true
+    },
+    {
+      "code": "1.4",
+      "start_s": 10.5,
+      "end_s": 14.5,
+      "what": "Establishing shot: where and when it is used",
+      "site": "Same place",
+      "camera": "24 mm, tripod",
+      "light": "natural light",
+      "when": "morning",
+      "sound": "ambience",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.1",
+      "start_s": 14.5,
+      "end_s": 20.0,
+      "what": "The product in use, the main gesture, very close up",
+      "site": "Studio or a clean corner",
+      "camera": "100 mm macro, tripod",
+      "light": "soft side light",
+      "when": "indoors",
+      "sound": "the real sound of the product being used",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.2",
+      "start_s": 20.0,
+      "end_s": 25.5,
+      "what": "A person uses it naturally in their everyday life",
+      "site": "Everyday interior or exterior",
+      "camera": "35 mm, handheld",
+      "light": "natural light",
+      "when": "midday",
+      "sound": "close ambience",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "2.3",
+      "start_s": 25.5,
+      "end_s": 29.5,
+      "what": "A smile or a look of satisfaction after using it",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "soft light",
+      "when": "midday",
+      "sound": "silence with one supporting sound",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true,
+      "voice_block": "V2",
+      "text": "A sentence that says what changes with the product.",
+      "spoken": true
+    },
+    {
+      "code": "2.4",
+      "start_s": 29.5,
+      "end_s": 35.0,
+      "what": "The person leaves with the product and carries on with their day",
+      "site": "Everyday exterior",
+      "camera": "35 mm, gimbal",
+      "light": "afternoon light",
+      "when": "afternoon",
+      "sound": "footsteps and ambience",
+      "shot_size": "full",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "3.1",
+      "start_s": 35.0,
+      "end_s": 39.0,
+      "what": "The product on its own, well lit, against a clean background",
+      "site": "Studio or neutral backdrop",
+      "camera": "50 mm, tripod",
+      "light": "studio light with a neutral backdrop",
+      "when": "indoors",
+      "sound": "a short silence before the logo",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.2",
+      "start_s": 39.0,
+      "end_s": 41.5,
+      "what": "The logo or the brand name on the product",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "side light",
+      "when": "indoors",
+      "sound": "a short closing sound",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.3",
+      "start_s": 41.5,
+      "end_s": 45.5,
+      "what": "Shot for the closing text: leave empty space in the frame",
+      "site": "Same place",
+      "camera": "50 mm, tripod",
+      "light": "studio light",
+      "when": "indoors",
+      "sound": "silence",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.4",
+      "start_s": 45.5,
+      "end_s": 50.0,
+      "what": "The person's last gesture, looking at camera",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "soft light",
+      "when": "indoors",
+      "sound": "ambience fading down",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true,
+      "voice_block": "V3",
+      "text": "Close with the brand name and the call to action.",
+      "spoken": true
+    }
+  ],
+  "voice_blocks": [
+    {
+      "code": "V1",
+      "text": "A short sentence that sets up the problem or the desire.",
+      "note": "Example text: rewrite it in your own words."
+    },
+    {
+      "code": "V2",
+      "text": "A sentence that says what changes with the product.",
+      "note": "Example text: rewrite it in your own words."
+    },
+    {
+      "code": "V3",
+      "text": "Close with the brand name and the call to action.",
+      "note": "Example text: rewrite it in your own words."
+    }
+  ],
+  "documents": [
+    {
+      "kind": "vision",
+      "title": "Director's vision",
+      "body_md": "## The final emotion\nWhen it ends, what do I want to stay with whoever watched it? Name a specific emotion, not a theme.\n\n## The idea, in one line\nSum up what it is about in a single sentence. If it won't fit, you don't have it yet.\n\n## What stays out\nChoosing is directing. Note what you leave out even though you like it.\n",
+      "order": 1
+    },
+    {
+      "kind": "note",
+      "title": "Director's guidelines",
+      "body_md": "Guidelines for whoever helps you (a person or an assistant). Edit them to your own way.\n\n- The first three seconds decide: the hook comes before the explanation.\n- Show the product working; avoid listing features.\n- One idea per shot and one shot per idea.\n- The brand appears calmly: leave room before and after the logo.\n- Think about vertical versions from the shoot: frame with margin.",
+      "order": 2
+    }
+  ],
+  "checklists": [
+    {
+      "list": "before_leaving",
+      "text": "Shot list and the brand message in one sentence"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Hero product and a spare copy"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Backdrops, diffusers and reflectors"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Image releases from everyone who appears on camera"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Brand style guide: colors and logo"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Batteries, cards and tripod checked"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Product cleaning: gloves, cloth, compressed air"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Agreed delivery versions (format and duration)"
+    },
+    {
+      "list": "sounds",
+      "text": "The sound of the product in use, several times and with no music"
+    },
+    {
+      "list": "sounds",
+      "text": "The sound of opening, switching on or closing it"
+    },
+    {
+      "list": "sounds",
+      "text": "Room tone, in silence"
+    }
+  ]
+}

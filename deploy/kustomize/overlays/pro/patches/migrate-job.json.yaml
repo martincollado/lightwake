@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The migration Job is a PreSync hook: it runs BEFORE the sync creates anything, so it can use neither the
+# ConfigMap nor the ServiceAccount of this sync (it would stay in CreateContainerConfigError on a fresh
+# namespace). It only needs the two database URLs, built from the hand-created Secrets of the database
+# (which exist before the first sync). The owner URL is what Alembic reads; migrations run as `lightwake_owner`.
+- op: remove
+  path: /spec/template/spec/containers/0/envFrom
+- op: add
+  path: /spec/template/spec/automountServiceAccountToken
+  value: false
+- op: add
+  path: /spec/template/spec/imagePullSecrets
+  value:
+    - name: gcp-registry-pull
+- op: add
+  path: /spec/template/spec/containers/0/env
+  value:
+    - { name: DB_APP_USER, valueFrom: { secretKeyRef: { name: lightwake-db-app, key: username } } }
+    - { name: DB_APP_PASSWORD, valueFrom: { secretKeyRef: { name: lightwake-db-app, key: password } } }
+    - { name: DB_OWNER_USER, valueFrom: { secretKeyRef: { name: lightwake-db-owner, key: username } } }
+    - { name: DB_OWNER_PASSWORD, valueFrom: { secretKeyRef: { name: lightwake-db-owner, key: password } } }
+    - { name: DATABASE_URL, value: "postgresql+asyncpg://$(DB_APP_USER):$(DB_APP_PASSWORD)@lightwake-db-rw:5432/lightwake" }
+    - { name: OWNER_DATABASE_URL, value: "postgresql+asyncpg://$(DB_OWNER_USER):$(DB_OWNER_PASSWORD)@lightwake-db-rw:5432/lightwake" }

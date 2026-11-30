@@ -1,0 +1,16 @@
+# One pnpm workspace for the JavaScript side: apps/web consumes packages/canvas-ui.
+# pnpm 11 reads settings from here, not from package.json.
+packages:
+  - apps/web
+  - packages/canvas-ui
+  - apps/clipper
+# esbuild ships its prebuilt binary as an optional dependency, so its script stays blocked.
+allowBuilds:
+  esbuild: false
+verifyDepsBeforeRun: false
+# Reject dependencies published less than 24h ago.
+minimumReleaseAge: 1440
+# TypeScript is held at ~6.0.x workspace-wide (apps/web, apps/clipper and packages/canvas-ui).
+# Latest is 7.x (native compiler), but @astrojs/check 0.9.x peers `typescript ^5 || ^6`
+# and the @volar/* language-server packages peer `<7`, so `astro check` cannot run on 7.
+# TODO: lift the pin (both package.json files) once @astrojs/check and volar support TypeScript 7.

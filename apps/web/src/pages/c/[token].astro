@@ -1,0 +1,25 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// §9.4 · The client's page: no app chrome, no session. The token in the path is the credential, so
+// nothing about this page may be cached, indexed or leaked through a referrer. The language is the
+// browser's (the middleware negotiates it), and the data loads in the island through the proxy.
+import ClientShareView from '../../components/islands/ClientShareView';
+import Base from '../../layouts/Base.astro';
+import { deliveryCopy } from '../../lib/delivery.ts';
+
+export const prerender = false;
+
+const { token = '' } = Astro.params;
+const { locale } = Astro.locals;
+const copy = deliveryCopy(locale);
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+---
+
+<Base title={copy.client.pageTitle}>
+  <main>
+    <ClientShareView client:only="react" token={token} locale={locale} copy={copy} />
+  </main>
+</Base>

@@ -1,0 +1,114 @@
+{
+  "$defs": {
+    "QualityInstructions": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "enum": [
+            "litellm",
+            "lightwake"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "specialists": {
+          "items": {
+            "enum": [
+              "writer",
+              "director",
+              "location_scout",
+              "art_director",
+              "sound_editor",
+              "first_ad"
+            ],
+            "type": "string"
+          },
+          "title": "Specialists",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "specialists"
+      ],
+      "title": "QualityInstructions",
+      "type": "object"
+    },
+    "QualityLens": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "QualityLens",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The «Quality and traces» card: counts only, for everyone in the workspace.",
+  "properties": {
+    "answers": {
+      "title": "Answers",
+      "type": "integer"
+    },
+    "days": {
+      "title": "Days",
+      "type": "integer"
+    },
+    "down": {
+      "title": "Down",
+      "type": "integer"
+    },
+    "instructions": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/QualityInstructions"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "lens": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/QualityLens"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "traces": {
+      "title": "Traces",
+      "type": "boolean"
+    },
+    "up": {
+      "title": "Up",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "days",
+    "traces",
+    "answers",
+    "up",
+    "down",
+    "lens",
+    "instructions"
+  ],
+  "title": "QualityOut",
+  "type": "object"
+}

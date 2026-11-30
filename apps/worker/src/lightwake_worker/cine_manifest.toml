@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Initial cinematography corpus (ADR-030). Only the LIST lives in the repository: the text is
+# fetched from the MediaWiki API when loading, and each source keeps the licence the wiki reports
+# (siteinfo rightsinfo), its contributors as author and the permalink of the exact revision.
+#
+#   uv run python -m lightwake_worker.cine_corpus load            # every entry
+#   uv run python -m lightwake_worker.cine_corpus load --only es.wikipedia:Hora dorada
+#
+# Official sources (fetched the same way, kept with their own licence and permalink):
+#   [[eurlex]]  EU law, consolidated text from the Publications Office CELLAR (EUR-Lex answers a
+#               bot challenge): celex, title, topics. Reuse with attribution (Decision 2011/833/EU);
+#               consolidated text has no legal value, the authentic one is the OJ.
+#   [[boe]]     Spanish law from the BOE open-data API (consolidated legislation): id, topics and a
+#               short title (the official one runs to hundreds of characters).
+#               Reuse citing the source; consolidated text is informative only.
+#   [[web]]     official agency pages (AESA, EASA; Drupal sites): shared base/author/license/
+#               license_url/language/kind/topics and `pages` (a path string or {path, title,
+#               topics}). Only the main content is kept; a page under 300 characters is refused.
+#
+# Allowed: public domain (Wikisource, old PD manuals), CC BY-SA wikis (Wikipedia, Wikibooks), open
+# documentation, and the owner's own notes (kind "notes", a local Markdown file with its licence).
+# Never copyrighted books. Topics: framing, lenses, light, movement, continuity, editing, sound,
+# colour, drone.
+#
+# Own notes: see notes/README.md. Private ones are written in the web («Saber de cine» → Mis notas,
+# ADR-032) and never go through this file; shared, openly licensed ones are added here as
+#   [[notes]]
+#   file = "notes/<name>.md"      # relative to this manifest
+#   key = "notes:<name>"
+#   title = "..."
+#   author = "..."
+#   license = "CC BY 4.0"
+#   license_url = "https://creativecommons.org/licenses/by/4.0/"
+#   url = "https://..."            # where the note is published (or the instance URL)
+#   language = "es"
+#   topics = ["luz"]
+
+[[wiki]]
+site = "es.wikipedia.org"
+topics = ["planos"]
+titles = [
+  "Plano (cinematografía)",
+  "Plano (lenguaje audiovisual)",
+  "Primer plano",
+  "Plano contrapicado",
+  "Plano secuencia",
+  "Plano contraplano",
+  "Regla de los tercios",
+]
+
+[[wiki]]
+site = "es.wikipedia.org"
+topics = ["objetivos"]
+titles = ["Distancia focal", "Objetivo (fotografía)", "Objetivo gran angular", "Teleobjetivo", "Profundidad de campo", "Zum"]
+
+[[wiki]]
+site = "es.wikipedia.org"
+topics = ["luz"]
+titles = ["Hora dorada", "Hora azul", "Iluminación de tres puntos", "Temperatura de color", "Director de fotografía"]
+
+[[wiki]]
+site = "es.wikipedia.org"
+topics = ["movimiento"]
+titles = ["Movimientos de cámara", "Trávelin", "Steadicam"]
+
+[[wiki]]
+site = "es.wikipedia.org"
+topics = ["continuidad", "montaje"]
+titles = ["Continuidad cinematográfica", "Regla de 180 grados", "Eje de acción", "Salto de eje", "Montaje", "Efecto Kuleshov", "Elipsis (narratología)", "Claqueta"]
+
+[[wiki]]
+site = "es.wikipedia.org"
+topics = ["sonido"]
+titles = ["Sonido directo", "Micrófono de solapa", "Micrófono de interferencia", "Ambientación sonora", "Sonido cinematográfico"]
+
+[[wiki]]
+site = "es.wikipedia.org"
+topics = ["color"]
+titles = ["Corrección de color"]
+
+[[wiki]]
+site = "es.wikipedia.org"
+topics = ["dron"]
+titles = ["Fotografía aérea"]
+
+[[wiki]]
+site = "en.wikipedia.org"
+topics = ["planos"]
+titles = ["Shot (filmmaking)", "Close-up", "Establishing shot", "Camera angle", "Long take", "Rule of thirds", "Shot/reverse shot"]
+
+[[wiki]]
+site = "en.wikipedia.org"
+topics = ["objetivos"]
+titles = ["Focal length", "Prime lens", "Wide-angle lens", "Telephoto lens", "Depth of field", "Exposure (photography)", "Shutter speed", "Zoom lens"]
+
+[[wiki]]
+site = "en.wikipedia.org"
+topics = ["luz"]
+titles = ["Golden hour (photography)", "Blue hour", "Three-point lighting", "Hard and soft light", "High-key lighting", "Low-key lighting", "Backlighting (lighting design)", "Color temperature"]
+
+[[wiki]]
+site = "en.wikipedia.org"
+topics = ["movimiento"]
+titles = ["Tracking shot", "Crane shot", "Tilt (camera)", "Steadicam", "Hand-held camera"]
+
+[[wiki]]
+site = "en.wikipedia.org"
+topics = ["continuidad"]
+titles = ["180-degree rule", "Continuity editing", "Eyeline match"]
+
+[[wiki]]
+site = "en.wikipedia.org"
+topics = ["montaje"]
+titles = ["Film editing", "Match cut", "Jump cut", "Cutaway (filmmaking)", "Kuleshov effect", "Montage (filmmaking)", "Dissolve (filmmaking)"]
+
+[[wiki]]
+site = "en.wikipedia.org"
+topics = ["sonido"]
+titles = ["Production sound mixer", "Boom operator (media)", "Lavalier microphone", "Presence (sound recording)", "Clapperboard"]
+
+[[wiki]]
+site = "en.wikipedia.org"
+topics = ["color"]
+titles = ["Color grading"]
+
+[[wiki]]
+site = "en.wikipedia.org"
+topics = ["dron"]
+titles = ["Aerial photography"]
+
+[[wiki]]
+site = "en.wikibooks.org"
+topics = ["planos", "movimiento", "luz", "sonido", "montaje", "color"]
+titles = [
+  "Movie Making Manual/Cinematography/Shot Sizes",
+  "Movie Making Manual/Cinematography/Camera angles and composition",
+  "Movie Making Manual/Cinematography/Moving the camera",
+  "Movie Making Manual/Cinematography/Filtration",
+  "Movie Making Manual/Lighting",
+  "Movie Making Manual/Sound Recording",
+  "Movie Making Manual/Scene Editing",
+  "Movie Making Manual/Colour Grading",
+]
+
+# --- Official sources: drone regulation ---------------------------------------------------------
+
+[[eurlex]]
+celex = "02019R0947-20250501"
+title = "Reglamento de Ejecución (UE) 2019/947 de la Comisión, sobre las normas y procedimientos aplicables a la utilización de aeronaves no tripuladas (texto consolidado)"
+topics = ["dron", "normativa"]
+
+[[eurlex]]
+celex = "02019R0945-20250624"
+title = "Reglamento Delegado (UE) 2019/945 de la Comisión, sobre los sistemas de aeronaves no tripuladas y los operadores de terceros países (texto consolidado)"
+topics = ["dron", "normativa"]
+
+[[boe]]
+id = "BOE-A-2024-11377"
+title = "Real Decreto 517/2024 — régimen jurídico de la utilización civil de UAS (consolidado)"
+topics = ["dron", "normativa"]
+
+[[web]]
+base = "https://www.seguridadaerea.gob.es"
+author = "AESA — Agencia Estatal de Seguridad Aérea"
+license = "Reproducción permitida citando la fuente (aviso legal de AESA)"
+license_url = "https://www.seguridadaerea.gob.es/es/politica-de-privacidad-y-aviso-legal"
+language = "es"
+kind = "aesa"
+topics = ["dron", "normativa"]
+pages = [
+  "/es/ambitos/drones/operaciones-uas-drones/operaciones-con-uas-drones---categoria-abierta-subcategorias-a1-a2-y-a3",
+  "/es/ambitos/drones/formacion-de-pilotos-a-distancia-de-uas-drones/formacion-de-pilotos-uas-drones-en-categoria-rabiertar",
+  "/es/ambitos/drones/registro-de-operador-de-drones-uas",
+  "/es/ambitos/drones/zonas-geograficas-de-uas",
+  "/es/ambitos/drones/tienes-un-uas-dron",
+  "/es/ambitos/drones/operaciones-uas-drones/operaciones-con-uas-drones---categoria-especifica",
+  "/es/ambitos/drones/exhibiciones-aereas-y-eventos-con-uas-drones",
+]
+
+[[web]]
+base = "https://www.easa.europa.eu"
+author = "EASA — European Union Aviation Safety Agency"
+license = "Reproduction authorised provided the source is acknowledged (EASA copyright notice)"
+license_url = "https://www.easa.europa.eu/copyright-disclaimer"
+language = "en"
+kind = "easa"
+topics = ["dron", "normativa"]
+pages = [
+  "/en/domains/drones-air-mobility/operating-drone/open-category-low-risk-civil-drones",
+  "/en/domains/drones-air-mobility/operating-drone/where-fly-easa-member-states-geo-zones",
+  "/en/domains/drones-air-mobility/operating-drone/flying-drones-during-major-events",
+  "/en/domains/drones-air-mobility/drones-air-mobility-landscape/Understanding-European-Drone-Regulations-and-the-Aviation-Regulatory-System",
+]
+
+# EASA Easy Access Rules for UAS, machine-readable XML: only the AMC and GM (English), since the
+# rules themselves come in Spanish from EUR-Lex above. Update `download` when EASA publishes a
+# new revision (the link on `page` labelled "(XML)").
+[[easa_ear]]
+page = "https://www.easa.europa.eu/en/document-library/easy-access-rules/easy-access-rules-unmanned-aircraft-systems"
+download = "https://www.easa.europa.eu/en/downloads/137111/en"
+title = "Easy Access Rules for UAS — AMC and GM to Regulations (EU) 2019/947 and 2019/945"
+topics = ["dron", "normativa"]

@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Domain exceptions. Layers (API, MCP) translate them; nothing raises a bare Exception."""
+
+
+class DomainError(Exception):
+    """Base class. `code` is stable and is what the UI translates."""
+
+    code = "domain_error"
+
+    def __init__(self, message: str = "", **context: object) -> None:
+        super().__init__(message or self.code)
+        self.context = context
+
+
+class NotFoundError(DomainError):
+    code = "not_found"
+
+
+class ForbiddenError(DomainError):
+    code = "forbidden"
+
+
+class ValidationError(DomainError):
+    code = "validation_error"
+
+
+class ConflictError(DomainError):
+    code = "conflict"
+
+
+class TooLargeError(DomainError):
+    """An upload over the limit (HTTP 413): the client must not retry the same bytes."""
+
+    code = "too_large"
+
+
+class VertexManagedError(ConflictError):
+    """A provider key was set or removed for a provider the instance serves through Vertex AI."""
+
+    code = "vertex_managed"
+
+
+class GoneError(DomainError):
+    """Something that existed and no longer answers: an expired or revoked share link."""
+
+    code = "gone"
+
+
+class BudgetError(DomainError):
+    """A paid action without approval, or over the workspace cap (ADR-013, ADR-024)."""
+
+    code = "budget"
+
+
+class SeatLimitError(ConflictError):
+    """Adding an owner or editor would exceed the edition's editor seats (ADR-046). The context
+    carries `limit` and `used`; people already in are never removed or blocked."""
+
+    code = "seat_limit"
+
+
+class WorkspaceLimitError(ConflictError):
+    """The edition does not allow another workspace on this instance (ADR-046, ADR-002)."""
+
+    code = "workspace_limit"
+
+
+class EntitlementDeniedError(DomainError):
+    """The edition or plan does not allow this (HTTP 402; ADR-046). `code` is stable and
+    chosen by the check: `project_limit`, `storage_limit`, `feature_unavailable`,
+    `credits_insufficient`, `credits_cap_reached`. `upgradable` says whether a higher plan lifts the
+    refusal, so the UI may offer an upgrade; the context carries `limit` and `used` when they apply.
+    Nothing already stored is ever removed or blocked: only additions are refused."""
+
+    code = "entitlement_denied"
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        code: str | None = None,
+        upgradable: bool = False,
+        **context: object,
+    ) -> None:
+        super().__init__(message, **context)
+        if code is not None:
+            self.code = code
+        self.upgradable = upgradable

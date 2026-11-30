@@ -1,0 +1,47 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Fase 6 · Montage board (Pen E30/E30b, DESIGN.md §6c): the best takes grouped by part, the total
+// against the script target, ratings, metaphors and the conform command. Reordering is for desktop
+// and tablet; on a phone takes are rated and marked only.
+import MontageBoard from '../../../components/islands/MontageBoard';
+import StateBox from '../../../components/layout/StateBox.astro';
+import Project from '../../../layouts/Project.astro';
+import { listTakes, montageCopy, partPlans } from '../../../lib/montage.ts';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { locale, api, me } = Astro.locals;
+const copy = montageCopy(locale);
+const { data: doc, error } = await load(() => api.project(slug));
+const { data: takes, error: takesError } = await load(() => listTakes(api, slug));
+const parts = doc ? partPlans(doc) : [];
+const target = doc?.project.target_duration_s ?? null;
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="montage"
+  title={copy.title}
+  crumbs={[{ label: copy.breadcrumb }]}
+>
+  <p class="text-fg-muted mb-4 max-w-prose text-sm">{copy.intro}</p>
+  {
+    takesError || !takes ? (
+      <StateBox error={takesError} />
+    ) : (
+      <MontageBoard
+        client:only="react"
+        slug={slug}
+        initialTakes={takes}
+        parts={parts}
+        target={target}
+        canEdit={canEdit}
+        locale={locale}
+        copy={copy}
+      />
+    )
+  }
+</Project>

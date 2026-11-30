@@ -1,0 +1,230 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E2 · Projects list with a new-project dialog.
+import { LayoutTemplate, Smartphone, Terminal } from 'lucide-react';
+import NewProjectDialog from '../components/islands/NewProjectDialog';
+import WelcomePaths from '../components/islands/WelcomePaths';
+import StateBox from '../components/layout/StateBox.astro';
+import FrameBox from '../components/ui/FrameBox.astro';
+import App from '../layouts/App.astro';
+import { cardFacts } from '../lib/chain.ts';
+import { coverSrc } from '../lib/cover.ts';
+import { formatDuration } from '../lib/format.ts';
+import { fmt, plural } from '../lib/i18n/index.ts';
+import { enumLabel, errorLabels } from '../lib/i18n/labels.ts';
+import { load } from '../lib/server-api.ts';
+
+const { t, api, me, locale } = Astro.locals;
+const filter = Astro.url.searchParams.get('f');
+const { data, error } = await load(() => api.projects());
+
+const all = data ?? [];
+const shown = all.filter((p) => {
+  if (filter === 'video' || filter === 'photo') return p.kind === filter && p.status !== 'archived';
+  if (filter === 'archived') return p.status === 'archived';
+  return p.status !== 'archived';
+});
+
+// Stage and reality warnings per project from the chain endpoint (computed from the rows); a failed
+// call shows none.
+const facts = new Map(
+  await Promise.all(
+    shown.map(async (p) => {
+      const chain = (await load(() => api.chain(p.slug))).data ?? null;
+      return [p.slug, { stage: chain?.current ?? null, ...cardFacts(chain) }] as const;
+    }),
+  ),
+);
+
+// E93a: a workspace with no projects at all gets the welcome with its three ways to start.
+const canCreate = me?.role === 'owner' || me?.role === 'editor';
+const firstTime = !error && all.length === 0 && canCreate;
+const firstName = me?.name?.trim().split(/\s+/)[0] ?? '';
+const wayKeys = ['idea', 'shots', 'sound', 'shoot', 'edit'] as const;
+
+const tabs = [
+  { key: null, label: t.projects.filterAll },
+  { key: 'video', label: t.projects.filterVideo },
+  { key: 'photo', label: t.projects.filterPhoto },
+  { key: 'archived', label: t.projects.filterArchived },
+];
+---
+
+<App title={t.projects.title} active={undefined} crumbs={[{ label: t.projects.title }]}>
+  {
+    firstTime ? (
+      <div class="@container">
+        <p class="label-mono text-accent">
+          {firstName
+            ? fmt(t.onboarding.welcome.greeting, { name: firstName })
+            : t.onboarding.welcome.greetingAnon}
+        </p>
+        <h1 class="font-display mt-3 text-4xl">{t.onboarding.welcome.title}</h1>
+        <p class="text-fg-muted mt-3 max-w-[48rem] text-base leading-relaxed">
+          {t.onboarding.welcome.lead}
+        </p>
+        <div class="mt-8">
+          <WelcomePaths client:load copy={{ onboarding: t.onboarding, errors: t.errors }} />
+        </div>
+        <section class="mt-10" aria-labelledby="way-title">
+          <h2 id="way-title" class="label-mono text-[0.625rem]">
+            {t.onboarding.welcome.wayTitle}
+          </h2>
+          <ol class="border-border mt-3 grid gap-x-6 gap-y-5 border-t pt-5 @2xl:grid-cols-5">
+            {wayKeys.map((key, index) => (
+              <li>
+                <p class="label-mono text-fg text-[0.625rem]">
+                  {String(index + 1).padStart(2, '0')} · {t.onboarding.welcome.way[key].title}
+                </p>
+                <p class="text-fg-muted mt-1.5 text-sm">{t.onboarding.welcome.way[key].body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <p class="text-fg-muted mt-8 text-sm">{t.onboarding.welcome.mcpHint}</p>
+      </div>
+    ) : (
+      <>
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="label-mono">{fmt(t.projects.eyebrow, { n: shown.length })}</p>
+      <h1 class="font-display mt-2 text-4xl">{t.projects.title}</h1>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+    <a
+      href="/nuevo"
+      class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm"
+    >
+      <LayoutTemplate className="size-4" aria-hidden="true" />
+      {t.onboarding.welcome.paths.template.title}
+    </a>
+    <NewProjectDialog
+      client:only="react"
+      labels={{
+        trigger: t.projects.newProject,
+        title: t.projects.dialog.title,
+        description: t.projects.dialog.description,
+        titleLabel: t.projects.dialog.titleLabel,
+        subtitleLabel: t.projects.dialog.subtitleLabel,
+        kindLabel: t.projects.dialog.kindLabel,
+        privacyLabel: t.projects.dialog.privacyLabel,
+        privacyHint: t.projects.dialog.privacyHint,
+        kinds: t.enums.kind,
+        privacies: t.enums.privacy,
+        create: t.common.create,
+        cancel: t.common.cancel,
+        close: t.common.close,
+        errors: errorLabels(t),
+      }}
+    />
+    </div>
+  </div>
+
+  <nav class="mt-6 flex flex-wrap gap-2" aria-label={t.projects.title}>
+    {
+      tabs.map((tab) => {
+        const current = (filter ?? null) === tab.key;
+        return (
+          <a
+            href={tab.key ? `/?f=${tab.key}` : '/'}
+            aria-current={current ? 'page' : undefined}
+            class:list={[
+              'rounded-md border px-3 py-1.5 text-[0.8125rem]',
+              current
+                ? 'bg-primary text-primary-fg border-primary'
+                : 'border-border text-fg-muted hover:text-fg',
+            ]}
+          >
+            {tab.label}
+          </a>
+        );
+      })
+    }
+  </nav>
+
+  <div class="mt-6 flex flex-col gap-4">
+    {
+      error ? (
+        <StateBox error={error} />
+      ) : shown.length === 0 ? (
+        <StateBox
+          title={all.length === 0 ? t.projects.emptyTitle : undefined}
+          body={all.length === 0 ? t.projects.emptyBody : t.projects.emptyFiltered}
+        />
+      ) : (
+        shown.map((project) => (
+          <article class="@container border-border bg-surface rounded-lg border p-4">
+            <div class="flex flex-col gap-4 @2xl:flex-row @2xl:items-center">
+              <FrameBox
+                src={coverSrc(project.cover, 640)}
+                alt={project.title}
+                label={t.projects.noCover}
+                class="h-24 w-full shrink-0 rounded-md @2xl:h-28 @2xl:w-[12.5rem]"
+              />
+              <div class="min-w-0 flex-1">
+                <p class="label-mono text-[0.625rem]">
+                  {[
+                    enumLabel(t.enums.kind, project.kind),
+                    enumLabel(t.enums.privacy, project.privacy),
+                    project.duration_s != null ? formatDuration(project.duration_s) : null,
+                    project.shot_count != null ? plural(locale, t.projects.shotsCount, project.shot_count) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+                <h2 class="font-display mt-1 text-xl">
+                  <a href={`/p/${encodeURIComponent(project.slug)}/lienzo`} class="hover:underline">
+                    {project.title}
+                  </a>
+                </h2>
+                <p class="text-fg-muted mt-1 text-sm">{project.subtitle ?? t.projects.noSubtitle}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 @2xl:shrink-0">
+                {facts.get(project.slug)?.stage && (
+                  <div class="flex flex-col items-start gap-1.5">
+                    <span class="border-accent bg-accent-soft inline-flex items-center rounded-md border px-3 py-1.5 text-sm">
+                      {fmt(t.projects.stageLine, {
+                        number: facts.get(project.slug)?.number ?? '',
+                        stage: enumLabel(t.enums.stage, facts.get(project.slug)?.stage),
+                      })}
+                    </span>
+                    {(facts.get(project.slug)?.toCheck || facts.get(project.slug)?.noCoords) ? (
+                      <span class="text-warn text-xs">
+                        {[
+                          facts.get(project.slug)?.toCheck
+                            ? fmt(t.projects.toCheck, { n: facts.get(project.slug)?.toCheck ?? 0 })
+                            : null,
+                          facts.get(project.slug)?.noCoords
+                            ? fmt(t.projects.noCoords, { n: facts.get(project.slug)?.noCoords ?? 0 })
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    ) : null}
+                  </div>
+                )}
+                <a
+                  href={`/p/${encodeURIComponent(project.slug)}/guia`}
+                  class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm"
+                >
+                  <Smartphone className="size-4" aria-hidden="true" />
+                  {t.projects.openGuide}
+                </a>
+              </div>
+            </div>
+          </article>
+        ))
+      )
+    }
+    <p
+      class="border-control-border text-fg-muted flex items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm"
+    >
+      <Terminal className="size-4 shrink-0" aria-hidden="true" />
+      {t.projects.hintClaude}
+    </p>
+  </div>
+      </>
+    )
+  }
+</App>

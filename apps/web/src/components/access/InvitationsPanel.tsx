@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E73c · Pending invitations: who, to what, with which role, when and until when. «Reenviar»
+// makes a new invitation (a new link) and copies it, because Lightwake does not send email;
+// «Revocar» closes the link at once.
+import { CircleAlert, Hourglass, Mail, RotateCw } from 'lucide-react';
+import { useState } from 'react';
+import { elapsedSince, invitationLink } from '../../lib/access.ts';
+import { ApiError, browserApi } from '../../lib/api.ts';
+import { fmt, plural } from '../../lib/i18n/index.ts';
+import { invitationExpiry, invitationTone } from '../../lib/invitationState.ts';
+import type { Invitation, ProjectSummary, Role, Team } from '../../lib/types.ts';
+import { cn } from '../../lib/utils.ts';
+import InviteDialog, { type InviteCopy } from '../islands/InviteDialog.tsx';
+import { Button } from '../ui/button.tsx';
+import { PersonAvatar } from './Avatar.tsx';
+import type { AccessCopy } from './TeamsPanel.tsx';
+
+export default function InvitationsPanel({
+  initial,
+  teams,
+  projects,
+  locale,
+  copy,
+  inviteCopy,
+}: {
+  initial: Invitation[];
+  teams: Team[];
+  projects: ProjectSummary[];
+  locale: 'es' | 'en';
+  copy: AccessCopy;
+  /** The copy of the invite dialog the empty state opens. */
+  inviteCopy: InviteCopy;
+}) {
+  const t = copy.access.invitations;
+  const share = copy.access.share;
+  const [items, setItems] = useState(initial);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+
+  const scope = (inv: Invitation): string => {
+    if (inv.project_id) {
+      const project = projects.find((p) => p.id === inv.project_id);
+      return project ? fmt(t.scopeProject, { name: project.title }) : t.scopeGone;
+    }
+    if (inv.team_id) {
+      const team = teams.find((entry) => entry.id === inv.team_id);
+      if (team) return fmt(t.scopeTeam, { name: team.name });
+    }
+    return t.scopeSpace;
+  };
+  const roleOf = (inv: Invitation): Role => inv.project_role ?? inv.role;
+  const sent = (iso: string | null | undefined) => {
+    const ago = elapsedSince(iso);
+    return ago ? plural(locale, share.ago[ago.unit], ago.n) : copy.common.noValue;
+  };
+
+  async function act(inv: Invitation, action: 'resend' | 'revoke') {
+    setBusy(inv.id);
+    setMessage(null);
+    const api = browserApi();
+    try {
+      if (action === 'resend') {
+        const made = await api.invite({
+          email: inv.email,
+          role: inv.role,
+          ...(inv.team_id ? { team_id: inv.team_id } : {}),
+          ...(inv.project_id
+            ? { project_id: inv.project_id, project_role: inv.project_role ?? inv.role }
+            : {}),
+        });
+        await api.revokeInvitation(inv.id);
+        if (made.token)
+          await navigator.clipboard.writeText(invitationLink(window.location.origin, made.token));
+        setMessage({ tone: 'ok', text: t.resent });
+      } else {
+        await api.revokeInvitation(inv.id);
+        setMessage({ tone: 'ok', text: t.revoked });
+      }
+      setItems(await api.invitations());
+    } catch (error) {
+      const kind = error instanceof ApiError ? error.kind : 'unknown';
+      setMessage({ tone: 'error', text: copy.errors[kind] ?? t.failed });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div>
+      {message ? (
+        <p
+          role={message.tone === 'error' ? 'alert' : 'status'}
+          className={cn('mb-3 text-sm', message.tone === 'error' ? 'text-destructive' : 'text-ok')}
+        >
+          {message.text}
+        </p>
+      ) : null}
+      {items.length > 0 ? (
+        <ul className="border-border bg-surface divide-border divide-y overflow-hidden rounded-lg border">
+          {items.map((inv) => {
+            const role = copy.roles[roleOf(inv)] ?? roleOf(inv);
+            const expiry = invitationExpiry(inv.expires_at);
+            const warn = invitationTone(expiry) === 'warn';
+            const left = expiry.kind === 'days' ? expiry.days : 0;
+            const expiryText =
+              expiry.kind === 'days'
+                ? fmt(t.pending, { days: plural(locale, share.days, left) })
+                : expiry.kind === 'soon'
+                  ? t.soon
+                  : t.expired;
+            const ExpiryIcon = warn ? CircleAlert : Hourglass;
+            return (
+              <li
+                key={inv.id}
+                className="flex flex-col gap-3 px-5 py-3.5 @xl:flex-row @xl:items-center @xl:justify-between"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <PersonAvatar id={inv.email} name={null} email={inv.email} size={36} />
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-baseline gap-x-2.5 text-sm">
+                      <span className="font-medium break-all">{inv.email}</span>
+                      <span className="text-fg-muted">{role}</span>
+                    </p>
+                    <p
+                      className={cn(
+                        'mt-0.5 flex items-center gap-1.5 text-sm',
+                        warn ? 'text-warn' : 'text-fg',
+                      )}
+                    >
+                      <ExpiryIcon className="size-4 shrink-0" aria-hidden="true" />
+                      {expiryText}
+                    </p>
+                    <p className="text-fg-muted mt-0.5 text-xs">
+                      {scope(inv)}
+                      {' · '}
+                      {fmt(t.sentAgo, { when: sent(inv.created_at) })}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2 @max-xl:pl-12">
+                  <Button
+                    variant="outline"
+                    className="h-11 @xl:h-10"
+                    disabled={busy === inv.id}
+                    aria-label={fmt(t.resendLabel, { email: inv.email })}
+                    onClick={() => void act(inv, 'resend')}
+                  >
+                    <RotateCw aria-hidden="true" />
+                    {t.resend}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="h-11 @xl:h-10"
+                    disabled={busy === inv.id}
+                    aria-label={fmt(t.revokeLabel, { email: inv.email })}
+                    onClick={() => void act(inv, 'revoke')}
+                  >
+                    {t.revoke}
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {items.length === 0 ? (
+        <div className="border-border bg-surface flex flex-col gap-4 rounded-lg border border-dashed p-5 @xl:flex-row @xl:items-center @xl:justify-between">
+          <div className="flex items-center gap-3">
+            <Mail className="text-fg-muted size-5 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-medium">{t.emptyTitle}</p>
+              <p className="text-fg-muted text-sm">{t.emptyBody}</p>
+            </div>
+          </div>
+          <InviteDialog
+            copy={inviteCopy}
+            teams={teams.map((team) => ({ id: team.id, name: team.name }))}
+          />
+        </div>
+      ) : null}
+      <p className="text-fg-muted mt-4 max-w-3xl text-xs">{t.note}</p>
+    </div>
+  );
+}

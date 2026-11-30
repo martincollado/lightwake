@@ -1,0 +1,164 @@
+{
+  "counts": {
+    "note": 1,
+    "warning": 8
+  },
+  "findings": [
+    {
+      "entity": {
+        "kind": "location",
+        "name": "Faro de Punta Gris"
+      },
+      "figure": null,
+      "id": "location_scout.no_coords.Faro de Punta Gris",
+      "params": {
+        "name": "Faro de Punta Gris"
+      },
+      "severity": "warning",
+      "source": "locations.coords",
+      "source_label": "location coordinates",
+      "title": "«Faro de Punta Gris» has no coordinates: the sun cannot be computed",
+      "title_key": "finding.no_coords",
+      "unit": null
+    },
+    {
+      "entity": {
+        "kind": "location",
+        "name": "Lonja Villaverde de Mar"
+      },
+      "figure": null,
+      "id": "location_scout.no_coords.Lonja Villaverde de Mar",
+      "params": {
+        "name": "Lonja Villaverde de Mar"
+      },
+      "severity": "warning",
+      "source": "locations.coords",
+      "source_label": "location coordinates",
+      "title": "«Lonja Villaverde de Mar» has no coordinates: the sun cannot be computed",
+      "title_key": "finding.no_coords",
+      "unit": null
+    },
+    {
+      "entity": {
+        "kind": "location",
+        "name": "Muelle viejo Villaverde de Mar"
+      },
+      "figure": null,
+      "id": "location_scout.no_coords.Muelle viejo Villaverde de Mar",
+      "params": {
+        "name": "Muelle viejo Villaverde de Mar"
+      },
+      "severity": "warning",
+      "source": "locations.coords",
+      "source_label": "location coordinates",
+      "title": "«Muelle viejo Villaverde de Mar» has no coordinates: the sun cannot be computed",
+      "title_key": "finding.no_coords",
+      "unit": null
+    },
+    {
+      "entity": {
+        "kind": "location",
+        "name": "Playa del puerto Villaverde de Mar"
+      },
+      "figure": null,
+      "id": "location_scout.no_coords.Playa del puerto Villaverde de Mar",
+      "params": {
+        "name": "Playa del puerto Villaverde de Mar"
+      },
+      "severity": "warning",
+      "source": "locations.coords",
+      "source_label": "location coordinates",
+      "title": "«Playa del puerto Villaverde de Mar» has no coordinates: the sun cannot be computed",
+      "title_key": "finding.no_coords",
+      "unit": null
+    },
+    {
+      "entity": {
+        "kind": "permit",
+        "name": "Autorización de imagen firmada"
+      },
+      "figure": 1,
+      "id": "location_scout.permit_not_requested.Autorización de imagen firmada",
+      "params": {
+        "entity": "Autorización de imagen firmada",
+        "n": 1
+      },
+      "severity": "warning",
+      "source": "permits.status",
+      "source_label": "permit status",
+      "title": "Permit from Autorización de imagen firmada not requested (1 shots use it)",
+      "title_key": "finding.permit_not_requested",
+      "unit": "shots"
+    },
+    {
+      "entity": {
+        "kind": "permit",
+        "name": "Cofradía de pescadores"
+      },
+      "figure": 1,
+      "id": "location_scout.permit_not_requested.Cofradía de pescadores",
+      "params": {
+        "entity": "Cofradía de pescadores",
+        "n": 1
+      },
+      "severity": "warning",
+      "source": "permits.status",
+      "source_label": "permit status",
+      "title": "Permit from Cofradía de pescadores not requested (1 shots use it)",
+      "title_key": "finding.permit_not_requested",
+      "unit": "shots"
+    },
+    {
+      "entity": {
+        "kind": "permit",
+        "name": "ENAIRE Drones"
+      },
+      "figure": 1,
+      "id": "location_scout.permit_not_requested.ENAIRE Drones",
+      "params": {
+        "entity": "ENAIRE Drones",
+        "n": 1
+      },
+      "severity": "warning",
+      "source": "permits.status",
+      "source_label": "permit status",
+      "title": "Permit from ENAIRE Drones not requested (1 shots use it)",
+      "title_key": "finding.permit_not_requested",
+      "unit": "shots"
+    },
+    {
+      "entity": {
+        "kind": "location",
+        "name": "Faro de Punta Gris"
+      },
+      "figure": 1,
+      "id": "location_scout.reality_to_check.Faro de Punta Gris",
+      "params": {
+        "n": 1,
+        "where": "Faro de Punta Gris"
+      },
+      "severity": "warning",
+      "source": "reality",
+      "source_label": "shot reality status",
+      "title": "1 shots with reality still to check (Faro de Punta Gris)",
+      "title_key": "finding.reality_to_check",
+      "unit": "shots"
+    },
+    {
+      "entity": {
+        "kind": "project"
+      },
+      "figure": null,
+      "id": "location_scout.no_shoot_dates",
+      "params": {},
+      "severity": "note",
+      "source": "project.shoot_dates",
+      "source_label": "project shoot dates",
+      "title": "The project has no shoot dates: the sun is not computed",
+      "title_key": "finding.no_shoot_dates",
+      "unit": null
+    }
+  ],
+  "locale": "en",
+  "specialist": "location_scout"
+}

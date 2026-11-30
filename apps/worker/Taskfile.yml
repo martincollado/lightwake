@@ -1,0 +1,20 @@
+version: '3'
+
+tasks:
+  test:
+    desc: 'pytest of worker (cwd is the repo root, where the pytest config lives)'
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - uv run pytest apps/worker -q
+
+  run:
+    desc: Job worker
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - uv run python -m lightwake_worker.main
+
+  docker-build:
+    desc: Build the lightwake-worker:local image
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - docker build -f apps/worker/Dockerfile -t lightwake-worker:local .

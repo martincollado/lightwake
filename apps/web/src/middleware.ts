@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { defineMiddleware } from 'astro:middleware';
+import { ApiError } from './lib/api.ts';
+import { getAuth } from './lib/auth.ts';
+import { devBypass } from './lib/config.ts';
+import { getMessages, resolveLocale } from './lib/i18n/index.ts';
+import { loginRedirectFor } from './lib/loginError.ts';
+import {
+  isListed,
+  LAST_PROJECT_COOKIE,
+  LAST_PROJECT_MAX_AGE,
+  resolveRemembered,
+  slugFromPath,
+} from './lib/navModel.ts';
+import { LOCALE_COOKIE, parseTheme, THEME_COOKIE } from './lib/prefs.ts';
+import { serverApi } from './lib/server-api.ts';
+import type { ProjectSummary } from './lib/types.ts';
+
+/** Reachable without a session. The API proxy is open here because the API authenticates itself. */
+const PUBLIC_PREFIXES = [
+  '/entrar',
+  '/api/auth',
+  '/api/v1',
+  '/api/prefs',
+  // The client's share page: the token in the path is the credential (spec §9.4).
+  '/c',
+  '/healthz',
+  // The Mac runner's wheel index: public, the code is AGPL and holds no secrets (docs/runner.md).
+  '/runner/simple',
+  '/_astro',
+  '/favicon',
+  // Brand icons and the web manifest (DESIGN.md §5): browsers fetch them without a session.
+  '/favicon.ico',
+  '/favicon.svg',
+  '/apple-touch-icon.png',
+  '/manifest.webmanifest',
+  '/icons',
+];
+
+/** A malformed percent sequence in a link is the link's problem, not a server error. */
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/** Cookie that holds an invitation token from the link until the person has joined. */
+const INVITE_COOKIE = 'lw_invite';
+const INVITE_MAX_AGE = 60 * 60 * 24 * 7;
+
+const isPublic = (path: string) =>
+  PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
+
+/** The auth database did not answer: not the same as "no session", so nobody is sent to sign in. */
+class AuthUnavailable extends Error {}
+
+async function currentUser(request: Request) {
+  if (devBypass()) return { id: 'dev-bypass', name: 'Dev', email: 'dev@localhost', image: null };
+  // One retry: a switchover or a restart of PostgreSQL closes the pooled connections, and the first
+  // query after it fails while the next one reconnects.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const session = await getAuth().api.getSession({ headers: request.headers });
+      return session?.user
+        ? {
+            id: session.user.id,
+            name: session.user.name,
+            email: session.user.email,
+            image: session.user.image ?? null,
+          }
+        : null;
+    } catch (error) {
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        continue;
+      }
+      throw new AuthUnavailable(String(error));
+    }
+  }
+  return null;
+}
+
+/** 503 page with a retry: a passing database failure must not look like a lost session. */
+function unavailable(t: App.Locals['t'], locale: string): Response {
+  const esc = (text: string) =>
+    text.replace(
+      /[&<>"]/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c,
+    );
+  const title = esc(t.states.unavailableTitle);
+  const html = `<!doctype html><html lang="${esc(locale)}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="5">
+<title>${title} · ${esc(t.common.appName)}</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#111;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0}main{max-width:28rem;padding:1.5rem}a{color:inherit}</style>
+</head><body><main><h1>${title}</h1><p>${esc(t.states.unavailableBody)}</p><p><a href="">${esc(t.common.retry)}</a></p></main></body></html>`;
+  return new Response(html, {
+    status: 503,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'retry-after': '5',
+      'cache-control': 'no-store',
+    },
+  });
+}
+
+/** Signs the person out in Better Auth and returns the cookies to clear. */
+async function signOutHeaders(request: Request): Promise<Headers> {
+  const headers = new Headers();
+  try {
+    const response = await getAuth().api.signOut({ headers: request.headers, asResponse: true });
+    for (const cookie of response.headers.getSetCookie()) headers.append('set-cookie', cookie);
+  } catch {
+    // Nothing to clear.
+  }
+  return headers;
+}
+
+export const onRequest = defineMiddleware(async (context, next) => {
+  const { request, cookies, url, locals } = context;
+  const acceptLanguage = request.headers.get('accept-language');
+
+  locals.locale = resolveLocale({ cookie: cookies.get(LOCALE_COOKIE)?.value, acceptLanguage });
+  locals.themePref = parseTheme(cookies.get(THEME_COOKIE)?.value);
+  locals.t = getMessages(locals.locale);
+  locals.user = null;
+  locals.me = null;
+  // An invitation link carries a token: kept in a cookie until the person has signed in and joined.
+  const fromPath = /^\/invitacion\/([^/]+)/.exec(url.pathname)?.[1];
+  const invitation = fromPath ? safeDecode(fromPath) : (cookies.get(INVITE_COOKIE)?.value ?? null);
+  if (fromPath) {
+    cookies.set(INVITE_COOKIE, invitation as string, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      maxAge: INVITE_MAX_AGE,
+      secure: url.protocol === 'https:',
+    });
+  }
+  locals.api = serverApi(request, invitation);
+  locals.lastProject = null;
+  let projects: Promise<ProjectSummary[] | null> | null = null;
+  locals.projectList = () => {
+    projects ??= locals.api.projects().catch(() => null);
+    return projects;
+  };
+
+  const path = url.pathname;
+  if (isPublic(path) && path !== '/entrar') return next();
+
+  let user: Awaited<ReturnType<typeof currentUser>>;
+  try {
+    user = await currentUser(request);
+  } catch (error) {
+    if (!(error instanceof AuthUnavailable)) throw error;
+    console.warn(`auth database unavailable: ${error.message}`);
+    return unavailable(locals.t, locals.locale);
+  }
+  locals.user = user;
+
+  if (path === '/entrar') return next();
+
+  if (!user) return context.redirect('/entrar');
+
+  try {
+    locals.me = await locals.api.me();
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      const headers = await signOutHeaders(request);
+      headers.set('location', loginRedirectFor(error.status));
+      return new Response(null, { status: 302, headers });
+    }
+    // API down: render the shell with the session user; pages show their error state.
+    locals.me = null;
+  }
+
+  // Joined (or already a member): the invitation token has done its job.
+  if (locals.me && !fromPath && cookies.get(INVITE_COOKIE))
+    cookies.delete(INVITE_COOKIE, { path: '/' });
+
+  // The account preference applies when there is no explicit cookie yet.
+  const me = locals.me;
+  if (me) {
+    locals.locale = resolveLocale({
+      cookie: cookies.get(LOCALE_COOKIE)?.value,
+      account: me.language,
+      acceptLanguage,
+    });
+    locals.t = getMessages(locals.locale);
+    if (!cookies.get(THEME_COOKIE)?.value && me.theme) locals.themePref = parseTheme(me.theme);
+  }
+
+  // Remember the open project so workspace pages (references, settings...) keep its navigation.
+  const openSlug = slugFromPath(path);
+  const remembered = cookies.get(LAST_PROJECT_COOKIE)?.value;
+  if (openSlug) {
+    locals.lastProject = openSlug;
+    if (remembered !== openSlug) {
+      // ADR-038: a project the person is not on is never remembered (the page will be a 404). With
+      // the API down the list is unknown: remember it as before.
+      const list = me ? await locals.projectList() : null;
+      if (list && !isListed(openSlug, list)) {
+        locals.lastProject = null;
+        if (remembered) cookies.delete(LAST_PROJECT_COOKIE, { path: '/' });
+      } else {
+        cookies.set(LAST_PROJECT_COOKIE, openSlug, {
+          path: '/',
+          sameSite: 'lax',
+          maxAge: LAST_PROJECT_MAX_AGE,
+          secure: url.protocol === 'https:',
+        });
+      }
+    }
+  } else if (remembered && me && !path.startsWith('/api/')) {
+    // Only a project the person can still see is kept; a gone or archived one is forgotten.
+    const list = await locals.projectList();
+    if (list) {
+      const found = resolveRemembered(remembered, list);
+      locals.lastProject = found?.slug ?? null;
+      if (!found) cookies.delete(LAST_PROJECT_COOKIE, { path: '/' });
+    }
+  }
+
+  return next();
+});

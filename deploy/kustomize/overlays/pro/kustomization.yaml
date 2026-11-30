@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Reference production overlay (namespace `lightwake`, Gateway API ingress, GCS through Workload Identity
+# Federation, AI through a LiteLLM gateway). Every host, registry, project and address below is a
+# placeholder: copy this directory (or wrap it in a thin overlay in your GitOps repository) and replace
+# them. overlays/example is the smaller starting point for a plain self-hosted install.
+#
+# With ArgoCD, deploy/gitops-sync.sh vendors a copy into the GitOps repository, wrapped in a thin overlay
+# that owns the `images:` tags and the instance-specific values.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: lightwake
+resources:
+  - ../../base
+  - namespace.yaml
+  - serviceaccount.yaml
+  - gcp-wif-configmap.yaml
+  - httproute.yaml
+  - networkpolicy.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+  - name: lightwake-config
+    behavior: merge
+    literals:
+      - ENVIRONMENT=pro
+      - STORAGE_BACKEND=gcs
+      - GCS_BUCKET=my-lightwake-media
+      - WEB_ORIGIN=https://lightwake.example.com
+      - BETTER_AUTH_URL=https://lightwake.example.com
+      - PUBLIC_MCP_URL=https://lightwake.example.com/mcp
+      # Issuer of the MCP OAuth tokens: public origin, no path, https. The OAuth connector needs
+      # MCP_JWT_SECRET (Secret lightwake-secrets); without it OAuth stays off and the API key still works.
+      - MCP_PUBLIC_URL=https://lightwake.example.com
+      # Outbound network, on here. Weather is Open-Meteo (free for
+      # personal, non-commercial use), references are Wikimedia (free). AI costs nothing until the
+      # workspace has its own keys and spending cap in its settings (ADR-024): the switch only lets
+      # calls leave once those exist. The User-Agent names no person and no address.
+      - AI_NETWORK_ENABLED=true
+      # AI through a LiteLLM gateway, Gemini only, no workspace AI keys (ADR-033). Gemini uses the gateway's native route with its own model
+      # config (vertex_ai/<id>); VERTEX_PROJECT and VERTEX_LOCATION only route Lyria through the
+      # Vertex pass-through. The virtual key comes from Secret lightwake-litellm (patches/workloads.yaml),
+      # never from here. The workload identity (WIF) stays for GCS.
+      - AI_BACKEND=litellm
+      - LITELLM_BASE_URL=http://litellm:4000
+      - VERTEX_PROJECT=my-project
+      - VERTEX_LOCATION=eu
+      # Assistant traces to Lens through the gateway (ADR-040 addendum); prompts, project data read by
+      # the tools and replies go to your own Lens. The other LiteLLM switches (managed prompts,
+      # guardrails, MCP, feedback) are NOT here: each environment sets them in its own overlay
+      # (docs/configuration.md, "Per-environment configuration").
+      - LENS_TRACING_ENABLED=true
+      - LENS_INCLUDE_CONTENT=true
+      # link from an assistant answer to its trace
+      - LENS_UI_URL=https://lens.example.com
+      - REFERENCES_NETWORK_ENABLED=true
+      - WEATHER_NETWORK_ENABLED=true
+      # Tides from the official IHM port tables (ADR-037): keyless, labelled as a prediction.
+      - TIDES_NETWORK_ENABLED=true
+      # A pasted link to a gear photo: the worker downloads it (public addresses only, real images only).
+      - GEAR_PHOTO_NETWORK_ENABLED=true
+      - REFERENCES_USER_AGENT=lightwake/0.1 (self-hosted instance)
+
+# A thin overlay in the GitOps repository rewrites the tags with `kustomize edit set image` (names must match).
+# UNSET is deliberately not pullable: nothing runs until a release writes a real tag.
+images:
+  - name: ghcr.io/OWNER/lightwake-api
+    newName: registry.example.com/lightwake/api
+    newTag: UNSET
+  - name: ghcr.io/OWNER/lightwake-mcp
+    newName: registry.example.com/lightwake/mcp
+    newTag: UNSET
+  - name: ghcr.io/OWNER/lightwake-worker
+    newName: registry.example.com/lightwake/worker
+    newTag: UNSET
+  - name: ghcr.io/OWNER/lightwake-web
+    newName: registry.example.com/lightwake/web
+    newTag: UNSET
+
+patches:
+  - path: patches/workloads.yaml
+  - path: patches/delete-base-parts.yaml
+  - path: patches/migrate-job.json.yaml
+    target: { kind: Job, name: lightwake-migrate }

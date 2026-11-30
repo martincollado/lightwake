@@ -1,0 +1,47 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E62 · Kits (ADR-031 §2). `?kit=<id>` opens a kit selected (the sheet of a piece links here).
+import GearTabs from '../../components/gear/GearTabs.astro';
+import GearKits from '../../components/islands/GearKits';
+import StateBox from '../../components/layout/StateBox.astro';
+import App from '../../layouts/App.astro';
+import { maskedItem } from '../../lib/gear.ts';
+import { load } from '../../lib/server-api.ts';
+
+const { t, locale, api, me } = Astro.locals;
+const g = t.gear;
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+
+const [kitsRes, itemsRes, docsRes] = await Promise.all([
+  load(() => api.gearKits()),
+  load(() => api.gearItems()),
+  load(() => api.gearDocuments()),
+]);
+const kits = kitsRes.data ?? [];
+// Serial numbers never reach the browser from a list.
+const items = (itemsRes.data ?? []).map(maskedItem);
+const maskedKits = kits.map((kit) => ({ ...kit, items: kit.items.map(maskedItem) }));
+const selected = Astro.url.searchParams.get('kit');
+---
+
+<App title={g.tabs.kits} active="gear" project={null} crumbs={[{ label: g.breadcrumb, href: '/material' }, { label: g.crumbs.kits }]}>
+  <Fragment slot="actions"><div id="gear-actions" class="flex flex-wrap items-center gap-2"></div></Fragment>
+
+  <GearTabs current="kits" counts={{ pieces: itemsRes.data ? items.length : null, kits: kitsRes.data ? kits.length : null, papers: docsRes.data ? (docsRes.data?.length ?? 0) : null }} />
+
+  {
+    kitsRes.error || !kitsRes.data ? (
+      <StateBox error={kitsRes.error} />
+    ) : (
+      <GearKits
+        client:only="react"
+        initialKits={maskedKits}
+        items={items}
+        selectedId={selected}
+        canEdit={canEdit}
+        locale={locale}
+        copy={{ gear: g, common: t.common, errors: t.errors }}
+      />
+    )
+  }
+</App>

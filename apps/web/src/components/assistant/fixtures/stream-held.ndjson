@@ -1,0 +1,6 @@
+{"event": "turn", "thread_id": "00000000-0000-4000-8000-000000000001", "turn_id": "00000000-0000-4000-8000-000000000002"}
+{"event": "step", "id": "reading_project", "text": "Leyendo el proyecto"}
+{"event": "step", "id": "computing_findings", "text": "Calculando los hallazgos"}
+{"event": "step", "id": "drafting", "text": "Redactando"}
+{"event": "step", "id": "checking_reply", "text": "Comprobando la respuesta"}
+{"event": "final", "message": {"cards": [], "content": "", "cost": null, "created_at": "2026-01-01T00:00:00+00:00", "feedback": null, "held": true, "id": "00000000-0000-4000-8000-000000000003", "lens_url": null, "mentions": [], "model": "m-1", "role": "assistant", "status": "held", "thought_s": 1.5, "thread_id": "00000000-0000-4000-8000-000000000001", "tokens": 0, "tool_calls": [], "trace_id": null}}

@@ -1,0 +1,71 @@
+{
+  "messages": [
+    {
+      "cards": [],
+      "content": "",
+      "cost": null,
+      "created_at": "2026-01-01T00:00:00+00:00",
+      "feedback": null,
+      "held": false,
+      "id": "00000000-0000-4000-8000-000000000017",
+      "lens_url": null,
+      "mentions": [],
+      "model": null,
+      "role": "user",
+      "status": "blocked",
+      "thought_s": null,
+      "thread_id": "00000000-0000-4000-8000-000000000015",
+      "tokens": null,
+      "tool_calls": [],
+      "trace_id": null
+    },
+    {
+      "cards": [],
+      "content": "¿Qué ves?",
+      "cost": null,
+      "created_at": "2026-01-01T00:00:00+00:00",
+      "feedback": null,
+      "held": false,
+      "id": "00000000-0000-4000-8000-000000000018",
+      "lens_url": null,
+      "mentions": [],
+      "model": null,
+      "role": "user",
+      "status": "ok",
+      "thought_s": null,
+      "thread_id": "00000000-0000-4000-8000-000000000015",
+      "tokens": null,
+      "tool_calls": [],
+      "trace_id": null
+    },
+    {
+      "cards": [],
+      "content": "Hay avisos.",
+      "cost": null,
+      "created_at": "2026-01-01T00:00:00+00:00",
+      "feedback": {
+        "comment": "falta la marea",
+        "score": 0
+      },
+      "held": false,
+      "id": "00000000-0000-4000-8000-000000000019",
+      "lens_url": null,
+      "mentions": [],
+      "model": "m-1",
+      "role": "assistant",
+      "status": "ok",
+      "thought_s": null,
+      "thread_id": "00000000-0000-4000-8000-000000000015",
+      "tokens": 12,
+      "tool_calls": [],
+      "trace_id": null
+    }
+  ],
+  "specialist": "art_director",
+  "thread_id": "00000000-0000-4000-8000-000000000015",
+  "title": "¿Qué ves?",
+  "usage": {
+    "cap": 30,
+    "used": 1
+  }
+}

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Google `external_account` credential configuration: it holds NO secret (no private key). It tells the
+# Google auth library to read the projected Kubernetes token and exchange it at the Security Token
+# Service for a federated access token. Direct resource access: no service account to impersonate; the
+# bucket IAM binding names the federated principal of the ServiceAccount `lightwake-app`.
+#
+# Replace PROJECT_NUMBER, POOL and PROVIDER with your Workload Identity Federation pool and provider. The app
+# builds google-auth identity-pool credentials from this file and hands them to obstore as a credential
+# provider (storage.py); federated credentials cannot sign URLs, so downloads stream through the API.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lightwake-gcp-wif
+data:
+  credential-config.json: |
+    {
+      "type": "external_account",
+      "audience": "//iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL/providers/PROVIDER",
+      "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+      "token_url": "https://sts.googleapis.com/v1/token",
+      "credential_source": {
+        "file": "/var/run/secrets/gcp-wif/token",
+        "format": {"type": "text"}
+      }
+    }

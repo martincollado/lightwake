@@ -1,0 +1,145 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// App shell: left sidebar (project navigation) + top bar with breadcrumb and actions.
+import { ChevronRight, Ellipsis, TriangleAlert } from 'lucide-react';
+import ShareMount from '../components/access/ShareMount.astro';
+import AssistantBadge from '../components/assistant/AssistantBadge';
+import AssistantPanel from '../components/assistant/AssistantPanel';
+import type { EntityRef, Screen } from '../components/assistant/assistantModel.ts';
+import { screenFor } from '../components/assistant/assistantScreen.ts';
+import NotificationBell from '../components/collab/NotificationBell';
+import Sidebar from '../components/layout/Sidebar.astro';
+import LiveBar from '../components/live/LiveBar';
+import type { NavKey } from '../lib/nav.ts';
+import { shellCopy } from '../lib/shell.ts';
+import Base from './Base.astro';
+
+interface Crumb {
+  label: string;
+  href?: string;
+}
+interface Props {
+  title: string;
+  active?: NavKey;
+  project?: { slug: string; title: string; kind: string; privacy: string; id?: string } | null;
+  crumbs?: Crumb[];
+  /** The assistant screen; derived from `active` when the page does not know better. */
+  screen?: Screen;
+  /** What the page has selected, as context for the assistant. */
+  selection?: EntityRef[];
+}
+const { title, active, project = null, crumbs = [], screen, selection } = Astro.props;
+const { t, me, locale } = Astro.locals;
+const assistantScreen = screen ?? screenFor(active, project !== null);
+const shell = shellCopy(locale);
+---
+
+<Base title={`${title} · ${t.common.appName}`}>
+  <div class="flex min-h-dvh flex-col md:flex-row">
+    <Sidebar active={active} project={project} barTitle={project?.title ?? title} />
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header
+        class="app-topbar border-border bg-bg/95 z-30 flex min-h-15 flex-wrap items-center justify-between gap-3 border-b px-6 py-2 backdrop-blur max-md:fixed max-md:top-0 max-md:right-0 max-md:z-40 max-md:h-14 max-md:min-h-0 max-md:w-auto max-md:flex-nowrap max-md:border-b-0 max-md:bg-transparent max-md:p-0 max-md:pr-2 max-md:backdrop-blur-none md:sticky md:top-0 md:px-7"
+      >
+        <div class="flex min-w-0 flex-1 basis-40 items-center gap-3 max-md:hidden">
+        <nav aria-label={t.common.breadcrumb} class="flex min-w-0 items-center gap-2 text-sm">
+          {
+            crumbs.map((crumb, index) => (
+              <>
+                {index > 0 && <ChevronRight className="text-fg-muted size-3.5 shrink-0" aria-hidden="true" />}
+                {crumb.href ? (
+                  <a href={crumb.href} class="text-fg-muted hover:text-fg truncate">
+                    {crumb.label}
+                  </a>
+                ) : (
+                  <span class="truncate" aria-current="page">
+                    {crumb.label}
+                  </span>
+                )}
+              </>
+            ))
+          }
+        </nav>
+        <slot name="crumb-actions" />
+        </div>
+        <div class="flex items-center gap-2 md:ml-auto md:shrink-0">
+          {me && <NotificationBell client:load slug={project?.slug ?? null} copy={t.collab} locale={locale} />}
+          {/* Phone: the 56px bar keeps menu, title and bell; everything else opens from here. */}
+          <button
+            type="button"
+            popovertarget="topbar-menu"
+            aria-label={shell.moreActions}
+            title={shell.moreActions}
+            class="hover:bg-surface-2 focus-visible:ring-accent inline-flex size-11 items-center justify-center rounded-full outline-hidden focus-visible:ring-2 md:hidden"
+          >
+            <Ellipsis className="size-5" aria-hidden="true" />
+          </button>
+          {/* One box for all of it: a popover on the phone (the islands stay mounted, so the keys, presence
+              and the «Hay cambios» pill keep working), a plain row from md up. */}
+          <div id="topbar-menu" popover="auto" class="topbar-menu" data-topbar-menu>
+            {/* Presence and the assistant role with its warnings/notes: one compact pill when the bar is
+                narrower than 1700px (global.css `.topbar-status`), so the screen's own action stays on this row. */}
+            <div class="topbar-status flex flex-wrap items-center gap-2 md:flex-nowrap">
+              {
+                project && active && (
+                  <LiveBar client:load slug={project.slug} page={active} copy={t.live} nav={t.nav} />
+                )
+              }
+              <AssistantBadge
+                client:load
+                screen={assistantScreen}
+                project={project?.slug ?? null}
+                selection={selection}
+                locale={locale}
+                copy={t.assistant}
+              />
+            </div>
+            <ShareMount project={project} />
+            <div class="topbar-actions flex flex-wrap items-center gap-2 md:flex-nowrap"><slot name="actions" /></div>
+          </div>
+        </div>
+      </header>
+      {
+        !me && (
+          <div
+            role="alert"
+            class="border-warn text-warn mx-6 mt-4 flex items-center gap-2 rounded-md border px-3 py-2 text-sm md:mx-10"
+          >
+            <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+            {t.states.unavailableBody}
+          </div>
+        )
+      }
+      <!-- Page container (DESIGN.md "Page body"): the content box is full width, and pages lay
+           themselves out by the width of THIS box (container queries: `@3xl:`, `@4xl:`; 1rem is 19.2px here, so @3xl = 922px, @4xl = 1075px), never by
+           the viewport, because the sidebar and the assistant panel take 280 + 400 px of it. Long
+           prose opts into a readable width with `page-prose`. -->
+      <main class="page-body @container min-w-0 flex-1 px-6 py-8 md:px-10"><slot /></main>
+    </div>
+    <AssistantPanel client:load copy={t.assistant} quality={t.quality} locale={locale} />
+  </div>
+</Base>
+
+<script>
+  // The phone bar carries the title (the project, or the page when there is no project): the page's own H1,
+  // when it says the same, stays for screen readers only.
+  // Islands render their H1 after the page, so it is looked at again once they have.
+  function hideTwinHeading() {
+    const barTitle = document.querySelector('[data-bar-title]')?.textContent?.trim();
+    const heading = document.querySelector('main h1');
+    if (barTitle && heading?.textContent?.trim() === barTitle) heading.classList.add('max-md:sr-only');
+  }
+  hideTwinHeading();
+  window.addEventListener('load', () => setTimeout(hideTwinHeading, 300));
+
+  // A tap on a link or button inside the phone menu closes it (the panel or dialog it opens must not sit under it).
+  for (const menu of document.querySelectorAll<HTMLElement>('[data-topbar-menu]')) {
+    menu.addEventListener('click', (event) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('a, button'))
+        setTimeout(() => {
+          if (menu.matches(':popover-open')) menu.hidePopover();
+        }, 0);
+    });
+  }
+</script>

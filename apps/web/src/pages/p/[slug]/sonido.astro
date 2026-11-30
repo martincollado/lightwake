@@ -1,0 +1,81 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E15 · Audio timeline (video projects only).
+import AudioTimeline from '../../../components/islands/AudioTimeline';
+import StateBox from '../../../components/layout/StateBox.astro';
+import EmptyState from '../../../components/ui/EmptyState';
+import Project from '../../../layouts/Project.astro';
+import { fmt } from '../../../lib/i18n/index.ts';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const { data: doc, error } = await load(() => api.project(slug));
+const isPhoto = doc?.project.kind === 'photo';
+const { data: timeline, error: audioError } =
+  doc && !isPhoto ? await load(() => api.audio(slug)) : { data: null, error: null };
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const hasContent =
+  timeline !== null &&
+  (timeline.voice.length > 0 || timeline.cues.length > 0 || timeline.music.segments.length > 0);
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="sound"
+  title={t.audio.title}
+  crumbs={[
+    { label: t.audio.title },
+    ...(timeline ? [{ label: fmt(t.audio.breadcrumb, { n: timeline.voice.length }) }] : []),
+  ]}
+>
+  {
+    !isPhoto && (
+      <a
+        slot="actions"
+        href={`/p/${slug}/estudio`}
+        class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center rounded-md border px-4 text-sm"
+      >
+        {t.studio.openFromSound}
+      </a>
+    )
+  }
+  {
+    isPhoto ? (
+      <StateBox title={t.audio.photoTitle} body={t.audio.photoBody} />
+    ) : audioError ? (
+      <StateBox error={audioError} />
+    ) : timeline ? (
+      <>
+        {!hasContent && (
+          <div class="mb-6">
+            <EmptyState
+              client:load
+              icon="sound"
+              title={t.onboarding.empty.sound.title}
+              body={t.onboarding.empty.sound.body}
+              primary={canEdit ? { label: t.onboarding.empty.sound.primary, icon: 'text', href: `/p/${encodeURIComponent(slug)}/textos` } : undefined}
+              secondary={canEdit ? { label: t.onboarding.empty.sound.secondary, icon: 'music', href: `/p/${encodeURIComponent(slug)}/cadena/sound` } : undefined}
+            />
+          </div>
+        )}
+        <AudioTimeline
+          client:only="react"
+          slug={slug}
+          initial={timeline}
+          locale={locale}
+          canEdit={canEdit}
+          copy={{ audio: t.audio, common: t.common, errors: t.errors, spend: t.spend, access: t.access }}
+          project={{
+            title: doc?.project.title ?? '',
+            angle: doc?.project.angle ?? null,
+            subtitle: doc?.project.subtitle ?? null,
+            targetDurationS: doc?.project.target_duration_s ?? null,
+          }}
+        />
+      </>
+    ) : null
+  }
+</Project>

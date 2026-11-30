@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Where the base asks the extension points before it ADDS something (ADR-046).
+
+One module, so the services stay thin: a limit or a capability is asked here, usage is measured
+here, and the answer becomes an `EntitlementDeniedError` (HTTP 402 in the API, a clear tool error in
+the MCP). Community answers "unlimited" and "allowed" without a query or a lock.
+
+Rules that hold for every check below:
+
+- Only additions are refused (a new project, a reactivated one, a new upload, a new paid
+  generation). What a workspace already holds is never removed or blocked, even when it is over a
+  limit after a downgrade.
+- An older plugin without one of the newer `Entitlements` methods is answered as unlimited /
+  allowed, here and nowhere else, so extending the contract never breaks an installed edition.
+- Usage is counted as the app role inside the caller's workspace scope (RLS), never by a plugin.
+"""
+
+from collections.abc import Collection
+from decimal import Decimal
+import uuid
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+import structlog
+
+from lightwake_domain.auth import Actor
+from lightwake_domain.enums import ProjectStatus
+from lightwake_domain.errors import EntitlementDeniedError
+from lightwake_domain.extensions import get_extensions
+from lightwake_domain.extensions.protocols import (
+    PERMITTED,
+    UNLIMITED,
+    AIUsage,
+    Capability,
+    Limit,
+)
+from lightwake_domain.integrations import REGISTRY, Origin
+from lightwake_domain.persistence.models import Asset, Project, Workspace
+
+CREDITS_INSUFFICIENT = "credits_insufficient"
+_log = structlog.get_logger(__name__)
+
+
+async def _limit(name: str, workspace_id: uuid.UUID) -> Limit:
+    ask = getattr(get_extensions().entitlements, name, None)
+    return UNLIMITED if ask is None else await ask(workspace_id)
+
+
+async def require_project_slot(session: AsyncSession, actor: Actor) -> None:
+    """Refuses creating (or reactivating) an active project over the workspace's limit
+    (`project_limit`). Archived projects do not count. Serialised on the workspace row, so two
+    concurrent creations cannot both take the last slot."""
+    limit = await _limit("active_project_limit", actor.workspace_id)
+    if limit.value is None:
+        return
+    await session.execute(
+        # FOR NO KEY UPDATE: serialises per workspace without blocking the FOR KEY SHARE that a foreign
+        # key to workspaces takes (an extension writing its own rows from another connection).
+        select(Workspace.id)
+        .where(Workspace.id == actor.workspace_id)
+        .with_for_update(key_share=True)
+    )
+    used = (
+        await session.execute(
+            select(func.count())
+            .select_from(Project)
+            .where(
+                Project.workspace_id == actor.workspace_id,
+                Project.status != ProjectStatus.ARCHIVED.value,
+            )
+        )
+    ).scalar_one()
+    if used >= limit.value:
+        raise EntitlementDeniedError(
+            "this workspace has reached its limit of active projects",
+            code="project_limit",
+            upgradable=limit.upgradable,
+            limit=limit.value,
+            used=used,
+        )
+
+
+async def require_storage(session: AsyncSession, actor: Actor, incoming_bytes: int) -> None:
+    """Refuses an upload that would take the workspace over its storage limit (`storage_limit`).
+    Call it BEFORE the bytes are written. Not serialised: concurrent uploads may overshoot by one
+    file, which is fine for a plan limit (the seats and projects are the hard ones)."""
+    limit = await _limit("storage_limit_bytes", actor.workspace_id)
+    if limit.value is None or incoming_bytes <= 0:
+        return
+    used = (
+        await session.execute(
+            select(func.coalesce(func.sum(Asset.bytes), 0)).where(
+                Asset.workspace_id == actor.workspace_id
+            )
+        )
+    ).scalar_one() or 0
+    if used + incoming_bytes > limit.value:
+        raise EntitlementDeniedError(
+            "this workspace has no storage left for this file",
+            code="storage_limit",
+            upgradable=limit.upgradable,
+            limit=limit.value,
+            used=used,
+            incoming=incoming_bytes,
+        )
+
+
+async def require_capability(workspace_id: uuid.UUID, capability: str) -> None:
+    """Refuses using a capability (`protocols.MCP`, `protocols.ANIMATIC`) the workspace does not
+    have (`feature_unavailable`)."""
+    ask = getattr(get_extensions().entitlements, "capability", None)
+    answer: Capability = PERMITTED if ask is None else await ask(workspace_id, capability)
+    if not answer.allowed:
+        raise EntitlementDeniedError(
+            f"{capability} is not available on this workspace's plan",
+            code="feature_unavailable",
+            upgradable=answer.upgradable,
+            feature=capability,
+        )
+
+
+# -- AI usage (the metering point) ---------------------------------------------------------------
+
+
+def origin_of(provider: str, managed: Collection[str]) -> Origin:
+    """Who serves the AI of this generation: the instance when it serves `provider` itself (the
+    `managed` set the API layer knows, as in `integrations._origin`), else the workspace's own key.
+    """
+    known = REGISTRY.get(provider)
+    served = provider in managed and (known is None or Origin.INSTANCE in known.origins)
+    return Origin.INSTANCE if served else Origin.WORKSPACE
+
+
+def _reference(generation_id: uuid.UUID) -> str:
+    return f"generation:{generation_id}"
+
+
+async def charge_generation(
+    *,
+    workspace_id: uuid.UUID,
+    generation_id: uuid.UUID,
+    provider: str,
+    kind: str,
+    estimated_cost: Decimal,
+    cost_unit: str,
+    managed: Collection[str],
+) -> None:
+    """Asks the metering to charge one paid generation that is being approved. Raises
+    `EntitlementDeniedError` (`credits_insufficient` / `credits_cap_reached`) when it refuses.
+    A refusal for the workspace's own key is not enforced."""
+    origin = origin_of(provider, managed)
+    result = await get_extensions().metering.charge(
+        AIUsage(
+            workspace_id=workspace_id,
+            reference=_reference(generation_id),
+            estimated_cost=estimated_cost,
+            cost_unit=cost_unit,
+            origin=origin,
+            provider=provider,
+            kind=kind,
+        )
+    )
+    if result.allowed or origin is Origin.WORKSPACE:
+        return
+    raise EntitlementDeniedError(
+        "not enough AI credits for this generation",
+        code=result.code or CREDITS_INSUFFICIENT,
+        upgradable=result.upgradable,
+        estimated_cost=estimated_cost,
+    )
+
+
+async def refund_generation(
+    workspace_id: uuid.UUID, generation_id: uuid.UUID, *, best_effort: bool = False
+) -> None:
+    """Gives back what approving the generation charged (it was discarded or it failed).
+    Idempotent and harmless for a generation that was never charged. `best_effort`: a metering that
+    raises is logged and ignored, for the callers that must not lose their own outcome to it (a
+    failed run must still be recorded, a refused batch must still raise its own error); the others
+    let it propagate, so the transaction rolls back and the caller can retry.
+    """
+    try:
+        await get_extensions().metering.refund(workspace_id, _reference(generation_id))
+    except Exception:
+        if not best_effort:
+            raise
+        _log.exception(
+            "ai_refund_failed", workspace_id=str(workspace_id), generation_id=str(generation_id)
+        )

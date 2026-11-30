@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[project]
+name = "lightwake-domain"
+version = "0.1.0"
+description = "Domain entities, services, persistence, sun engine and exporters"
+requires-python = ">=3.15"
+license = "AGPL-3.0-or-later"
+dependencies = [
+    "pydantic>=2.14.4,<3",
+    "sqlalchemy[asyncio]>=2.1.9,<2.2",
+    "asyncpg>=0.32,<0.33",
+    "structlog>=26.1,<27",
+    "jinja2>=3.1.6,<4",
+    "cryptography>=50.0.2,<51",
+    "obstore>=0.12.1,<0.13",
+    "exifread>=3.5.1,<4",
+    "google-auth[requests]>=2,<3",
+    # OAuth access tokens (HS256 JWTs): signed by the MCP, verified by the MCP and the API
+    "pyjwt>=2.15.1,<3",
+    # cinematography corpus (ADR-030): pgvector owns the Vector column type (384 dimensions);
+    # numpy + sentencepiece run the local multilingual-e5-small encoder (no onnxruntime on 3.15).
+    "pgvector>=0.5.1,<0.6",
+    "numpy>=2.5,<3",
+    "sentencepiece>=0.2.3,<0.3",
+    "pydantic-ai-slim[anthropic,google,mcp,openai]>=2.75,<3",
+    # Lens tracing (ADR-040 addendum): OpenTelemetry SDK + OTLP/HTTP exporter, Apache-2.0
+    "opentelemetry-sdk>=1.45,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.45,<2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lightwake_domain"]

@@ -1,0 +1,316 @@
+{
+  "format": "lightwake/2",
+  "template": {
+    "id": "pieza-de-marca",
+    "kind": "video",
+    "name": "Pieza de marca",
+    "description": "Un anuncio breve para una marca o un producto: gancho, producto en uso y cierre con llamada.",
+    "language": "es",
+    "duration_hint_s": 50.0
+  },
+  "project": {
+    "title": "Pieza de marca",
+    "kind": "video",
+    "language": "es",
+    "target_duration_s": 50.0
+  },
+  "brief": {
+    "piece_type": "Pieza de marca",
+    "deliverables": [
+      {
+        "name": "Versión principal",
+        "format": "MP4 · 1080p",
+        "duration_s": 50.0,
+        "orientation": "landscape"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "order": 1,
+      "name": "Gancho",
+      "subtitle": "Los tres primeros segundos",
+      "start_s": 0
+    },
+    {
+      "order": 2,
+      "name": "Producto en uso",
+      "subtitle": "Verlo funcionar, sin explicarlo",
+      "start_s": 14.5
+    },
+    {
+      "order": 3,
+      "name": "Cierre",
+      "subtitle": "Marca y llamada a la acción",
+      "start_s": 35.0
+    }
+  ],
+  "shots": [
+    {
+      "code": "1.1",
+      "start_s": 0,
+      "end_s": 2.5,
+      "what": "Un gesto cotidiano muy cercano que anuncia el producto sin enseñarlo",
+      "site": "Estudio o rincón limpio",
+      "camera": "100 mm macro, trípode",
+      "light": "luz de estudio suave",
+      "when": "interior, hora indiferente",
+      "sound": "un sonido nítido y breve que llame la atención",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.2",
+      "start_s": 2.5,
+      "end_s": 6.5,
+      "what": "La persona entra en cuadro con prisa y el producto aparece en su mano",
+      "site": "Interior luminoso",
+      "camera": "35 mm, estabilizador",
+      "light": "luz natural abundante",
+      "when": "mañana",
+      "sound": "pasos y ambiente",
+      "shot_size": "medium",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "1.3",
+      "start_s": 6.5,
+      "end_s": 10.5,
+      "what": "Cara que mira el producto con curiosidad",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz suave frontal",
+      "when": "mañana",
+      "sound": "silencio con un detalle sonoro",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true,
+      "voice_block": "V1",
+      "text": "Una frase breve que plantee el problema o el deseo.",
+      "spoken": true
+    },
+    {
+      "code": "1.4",
+      "start_s": 10.5,
+      "end_s": 14.5,
+      "what": "Plano de situación: dónde y cuándo se usa",
+      "site": "Mismo lugar",
+      "camera": "24 mm, trípode",
+      "light": "luz natural",
+      "when": "mañana",
+      "sound": "ambiente",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.1",
+      "start_s": 14.5,
+      "end_s": 20.0,
+      "what": "El producto en uso, el gesto principal, muy de cerca",
+      "site": "Estudio o rincón limpio",
+      "camera": "100 mm macro, trípode",
+      "light": "luz lateral suave",
+      "when": "interior",
+      "sound": "el sonido real del producto al usarse",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.2",
+      "start_s": 20.0,
+      "end_s": 25.5,
+      "what": "Una persona lo usa con naturalidad en su día a día",
+      "site": "Interior o exterior cotidiano",
+      "camera": "35 mm, a mano",
+      "light": "luz natural",
+      "when": "mediodía",
+      "sound": "ambiente cercano",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "2.3",
+      "start_s": 25.5,
+      "end_s": 29.5,
+      "what": "Sonrisa o gesto de satisfacción tras usarlo",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz suave",
+      "when": "mediodía",
+      "sound": "silencio con un sonido de apoyo",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true,
+      "voice_block": "V2",
+      "text": "Una frase que diga qué cambia con el producto.",
+      "spoken": true
+    },
+    {
+      "code": "2.4",
+      "start_s": 29.5,
+      "end_s": 35.0,
+      "what": "La persona sale con el producto y sigue con su vida",
+      "site": "Exterior cotidiano",
+      "camera": "35 mm, estabilizador",
+      "light": "luz de tarde",
+      "when": "tarde",
+      "sound": "pasos y ambiente",
+      "shot_size": "full",
+      "movement": "tracking",
+      "rig": "gimbal",
+      "is_example": true
+    },
+    {
+      "code": "3.1",
+      "start_s": 35.0,
+      "end_s": 39.0,
+      "what": "El producto solo, bien iluminado, sobre un fondo limpio",
+      "site": "Estudio o fondo neutro",
+      "camera": "50 mm, trípode",
+      "light": "luz de estudio con fondo neutro",
+      "when": "interior",
+      "sound": "silencio breve antes del logotipo",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.2",
+      "start_s": 39.0,
+      "end_s": 41.5,
+      "what": "El logotipo o el nombre de la marca sobre el producto",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz lateral",
+      "when": "interior",
+      "sound": "un sonido breve de cierre",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.3",
+      "start_s": 41.5,
+      "end_s": 45.5,
+      "what": "Plano para el texto de cierre: espacio libre en el encuadre",
+      "site": "Mismo lugar",
+      "camera": "50 mm, trípode",
+      "light": "luz de estudio",
+      "when": "interior",
+      "sound": "silencio",
+      "shot_size": "medium",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.4",
+      "start_s": 45.5,
+      "end_s": 50.0,
+      "what": "Último gesto de la persona, mirando a cámara",
+      "site": "Mismo lugar",
+      "camera": "85 mm, trípode",
+      "light": "luz suave",
+      "when": "interior",
+      "sound": "ambiente que baja",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true,
+      "voice_block": "V3",
+      "text": "Cierre con el nombre de la marca y la llamada a la acción.",
+      "spoken": true
+    }
+  ],
+  "voice_blocks": [
+    {
+      "code": "V1",
+      "text": "Una frase breve que plantee el problema o el deseo.",
+      "note": "Texto de ejemplo: reescríbelo con tus palabras."
+    },
+    {
+      "code": "V2",
+      "text": "Una frase que diga qué cambia con el producto.",
+      "note": "Texto de ejemplo: reescríbelo con tus palabras."
+    },
+    {
+      "code": "V3",
+      "text": "Cierre con el nombre de la marca y la llamada a la acción.",
+      "note": "Texto de ejemplo: reescríbelo con tus palabras."
+    }
+  ],
+  "documents": [
+    {
+      "kind": "vision",
+      "title": "Visión de director",
+      "body_md": "## La emoción final\nCuando acabe, ¿qué quiero que se quede dentro de quien lo ha visto? Nombra una emoción concreta, no un tema.\n\n## La idea, en una línea\nResume de qué va en una sola frase. Si no te cabe, aún no la tienes.\n\n## Lo que se queda fuera\nElegir es dirigir. Anota qué dejas fuera aunque te guste.\n",
+      "order": 1
+    },
+    {
+      "kind": "note",
+      "title": "Criterios del director",
+      "body_md": "Criterios para quien te ayude (persona o asistente). Edítalos a tu manera.\n\n- Los tres primeros segundos deciden: el gancho va antes que la explicación.\n- Enseña el producto funcionando; evita enumerar características.\n- Una idea por plano y un plano por idea.\n- La marca aparece con calma: deja aire antes y después del logotipo.\n- Piensa en las versiones verticales desde el rodaje: encuadra con margen.",
+      "order": 2
+    }
+  ],
+  "checklists": [
+    {
+      "list": "before_leaving",
+      "text": "Guion de planos y mensaje de la marca en una frase"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Producto de rodaje y una copia de repuesto"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Fondos, difusores y rebotadores"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Autorizaciones de imagen de quienes salen"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Guía de estilo de la marca: colores y logotipo"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Baterías, tarjetas y trípode comprobados"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Limpieza del producto: guantes, paño, aire comprimido"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Versiones de entrega acordadas (formato y duración)"
+    },
+    {
+      "list": "sounds",
+      "text": "El sonido del producto al usarlo, varias veces y sin música"
+    },
+    {
+      "list": "sounds",
+      "text": "El sonido de abrirlo, encenderlo o cerrarlo"
+    },
+    {
+      "list": "sounds",
+      "text": "Ambiente de la sala en silencio"
+    }
+  ]
+}

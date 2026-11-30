@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "ThreadSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "message_count": {
+          "title": "Message Count",
+          "type": "integer"
+        },
+        "preview": {
+          "title": "Preview",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "updated_at",
+        "message_count",
+        "preview"
+      ],
+      "title": "ThreadSummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "threads": {
+      "items": {
+        "$ref": "#/$defs/ThreadSummary"
+      },
+      "title": "Threads",
+      "type": "array"
+    }
+  },
+  "required": [
+    "threads"
+  ],
+  "title": "ThreadListOut",
+  "type": "object"
+}

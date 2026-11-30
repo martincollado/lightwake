@@ -1,0 +1,216 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Floating sidebar of the canvas-first shell (Pen E40a expanded, E40b folded to an icon rail).
+// Renders NAV_GROUPS (board order: Referencias next to Sitios), the same config as the docked sidebar. Fold state lives on
+// <html data-board-sidebar="collapsed|expanded">, set before paint by an inline script in
+// Board.astro and persisted in localStorage `lightwake:board-sidebar`.
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { devBypass } from '../../lib/config.ts';
+import { boardNavGroups, NAV_GROUPS, type NavKey } from '../../lib/nav.ts';
+import { buildNavSections, switchHref, visibleProjects } from '../../lib/navModel.ts';
+import { navLabel, shellCopy } from '../../lib/shell.ts';
+import Logo from '../brand/Logo.astro';
+import SignOutButton from '../islands/SignOutButton';
+import { NAV_ICONS } from './navIcons.ts';
+import ProjectSwitcher from './ProjectSwitcher';
+
+interface Props {
+  slug: string;
+  project: { title: string; kind: string; privacy: string };
+  active?: NavKey;
+}
+const { slug, project, active } = Astro.props;
+const { t, locale } = Astro.locals;
+const pathname = Astro.url.pathname;
+const shell = shellCopy(locale);
+
+const groups = buildNavSections(
+  boardNavGroups(),
+  slug,
+  (key) => navLabel(key, t.nav, shell),
+  (key) => shell.groups[key],
+).map((group) => ({
+  ...group,
+  items: group.items.map((item) => ({ ...item, Icon: NAV_ICONS[item.key] })),
+}));
+const metaOf = (kind: string, privacy: string) =>
+  `${t.enums.kind[kind as 'video' | 'photo'] ?? kind} · ${t.enums.privacy[privacy as 'public' | 'private'] ?? privacy}`;
+const visible = visibleProjects((await Astro.locals.projectList()) ?? []);
+const choices = visible.some((p) => p.slug === slug) ? visible : [{ ...project, slug }, ...visible];
+const switcher = choices.map((p) => ({
+  slug: p.slug,
+  title: p.title,
+  meta: metaOf(p.kind, p.privacy),
+  href: p.slug === slug ? pathname : switchHref(pathname, p.slug, NAV_GROUPS),
+}));
+---
+
+<aside
+  class="board-sidebar bg-surface border-border fixed top-3 bottom-3 left-3 z-40 hidden flex-col overflow-hidden rounded-lg border md:flex"
+  aria-label={shell.sidebarLabel}
+>
+  <div class="bsb-head flex items-center justify-between gap-2 px-4 pt-4 pb-3">
+    <a href="/" class="bsb-brand block"><Logo class="h-5 w-auto" /></a>
+    <button
+      type="button"
+      data-board-toggle
+      aria-expanded="true"
+      aria-label={shell.collapse}
+      title={shell.collapse}
+      data-label-collapse={shell.collapse}
+      data-label-expand={shell.expand}
+      class="text-fg-muted hover:bg-surface-2 hover:text-fg flex size-8 shrink-0 items-center justify-center rounded-md"
+    >
+      <PanelLeftClose className="bsb-icon-collapse size-4" aria-hidden="true" />
+      <PanelLeftOpen className="bsb-icon-expand size-4" aria-hidden="true" />
+    </button>
+  </div>
+
+  <div class="bsb-project mx-3 mb-2">
+    <ProjectSwitcher
+      client:load
+      current={{ slug, title: project.title, meta: metaOf(project.kind, project.privacy) }}
+      items={switcher}
+      allHref="/"
+      copy={{ allProjects: shell.allProjects, switchProject: shell.switchProject }}
+    />
+  </div>
+
+  <nav class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3">
+    {
+      groups.map((group) => (
+        <div
+          class:list={[
+            'bsb-group flex flex-col gap-0.5',
+            group.key === 'bottom' ? 'mt-auto' : '',
+          ]}
+        >
+          {group.labelled && <span class="bsb-group-label label-mono px-3 pt-3 pb-1 text-[0.625rem]">{group.label}</span>}
+          {group.items.map(({ key, label, href, Icon }) => {
+            const isActive = active === key;
+            return (
+              <a
+                href={href}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={label}
+                title={label}
+                data-board-panel={key === 'sites' || key === 'references' ? key : undefined}
+                class:list={[
+                  'bsb-item relative flex items-center gap-3 rounded-md px-3 py-2 text-sm whitespace-nowrap hover:bg-surface-2 hover:text-fg',
+                  isActive ? 'bg-surface-2 text-fg' : 'text-fg-muted',
+                ]}
+              >
+                {isActive && (
+                  <span class="bg-accent absolute top-2 bottom-2 left-0 w-0.5 rounded" />
+                )}
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                <span class="bsb-text">{label}</span>
+              </a>
+            );
+          })}
+        </div>
+      ))
+    }
+    {
+      !devBypass() && (
+        <div class="bsb-signout">
+          <SignOutButton client:only="react" label={t.common.signOut} />
+        </div>
+      )
+    }
+  </nav>
+</aside>
+
+<style is:global>
+  .board-sidebar {
+    width: 240px;
+  }
+  html[data-board-sidebar='collapsed'] .board-sidebar {
+    width: 52px;
+  }
+  .bsb-icon-expand {
+    display: none;
+  }
+  html[data-board-sidebar='collapsed'] .bsb-icon-collapse {
+    display: none;
+  }
+  html[data-board-sidebar='collapsed'] .bsb-icon-expand {
+    display: block;
+  }
+  /* Folded rail: icons only; group labels become hairlines. */
+  html[data-board-sidebar='collapsed'] .bsb-brand,
+  html[data-board-sidebar='collapsed'] .bsb-text,
+  html[data-board-sidebar='collapsed'] .bsb-signout {
+    display: none;
+  }
+  html[data-board-sidebar='collapsed'] .bsb-head {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  html[data-board-sidebar='collapsed'] .board-sidebar nav {
+    padding-inline: 8px;
+  }
+  html[data-board-sidebar='collapsed'] .bsb-project {
+    margin-inline: 8px;
+  }
+  html[data-board-sidebar='collapsed'] .bsb-item {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  html[data-board-sidebar='collapsed'] .bsb-group-label {
+    height: 1px;
+    margin: 8px 6px 4px;
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+    background: var(--border);
+  }
+  html[data-board-sidebar='collapsed'] .bsb-group:first-child .bsb-group-label {
+    display: none;
+  }
+</style>
+
+<script>
+  const root = document.documentElement;
+  const KEY = 'lightwake:board-sidebar';
+  const toggle = document.querySelector<HTMLButtonElement>('[data-board-toggle]');
+
+  function sync() {
+    const collapsed = root.dataset.boardSidebar === 'collapsed';
+    if (!toggle) return;
+    const label = collapsed ? toggle.dataset.labelExpand : toggle.dataset.labelCollapse;
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    if (label) {
+      toggle.setAttribute('aria-label', label);
+      toggle.title = label;
+    }
+  }
+  sync();
+
+  toggle?.addEventListener('click', () => {
+    const collapsed = root.dataset.boardSidebar !== 'collapsed';
+    root.dataset.boardSidebar = collapsed ? 'collapsed' : 'expanded';
+    try {
+      localStorage.setItem(KEY, root.dataset.boardSidebar);
+    } catch {
+      // Private mode: the fold still works for this page.
+    }
+    sync();
+    window.dispatchEvent(new CustomEvent('lightwake:board-sidebar', { detail: { collapsed } }));
+  });
+
+  // Sitios and Referencias open a panel over the canvas instead of navigating; the href is the
+  // no-JS fallback (and a modified click still opens the page).
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-board-panel]')) {
+    link.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      // no canvas mounted (the project failed to load): the link goes to its page
+      if (!document.querySelector('[data-canvas-mount]')) return;
+      event.preventDefault();
+      window.dispatchEvent(
+        new CustomEvent('lightwake:board-panel', { detail: { panel: link.dataset.boardPanel } }),
+      );
+    });
+  }
+</script>

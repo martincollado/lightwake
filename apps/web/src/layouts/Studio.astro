@@ -1,0 +1,53 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Voice studio shell (DESIGN.md §6e): a work screen with no app sidebar and no app header. The
+// islands draw their own top bar; the assistant stays mounted so `A` keeps working.
+import AssistantBadge from '../components/assistant/AssistantBadge';
+import AssistantPanel from '../components/assistant/AssistantPanel';
+import { screenFor } from '../components/assistant/assistantScreen.ts';
+import StateBox from '../components/layout/StateBox.astro';
+import type { ApiError } from '../lib/api.ts';
+import type { NavKey } from '../lib/nav.ts';
+import type { ProjectDoc } from '../lib/types.ts';
+import Base from './Base.astro';
+
+interface Props {
+  slug: string;
+  doc: ProjectDoc | null;
+  error?: ApiError | null;
+  active: NavKey;
+  title: string;
+}
+const { slug, doc, error = null, active, title } = Astro.props;
+const { t, locale } = Astro.locals;
+const meta = doc?.project;
+---
+
+<Base title={`${meta ? `${title} · ${meta.title}` : title} · ${t.common.appName}`}>
+  <div class="studio-shell bg-bg min-h-dvh">
+    {
+      error || !doc ? (
+        <main class="p-6 pb-20">
+          <StateBox error={error} variant="error" />
+        </main>
+      ) : (
+        <div class="pb-16" style="padding-right: var(--assistant-width, 0px)">
+          <slot />
+        </div>
+      )
+    }
+    <div class="fixed bottom-3 z-40" style="right: calc(var(--assistant-width, 0px) + 0.75rem)">
+      <AssistantBadge
+        client:load
+        screen={screenFor(active, true)}
+        project={slug}
+        locale={locale}
+        copy={t.assistant}
+      />
+    </div>
+    {/* The assistant docks on the right, as in Board.astro; the page keeps clear through --assistant-width. */}
+    <div class="fixed inset-y-0 right-0 z-40 flex">
+      <AssistantPanel client:load copy={t.assistant} quality={t.quality} locale={locale} />
+    </div>
+  </div>
+</Base>

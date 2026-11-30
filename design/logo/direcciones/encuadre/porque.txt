@@ -1,0 +1,2 @@
+El cono de campo de visión del plano tal como se dibuja en una planta de rodaje: dos trazos gruesos que salen de un punto de cámara, se abren unos 53° y doblan 90° hacia dentro al final para formar las esquinas del encuadre. Es a la vez el haz de luz y el cuadro, y encaja con Lightwake porque une luz y plano sin cámara ni proyector; el logotipo, Space Grotesk 700 versal con tracking 0,2 em, tiene aire de rótulo de rodaje.
+Riesgos: la silueta puede leerse como un «<» o un símbolo de compartir/difusión, y a 16 px los ganchos finales se acercan a un par de bultos.

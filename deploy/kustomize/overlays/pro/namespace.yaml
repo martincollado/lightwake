@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Pod Security `restricted`: every container of the base already complies (fixed non-root uid, no
+# privilege escalation, all capabilities dropped, RuntimeDefault seccomp, read-only root).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lightwake
+  annotations:
+    # In a prune+selfHeal Application: a pruned Namespace would take the database with it.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

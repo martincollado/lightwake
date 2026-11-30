@@ -1,0 +1,35 @@
+{
+  "estaciones": {
+    "copyright": "© Instituto Hidrográfico de la Marina (2026)",
+    "puertos": [
+      {
+        "id": "7",
+        "code": "oeste",
+        "puerto": "Puerto Oeste (Muelle Nuevo)",
+        "lat": "43.791667",
+        "lon": "-5.930000"
+      },
+      {
+        "id": "2",
+        "code": "este",
+        "puerto": "Puerto Este",
+        "lat": "43.768500",
+        "lon": "-1.969000"
+      },
+      {
+        "id": "4",
+        "code": "sur",
+        "puerto": "Puerto Sur",
+        "lat": "43.720000",
+        "lon": "-4.748333"
+      },
+      {
+        "id": "3",
+        "code": "norte",
+        "puerto": "Puerto Norte",
+        "lat": "43.761667",
+        "lon": "-3.790000"
+      }
+    ]
+  }
+}

@@ -1,0 +1,49 @@
+---
+import { activitySentence } from '../../lib/activityText.ts';
+import type { ActivityItem } from '../../lib/collab.ts';
+import { relativeTime } from '../../lib/collab.ts';
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// «Actividad reciente» of the project summary (DESIGN.md §6g · E79b): five one-line rows (avatar,
+// type icon, sentence, relative time) and «Ver toda», which leads to the Activity page.
+import { PersonAvatar } from '../access/Avatar';
+import { TYPE_ICON, TYPE_TONE, wordsOf } from './ActivityFeed.tsx';
+
+interface Props {
+  slug: string;
+  items: ActivityItem[];
+}
+const { slug, items } = Astro.props;
+const { t, locale, me } = Astro.locals;
+const c = t.collab;
+const now = new Date();
+---
+
+<section class="border-border bg-surface rounded-lg border p-5" aria-label={c.activity.recent} data-testid="recent-activity">
+  <div class="flex items-center justify-between gap-3">
+    <h2 class="label-mono">{c.activity.recent}</h2>
+    <a href={`/p/${encodeURIComponent(slug)}/actividad`} class="text-accent text-sm hover:underline">
+      {c.activity.seeAll}
+    </a>
+  </div>
+  {
+    items.length === 0 ? (
+      <p class="text-fg-muted mt-4 text-sm">{c.activity.recentEmpty}</p>
+    ) : (
+      <ul class="divide-border mt-3 divide-y">
+        {items.map((item) => {
+          const Icon = TYPE_ICON[item.type];
+          return (
+            <li class="flex items-center gap-3 py-2.5">
+              <PersonAvatar id={item.actor?.member_id ?? item.id} name={item.actor?.name ?? null} size={24} />
+              <Icon className={`size-4 shrink-0 ${TYPE_TONE[item.type]}`} aria-hidden="true" />
+              <span class="min-w-0 flex-1 truncate text-sm">{activitySentence(item, wordsOf(c), me?.member_id ?? null, locale)}</span>
+              <time datetime={item.at} class="text-fg-muted shrink-0 font-mono text-[0.6875rem]">
+                {relativeTime(item.at, now, locale)}
+              </time>
+            </li>
+          );
+        })}
+      </ul>
+    )
+  }
+</section>

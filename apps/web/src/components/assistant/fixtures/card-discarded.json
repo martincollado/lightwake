@@ -1,0 +1,18 @@
+{
+  "data": {
+    "name": "Faro API C",
+    "notes": null
+  },
+  "index": 1,
+  "op": "create_location",
+  "paid": false,
+  "params": {
+    "name": "Faro API C"
+  },
+  "proposal_id": "00000000-0000-4000-8000-000000000009",
+  "reason": null,
+  "state": "discarded",
+  "title": "Localización Faro API C",
+  "title_key": "card.create_location",
+  "why": "plan C"
+}

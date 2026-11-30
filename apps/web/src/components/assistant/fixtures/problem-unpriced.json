@@ -1,0 +1,7 @@
+{
+  "code": "assistant_unpriced",
+  "context": {},
+  "status": 409,
+  "title": "set assistant_price_per_mtok before using a paid model",
+  "type": "about:blank#assistant_unpriced"
+}

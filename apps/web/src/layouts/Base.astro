@@ -1,0 +1,41 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import '../styles/global.css';
+import { serverTheme } from '../lib/prefs.ts';
+
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+const { locale, themePref } = Astro.locals;
+---
+
+<!doctype html>
+<html lang={locale} data-theme={serverTheme(themePref)} data-theme-pref={themePref}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>{title}</title>
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Resolves "system" before first paint so there is no flash. -->
+    <script is:inline>
+      (function () {
+        var root = document.documentElement;
+        if (root.dataset.themePref !== 'system') return;
+        var query = window.matchMedia('(prefers-color-scheme: light)');
+        var apply = function () {
+          root.dataset.theme = query.matches ? 'light' : 'dark';
+        };
+        apply();
+        query.addEventListener('change', apply);
+      })();
+    </script>
+  </head>
+  <body class="bg-bg text-fg">
+    <slot />
+  </body>
+</html>

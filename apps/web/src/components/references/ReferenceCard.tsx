@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// "Tarjeta de referencia" (E91): an 11 rem image, the source pill, the title (two lines), the
+// "author · licence" line and the project and shot chips. The round actions on the image show on
+// hover, on focus inside the card and always on touch screens, so keyboard users reach them too.
+import { Clapperboard, ExternalLink, Folder, Trash2 } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { assetUrl } from '../../lib/api.ts';
+import { fmt, type Messages } from '../../lib/i18n/index.ts';
+import {
+  type LibraryReference,
+  type ProjectRef,
+  referenceChips,
+  sourceHost,
+  sourceOf,
+} from '../../lib/references.ts';
+import { Button } from '../ui/button.tsx';
+import FrameImage from '../ui/FrameImage.tsx';
+
+export type RefCopy = Messages['references'];
+
+/** The source pill: dark and translucent with near-white text, legible over any photo (fixed). */
+export function SourcePill({ children }: { children: ReactNode }) {
+  return (
+    <span className="absolute top-2.5 left-2.5 max-w-[calc(100%-1.25rem)] truncate rounded-full bg-[rgb(10_10_10/0.8)] px-2.5 py-1 text-xs font-medium text-white">
+      {children}
+    </span>
+  );
+}
+
+const roundAction =
+  'inline-flex size-[1.875rem] items-center justify-center rounded-full bg-[rgb(10_10_10/0.8)] text-white outline-none transition-colors hover:bg-[rgb(10_10_10)] focus-visible:ring-2 focus-visible:ring-accent';
+
+export function Chip({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <span className="border-border text-fg-muted inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs">
+      {icon}
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+export function ReferenceCard({
+  reference,
+  projects,
+  copy: t,
+  onRemove,
+}: {
+  reference: LibraryReference;
+  projects: ProjectRef[];
+  copy: RefCopy;
+  /** Present when the person may remove references; resolves to an error text or null. */
+  onRemove?: (reference: LibraryReference) => Promise<string | null>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const title = reference.title || t.untitled;
+  const chips = referenceChips(reference, projects);
+  const source = sourceOf(reference);
+  const host = sourceHost(reference.source);
+  const line = reference.license || host || t.uploadedLine;
+  return (
+    <article className="group h-full bg-surface border-border hover:border-control-border focus-within:border-control-border flex min-w-0 flex-col overflow-hidden rounded-[var(--radius)] border transition-colors">
+      <div className="relative h-44 shrink-0 overflow-hidden">
+        <FrameImage
+          src={assetUrl(reference.asset, 640)}
+          alt={fmt(t.thumbAlt, { title })}
+          label={t.noImage}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+        />
+        <SourcePill>{t.providers[source]}</SourcePill>
+        {(host && reference.source) || chips.shot?.href || onRemove ? (
+          <div className="absolute top-2.5 right-2.5 flex gap-1.5 pointer-coarse:top-auto pointer-coarse:bottom-2.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+            {host && reference.source ? (
+              <a
+                href={reference.source}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={fmt(t.openSource, { title })}
+                className={roundAction}
+              >
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+              </a>
+            ) : null}
+            {chips.shot?.href ? (
+              <a
+                href={chips.shot.href}
+                aria-label={fmt(t.openShot, {
+                  code: chips.shot.code,
+                  title: chips.project?.title ?? '',
+                })}
+                className={roundAction}
+              >
+                <Clapperboard className="size-3.5" aria-hidden="true" />
+              </a>
+            ) : null}
+            {onRemove ? (
+              <button
+                type="button"
+                aria-label={fmt(t.removeReference, { title })}
+                className={roundAction}
+                onClick={() => setConfirming(true)}
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1 p-3.5">
+        {confirming && onRemove ? (
+          <div role="alert" className="flex flex-col gap-2.5">
+            <p className="text-destructive text-sm leading-snug">
+              {fmt(t.confirmRemove, { title })}
+            </p>
+            {failure ? <p className="text-destructive text-xs">{failure}</p> : null}
+            <div className="flex gap-2">
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  const error = await onRemove(reference);
+                  setBusy(false);
+                  if (error) setFailure(error);
+                }}
+              >
+                <Trash2 aria-hidden="true" />
+                {t.confirmRemoveYes}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+                {t.cancel}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        <h3 className={confirming ? 'sr-only' : 'line-clamp-2 text-sm leading-snug font-medium'}>
+          {title}
+        </h3>
+        <p className="text-fg-muted truncate text-xs">{line}</p>
+        {chips.project || chips.shot ? (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {chips.project ? (
+              <Chip icon={<Folder className="size-3.5 shrink-0" aria-hidden="true" />}>
+                {chips.project.title}
+              </Chip>
+            ) : null}
+            {chips.shot ? (
+              <Chip icon={<Clapperboard className="size-3.5 shrink-0" aria-hidden="true" />}>
+                {fmt(t.shotChip, { code: chips.shot.code })}
+              </Chip>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </article>
+  );
+}

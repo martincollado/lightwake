@@ -1,0 +1,9 @@
+{
+  "code": "conflict",
+  "context": {
+    "state": "applied"
+  },
+  "status": 409,
+  "title": "card already decided",
+  "type": "about:blank#conflict"
+}

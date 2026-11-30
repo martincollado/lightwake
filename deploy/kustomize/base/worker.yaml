@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app.kubernetes.io/name: worker }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: worker, app.kubernetes.io/part-of: lightwake }
+    spec:
+      # No docker-link env vars: the Service `mcp` would inject MCP_PORT=tcp://..., which collides with the
+      # setting of the same name and crashes the MCP at start (seen on the first deploy).
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001, seccompProfile: { type: RuntimeDefault }, fsGroup: 1001 }
+      containers:
+        - name: worker
+          image: ghcr.io/OWNER/lightwake-worker:latest
+          envFrom:
+            - configMapRef: { name: lightwake-config }
+            - secretRef: { name: lightwake-secrets }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: storage, mountPath: /var/lib/lightwake/storage }
+          resources:
+            # Since 0.22.1 (jemalloc, renders in a child process, libvips at 2 threads) the worker idles at
+            # ~140Mi and gives memory back after each job. Measured in stg on 2026-11-26, three 6000x4000
+            # images in a row: child peak 442MB, cgroup peak 678Mi, back to ~45MB after each job.
+            # Before it, a pro backfill (2026-11-23) peaked at 821Mi, which still fits under 1Gi.
+            requests: { cpu: 200m, memory: 256Mi }
+            limits: { memory: 1Gi }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: storage, persistentVolumeClaim: { claimName: lightwake-storage } }

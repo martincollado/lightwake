@@ -1,0 +1,32 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Server-rendered twin of `FrameImage.tsx`: the image in a frame that falls back to the cinematic
+// «SIN VIÑETA · 1.1» (black, mono, vignette) when there is no source or the file does not load.
+// The fallback is always in the markup and global.css hides it while the image is showing, so no
+// script has to run for the empty case; `onerror` hides a broken image and the fallback appears.
+interface Props {
+  src?: string | null;
+  alt?: string;
+  label?: string;
+  code?: string | null;
+  class?: string;
+  loading?: 'lazy' | 'eager';
+}
+const { src, alt = '', label, code, class: className, loading = 'lazy' } = Astro.props;
+const name = [label, code].filter(Boolean).join(' · ');
+---
+
+<div class:list={['frame-box', className]}>
+  {
+    src && (
+      <img src={src} alt={alt} loading={loading} decoding="async" onerror="this.hidden=true" />
+    )
+  }
+  <div class="frame-fallback" role="img" aria-label={name || undefined} aria-hidden={name ? undefined : 'true'}>
+    <span>
+      {label && <span data-long>{label}</span>}
+      {label && code && <span data-sep> · </span>}
+      {code && <span data-code>{code}</span>}
+    </span>
+  </div>
+</div>

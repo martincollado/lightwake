@@ -1,0 +1,103 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E14 · Texts and documents (documents + voice script blocks).
+import DeleteRows from '../../../components/islands/DeleteRows';
+import StateBox from '../../../components/layout/StateBox.astro';
+import Project from '../../../layouts/Project.astro';
+import { fmt, plural } from '../../../lib/i18n/index.ts';
+import { enumLabel } from '../../../lib/i18n/labels.ts';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const { data: doc, error } = await load(() => api.project(slug));
+const documents = [...(doc?.documents ?? [])].sort((a, b) => a.order - b.order);
+const blocks = doc?.voice_blocks ?? [];
+const covers = (code: string) => (doc?.shots ?? []).filter((s) => s.voice_block === code).map((s) => s.code);
+
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="texts"
+  title={t.texts.title}
+  crumbs={[{ label: t.texts.breadcrumb }]}
+>
+  <div class="grid gap-8 @3xl:grid-cols-2">
+    <section>
+      <h2 class="label-mono mb-3">{t.texts.documents}</h2>
+      {
+        documents.length === 0 ? (
+          <StateBox
+            body={t.texts.emptyDocs}
+            actionHref={`/p/${encodeURIComponent(slug)}/cadena/vision`}
+            actionLabel={t.texts.emptyDocsAction}
+          />
+        ) : (
+          <div class="flex flex-col gap-4">
+            {documents.map((document) => (
+              <article class="border-border bg-surface rounded-lg border p-5">
+                <p class="label-mono text-[0.625rem]">{enumLabel(t.enums.docKind, document.kind)}</p>
+                <h3 class="font-display mt-1 text-lg">{document.title}</h3>
+                <div class="mt-3 text-sm leading-relaxed whitespace-pre-wrap">{document.body_md}</div>
+                {canEdit ? (
+                  <div class="mt-4 flex justify-end">
+                    <DeleteRows
+                      client:only="react"
+                      slug={slug}
+                      kind="documents"
+                      refs={[document.title]}
+                      name={document.title}
+                      canEdit={canEdit}
+                      copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
+                    />
+                  </div>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        )
+      }
+    </section>
+
+    <section>
+      <h2 class="label-mono mb-3">
+        {t.texts.voiceScript} · {plural(locale, t.texts.voiceBlocks, blocks.length)}
+      </h2>
+      {
+        blocks.length === 0 ? (
+          <StateBox body={t.texts.emptyVoice} />
+        ) : (
+          <ol class="flex flex-col gap-3">
+            {blocks.map((block) => (
+              <li class="border-border bg-surface rounded-lg border p-4">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <span class="data-mono text-info text-sm">{block.code}</span>
+                  <span class="text-fg-muted text-xs">{block.author ?? t.texts.noAuthor}</span>
+                </div>
+                {
+                  block.text ? (
+                    <p class="font-display mt-2 text-lg leading-snug">«{block.text}»</p>
+                  ) : (
+                    <p class="text-fg-muted mt-2 text-sm">{t.texts.noText}</p>
+                  )
+                }
+                {block.note ? <p class="text-fg-muted mt-2 text-xs">{block.note}</p> : null}
+                <p class="data-mono text-fg-muted mt-3 text-[0.6875rem]">
+                  {covers(block.code).length > 0
+                    ? `${t.texts.covers}: ${covers(block.code).join(', ')}`
+                    : ''}
+                  {block.lead_s != null ? ` · ${fmt(t.texts.lead, { n: block.lead_s })}` : ''}
+                  {block.duck_db != null ? ` · ${fmt(t.texts.duck, { n: block.duck_db })}` : ''}
+                </p>
+              </li>
+            ))}
+          </ol>
+        )
+      }
+    </section>
+  </div>
+</Project>

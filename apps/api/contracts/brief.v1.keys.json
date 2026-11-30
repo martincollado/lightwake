@@ -1,0 +1,41 @@
+{
+  "brief": [
+    "audience",
+    "budget_amount",
+    "budget_currency",
+    "client",
+    "constraints",
+    "deliverables",
+    "due_date",
+    "exists",
+    "id",
+    "key_points",
+    "launch_date",
+    "objective",
+    "piece_type",
+    "product",
+    "project_id",
+    "raw_text",
+    "raw_text_at",
+    "reference_ids",
+    "self_initiated",
+    "tone",
+    "total_fields",
+    "updated_at",
+    "updated_by",
+    "updated_by_name",
+    "written"
+  ],
+  "organize": [
+    "cost",
+    "fields",
+    "generated_at",
+    "input_tokens",
+    "model",
+    "offline",
+    "output_tokens",
+    "redacted",
+    "unit"
+  ],
+  "estimate": ["estimated_cost", "free", "model", "paid", "unit"]
+}

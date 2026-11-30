@@ -1,0 +1,7 @@
+{
+  "extName": { "message": "Lightwake Clipper" },
+  "extDescription": {
+    "message": "Guarda una página, una imagen o un fragmento en las Referencias de Lightwake."
+  },
+  "actionTitle": { "message": "Guardar en Lightwake" }
+}

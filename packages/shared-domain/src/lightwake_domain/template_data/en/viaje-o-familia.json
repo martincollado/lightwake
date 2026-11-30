@@ -1,0 +1,416 @@
+{
+  "format": "lightwake/2",
+  "template": {
+    "id": "viaje-o-familia",
+    "kind": "video",
+    "name": "Trip or family",
+    "description": "A video memory of a trip or a family day: departure, the way, destination and return.",
+    "language": "en",
+    "duration_hint_s": 210.0
+  },
+  "project": {
+    "title": "Trip or family",
+    "kind": "video",
+    "language": "en",
+    "target_duration_s": 210.0
+  },
+  "brief": {
+    "piece_type": "Trip or family video",
+    "deliverables": [
+      {
+        "name": "Main version",
+        "format": "MP4 · 1080p",
+        "duration_s": 210.0,
+        "orientation": "landscape"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "order": 1,
+      "name": "Departure",
+      "subtitle": "The excitement before setting off",
+      "start_s": 0
+    },
+    {
+      "order": 2,
+      "name": "The way",
+      "subtitle": "What happens while getting there",
+      "start_s": 50.5
+    },
+    {
+      "order": 3,
+      "name": "Destination",
+      "subtitle": "The place and the people enjoying it",
+      "start_s": 92.0
+    },
+    {
+      "order": 4,
+      "name": "Return",
+      "subtitle": "Tiredness, calm and memory",
+      "start_s": 159.5
+    }
+  ],
+  "shots": [
+    {
+      "code": "1.1",
+      "start_s": 0,
+      "end_s": 8.5,
+      "what": "Suitcases, backpacks or baskets packed by the door",
+      "site": "Interior, entrance hall",
+      "camera": "50 mm, tripod",
+      "light": "indoor light",
+      "when": "early morning",
+      "sound": "zippers, keys, low voices",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "1.2",
+      "start_s": 8.5,
+      "end_s": 17.0,
+      "what": "Someone does a last check before leaving",
+      "site": "Interior",
+      "camera": "35 mm, handheld",
+      "light": "indoor light",
+      "when": "early morning",
+      "sound": "voices and doors",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "1.3",
+      "start_s": 17.0,
+      "end_s": 28.0,
+      "what": "The loaded vehicle, ready to go, seen from the curb",
+      "site": "Exterior, street where you set off",
+      "camera": "24 mm, tripod",
+      "light": "first-light",
+      "when": "early morning",
+      "sound": "engine starting",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true,
+      "voice_block": "V1",
+      "text": "One line saying where you are going and why.",
+      "spoken": true
+    },
+    {
+      "code": "1.4",
+      "start_s": 28.0,
+      "end_s": 36.5,
+      "what": "Faces, excited or sleepy, inside the car",
+      "site": "Vehicle interior",
+      "camera": "35 mm, handheld",
+      "light": "natural light from the window",
+      "when": "morning",
+      "sound": "laughter, radio playing low",
+      "shot_size": "close_up",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "1.5",
+      "start_s": 36.5,
+      "end_s": 50.5,
+      "what": "The road or path leaving town",
+      "site": "Exterior (check whether you can fly)",
+      "camera": "drone 24 mm, tracking",
+      "light": "low morning light",
+      "when": "morning",
+      "sound": "road ambience",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "drone",
+      "is_example": true
+    },
+    {
+      "code": "2.1",
+      "start_s": 50.5,
+      "end_s": 61.5,
+      "what": "Vehicle window with the landscape passing by",
+      "site": "Vehicle interior",
+      "camera": "35 mm, handheld",
+      "light": "daylight",
+      "when": "mid-morning",
+      "sound": "road noise, soft music",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "2.2",
+      "start_s": 61.5,
+      "end_s": 70.0,
+      "what": "A map, a screen or a shared sandwich",
+      "site": "Vehicle interior",
+      "camera": "50 mm, tripod",
+      "light": "natural light",
+      "when": "mid-morning",
+      "sound": "paper, wrappers, laughter",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "2.3",
+      "start_s": 70.0,
+      "end_s": 81.0,
+      "what": "Stop along the way: stretching legs and looking at the view",
+      "site": "Exterior, a rest area",
+      "camera": "action cam, wide angle",
+      "light": "midday light",
+      "when": "midday",
+      "sound": "open ambience, wind",
+      "shot_size": "wide",
+      "movement": "tracking",
+      "rig": "action_cam",
+      "is_example": true
+    },
+    {
+      "code": "2.4",
+      "start_s": 81.0,
+      "end_s": 92.0,
+      "what": "Someone sleeping or looking out the window, unaware of being filmed",
+      "site": "Vehicle interior",
+      "camera": "50 mm, handheld",
+      "light": "afternoon light",
+      "when": "afternoon",
+      "sound": "breathing and engine",
+      "shot_size": "close_up",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "3.1",
+      "start_s": 92.0,
+      "end_s": 109.0,
+      "what": "The destination from above: the shape of the place",
+      "site": "Exterior (check whether you can fly)",
+      "camera": "drone 24 mm, slow rise",
+      "light": "afternoon light",
+      "when": "afternoon",
+      "sound": "wind and ambience",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "drone",
+      "is_example": true
+    },
+    {
+      "code": "3.2",
+      "start_s": 109.0,
+      "end_s": 123.0,
+      "what": "Arrival: everyone steps out and looks around",
+      "site": "Exterior, arrival",
+      "camera": "24 mm, tripod",
+      "light": "afternoon light",
+      "when": "afternoon",
+      "sound": "doors, voices, new ambience",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.3",
+      "start_s": 123.0,
+      "end_s": 140.0,
+      "what": "Play or a walk: the main action of the destination",
+      "site": "Exterior, the destination",
+      "camera": "35 mm, handheld",
+      "light": "warm light",
+      "when": "afternoon",
+      "sound": "laughter, footsteps, water or sand",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true,
+      "voice_block": "V2",
+      "text": "One line for the most special moment of the destination.",
+      "spoken": true
+    },
+    {
+      "code": "3.4",
+      "start_s": 140.0,
+      "end_s": 148.5,
+      "what": "Feet, hands or an object from the place: texture and detail",
+      "site": "Same place",
+      "camera": "85 mm, tripod",
+      "light": "raking light",
+      "when": "afternoon",
+      "sound": "the sound of the detail",
+      "shot_size": "detail",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "3.5",
+      "start_s": 148.5,
+      "end_s": 159.5,
+      "what": "A smiling face up close, in golden hour light",
+      "site": "Same place",
+      "camera": "50 mm, handheld",
+      "light": "golden hour light",
+      "when": "golden hour",
+      "sound": "natural laughter",
+      "shot_size": "close_up",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "4.1",
+      "start_s": 159.5,
+      "end_s": 170.5,
+      "what": "The same place as you leave, with the light already low",
+      "site": "Same destination",
+      "camera": "24 mm, tripod",
+      "light": "blue light",
+      "when": "blue hour",
+      "sound": "ambience settling down",
+      "shot_size": "wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    },
+    {
+      "code": "4.2",
+      "start_s": 170.5,
+      "end_s": 181.5,
+      "what": "Packing up and loading the vehicle between yawns",
+      "site": "Exterior",
+      "camera": "35 mm, handheld",
+      "light": "sunset light",
+      "when": "sunset",
+      "sound": "car trunks, tired voices",
+      "shot_size": "medium",
+      "movement": "handheld",
+      "rig": "handheld",
+      "is_example": true
+    },
+    {
+      "code": "4.3",
+      "start_s": 181.5,
+      "end_s": 192.5,
+      "what": "Someone falls asleep on the way back",
+      "site": "Vehicle interior",
+      "camera": "50 mm, tripod",
+      "light": "streetlight",
+      "when": "night",
+      "sound": "breathing, engine",
+      "shot_size": "close_up",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true,
+      "voice_block": "V3",
+      "text": "A short, calm closing line about what you take with you.",
+      "spoken": true
+    },
+    {
+      "code": "4.4",
+      "start_s": 192.5,
+      "end_s": 210.0,
+      "what": "Long final shot: the vehicle drives away down the road",
+      "site": "Exterior, road",
+      "camera": "24 mm, tripod",
+      "light": "night light",
+      "when": "night",
+      "sound": "ambience fading out",
+      "shot_size": "extreme_wide",
+      "movement": "static",
+      "rig": "tripod",
+      "is_example": true
+    }
+  ],
+  "voice_blocks": [
+    {
+      "code": "V1",
+      "text": "One line saying where you are going and why.",
+      "note": "Example text: rewrite it in your own words."
+    },
+    {
+      "code": "V2",
+      "text": "One line for the most special moment of the destination.",
+      "note": "Example text: rewrite it in your own words."
+    },
+    {
+      "code": "V3",
+      "text": "A short, calm closing line about what you take with you.",
+      "note": "Example text: rewrite it in your own words."
+    }
+  ],
+  "documents": [
+    {
+      "kind": "vision",
+      "title": "Director's vision",
+      "body_md": "## The final emotion\nWhen it ends, what do I want to stay with whoever has watched it? Name a specific emotion, not a theme.\n\n## The idea, in one line\nSum up what it is about in a single sentence. If it won't fit, you don't have it yet.\n\n## What stays out\nChoosing is directing. Note what you are leaving out even though you like it.\n",
+      "order": 1
+    },
+    {
+      "kind": "note",
+      "title": "Director's guidelines",
+      "body_md": "Guidelines for whoever helps you (a person or an assistant). Edit them your own way.\n\n- Film moments, not just places: faces matter more than scenery.\n- Alternate wide shots with details: the story is in the details.\n- Keep the camera rolling a little before and after the action.\n- Look after the sound: real voices and laughter are what will be remembered most.\n- Respect anyone who does not want to appear: ask before filming children or third parties.",
+      "order": 2
+    }
+  ],
+  "checklists": [
+    {
+      "list": "before_leaving",
+      "text": "Shot list designed so you are not always glued to the viewfinder"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Batteries charged and cards with plenty of space"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Consent from the people who appear, if the video will be shared"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Drone, and a check on whether you can fly at the destination"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Chargers and a power bank"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Food and water for the journey"
+    },
+    {
+      "list": "before_leaving",
+      "text": "Cloth or tissue for the lens"
+    },
+    {
+      "list": "before_leaving",
+      "text": "A plan B in case of rain"
+    },
+    {
+      "list": "sounds",
+      "text": "Destination ambience: water, wind, people, no music"
+    },
+    {
+      "list": "sounds",
+      "text": "Engine, doors and trunk of the vehicle"
+    },
+    {
+      "list": "sounds",
+      "text": "The group's laughter and voices, when it doesn't matter what they say"
+    },
+    {
+      "list": "sounds",
+      "text": "Sounds of setting off: keys, zippers, footsteps"
+    }
+  ]
+}

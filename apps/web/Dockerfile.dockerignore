@@ -1,0 +1,24 @@
+# Used instead of the root .dockerignore when building apps/web/Dockerfile: the web image needs
+# apps/web and packages/canvas-ui, which the root file excludes for the Python images.
+.git
+.github
+.venv
+**/node_modules
+**/dist
+**/.astro
+**/.env
+**/.env.*
+!**/.env.example
+apps/api
+apps/mcp
+apps/worker
+packages/shared-domain
+docs
+design
+fixtures
+deploy
+var
+graphify-out
+**/tests
+**/__pycache__
+**/Taskfile.yml

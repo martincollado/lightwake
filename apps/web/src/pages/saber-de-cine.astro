@@ -1,0 +1,13 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Film craft: query panel over the open-licence cinematography corpus (modelled on the
+// reference search, ADR-026). All data is fetched in the browser, on demand.
+import CinePanel from '../components/islands/CinePanel';
+import App from '../layouts/App.astro';
+
+const { t, locale } = Astro.locals;
+---
+
+<App title={t.craft.title} active="craft" project={null} crumbs={[{ label: t.craft.breadcrumb }]}>
+  <CinePanel client:only="react" locale={locale} copy={{ craft: t.craft, errors: t.errors }} />
+</App>
