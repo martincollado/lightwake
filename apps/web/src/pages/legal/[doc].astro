@@ -1,0 +1,42 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Public legal document (terms, privacy, cookies, legal notice). Read from the directory the operator
+// mounts (LEGAL_DIR); the base ships no text. No directory, no such file or an invalid name: a real 404.
+import Logo from '../../components/brand/Logo.astro';
+import LegalLinks from '../../components/layout/LegalLinks.astro';
+import Base from '../../layouts/Base.astro';
+import { legalDir, readLegalDoc } from '../../lib/legal.ts';
+
+const { t, locale } = Astro.locals;
+const page = Astro.params.doc ? await readLegalDoc(legalDir(), Astro.params.doc, locale) : null;
+if (!page) return new Response(null, { status: 404 });
+---
+
+<Base title={`${page.title} · ${t.common.appName}`}>
+  <div class="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-6 py-8 sm:px-10 sm:py-12">
+    <header class="border-border flex flex-col items-start gap-4 border-b pb-6 sm:flex-row sm:items-center sm:justify-between">
+      <a href="/" aria-label={t.legal.back} class="focus-visible:ring-accent rounded-sm outline-none focus-visible:ring-2">
+        <Logo class="h-auto w-36" />
+      </a>
+      <LegalLinks current={page.doc} class="min-w-0" />
+    </header>
+
+    <main class="flex-1 py-10">
+      <article lang={page.locale} class="legal-prose">
+        {
+          page.locale !== locale && (
+            <p class="label-mono mb-6 text-balance" lang={locale}>{t.legal.fallbackNotice}</p>
+          )
+        }
+        <h1 class="font-display text-[clamp(1.75rem,5vw,2.5rem)] leading-tight font-semibold text-balance">
+          {page.title}
+        </h1>
+        <div class="legal-body" set:html={page.html} />
+      </article>
+    </main>
+
+    <footer class="border-border border-t pt-6">
+      <p class="label-mono text-[10px] text-balance">{t.common.openSource}</p>
+    </footer>
+  </div>
+</Base>

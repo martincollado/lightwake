@@ -7,6 +7,7 @@
 // section opens from the index (SettingsHub) and has a back link.
 import { ChevronLeft } from 'lucide-react';
 import { entryHref, SETTINGS_GROUPS, type SettingsEntry } from '../../lib/settingsNav.ts';
+import LegalLinks from './LegalLinks.astro';
 
 interface Props {
   /** Current entry: a section of /ajustes, 'notifications' or 'team'. */
@@ -100,6 +101,7 @@ const hasAside = aside ?? Astro.slots.has('aside');
       </div>
     </div>
   </div>
+  <LegalLinks class="mt-10" />
 </div>
 
 <script>

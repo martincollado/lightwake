@@ -10,6 +10,7 @@ import { briefEs } from './brief.es.ts';
 import { collabEs } from './collab.es.ts';
 import { deletesEs } from './deletes.es.ts';
 import { gearEs } from './gear.es.ts';
+import { legalEs } from './legal.es.ts';
 import { liveEs } from './live.es.ts';
 import { onboardingEs } from './onboarding.es.ts';
 import { qualityEs } from './quality.es.ts';
@@ -1963,6 +1964,7 @@ export const es = {
     generate: audioGenEs,
   },
   settings: settingsEs,
+  legal: legalEs,
   gear: gearEs,
   batch: batchEs,
   live: liveEs,
