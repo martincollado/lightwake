@@ -16,8 +16,8 @@ export const accountEs = {
     body: 'Tu nombre y tu correo vienen de tu cuenta de Google. Aquí no se editan.',
     name: 'Nombre',
     email: 'Correo',
-    photo: 'Foto',
-    noPhoto: 'Sin foto: se muestran tus iniciales.',
+    roleInWorkspace: '{role} del espacio {workspace}',
+    fromGoogle: 'Vienen de tu cuenta de Google',
   },
   preferences: {
     title: 'Preferencias',
@@ -33,7 +33,6 @@ export const accountEs = {
     body: 'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, escribe a {email} desde el correo de tu cuenta y lo gestionamos.',
     bodyNoContact:
       'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, pídeselo a quien administra esta instancia desde el correo de tu cuenta.',
-    link: 'Leer la política de privacidad',
   },
   billing: {
     title: 'Plan y facturación',
