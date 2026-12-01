@@ -72,6 +72,7 @@ test('Cuenta lines: email, language and theme, notifications and the token count
   assert.equal(lines.preferences?.text, 'Español · Sistema');
   assert.equal(lines.notifications?.text, 'Menciones y respuestas');
   assert.equal(lines.mcp?.text, '3 activos');
+  assert.equal(lines.plan?.text, 'Tu plan y los créditos de IA');
   assert.equal(accountHubLines({ ...input, tokenCount: null }, es, 'es').mcp, null);
   assert.equal(accountHubLines({ ...input, email: null }, es, 'es').profile, null);
   assert.equal(

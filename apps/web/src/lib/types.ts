@@ -20,6 +20,8 @@ export interface Me {
   theme: ThemePref | null;
   /** Whether the instance can send email (SMTP configured); the «Por correo» switches need it. */
   email_enabled?: boolean;
+  /** Which edition runs: `community`, `enterprise` or `cloud` (the plan tab is Cloud only). */
+  edition?: string;
 }
 
 export interface ProjectSummary {
