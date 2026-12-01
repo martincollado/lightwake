@@ -7,11 +7,14 @@ import {
   CloudError,
   type CloudPlan,
   type CreditPack,
+  displayCents,
   errorKind,
   formatCents,
   type Interval,
   type PlansPayload,
   planPrice,
+  type TaxView,
+  taxView,
 } from '../../lib/billing.ts';
 import { creditsCheckout, subscriptionCheckout } from '../../lib/cloudApi.ts';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
@@ -30,6 +33,11 @@ interface Shared {
   workspaceId: string;
   locale: Locale;
   copy: PlanCopy;
+}
+
+/** The tax's name: the service's own wording, else the locale's default. */
+export function taxName(plans: PlansPayload, copy: PlanCopy): string {
+  return taxView(plans).label ?? copy.account.billing.plan.taxName;
 }
 
 function useCheckout(copy: PlanCopy) {
@@ -80,15 +88,18 @@ function Status({
 }
 
 function TaxNote({
-  taxIncluded,
+  tax,
+  taxName,
   copy,
 }: {
-  taxIncluded: boolean;
-  copy: { taxIncluded: string; taxExcluded: string };
+  tax: TaxView;
+  taxName: string;
+  copy: { taxIncluded: string; taxExcluded: string; taxFinal: string };
 }) {
   return (
     <p className="text-fg-muted mt-3 text-[0.8125rem]">
-      {taxIncluded ? copy.taxIncluded : copy.taxExcluded}
+      {tax.mode === 'none' ? copy.taxExcluded : fmt(copy.taxIncluded, { tax: taxName })}
+      {tax.mode === 'gross' ? ` ${copy.taxFinal}` : ''}
     </p>
   );
 }
@@ -141,6 +152,7 @@ export function ChangePlanDialog({
                     plan={plan}
                     interval={interval}
                     currency={plans.currency}
+                    tax={taxView(plans)}
                     current={subscribed && plan.id === currentPlanId}
                     locked={subscribed}
                     busy={busy}
@@ -153,7 +165,7 @@ export function ChangePlanDialog({
                 ))}
               </ul>
             )}
-            <TaxNote taxIncluded={plans.tax_included} copy={t} />
+            <TaxNote tax={taxView(plans)} taxName={taxName(plans, copy)} copy={t} />
           </>
         )}
         {error && (
@@ -170,6 +182,7 @@ function PlanRow({
   plan,
   interval,
   currency,
+  tax,
   current,
   locked,
   busy,
@@ -180,6 +193,7 @@ function PlanRow({
   plan: CloudPlan;
   interval: Interval;
   currency: string;
+  tax: TaxView;
   current: boolean;
   locked: boolean;
   busy: string | null;
@@ -203,7 +217,7 @@ function PlanRow({
           {cents === null
             ? t.unavailable
             : fmt(interval === 'year' ? t.perYear : t.perMonth, {
-                price: formatCents(locale, cents, currency),
+                price: formatCents(locale, displayCents(cents, tax), currency),
               })}
         </p>
       </div>
@@ -239,6 +253,7 @@ export function BuyCreditsDialog(shared: Shared) {
                   key={pack.id}
                   pack={pack}
                   currency={plans.currency}
+                  tax={taxView(plans)}
                   busy={busy}
                   locale={locale}
                   copy={copy}
@@ -247,7 +262,7 @@ export function BuyCreditsDialog(shared: Shared) {
               ))}
             </ul>
           ))}
-        {plans && <TaxNote taxIncluded={plans.tax_included} copy={t} />}
+        {plans && <TaxNote tax={taxView(plans)} taxName={taxName(plans, copy)} copy={t} />}
         {error && (
           <p role="alert" className="text-destructive mt-3 text-sm">
             {error}
@@ -261,6 +276,7 @@ export function BuyCreditsDialog(shared: Shared) {
 function PackRow({
   pack,
   currency,
+  tax,
   busy,
   locale,
   copy,
@@ -268,6 +284,7 @@ function PackRow({
 }: {
   pack: CreditPack;
   currency: string;
+  tax: TaxView;
   busy: string | null;
   locale: Locale;
   copy: PlanCopy;
@@ -283,7 +300,9 @@ function PackRow({
           {plural(locale, credits.amount, pack.credits)}
           {pack.expires_months ? ` · ${plural(locale, t.expires, pack.expires_months)}` : ''}
         </p>
-        <p className="text-sm">{formatCents(locale, pack.price_cents, currency)}</p>
+        <p className="text-sm">
+          {formatCents(locale, displayCents(pack.price_cents, tax), currency)}
+        </p>
       </div>
       <Button type="button" disabled={busy !== null} onClick={onChoose}>
         {busy === pack.id ? t.working : t.buy}
