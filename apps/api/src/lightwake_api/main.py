@@ -56,6 +56,7 @@ from lightwake_domain.ai import tracing
 from lightwake_domain.ai.transport import ProviderError
 from lightwake_domain.db import make_engine, make_sessionmaker
 from lightwake_domain.errors import (
+    AccountDeletionBlockedError,
     BudgetError,
     ConflictError,
     DomainError,
@@ -153,6 +154,8 @@ async def domain_error(_: Request, exc: DomainError) -> JSONResponse:
     if isinstance(exc, EntitlementDeniedError):
         # a real boolean (the context above is all strings): the web offers an upgrade or not
         content["upgradable"] = exc.upgradable
+    if isinstance(exc, AccountDeletionBlockedError):
+        content["blockers"] = exc.blockers
     if isinstance(exc, StaleError):
         # the row as it is now, as real JSON: the sheet shows what changed and offers to overwrite
         content["current"] = exc.current

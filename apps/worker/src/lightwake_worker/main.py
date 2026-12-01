@@ -80,6 +80,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
             managed_providers=settings.managed_providers,
         )
         last_cleanup: float | None = None  # first pass runs at start-up, then once a day
+        next_purge = time.monotonic()  # the same, unless a pass stops at its cap
         try:
             while not stop.is_set():
                 if (
@@ -91,6 +92,16 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
                     except Exception as exc:  # housekeeping must never stop the jobs
                         log.warning("worker.cleanup_failed", error=str(exc))
                     last_cleanup = time.monotonic()
+                if time.monotonic() >= next_purge:
+                    more = False
+                    try:
+                        _, more = await maintenance.purge_deleted_storage(owner, storage)
+                    except Exception as exc:
+                        log.warning("worker.cleanup_failed", error=str(exc))
+                    # capped passes leave work: they come back soon, with the jobs in between
+                    next_purge = time.monotonic() + (
+                        maintenance.PURGE_RESUME_S if more else maintenance.INTERVAL_S
+                    )
                 async with owner_scope(owner) as s:
                     requeued = await jobs.requeue_stale(
                         s, timedelta(seconds=settings.stale_after_s)
