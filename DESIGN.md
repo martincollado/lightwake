@@ -75,8 +75,8 @@ No cambian con el tema, porque representan cosas del mundo:
 | Fondo del modo cabina (estudio de voz, propuesta) | `#000000` |
 | Texto sobre imagen o sobre una pista | `#FAFAFA` |
 | Fotograma de respaldo (imagen ausente o rota), en claro y en oscuro | `#0A0A0A`, rótulo `#FAFAFA` al 50 % |
-| Papel del boceto | `#F5F5F5` (el valor claro de `surface-2`) |
-| Tintas del boceto: negra, roja, azul, ámbar | `#0A0A0A`, `#DD0000`, `#186BC5`, `#874F00` (los valores claros de `fg`, `destructive`, `info` y `warn`; el trazo guarda el NOMBRE del token, nunca el hexadecimal) |
+| Papel del boceto (cuatro, a elegir; el primero es el de siempre) | Papel `#F4F4F2`, Marfil `#F1EBDD`, Azul plano `#E4EDF4`, Gris claro `#E1E3E5`. El boceto guarda el NOMBRE (`paper`, `ivory`, `blue`, `grey`), nunca el hexadecimal |
+| Tintas del boceto (cinco) | Negro `#1F2328`, Rojo `#C2413A`, Azul `#2E7DB5`, Verde `#2E8556`, Violeta `#7A4FB5`. Cada tinta se lee sobre los cuatro papeles. El trazo y el texto guardan el NOMBRE (`fg`, `destructive`, `info`, `ok`, `violet`), nunca el hexadecimal; cambiar de tinta solo afecta a lo nuevo. El ámbar ya no se ofrece: los trazos antiguos con `warn` siguen pintándose como se dibujaron (`#874F00`) |
 
 Los colores de los marcadores son los de Resolve: azul para las partes, amarillo para los momentos, rojo para el silencio y morado para el título.
 

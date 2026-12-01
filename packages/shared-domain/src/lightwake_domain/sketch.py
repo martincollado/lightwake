@@ -30,9 +30,16 @@ MAX_TOTAL_POINTS = 20000
 MAX_TITLE = 80
 MAX_PEN_WIDTH = 40
 PRESSURE_MAX = 100
+MAX_TEXTS = 60
+MAX_TEXT_CHARS = 120
+MIN_TEXT_SIZE = 8
+MAX_TEXT_SIZE = 48
 
-# Ink colours: DESIGN.md token names (fg = black ink, destructive = red, info = blue, warn = amber).
-InkColor = Literal["fg", "destructive", "info", "warn"]
+# Ink colours: the sketch tokens of DESIGN.md (fg = black, destructive = red, info = blue, ok = green,
+# violet). `warn` (amber) is no longer offered but old strokes keep it, so it stays valid.
+InkColor = Literal["fg", "destructive", "info", "ok", "violet", "warn"]
+# Paper tokens (DESIGN.md): the default is `paper`.
+PaperName = Literal["paper", "ivory", "blue", "grey"]
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -57,6 +64,27 @@ class Stroke(BaseModel):
         return p
 
 
+class Text(BaseModel):
+    """One line of text: its top-left corner in the sketch space, the size the person sees (the
+    editor's A-/A+ number) and the ink token."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    x: int = Field(ge=0, le=SPACE_WIDTH)
+    y: int = Field(ge=0, le=MAX_HEIGHT)
+    s: int = Field(default=16, ge=MIN_TEXT_SIZE, le=MAX_TEXT_SIZE)
+    c: InkColor = "fg"
+    t: Annotated[str, Field(min_length=1, max_length=MAX_TEXT_CHARS)]
+
+    @field_validator("t")
+    @classmethod
+    def _text(cls, t: str) -> str:
+        t = _CONTROL.sub(" ", t)
+        if not t.strip():
+            raise ValueError("a text is not empty")
+        return t
+
+
 class SketchContent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -64,6 +92,9 @@ class SketchContent(BaseModel):
     h: int = Field(default=750, ge=MIN_HEIGHT, le=MAX_HEIGHT)
     title: Annotated[str, Field(max_length=MAX_TITLE)] = ""
     strokes: list[Stroke] = Field(default_factory=list, max_length=MAX_STROKES)
+    # Added later under the same version: an old sketch has neither, and old readers ignore them.
+    paper: PaperName = "paper"
+    texts: list[Text] = Field(default_factory=list, max_length=MAX_TEXTS)
 
     @field_validator("title")
     @classmethod
@@ -88,7 +119,14 @@ def validate_sketch_content(content: Any) -> dict[str, Any]:
         raise ValidationError(
             f"a sketch holds at most {MAX_TOTAL_POINTS} points (got {total})", kind="sketch"
         )
-    return model.model_dump(mode="json")
+    out = model.model_dump(mode="json")
+    # The defaults are not stored: a sketch without texts and on the default paper is stored exactly
+    # as it was before those fields existed.
+    if out["paper"] == "paper":
+        del out["paper"]
+    if not out["texts"]:
+        del out["texts"]
+    return out
 
 
 def sketch_summary(content: Any) -> tuple[str, int]:

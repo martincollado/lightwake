@@ -100,11 +100,29 @@ export interface Messages {
     pen: string;
     eraser: string;
     undo: string;
+    text: string;
+    textBox: string; // the text field being typed in
+    textPlaceholder: string;
+    textSmaller: string;
+    textBigger: string;
+    textSize: string; // "Text size"
+    paper: string;
+    papers: { paper: string; ivory: string; blue: string; grey: string };
+    inkHeading: string; // "Ink · {name}"
+    inkNote: string;
+    exportLabel: string;
+    exportTitle: string;
+    exportPng: string;
+    exportPngHint: string;
+    exportSvg: string;
+    exportSvgHint: string;
+    exportFailed: string;
     colors: string;
     fg: string;
     destructive: string;
     info: string;
-    warn: string;
+    ok: string;
+    violet: string;
     surface: string;
     empty: string;
     full: string;
