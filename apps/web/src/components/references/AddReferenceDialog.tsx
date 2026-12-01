@@ -75,7 +75,7 @@ export function AddReferenceDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent closeLabel={t.close}>
+      <DialogContent closeLabel={t.close} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogTitle>{t.addTitle}</DialogTitle>
         <DialogDescription>{kind === 'image' ? t.addBody : t.instagram.addBody}</DialogDescription>
         <UnderlineTabs

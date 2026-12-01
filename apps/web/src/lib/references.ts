@@ -367,8 +367,10 @@ export function sourceHost(source: string | null): string | null {
 }
 
 /** Where a library reference came from: its provider tag, else its source page, else the library. */
-export function sourceOf(ref: Pick<LibraryReference, 'tags' | 'source'>): LibrarySource {
-  if (ref.tags.includes(INSTAGRAM_TAG)) return 'instagram';
+export function sourceOf(
+  ref: Pick<LibraryReference, 'tags' | 'source' | 'instagram'>,
+): LibrarySource {
+  if (instagramOf(ref)) return 'instagram';
   const tagged = ref.tags.find((t) => t !== 'library' && PROVIDER_IDS.includes(t as ProviderId));
   if (tagged) return tagged as ProviderId;
   const host = sourceHost(ref.source);

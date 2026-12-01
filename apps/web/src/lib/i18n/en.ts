@@ -861,6 +861,8 @@ export const en: Messages = {
       embedTitle: 'Instagram post by {author}',
       errorTitle: 'The post cannot be shown',
       errorBody: 'It may be private or removed. The link and your notes are still saved.',
+      noAnswer:
+        'Instagram did not answer. It may be blocked in your browser or you may be offline; try again.',
       retry: 'Try again',
       checkedAt: 'CHECKED {when}',
       tags: 'Tags',

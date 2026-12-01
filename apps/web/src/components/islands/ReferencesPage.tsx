@@ -111,6 +111,7 @@ export default function ReferencesPage(props: Props) {
     try {
       await browserApi().removeReference(reference.id);
       setLibrary((list) => list.filter((r) => r.id !== reference.id));
+      clearGone(reference.id);
       return null;
     } catch {
       return t.removeFailed;

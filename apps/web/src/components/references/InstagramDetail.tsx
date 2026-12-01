@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import { fmt, type Locale } from '../../lib/i18n/index.ts';
 import {
   authorLabel,
+  EMBED_FALLBACK_HEIGHT,
   EMBED_TIMEOUT_MS,
   type EmbedState,
   embedSignal,
@@ -75,6 +76,7 @@ export function InstagramDetail({
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [silent, setSilent] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const author = authorLabel(info);
   const title = reference.title || t.untitled;
@@ -85,17 +87,26 @@ export function InstagramDetail({
   // that does not stays silent after LOADING) and give up after a while.
   useEffect(() => {
     if (state !== 'loading') return;
+    let sawLoading = false;
     const onMessage = (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow) return;
       const signal = embedSignal(event.origin, event.data);
+      if (signal.type === 'loading') sawLoading = true;
       if (signal.type !== 'ready') return;
       if (signal.height) setHeight(signal.height);
       setState((s) => nextEmbedState(s, 'ready'));
       onClear(reference.id);
     };
+    // A post that is not there still answers LOADING; a frame that never spoke was blocked or
+    // offline, which says nothing about the post and so is not remembered.
     const timer = window.setTimeout(() => {
-      setState((s) => nextEmbedState(s, 'timeout'));
-      onMark(reference.id);
+      if (sawLoading) {
+        setState((s) => nextEmbedState(s, 'timeout'));
+        onMark(reference.id);
+      } else {
+        setSilent(true);
+        setState((s) => nextEmbedState(s, 'silent'));
+      }
     }, EMBED_TIMEOUT_MS);
     window.addEventListener('message', onMessage);
     return () => {
@@ -118,6 +129,7 @@ export function InstagramDetail({
 
   const load = () => {
     setHeight(0);
+    setSilent(false);
     setState((s) => (s === 'unavailable' ? nextEmbedState(s, 'retry') : nextEmbedState(s, 'load')));
   };
   const checked = unavailableAt
@@ -168,6 +180,11 @@ export function InstagramDetail({
                 {c.load}
               </Button>
             </div>
+            {silent ? (
+              <p role="alert" className="text-warn text-sm">
+                {c.noAnswer}
+              </p>
+            ) : null}
             <p className="text-fg-muted flex items-center gap-2 text-xs">
               <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
               {c.privacyNotice}
@@ -208,8 +225,8 @@ export function InstagramDetail({
               title={fmt(c.embedTitle, { author })}
               sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
               referrerPolicy="no-referrer"
-              className="w-full rounded-[var(--radius)] border-0 bg-white"
-              style={{ height: state === 'loaded' ? height : 0 }}
+              className="w-full rounded-[var(--radius)] border-0"
+              style={{ height: state === 'loaded' ? height || EMBED_FALLBACK_HEIGHT : 0 }}
             />
             {state === 'loaded' ? (
               <div className="flex items-center justify-between gap-3">

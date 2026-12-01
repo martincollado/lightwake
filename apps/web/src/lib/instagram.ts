@@ -123,6 +123,8 @@ export const INSTAGRAM_ORIGIN = 'https://www.instagram.com';
 export const EMBED_TIMEOUT_MS = 12_000;
 export const EMBED_MIN_HEIGHT = 200;
 export const EMBED_MAX_HEIGHT = 1400;
+/** Until the frame reports its height (`MOUNTED` can come before `MEASURE`). */
+export const EMBED_FALLBACK_HEIGHT = 560;
 
 export const embedUrl = (info: Pick<InstagramInfo, 'kind' | 'shortcode'>): string =>
   `${INSTAGRAM_ORIGIN}/${info.kind}/${encodeURIComponent(info.shortcode)}/embed/`;
@@ -167,10 +169,14 @@ export const clampHeight = (height: number): number =>
 
 export type EmbedState = 'idle' | 'loading' | 'loaded' | 'unavailable';
 
-/** `idle` shows nothing from Instagram; the click moves to `loading`; the frame decides the rest. */
+/**
+ * `idle` shows nothing from Instagram; the click moves to `loading`; the frame decides the rest.
+ * `timeout` is a frame that said `LOADING` and then nothing (a post that is not there);
+ * `silent` is a frame that said nothing at all (blocked, offline): back to `idle`, not a verdict.
+ */
 export function nextEmbedState(
   state: EmbedState,
-  event: 'load' | 'ready' | 'timeout' | 'hide' | 'retry',
+  event: 'load' | 'ready' | 'timeout' | 'silent' | 'hide' | 'retry',
 ): EmbedState {
   switch (event) {
     case 'load':
@@ -179,6 +185,8 @@ export function nextEmbedState(
       return state === 'loading' ? 'loaded' : state;
     case 'timeout':
       return state === 'loading' ? 'unavailable' : state;
+    case 'silent':
+      return state === 'loading' ? 'idle' : state;
     case 'hide':
       return state === 'loaded' || state === 'loading' ? 'idle' : state;
     case 'retry':

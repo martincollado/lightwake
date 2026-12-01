@@ -168,6 +168,9 @@ test('the embed state moves only by the person click and what the frame answers'
   assert.equal(nextEmbedState('loading', 'ready'), 'loaded');
   assert.equal(nextEmbedState('loading', 'timeout'), 'unavailable');
   assert.equal(nextEmbedState('loaded', 'timeout'), 'loaded');
+  assert.equal(nextEmbedState('loading', 'silent'), 'idle');
+  assert.equal(nextEmbedState('loaded', 'silent'), 'loaded');
+  assert.equal(nextEmbedState('unavailable', 'silent'), 'unavailable');
   assert.equal(nextEmbedState('loaded', 'hide'), 'idle');
   assert.equal(nextEmbedState('loading', 'hide'), 'idle');
   assert.equal(nextEmbedState('unavailable', 'hide'), 'unavailable');

@@ -861,6 +861,8 @@ export const es = {
       embedTitle: 'Publicación de Instagram de {author}',
       errorTitle: 'No se puede mostrar la publicación',
       errorBody: 'Puede ser privada o haberse eliminado. El enlace y tus notas siguen guardados.',
+      noAnswer:
+        'Instagram no ha respondido. Puede estar bloqueado en tu navegador o no haber conexión; prueba otra vez.',
       retry: 'Reintentar',
       checkedAt: 'COMPROBADO {when}',
       tags: 'Etiquetas',
