@@ -36,6 +36,7 @@ export const accountDeletionEn: typeof accountDeletionEs = {
     other: 'Something is pending in “{workspace}”. Contact whoever runs the instance.',
   },
   goToTeam: 'Go to the team of “{workspace}”',
+  contact: 'Need help? Write to {email}.',
   deletedNotice: 'Your account has been deleted.',
   makeOwner: {
     title: 'Make {name} an owner?',

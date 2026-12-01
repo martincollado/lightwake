@@ -81,13 +81,11 @@ export const accessEs = {
     tabTeams: 'Equipos',
     tabInvitations: 'Invitaciones',
     tabAccess: 'Acceso y SSO',
-    tabLanguage: 'Idioma y tema',
     intro:
       'Personas, equipos e invitaciones. Un equipo da el mismo rol en varios proyectos de golpe.',
     introTeams: 'Un equipo da el mismo rol en varios proyectos de golpe.',
     introInvitations: 'Cada invitación da un rol y caduca. Aquí se reenvía y se cancela.',
     introAccess: 'Con qué proveedores entra la gente en esta instancia.',
-    introLanguage: 'El idioma y el tema de tu cuenta.',
     chipsLabel: 'Secciones de equipo y acceso',
     colPerson: 'Persona',
     colRole: 'Rol',

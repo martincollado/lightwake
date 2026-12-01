@@ -1,14 +1,13 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// E27 + E73 · Team and access: people, teams (E73a/b/d), invitations (E73c), sign-in providers,
-// and the language and theme of the account. The sections are a chip sub-nav (`?tab=`).
+// E27 + E73 · Team and access: people, teams (E73a/b/d), invitations (E73c) and sign-in providers.
+// The sections are a chip sub-nav (`?tab=`). The language and theme are the person's own: Cuenta.
 import InvitationsPanel from '../../components/access/InvitationsPanel';
 import MembersTable, { type PersonRow } from '../../components/access/MembersTable';
 import SignInMethods from '../../components/access/SignInMethods.astro';
 import TeamsPanel from '../../components/access/TeamsPanel';
 import InviteCard from '../../components/islands/InviteCard';
 import InviteDialog from '../../components/islands/InviteDialog';
-import PrefsSwitcher from '../../components/islands/PrefsSwitcher';
 import SettingsShell from '../../components/layout/SettingsShell.astro';
 import StateBox from '../../components/layout/StateBox.astro';
 import App from '../../layouts/App.astro';
@@ -18,9 +17,11 @@ import { enumLabel } from '../../lib/i18n/labels.ts';
 import { load } from '../../lib/server-api.ts';
 import { loadTeamsData } from '../../lib/teamsData.ts';
 
-const { t, locale, themePref, api, me } = Astro.locals;
+const { t, locale, api, me } = Astro.locals;
 const tabParam = Astro.url.searchParams.get('tab');
-const TABS = ['members', 'teams', 'invitations', 'access', 'language'];
+// The old language tab moved to Cuenta: keep the links that point at it working.
+if (tabParam === 'language') return Astro.redirect('/cuenta/preferencias', 301);
+const TABS = ['members', 'teams', 'invitations', 'access'];
 const tab = TABS.includes(tabParam ?? '') ? (tabParam as string) : 'members';
 const isOwner = me?.role === 'owner';
 const a = t.access;
@@ -61,14 +62,12 @@ const chips = [
   { key: 'teams', label: a.teams.tabTeams, count: teamsData.data?.teams.length ?? null },
   { key: 'invitations', label: a.teams.tabInvitations, count: isOwner ? pending : null },
   { key: 'access', label: a.teams.tabAccess, count: null },
-  { key: 'language', label: a.teams.tabLanguage, count: null },
 ];
 const intro: Record<string, string> = {
   members: a.teams.intro,
   teams: a.teams.introTeams,
   invitations: a.teams.introInvitations,
   access: a.teams.introAccess,
-  language: a.teams.introLanguage,
 };
 const teamOptions = (teamsData.data?.teams ?? []).map((team) => ({ id: team.id, name: team.name }));
 const accessCopy = { access: a, common: t.common, errors: t.errors, roles: t.enums.role };
@@ -87,7 +86,7 @@ const chipBase =
     {isOwner && tab === 'teams' && <InviteDialog client:only="react" variant="outline" teams={teamOptions} copy={inviteCopy} />}
   </Fragment>
 
-  <SettingsShell current="team" title={t.team.title} description={intro[tab]} aside={tab === "members" && !error}>
+  <SettingsShell area="workspace" current="team" title={t.team.title} description={intro[tab]} aside={tab === "members" && !error}>
     <nav aria-label={a.teams.chipsLabel} class="mb-5 flex flex-wrap gap-2">
       {
         chips.map((chip) => (
@@ -148,26 +147,6 @@ const chipBase =
             inviteCopy={inviteCopy}
           />
         ))
-    }
-    {
-      tab === 'language' && (
-        <section class="border-border bg-surface rounded-lg border p-5">
-          <h2 class="font-display mb-4 text-base font-semibold">{t.team.languageTitle}</h2>
-          <PrefsSwitcher
-            client:only="react"
-            stacked
-            locale={locale}
-            theme={themePref}
-            labels={{
-              language: t.common.language,
-              theme: t.common.theme,
-              system: t.prefs.system,
-              dark: t.prefs.dark,
-              light: t.prefs.light,
-            }}
-          />
-        </section>
-      )
     }
     {
       tab === 'access' && (

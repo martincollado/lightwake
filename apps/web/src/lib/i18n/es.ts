@@ -3,6 +3,7 @@
 // so the English file does not compile if it is short a key. Templates use {name} placeholders.
 
 import { accessEs } from './access.es.ts';
+import { accountEs } from './account.es.ts';
 import { accountDeletionEs } from './accountDeletion.es.ts';
 import { audioGenEs } from './audioGen.es.ts';
 import { audioPlayEs } from './audioPlay.es.ts';
@@ -653,7 +654,6 @@ export const es = {
     providerOff: 'Apagado',
     providersHelp: 'Los proveedores se activan con variables de entorno en el servidor.',
     soon: 'Esta pestaña llega con la fase 3.',
-    languageTitle: 'Idioma y tema de tu cuenta',
   },
   references: {
     title: 'Referencias',
@@ -1965,6 +1965,7 @@ export const es = {
     generate: audioGenEs,
   },
   settings: settingsEs,
+  account: accountEs,
   legal: legalEs,
   gear: gearEs,
   batch: batchEs,

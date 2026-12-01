@@ -39,9 +39,9 @@ def test_mention_in_both_languages_with_links_and_footer():
     en = mail_templates.render_notification("mention", payload, lang="en", **kw)
     assert es.subject == "Ana te ha mencionado en «Faro»"
     assert en.subject == "Ana mentioned you in “Faro”"
-    for r, settings in ((es, "Ajustes → Notificaciones"), (en, "Settings → Notifications")):
+    for r, settings in ((es, "Cuenta → Notificaciones"), (en, "Account → Notifications")):
         assert "https://lw.example/p/faro" in r.text and "https://lw.example/p/faro" in r.html
-        assert "https://lw.example/ajustes/notificaciones" in r.text
+        assert "https://lw.example/cuenta/notificaciones" in r.text
         assert settings in r.text
     assert "> mira esto" in es.text
 

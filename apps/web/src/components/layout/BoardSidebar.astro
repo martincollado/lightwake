@@ -4,7 +4,7 @@
 // Renders NAV_GROUPS (board order: Referencias next to Sitios), the same config as the docked sidebar. Fold state lives on
 // <html data-board-sidebar="collapsed|expanded">, set before paint by an inline script in
 // Board.astro and persisted in localStorage `lightwake:board-sidebar`.
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react';
 import { devBypass } from '../../lib/config.ts';
 import { boardNavGroups, NAV_GROUPS, type NavKey } from '../../lib/nav.ts';
 import { buildNavSections, switchHref, visibleProjects } from '../../lib/navModel.ts';
@@ -111,6 +111,16 @@ const switcher = choices.map((p) => ({
         </div>
       ))
     }
+    {/* Cuenta (E97): the person's own settings, also reachable from the canvas. */}
+    <a
+      href="/cuenta"
+      aria-label={t.account.title}
+      title={t.account.title}
+      class="bsb-item text-fg-muted hover:bg-surface-2 hover:text-fg mt-2 flex items-center gap-3 rounded-md px-3 py-2 text-sm whitespace-nowrap"
+    >
+      <UserRound className="size-4 shrink-0" aria-hidden="true" />
+      <span class="bsb-text">{t.account.title}</span>
+    </a>
     {
       !devBypass() && (
         <div class="bsb-signout">

@@ -35,6 +35,7 @@ export const accountDeletionEs = {
     other: 'Hay algo pendiente en «{workspace}». Escribe a quien administra la instancia.',
   },
   goToTeam: 'Ir al equipo de «{workspace}»',
+  contact: '¿Necesitas ayuda? Escribe a {email}.',
   deletedNotice: 'Tu cuenta se ha borrado.',
   makeOwner: {
     title: '¿Dar a {name} el rol de propietario?',

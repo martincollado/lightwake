@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Account. English block; the shape comes from account.es.ts so a missing key fails the build.
+import type { accountEs } from './account.es.ts';
+
+export const accountEn: typeof accountEs = {
+  title: 'Account',
+  breadcrumb: 'Account',
+  intro: 'What is yours: profile, preferences, alerts, connections and plan.',
+  sections: 'Account sections',
+  back: 'Back to Account',
+  groups: { you: 'You', connect: 'Connections' },
+  nav: { profile: 'Profile', preferences: 'Preferences' },
+  profile: {
+    title: 'Profile',
+    body: 'Your name and email come from your Google account. They are not edited here.',
+    name: 'Name',
+    email: 'Email',
+    photo: 'Photo',
+    noPhoto: 'No photo: your initials are shown.',
+  },
+  preferences: {
+    title: 'Preferences',
+    body: 'The language and theme of the app. They only change what you see, on any device.',
+  },
+};

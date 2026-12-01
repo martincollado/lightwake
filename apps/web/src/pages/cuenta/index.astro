@@ -1,0 +1,79 @@
+---
+import DeleteAccount from '../../components/islands/DeleteAccount';
+import SettingsHub from '../../components/layout/SettingsHub.astro';
+import SettingsShell from '../../components/layout/SettingsShell.astro';
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Cuenta · Profile: who the signed-in person is (name, email and photo come from Google, read
+// only) and deleting the account. On a phone the bare /cuenta is the index
+// list (SettingsHub); the profile itself is `?s=perfil`, as Ajustes does for its first section.
+import UserAvatar from '../../components/layout/UserAvatar';
+import { Panel } from '../../components/settings/Panel';
+import App from '../../layouts/App.astro';
+import { contactEmail } from '../../lib/config.ts';
+import { load } from '../../lib/server-api.ts';
+import { accountHubLines } from '../../lib/settingsHub.ts';
+import { toSessionUser } from '../../lib/user.ts';
+
+const { t, locale, themePref, api, user } = Astro.locals;
+const a = t.account;
+const person = user ? toSessionUser(user) : null;
+const bare = Astro.url.searchParams.get('s') === null;
+
+// The phone index also summarises the MCP tokens, so only the bare URL asks for them.
+const tokens = bare ? await load(() => api.mcpTokens()) : { data: null, error: null };
+const hub = bare
+  ? accountHubLines(
+      {
+        email: person?.email ?? null,
+        locale,
+        themeLabel: t.prefs[themePref],
+        tokenCount: tokens.data ? tokens.data.length : null,
+      },
+      t.settings.hub,
+      locale,
+    )
+  : null;
+
+// The operator's contact comes from the instance (CONTACT_EMAIL), never from the code.
+const contact = contactEmail();
+---
+
+<App title={a.title} account project={null} crumbs={[{ label: a.breadcrumb, href: '/cuenta' }, { label: a.profile.title }]}>
+  {hub && <SettingsHub area="account" lines={hub} />}
+  <SettingsShell area="account" current="profile" title={a.profile.title} description={a.profile.body} phoneIndex={bare}>
+    <Panel title={a.profile.title}>
+      {
+        person ? (
+          <div class="flex flex-col gap-5">
+            <div class="flex items-center gap-4">
+              <UserAvatar client:load user={person} size="lg" />
+              <p class="text-fg-muted text-[0.8125rem]">{person.image ? a.profile.photo : a.profile.noPhoto}</p>
+            </div>
+            <dl class="grid gap-4 text-sm">
+              <div>
+                <dt class="label-mono pb-1">{a.profile.name}</dt>
+                <dd class="break-words">{person.name}</dd>
+              </div>
+              <div>
+                <dt class="label-mono pb-1">{a.profile.email}</dt>
+                <dd class="break-all">{person.email}</dd>
+              </div>
+            </dl>
+          </div>
+        ) : (
+          <p class="text-fg-muted text-sm">{t.states.unavailableBody}</p>
+        )
+      }
+    </Panel>
+    {/* E97b: a quiet block under the profile, set apart by one rule. */}
+    <section aria-labelledby="delete-account-title" class="border-border mt-10 flex flex-col items-start gap-2 border-t pt-5">
+      <h3 id="delete-account-title" class="text-sm font-semibold">{t.accountDeletion.title}</h3>
+      <p class="text-fg-muted text-[0.8125rem]">{t.accountDeletion.body}</p>
+      <DeleteAccount
+        client:only="react"
+        contact={contact}
+        copy={{ accountDeletion: t.accountDeletion, common: t.common, errors: t.errors }}
+      />
+    </section>
+  </SettingsShell>
+</App>

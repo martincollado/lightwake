@@ -494,7 +494,7 @@ export default function NotificationBell({
       </div>
       <footer className="border-border flex flex-wrap items-center justify-between gap-x-2 border-t px-3 py-2">
         <Button asChild variant="ghost" size="sm">
-          <a href="/ajustes/notificaciones">
+          <a href="/cuenta/notificaciones">
             <Settings aria-hidden="true" />
             {copy.bell.settings}
           </a>

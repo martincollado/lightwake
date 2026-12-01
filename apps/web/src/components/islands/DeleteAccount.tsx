@@ -21,11 +21,18 @@ import {
   DialogDescription,
   DialogTitle,
 } from '../ui/dialog.tsx';
-import { Input, Label } from '../ui/input.tsx';
+import { Input } from '../ui/input.tsx';
 
 export type DeleteAccountCopy = Pick<Messages, 'accountDeletion' | 'common' | 'errors'>;
 
-export default function DeleteAccount({ copy }: { copy: DeleteAccountCopy }) {
+export default function DeleteAccount({
+  copy,
+  contact = null,
+}: {
+  copy: DeleteAccountCopy;
+  /** The operator's address (CONTACT_EMAIL), offered when something stands in the way. */
+  contact?: string | null;
+}) {
   const t = copy.accountDeletion;
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<DeletionPreview | null>(null);
@@ -139,6 +146,11 @@ export default function DeleteAccount({ copy }: { copy: DeleteAccountCopy }) {
               })}
             </ul>
           )}
+          {blocked && contact && (
+            <p className="text-fg-muted mt-4 text-sm break-words">
+              {fmt(t.contact, { email: contact })}
+            </p>
+          )}
           {preview && !blocked && (
             <form
               className="mt-4 grid gap-3 text-sm"
@@ -162,9 +174,12 @@ export default function DeleteAccount({ copy }: { copy: DeleteAccountCopy }) {
               {preview.leaves.length > 0 && <p className="text-fg-muted">{t.stays}</p>}
               <p className="text-fg-muted">{t.retention}</p>
               <div>
-                <Label htmlFor="delete-account-email" className="normal-case break-all">
+                <label
+                  htmlFor="delete-account-email"
+                  className="text-fg block pb-1.5 text-[0.8125rem] break-words"
+                >
                   {fmt(t.confirmLabel, { email: preview.email })}
-                </Label>
+                </label>
                 <Input
                   id="delete-account-email"
                   type="email"
@@ -176,7 +191,8 @@ export default function DeleteAccount({ copy }: { copy: DeleteAccountCopy }) {
                   onChange={(event) => setTyped(event.target.value)}
                 />
               </div>
-              <div className="mt-2 flex flex-wrap justify-end gap-2">
+              {/* M97d: on a phone the two are stacked, the destructive one on top. */}
+              <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <DialogClose asChild>
                   <Button type="button" variant="ghost" disabled={busy}>
                     {copy.common.cancel}

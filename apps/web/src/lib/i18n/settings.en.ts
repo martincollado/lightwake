@@ -5,10 +5,10 @@ import type { settingsEs } from './settings.es.ts';
 export const settingsEn: typeof settingsEs = {
   title: 'Settings',
   breadcrumb: 'Settings',
-  intro: 'How this workspace works: the shoot data, artificial intelligence and who gets in.',
+  intro: 'How this workspace works: the shoot, artificial intelligence and the team.',
   sections: 'Sections',
   back: 'Back to Settings',
-  groups: { shoot: 'Shoot', ai: 'Assistant and AI', access: 'Access' },
+  groups: { shoot: 'Shoot', ai: 'AI and team' },
   hub: {
     lists: { one: '{n} list', other: '{n} lists' },
     sunDefault: 'Default bands',
@@ -32,7 +32,7 @@ export const settingsEn: typeof settingsEs = {
   saveFailed: 'Could not save.',
   team: {
     title: 'Team and access',
-    body: 'Members, invitations, sign-in, language and theme.',
+    body: 'Members, teams, invitations and sign-in.',
     open: 'Open team and access',
   },
   nav: {
@@ -40,7 +40,7 @@ export const settingsEn: typeof settingsEs = {
     sun: 'Sun',
     tides: 'Tides',
     assistant: 'Assistant',
-    keys: 'AI keys',
+    keys: 'Integrations',
     spend: 'Spend',
     tokens: 'MCP tokens',
   },
@@ -56,8 +56,17 @@ export const settingsEn: typeof settingsEs = {
     removeRow: 'Remove the line “{text}”',
     addLine: 'Add a line',
     save: 'Save lists',
-    applyTitle: 'Apply to a project that already exists',
-    applyBody: 'Adds the lines the project is missing. It never duplicates the ones it has.',
+    applyTitle: 'Apply the template to a project that already exists',
+    applyBody:
+      'Adds the lines from the saved template that the chosen project is missing. It does not duplicate the ones it already has.',
+    applyHint: 'The template is applied as it is saved, not the changes on screen.',
+    unsaved: 'You have unsaved changes in the lists.',
+    applyUnsaved: 'Save your changes to apply the template.',
+    empty: {
+      before_leaving: 'Batteries, cards, ND filters…',
+      sounds: 'Site ambience, room tone, voices…',
+      permits: 'Drone, public space, private property…',
+    },
     project: 'Project',
     chooseProject: 'Choose a project',
     apply: 'Apply template',
@@ -160,7 +169,7 @@ export const settingsEn: typeof settingsEs = {
     },
   },
   keys: {
-    title: 'AI keys',
+    title: 'Integrations',
     introManaged:
       'The instance manages Gemini, {via}, and it needs no key. The other providers use this workspace’s key: stored encrypted, and you only see its ending.',
     viaLitellm: 'through LiteLLM',

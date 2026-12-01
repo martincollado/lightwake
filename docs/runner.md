@@ -31,7 +31,7 @@ Resolve open, with external scripting enabled.
 
 ## 2. Connect the Mac (once)
 
-1. In the web app, open **Ajustes > Tokens** and create a token (for example "Mac"). Copy it: it is shown once.
+1. In the web app, open **Cuenta > Tokens del MCP** and create a token (for example "Mac"). Copy it: it is shown once.
 2. Run, with your host:
 
    ```sh
@@ -48,7 +48,7 @@ Resolve open, with external scripting enabled.
 
 The token is never a command-line flag (it would land in your shell history and in `ps`). For a
 non-interactive run, set `LIGHTWAKE_TOKEN` for that one command. `lightwake-local logout` forgets the
-saved connection; revoke the token in Ajustes > Tokens to cut access from the server side.
+saved connection; revoke the token in Cuenta > Tokens del MCP to cut access from the server side.
 
 What the token can do: it acts with **your role**, but the API accepts it only on `/v1/runner/*` (the
 runner's own endpoints) and on the read-only download of an asset. It cannot reach the rest of the API
@@ -112,7 +112,7 @@ from Finder onto the Terminal window**: its path is pasted for you (quoted if it
 
 ## Troubleshooting
 
-- `error: the server did not accept that token`: create a new one in Ajustes > Tokens and paste it whole
+- `error: the server did not accept that token`: create a new one in Cuenta > Tokens del MCP and paste it whole
   (it starts with `rdj_`).
 - `not connected`: run `login` first.
 - uv cannot find Python 3.15: run the command again with network access, uv downloads it; or

@@ -1018,7 +1018,7 @@ La ruta de la API `PUT /v1/proyectos/{id}/planos` y la herramienta del MCP `upse
 
 **Claude → MCP**: servidor OAuth propio del MCP con JWT HS256 y roles `lightwake:read`, `lightwake:write` y `lightwake:admin`, como en el proyecto anterior. Para agentes y para Claude Code en local, `MCP_API_KEY`.
 
-**Runner local → API**: el token personal de Ajustes → Tokens, guardado por `lightwake-local login` (modo 600). En la API solo vale para `/v1/runner/*` y la lectura de `GET /v1/assets/<id>`; en cualquier otra ruta da 403. El runner se instala con `uvx` desde el índice que sirve la propia instancia en `/runner/simple/` (ver `docs/runner.md`).
+**Runner local → API**: el token personal de Cuenta → Tokens del MCP, guardado por `lightwake-local login` (modo 600). En la API solo vale para `/v1/runner/*` y la lectura de `GET /v1/assets/<id>`; en cualquier otra ruta da 403. El runner se instala con `uvx` desde el índice que sirve la propia instancia en `/runner/simple/` (ver `docs/runner.md`).
 
 ---
 
@@ -1218,7 +1218,7 @@ Es lo que hay que diseñar en `design/lightwake.pen` antes de escribir código (
 | E17 | Exportar: animatic para DaVinci | Preparar el paquete, estado del runner local (conectado o no, SSD montado o no), pasos 1 a 9 del §9.2 con su resultado e informe de mezcla | sin runner, en curso, terminado, fallo en un paso | 4 |
 | E18 | Gasto | Generaciones con coste estimado y real, pendientes de aprobar y tope mensual | dentro del tope, superado | 5 |
 | E19 | Instantáneas | Historial con etiqueta y origen (web o MCP), y restaurar con confirmación | — | 3 |
-| E20 | Ajustes | Listas plantilla (antes de salir), umbrales de sol, fuente de mareas, tope de gasto y tokens del MCP | — | 3 |
+| E20 | Ajustes | Listas plantilla (antes de salir), umbrales de sol, fuente de mareas, tope de gasto y tokens del MCP (estos, ahora en Cuenta) | — | 3 |
 | E21 | Asistente (ADR-025) | En todas las pantallas: insignia con el especialista de la etapa y su estado, avisos anclados a planos, sitios y bloques, y panel bajo demanda (tecla `A`) con hallazgos con fuente, tarjetas que se aceptan una a una, conversación y progreso en vivo | activo, sin clave, tope, respuesta retenida | 2 |
 | E22 | Lienzo: el proyecto entero | Zoom semántico: los 34 planos en bloques de color por estado, por partes, con voz, sitios y vistas vivas. Minimapa y saltar a una parte | lejos, media distancia | 2 |
 | E23 | Lienzo: pide al lienzo | Barra con su contexto (la selección), propuesta con nodos fantasma, el porqué con su criterio de director, y aceptar o descartar | pidiendo, propuesta, aceptada | 2 |
@@ -1272,9 +1272,12 @@ Es lo que hay que diseñar en `design/lightwake.pen` antes de escribir código (
 /p/:slug/sonido            [vídeo] Voz, música, cues y tramos sobre la línea de tiempo
 /p/:slug/exportar          Guía de rodaje y paquete para Resolve
 /p/:slug/gasto             Generaciones, coste estimado y real
-/ajustes                   Pestañas en tres grupos (E90): Rodaje (listas plantilla, sol, mareas), Asistente e IA (asistente, claves de IA, gasto), Acceso (tokens del MCP) con ?s=; en el móvil, el índice
-/ajustes/notificaciones    Qué te avisa y por dónde (E78d)
-/ajustes/equipo            Personas, equipos, invitaciones, acceso y SSO, idioma y tema (E27)
+/ajustes                   Pestañas en dos grupos (E90): Rodaje (listas plantilla, sol, mareas) e IA y equipo (asistente, claves de IA, gasto) con ?s=; en el móvil, el índice
+/ajustes/equipo            Personas, equipos, invitaciones, acceso y SSO (E27)
+/cuenta                    Lo personal: perfil (?s=perfil; a secas es el índice en el móvil), con cómo pedir el borrado de la cuenta
+/cuenta/preferencias       Idioma y tema
+/cuenta/notificaciones     Qué te avisa y por dónde (E78d); /ajustes/notificaciones redirige aquí
+/cuenta/mcp                Tokens del MCP de la persona; /ajustes?s=tokens redirige aquí
 /referencias               Biblioteca y buscador de referencias, con su autor, su licencia, el proyecto y el plano (E28, E91)
 /material                  Inventario de equipo (ADR-031), con /material/kits, /material/papeles y /material/:id
 ```

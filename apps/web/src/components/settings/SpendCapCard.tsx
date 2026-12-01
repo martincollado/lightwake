@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Side card of Claves de IA (E90a): this month's spend against the cap, and the way to change it
+// Side card of Integraciones (E90a): this month's spend against the cap, and the way to change it
 // (the cap itself lives in Gasto). Static: rendered by the page, no island.
 import { Lock, SlidersHorizontal, Wallet } from 'lucide-react';
 import type { FormatLocale } from '../../lib/format.ts';
@@ -40,7 +40,7 @@ export function SpendCapCard({
   );
 }
 
-/** Side card of Claves de IA: how keys are stored and what never starts without a yes. */
+/** Side card of Integraciones: how keys are stored and what never starts without a yes. */
 export function KeysStoreCard({
   title,
   body,

@@ -5,11 +5,10 @@
 export const settingsEs = {
   title: 'Ajustes',
   breadcrumb: 'Ajustes',
-  intro:
-    'Cómo trabaja este espacio: los datos del rodaje, la inteligencia artificial y quién entra.',
+  intro: 'Cómo trabaja este espacio: el rodaje, la inteligencia artificial y el equipo.',
   sections: 'Secciones',
   back: 'Volver a Ajustes',
-  groups: { shoot: 'Rodaje', ai: 'Asistente e IA', access: 'Acceso' },
+  groups: { shoot: 'Rodaje', ai: 'IA y equipo' },
   hub: {
     lists: { one: '{n} lista', other: '{n} listas' },
     sunDefault: 'Franjas por defecto',
@@ -33,7 +32,7 @@ export const settingsEs = {
   saveFailed: 'No se pudo guardar.',
   team: {
     title: 'Equipo y acceso',
-    body: 'Miembros, invitaciones, inicio de sesión, idioma y tema.',
+    body: 'Miembros, equipos, invitaciones e inicio de sesión.',
     open: 'Abrir equipo y acceso',
   },
   nav: {
@@ -41,7 +40,7 @@ export const settingsEs = {
     sun: 'Sol',
     tides: 'Mareas',
     assistant: 'Asistente',
-    keys: 'Claves de IA',
+    keys: 'Integraciones',
     spend: 'Gasto',
     tokens: 'Tokens del MCP',
   },
@@ -57,8 +56,17 @@ export const settingsEs = {
     removeRow: 'Quitar la línea «{text}»',
     addLine: 'Añadir una línea',
     save: 'Guardar listas',
-    applyTitle: 'Aplicar a un proyecto ya creado',
-    applyBody: 'Añade las líneas que al proyecto le faltan. No duplica las que ya tiene.',
+    applyTitle: 'Aplicar la plantilla a un proyecto ya creado',
+    applyBody:
+      'Añade al proyecto elegido las líneas de la plantilla guardada que le faltan. No duplica las que ya tiene.',
+    applyHint: 'Se aplica la plantilla tal como está guardada, no los cambios en pantalla.',
+    unsaved: 'Tienes cambios sin guardar en las listas.',
+    applyUnsaved: 'Guarda los cambios para poder aplicar la plantilla.',
+    empty: {
+      before_leaving: 'Baterías, tarjetas, filtros ND…',
+      sounds: 'Ambiente del sitio, room tone, voces…',
+      permits: 'Dron, espacio público, propiedad privada…',
+    },
     project: 'Proyecto',
     chooseProject: 'Elige un proyecto',
     apply: 'Aplicar plantilla',
@@ -161,7 +169,7 @@ export const settingsEs = {
     },
   },
   keys: {
-    title: 'Claves de IA',
+    title: 'Integraciones',
     introManaged:
       'Gemini lo gestiona la instancia, {via}, y no necesita clave. El resto de proveedores usan la clave de este espacio: se guarda cifrada y solo ves su final.',
     viaLitellm: 'vía LiteLLM',

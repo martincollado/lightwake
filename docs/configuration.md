@@ -64,7 +64,7 @@ Configure only the providers you want. A provider with empty variables is disabl
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth client. Redirect URI: `$BETTER_AUTH_URL/api/auth/callback/google`. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub OAuth app. Redirect URI: `$BETTER_AUTH_URL/api/auth/callback/github`. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Generic OpenID Connect (Keycloak, Authentik, Okta, Entra ID). `OIDC_ISSUER` is the issuer URL that serves `/.well-known/openid-configuration`. |
-| `SMTP_URL`, `SMTP_FROM` | Optional, **one mail configuration per instance**, read by `web`, `api`, `mcp` and `worker`. `SMTP_URL` (for example `smtps://user:pass@smtp.example.com:465`; `smtp://host:587` upgrades with STARTTLS when the server offers it; `smtp://host:1025` for a local catcher) enables magic-link sign-in **and** collaboration email (notifications for people who turned them on, and invitations). `SMTP_FROM` is the sender address. Empty `SMTP_URL` = no email at all: nothing is queued, the switches in Ajustes → Notificaciones stay off, invitations only show their link. The URL carries the password: keep it in a Secret or `.env`, never in a ConfigMap or on a command line (percent-encode special characters in the user and password). Credentials are never sent without TLS unless the host is `localhost`. See `docs/self-hosting.md` § Email. |
+| `SMTP_URL`, `SMTP_FROM` | Optional, **one mail configuration per instance**, read by `web`, `api`, `mcp` and `worker`. `SMTP_URL` (for example `smtps://user:pass@smtp.example.com:465`; `smtp://host:587` upgrades with STARTTLS when the server offers it; `smtp://host:1025` for a local catcher) enables magic-link sign-in **and** collaboration email (notifications for people who turned them on, and invitations). `SMTP_FROM` is the sender address. Empty `SMTP_URL` = no email at all: nothing is queued, the switches in Cuenta → Notificaciones stay off, invitations only show their link. The URL carries the password: keep it in a Secret or `.env`, never in a ConfigMap or on a command line (percent-encode special characters in the user and password). Credentials are never sent without TLS unless the host is `localhost`. See `docs/self-hosting.md` § Email. |
 
 ### Editions and extensions
 
@@ -83,6 +83,7 @@ from a directory you mount.
 | Variable | Used by | Description |
 | --- | --- | --- |
 | `LEGAL_DIR` | web | Absolute path of a directory with the documents, as seen by the web container. Empty or unset = no legal pages and no links (every `/legal/*` is a 404). Read on each request, so changing a file needs no restart. |
+| `CONTACT_EMAIL` | web | Address people write to about their account, shown by the account deletion dialog (Account › Profile) when something stands in the way. Unset = no address is shown. |
 
 Files are `<LEGAL_DIR>/<doc>.<locale>.md`: `doc` in lowercase letters and digits with single
 hyphens (`terminos`, `privacidad`, `cookies`, `aviso-legal`) and `locale` `es` or `en`. The page

@@ -71,6 +71,8 @@ interface Props {
   inProjects: boolean;
   /** Whether that row is the current page (the projects list itself). */
   projectsActive: boolean;
+  /** Whether the current page is the person's Cuenta (the user row is current). */
+  accountActive?: boolean;
   /** The open or remembered project; null when the person has none yet. */
   project: SidebarProject | null;
   showSignOut: boolean;
@@ -126,6 +128,7 @@ function Rail({
   active,
   inProjects,
   projectsActive,
+  accountActive = false,
   project,
   showSignOut,
   user,
@@ -278,7 +281,7 @@ function Rail({
       {showSignOut && user ? (
         <SidebarFooter>
           <SidebarMenu>
-            <UserMenu user={user} copy={copy} />
+            <UserMenu user={user} copy={copy} active={accountActive} />
           </SidebarMenu>
         </SidebarFooter>
       ) : null}
