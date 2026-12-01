@@ -47,6 +47,7 @@ from lightwake_domain.enums import Orientation, Role
 from lightwake_domain.errors import ValidationError
 from lightwake_domain.persistence.models import AssistantUsage, Generation
 from lightwake_domain.schemas import BRIEF_LIST_MAX, BRIEF_TEXT_MAX
+from lightwake_domain.services import entitlements
 from lightwake_domain.services import spend as spend_svc
 from lightwake_domain.services.common import audit, get_project
 
@@ -453,11 +454,24 @@ async def organize(
             digest,
             day,
             now,
+            runtime.managed_providers,
             failed=type(exc).__name__,
         )
         raise
     cost = await _record(
-        factory, actor, project_id, slug, model, label, price, tally, digest, day, now, failed=None
+        factory,
+        actor,
+        project_id,
+        slug,
+        model,
+        label,
+        price,
+        tally,
+        digest,
+        day,
+        now,
+        runtime.managed_providers,
+        failed=None,
     )
     return {
         "fields": draft.fields(),
@@ -495,6 +509,7 @@ async def _record(
     digest: str,
     day: date,
     now: datetime,
+    managed: frozenset[str],
     *,
     failed: str | None,
 ) -> Decimal | None:
@@ -515,23 +530,36 @@ async def _record(
                 )
                 .values(cost=AssistantUsage.cost + cost)
             )
-            session.add(
-                Generation(
-                    workspace_id=actor.workspace_id,
-                    project_id=project_id,
-                    provider=getattr(model, "name", "fake"),
-                    model=label,
-                    kind=service.SPEND_KIND,
-                    target={"specialist": spec.id.value, "task": TASK},
-                    params={"prompt_sha256": digest},
-                    trace_id=tally.trace_id or None,
-                    estimated_cost=cost,
-                    actual_cost=cost,
-                    cost_unit="USD",
-                    status="completed",
-                    approved_at=now,
-                    approved_by=f"{actor.via}:{actor.user_id}",
-                )
+            generation = Generation(
+                workspace_id=actor.workspace_id,
+                project_id=project_id,
+                provider=getattr(model, "name", "fake"),
+                model=label,
+                kind=service.SPEND_KIND,
+                target={"specialist": spec.id.value, "task": TASK},
+                params={"prompt_sha256": digest},
+                trace_id=tally.trace_id or None,
+                estimated_cost=cost,
+                actual_cost=cost,
+                cost_unit="USD",
+                status="completed",
+                approved_at=now,
+                approved_by=f"{actor.via}:{actor.user_id}",
+            )
+            session.add(generation)
+            await session.flush()
+            await entitlements.meter_settled_usage(
+                workspace_id=actor.workspace_id,
+                generation_id=generation.id,
+                provider=generation.provider,
+                model=label,
+                kind=service.SPEND_KIND,
+                cost=cost,
+                cost_unit="USD",
+                input_tokens=tally.input_tokens,
+                output_tokens=tally.output_tokens,
+                actor=generation.approved_by or "",
+                managed=managed,
             )
         audit(
             session,

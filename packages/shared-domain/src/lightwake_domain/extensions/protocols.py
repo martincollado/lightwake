@@ -14,7 +14,7 @@ Contract for every implementation (Community here; `ee/` and `lightwake-cloud` e
   Only additions are ever refused; what a workspace already has is never removed or blocked.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -62,6 +62,15 @@ UNLIMITED = Limit()
 PERMITTED = Capability()
 
 
+@dataclass(frozen=True)
+class DeletionBlocker:
+    """Why an account cannot be deleted yet. `code` is stable (the web words it); `workspace_id`
+    names the workspace in the way, or is None when the reason is not about one."""
+
+    code: str
+    workspace_id: uuid.UUID | None = None
+
+
 @runtime_checkable
 class Edition(Protocol):
     """Which edition runs and its static limits."""
@@ -99,6 +108,19 @@ class Entitlements(Protocol):
 
     async def allows(self, workspace_id: uuid.UUID, feature: str) -> bool:
         """Whether the workspace may use the `ee`/plan feature `feature`."""
+        ...
+
+    async def account_deletion_blockers(
+        self, session: AsyncSession, user_id: str, owned_workspace_ids: Sequence[uuid.UUID]
+    ) -> Sequence[DeletionBlocker]:
+        """What the edition needs settled before `user_id` deletes their account: Cloud answers a
+        workspace they own whose subscription would keep billing. `owned_workspace_ids` is EVERY
+        workspace they own: those that would be deleted and also the co-owned ones they would only
+        leave, because the one leaving may be who pays and the base cannot know. `session` is the
+        OWNER-role one of the deletion (no workspace scope: filter by id); read only. The one
+        question that is NOT answered "allowed" for a plugin that lacks it: the base then refuses
+        the deletion (`billing_unchecked`), because guessing could leave somebody paying for
+        nothing. The class registered must define it itself: an inherited one does not count."""
         ...
 
     # -- ADR-046. An older plugin may lack these three: the base then treats the answer as
@@ -187,6 +209,18 @@ class AIUsage:
     origin: Origin
     provider: str
     kind: str
+    #: The cost is already incurred (an assistant turn is metered once the model has answered, so
+    #: `estimated_cost` is the real one). The metering must record it, not gate it: a refusal
+    #: cannot undo a spent turn, so the base logs it and keeps the answer. Cloud may take the
+    #: balance below zero and refuse the NEXT paid action instead.
+    settled: bool = False
+    #: Measured usage, for the metering's own ledger. All optional; a charge that is only an
+    #: estimate (an approval) leaves them empty.
+    model: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    #: Who asked, as `<via>:<user id>` (the same text as `generations.approved_by`).
+    actor: str | None = None
 
 
 @dataclass(frozen=True)

@@ -78,7 +78,7 @@ from lightwake_domain.persistence.models import (
     Workspace,
 )
 from lightwake_domain.schemas import ChangeIn, ProposalIn
-from lightwake_domain.services import generations, proposals
+from lightwake_domain.services import entitlements, generations, proposals
 from lightwake_domain.services import spend as spend_svc
 from lightwake_domain.services.common import audit, get_project
 from lightwake_domain.services.tides import TideSource
@@ -1288,23 +1288,37 @@ async def _store_message(
         )
         # a completed row so the call shows in monthly spend and in the cap check of approvals
         now = runtime.clock()
-        session.add(
-            Generation(
-                workspace_id=actor.workspace_id,
-                project_id=prep.project_id,
-                provider=prep.model.name,
-                model=msg.model,
-                kind=SPEND_KIND,
-                target={"specialist": spec.id.value, "thread": str(prep.thread_id)},
-                params={"prompt_sha256": sha},
-                trace_id=prep.request.tally.trace_id or None,
-                estimated_cost=cost,
-                actual_cost=cost,
-                cost_unit="USD",
-                status="completed",
-                approved_at=now,
-                approved_by=f"{actor.via}:{actor.user_id}",
-            )
+        generation = Generation(
+            workspace_id=actor.workspace_id,
+            project_id=prep.project_id,
+            provider=prep.model.name,
+            model=msg.model,
+            kind=SPEND_KIND,
+            target={"specialist": spec.id.value, "thread": str(prep.thread_id)},
+            params={"prompt_sha256": sha},
+            trace_id=prep.request.tally.trace_id or None,
+            estimated_cost=cost,
+            actual_cost=cost,
+            cost_unit="USD",
+            status="completed",
+            approved_at=now,
+            approved_by=f"{actor.via}:{actor.user_id}",
+        )
+        session.add(generation)
+        await session.flush()
+        # the row the spend panel sums is what the metering is told: once per turn, all rounds
+        await entitlements.meter_settled_usage(
+            workspace_id=actor.workspace_id,
+            generation_id=generation.id,
+            provider=generation.provider,
+            model=generation.model,
+            kind=SPEND_KIND,
+            cost=cost,
+            cost_unit="USD",
+            input_tokens=reply.input_tokens,
+            output_tokens=reply.output_tokens,
+            actor=generation.approved_by or "",
+            managed=runtime.managed_providers,
         )
     thread = await session.get(AssistantThread, prep.thread_id)
     if thread is not None:

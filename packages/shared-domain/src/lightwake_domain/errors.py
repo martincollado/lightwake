@@ -65,6 +65,23 @@ class WorkspaceLimitError(ConflictError):
     code = "workspace_limit"
 
 
+class ConfirmationMismatchError(ValidationError):
+    """What the person typed to confirm an irreversible action is not what was asked."""
+
+    code = "confirmation_mismatch"
+
+
+class AccountDeletionBlockedError(ConflictError):
+    """Something must be settled before the account can be deleted. `blockers` is real JSON for
+    the web: `{code, workspace_id, workspace_name}` each."""
+
+    code = "account_deletion_blocked"
+
+    def __init__(self, message: str, blockers: list[dict[str, str | None]]) -> None:
+        super().__init__(message)
+        self.blockers = blockers
+
+
 class EntitlementDeniedError(DomainError):
     """The edition or plan does not allow this (HTTP 402; ADR-046). `code` is stable and
     chosen by the check: `project_limit`, `storage_limit`, `feature_unavailable`,

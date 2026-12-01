@@ -12,10 +12,12 @@ Rules that hold for every check below:
   limit after a downgrade.
 - An older plugin without one of the newer `Entitlements` methods is answered as unlimited /
   allowed, here and nowhere else, so extending the contract never breaks an installed edition.
+  One exception, on purpose: `account_deletion_blockers` fails closed (deletion is irreversible
+  and a subscription left behind would keep billing). Not even an inherited answer counts.
 - Usage is counted as the app role inside the caller's workspace scope (RLS), never by a plugin.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from decimal import Decimal
 import uuid
 
@@ -32,6 +34,7 @@ from lightwake_domain.extensions.protocols import (
     UNLIMITED,
     AIUsage,
     Capability,
+    DeletionBlocker,
     Limit,
 )
 from lightwake_domain.integrations import REGISTRY, Origin
@@ -119,6 +122,20 @@ async def require_capability(workspace_id: uuid.UUID, capability: str) -> None:
         )
 
 
+async def account_deletion_blockers(
+    session: AsyncSession, user_id: str, owned_workspace_ids: Sequence[uuid.UUID]
+) -> list[DeletionBlocker]:
+    """What the edition needs settled before this account goes. A plugin without the question is
+    NOT taken as "nothing": the deletion is refused (`billing_unchecked`). Nor is one that only
+    inherits it: Community and `ee/` answer "nothing is billed", which a billing edition built on
+    them must not take over by accident, so the class registered has to define the method."""
+    asked = get_extensions().entitlements
+    if "account_deletion_blockers" not in vars(type(asked)):
+        _log.error("account_deletion_hook_missing", edition=get_extensions().edition.name)
+        return [DeletionBlocker("billing_unchecked")]
+    return list(await asked.account_deletion_blockers(session, user_id, owned_workspace_ids))
+
+
 # -- AI usage (the metering point) ---------------------------------------------------------------
 
 
@@ -186,4 +203,57 @@ async def refund_generation(
             raise
         _log.exception(
             "ai_refund_failed", workspace_id=str(workspace_id), generation_id=str(generation_id)
+        )
+
+
+async def meter_settled_usage(
+    *,
+    workspace_id: uuid.UUID,
+    generation_id: uuid.UUID,
+    provider: str,
+    model: str | None,
+    kind: str,
+    cost: Decimal,
+    cost_unit: str,
+    input_tokens: int,
+    output_tokens: int,
+    actor: str,
+    managed: Collection[str],
+) -> None:
+    """Reports AI that was ALREADY spent (an assistant turn: the model has answered, the tokens are
+    real) to the metering, once per `generations` row (`generation:<id>`, the reference `refund`
+    and the spend panel use). Unlike `charge_generation` it never raises: the answer exists and
+    losing it would not give the money back, so a refusal or a broken metering is logged
+    (`ai_usage_refused`, `ai_metering_failed`) and the turn stays. Idempotent for the metering."""
+    if cost <= Decimal(0):
+        return
+    origin = origin_of(provider, managed)
+    try:
+        result = await get_extensions().metering.charge(
+            AIUsage(
+                workspace_id=workspace_id,
+                reference=_reference(generation_id),
+                estimated_cost=cost,
+                cost_unit=cost_unit,
+                origin=origin,
+                provider=provider,
+                kind=kind,
+                settled=True,
+                model=model,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                actor=actor,
+            )
+        )
+    except Exception:
+        _log.exception(
+            "ai_metering_failed", workspace_id=str(workspace_id), generation_id=str(generation_id)
+        )
+        return
+    if not result.allowed and origin is Origin.INSTANCE:
+        _log.warning(
+            "ai_usage_refused",
+            workspace_id=str(workspace_id),
+            generation_id=str(generation_id),
+            code=result.code,
         )
