@@ -15,8 +15,8 @@ export const accountEn: typeof accountEs = {
     body: 'Your name and email come from your Google account. They are not edited here.',
     name: 'Name',
     email: 'Email',
-    photo: 'Photo',
-    noPhoto: 'No photo: your initials are shown.',
+    roleInWorkspace: '{role} of the workspace {workspace}',
+    fromGoogle: 'They come from your Google account',
   },
   preferences: {
     title: 'Preferences',
@@ -32,7 +32,6 @@ export const accountEn: typeof accountEs = {
     body: 'Soon you will be able to delete your account from here. Until then, write to {email} from your account email and we will handle it.',
     bodyNoContact:
       'Soon you will be able to delete your account from here. Until then, ask whoever runs this instance, from your account email.',
-    link: 'Read the privacy policy',
   },
   billing: {
     title: 'Plan and billing',
