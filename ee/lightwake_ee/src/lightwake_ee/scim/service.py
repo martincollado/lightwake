@@ -159,6 +159,9 @@ async def _revoke_access(session: AsyncSession, actor: Actor, row: ScimUser) -> 
     """Takes the person out under the app's own invariants. An owner is demoted first (which
     refuses the last owner), exactly what the owner would have to do in the product."""
     ws = actor.workspace_id
+    # demote and remove under the same membership lock `set_role` takes, so a co-owner's deletion or
+    # demotion cannot slip between the last-owner check and the removal
+    await workspaces.lock_memberships(session)
     member = await _member(session, ws, row.user_name)
     if member is not None:
         try:

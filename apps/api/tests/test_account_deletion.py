@@ -37,6 +37,7 @@ from lightwake_domain.persistence.models import (
     Member,
     Notification,
     Project,
+    ScimUser,
     StoragePurge,
     Workspace,
 )
@@ -175,6 +176,8 @@ async def _private_rows(db, ws, name: str) -> None:
         expires_at=datetime.now(UTC) + timedelta(days=1),
     )
     db.add(invitation)
+    # the identity provider's copy of the person (Enterprise SCIM): email, display name
+    db.add(ScimUser(workspace_id=ws, user_name=email.lower(), display_name=name, active=True))
     await db.flush()
     db.add(
         Job(
@@ -439,6 +442,7 @@ async def test_a_workspace_of_one_goes_and_nothing_of_the_person_stays(client, d
         "capture_receipts": 1,
         "mcp_tokens": 1,
         "invitations": 1,
+        "scim_users": 1,
         "notifications": 1,
         "jobs": 2,
     }

@@ -12,6 +12,7 @@ from lightwake_domain.services import accounts
 PERSON = re.compile(
     r"(^|_)(user|userId|email|actor|member|recipient|author|mentions)(_id)?$|_by$"
     r"|(author|_by)_name$"  # a person's name kept as text
+    r"|(^|_)(user|display|given|family)_name$"  # the identity provider's copy (scim_users)
 )
 #: columns the pattern finds that are not about a person with an account
 NOT_AN_ACCOUNT = {
