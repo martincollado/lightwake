@@ -18,6 +18,9 @@ export interface LoginLabels {
   linkSent: string;
   failed: string;
   notAllowed: string;
+  /** Error box labels, already formatted ("Status · Email not allowed"). */
+  failedLabel: string;
+  notAllowedLabel: string;
 }
 
 // lucide v1 ships no brand icons: the GitHub mark (Octicons "mark-github", MIT) inline, sized like them.
@@ -30,9 +33,13 @@ function GithubMark(props: React.ComponentProps<'svg'>) {
 }
 
 // The primary button is as wide as its content (E1), not the whole column.
+// Every size is a design pixel times --k (the viewport width / 1440, set by the sign-in page): E1 at
+// 1440, E1g at 2560, E1h at 3840. Without the variable (tests, other pages) --k falls back to 1px.
 const primaryClass =
-  'h-auto w-fit self-start px-[20px] py-[12px] text-[15px] leading-[19px] [&_svg:not([class*=size-])]:size-[16px]';
-const secondaryClass = 'h-12 justify-start text-[15px]';
+  'h-[calc(44*var(--k,1px))] w-fit self-start gap-[calc(8*var(--k,1px))] rounded-[calc(6*var(--k,1px))] px-[calc(20*var(--k,1px))] py-0 text-[length:calc(15*var(--k,1px))] [&_svg:not([class*=size-])]:size-[calc(16*var(--k,1px))]';
+const secondaryClass =
+  'h-[calc(40*var(--k,1px))] justify-start gap-[calc(8*var(--k,1px))] rounded-[calc(6*var(--k,1px))] px-[calc(16*var(--k,1px))] text-[length:calc(14*var(--k,1px))] [&_svg:not([class*=size-])]:size-[calc(16*var(--k,1px))]';
+const fieldClass = 'h-[calc(44*var(--k,1px))] text-[length:calc(14*var(--k,1px))]';
 
 export interface LoginProvider {
   id: 'google' | 'github' | 'oidc' | 'magic_link';
@@ -61,7 +68,11 @@ export default function LoginPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [showEmail, setShowEmail] = useState(false);
   const [email, setEmail] = useState('');
-  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [message, setMessage] = useState<{
+    tone: 'ok' | 'error';
+    text: string;
+    label?: string;
+  } | null>(null);
 
   async function run(id: string, action: () => Promise<{ error?: unknown } | undefined>) {
     setBusy(id);
@@ -69,11 +80,11 @@ export default function LoginPanel({
     try {
       const result = await action();
       if (result && 'error' in result && result.error) {
-        setMessage({ tone: 'error', text: labels.failed });
+        setMessage({ tone: 'error', text: labels.failed, label: labels.failedLabel });
         setBusy(null);
       }
     } catch {
-      setMessage({ tone: 'error', text: labels.failed });
+      setMessage({ tone: 'error', text: labels.failed, label: labels.failedLabel });
       setBusy(null);
     }
   }
@@ -110,6 +121,7 @@ export default function LoginPanel({
             setMessage({
               tone: 'error',
               text: key === 'not_allowed' ? labels.notAllowed : labels.failed,
+              label: key === 'not_allowed' ? labels.notAllowedLabel : labels.failedLabel,
             }),
         }),
       )
@@ -122,12 +134,21 @@ export default function LoginPanel({
     return () => {
       cancelled = true;
     };
-  }, [offersGoogle, googleClientId, locale, callbackURL, labels.notAllowed, labels.failed]);
+  }, [
+    offersGoogle,
+    googleClientId,
+    locale,
+    callbackURL,
+    labels.notAllowed,
+    labels.failed,
+    labels.notAllowedLabel,
+    labels.failedLabel,
+  ]);
 
   const nodes = providers.map((provider) => {
     if (provider.id === 'magic_link') {
       return (
-        <div key={provider.id} className="flex flex-col gap-3">
+        <div key={provider.id} className="flex flex-col gap-[calc(12*var(--k,1px))]">
           <Button
             type="button"
             variant={primaryId === provider.id ? 'default' : 'outline'}
@@ -140,7 +161,7 @@ export default function LoginPanel({
           </Button>
           {showEmail && (
             <form
-              className="flex flex-col gap-3"
+              className="flex flex-col gap-[calc(12*var(--k,1px))]"
               onSubmit={(event) => {
                 event.preventDefault();
                 run('magic_link', async () => {
@@ -160,17 +181,13 @@ export default function LoginPanel({
                   type="email"
                   required
                   autoComplete="email"
-                  className="h-12 text-[0.9375rem]"
+                  className={fieldClass}
                   placeholder={labels.emailPlaceholder}
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                 />
               </div>
-              <Button
-                type="submit"
-                className="h-12 text-[0.9375rem]"
-                disabled={busy === 'magic_link'}
-              >
+              <Button type="submit" className={fieldClass} disabled={busy === 'magic_link'}>
                 {labels.sendLink}
               </Button>
             </form>
@@ -202,7 +219,7 @@ export default function LoginPanel({
           data-testid="google-button"
           // Google's iframe is light: a dark page would give it an opaque white backdrop
           // (mismatched color-scheme), so its container declares light.
-          className={googlePainted ? 'flex min-h-11 w-full justify-start' : 'w-full'}
+          className={googlePainted ? 'flex min-h-11 w-full max-w-[400px] justify-start' : 'w-full'}
           style={{ colorScheme: 'light' }}
         />
         {!googlePainted && ownButton}
@@ -211,17 +228,30 @@ export default function LoginPanel({
   });
 
   return (
-    <div className="flex flex-col gap-[28px]">
+    <div className="flex flex-col gap-[calc(28*var(--k,1px))]">
       {nodes[0]}
-      {note && <p className="text-[12px] text-fg-muted">{note}</p>}
+      {note && <p className="text-fg-muted text-[length:calc(12*var(--k,1px))]">{note}</p>}
       {nodes.length > 1 && (
-        <div className="flex w-full max-w-[420px] flex-col gap-[10px]">{nodes.slice(1)}</div>
+        <div className="flex w-full flex-col gap-[calc(10*var(--k,1px))]">{nodes.slice(1)}</div>
       )}
-      {message && (
-        <p
-          role={message.tone === 'error' ? 'alert' : 'status'}
-          className={message.tone === 'error' ? 'text-sm text-destructive' : 'text-sm text-ok'}
+      {message?.tone === 'error' && (
+        // The same bordered box as the server-rendered error (E1): label in the error colour + message.
+        <div
+          role="alert"
+          className="border-destructive rounded-[calc(6*var(--k,1px))] border p-[calc(14*var(--k,1px))]"
         >
+          {message.label && (
+            <p className="text-destructive font-mono text-[length:calc(10*var(--k,1px))] tracking-[calc(1.5*var(--k,1px))] uppercase">
+              {message.label}
+            </p>
+          )}
+          <p className="mt-[calc(6*var(--k,1px))] text-[length:calc(13*var(--k,1px))] leading-normal">
+            {message.text}
+          </p>
+        </div>
+      )}
+      {message?.tone === 'ok' && (
+        <p role="status" className="text-ok text-[length:calc(13*var(--k,1px))]">
           {message.text}
         </p>
       )}

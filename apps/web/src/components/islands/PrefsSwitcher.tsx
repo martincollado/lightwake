@@ -203,12 +203,15 @@ export default function PrefsSwitcher({
   }
 
   const selectClass = bare
-    ? 'h-8 w-auto gap-1 border-transparent px-1.5 text-[12px] text-fg-muted [&_svg]:size-3.5'
+    ? 'h-[calc(32*var(--k,1px))] w-auto gap-1 border-transparent px-1.5 text-[length:calc(12*var(--k,1px))] text-fg-muted [&_svg]:size-[calc(14*var(--k,1px))]'
     : 'h-8 w-auto text-[0.8125rem]';
   return (
     <div className="flex flex-wrap items-center gap-4 text-sm text-fg-muted">
       <div className="flex items-center gap-2">
-        <Languages className={bare ? 'size-3.5' : 'size-4'} aria-hidden="true" />
+        <Languages
+          className={bare ? 'size-[calc(14*var(--k,1px))]' : 'size-4'}
+          aria-hidden="true"
+        />
         <Select
           className={selectClass}
           aria-label={labels.language}
@@ -224,7 +227,7 @@ export default function PrefsSwitcher({
         </Select>
       </div>
       <div className="flex items-center gap-2">
-        <SunMoon className={bare ? 'size-3.5' : 'size-4'} aria-hidden="true" />
+        <SunMoon className={bare ? 'size-[calc(14*var(--k,1px))]' : 'size-4'} aria-hidden="true" />
         <Select
           className={selectClass}
           aria-label={labels.theme}
