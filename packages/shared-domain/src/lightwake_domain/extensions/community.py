@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The Community edition (AGPL): one workspace, up to 5 editor seats, OIDC included."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 import os
 import uuid
@@ -23,6 +24,7 @@ from lightwake_domain.extensions.protocols import (
     AuditRecord,
     Capability,
     Charge,
+    DeletionBlocker,
     Edition,
     Limit,
 )
@@ -67,6 +69,11 @@ class CommunityEntitlements(UnlimitedEntitlements):
 
     async def allows(self, workspace_id: uuid.UUID, feature: str) -> bool:
         return feature in self._edition.features
+
+    async def account_deletion_blockers(
+        self, session: AsyncSession, user_id: str, owned_workspace_ids: Sequence[uuid.UUID]
+    ) -> Sequence[DeletionBlocker]:
+        return ()  # nothing is billed
 
 
 class CommunityUsageMetering:
