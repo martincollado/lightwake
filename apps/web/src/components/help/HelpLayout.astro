@@ -24,7 +24,7 @@ const h = t.help;
 const hasPrivacy = (await legalLinks(locale)).some((link) => link.doc === 'privacidad');
 const entry = user ? { href: '/', label: h.nav.openApp } : { href: '/entrar', label: h.nav.signIn };
 const linkClass =
-  'text-fg-muted hover:text-fg focus-visible:ring-accent rounded-sm text-[0.875rem] outline-none focus-visible:ring-2';
+  'flex items-center border-b-2 border-transparent text-fg-muted hover:text-fg focus-visible:ring-accent text-[0.875rem] outline-none focus-visible:ring-2 focus-visible:ring-inset';
 const buttonClass =
   'bg-primary text-primary-fg focus-visible:ring-accent inline-flex h-9 items-center gap-2 rounded-md px-3.5 text-[0.875rem] font-medium outline-none focus-visible:ring-2';
 ---
@@ -40,8 +40,8 @@ const buttonClass =
           <HelpIcon name="chevron-left" class="size-5" />
           {h.nav.help}
         </a>
-        <nav aria-label={h.nav.label} class="hidden items-center gap-6 sm:flex">
-          <a href="/ayuda" aria-current="page" class="text-fg border-accent focus-visible:ring-accent -mb-px rounded-sm border-b-2 py-[26px] text-[0.875rem] outline-none focus-visible:ring-2">{h.nav.help}</a>
+        <nav aria-label={h.nav.label} class="hidden items-stretch gap-6 self-stretch sm:flex">
+          <a href="/ayuda" aria-current="page" class="text-fg border-accent focus-visible:ring-accent flex items-center border-b-2 text-[0.875rem] outline-none focus-visible:ring-2 focus-visible:ring-inset">{h.nav.help}</a>
           {hasPrivacy && <a href="/legal/privacidad" class={linkClass}>{h.nav.privacy}</a>}
         </nav>
         <div class="ml-auto hidden sm:block">

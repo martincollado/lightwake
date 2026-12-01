@@ -21,3 +21,22 @@ export function parseTheme(value: unknown): ThemePref {
 export function serverTheme(pref: ThemePref): 'dark' | 'light' {
   return pref === 'light' ? 'light' : 'dark';
 }
+
+/** Better Auth's session cookie (`better-auth.session_token`, `__Secure-` prefixed over HTTPS). */
+export function hasSessionCookie(cookieHeader: string | null | undefined): boolean {
+  return (
+    !!cookieHeader && /(?:^|[;\s])(?:__Secure-)?better-auth\.session_token=/.test(cookieHeader)
+  );
+}
+
+/**
+ * Whether a request is worth one account lookup to learn the language: no explicit locale cookie
+ * (it always wins) and a session. Keeps anonymous requests free of any API call.
+ */
+export function wantsAccountLanguage(input: {
+  localeCookie?: string | null;
+  hasSession: boolean;
+}): boolean {
+  if (input.localeCookie === 'es' || input.localeCookie === 'en') return false;
+  return input.hasSession;
+}

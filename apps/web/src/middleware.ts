@@ -12,7 +12,13 @@ import {
   resolveRemembered,
   slugFromPath,
 } from './lib/navModel.ts';
-import { LOCALE_COOKIE, parseTheme, THEME_COOKIE } from './lib/prefs.ts';
+import {
+  hasSessionCookie,
+  LOCALE_COOKIE,
+  parseTheme,
+  THEME_COOKIE,
+  wantsAccountLanguage,
+} from './lib/prefs.ts';
 import { serverApi } from './lib/server-api.ts';
 import type { ProjectSummary } from './lib/types.ts';
 import type { WorkspaceItem } from './lib/workspaces.ts';
@@ -157,7 +163,37 @@ export const onRequest = defineMiddleware(async (context, next) => {
   };
 
   const path = url.pathname;
-  if (isPublic(path) && path !== '/entrar') return next();
+  if (isPublic(path) && path !== '/entrar') {
+    // Public pages (help, legal) skip the session gate, but a signed-in person still reads them in
+    // their account language. Only a request that carries a session cookie and no explicit locale
+    // cookie pays for the lookup; anonymous requests stay free, and a failure falls back to the
+    // browser language rather than breaking a public page.
+    if (
+      wantsAccountLanguage({
+        localeCookie: cookies.get(LOCALE_COOKIE)?.value,
+        hasSession: hasSessionCookie(request.headers.get('cookie')),
+      })
+    ) {
+      try {
+        const publicUser = await currentUser(request);
+        if (publicUser) {
+          locals.user = publicUser;
+          const account = await locals.api.me().catch(() => null);
+          if (account) {
+            locals.locale = resolveLocale({
+              cookie: cookies.get(LOCALE_COOKIE)?.value,
+              account: account.language,
+              acceptLanguage,
+            });
+            locals.t = getMessages(locals.locale);
+          }
+        }
+      } catch {
+        // Auth database down: the public page renders for an anonymous reader.
+      }
+    }
+    return next();
+  }
 
   let user: Awaited<ReturnType<typeof currentUser>>;
   try {
@@ -169,7 +205,24 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
   locals.user = user;
 
-  if (path === '/entrar') return next();
+  if (path === '/entrar') {
+    // A signed-in person who lands here is shown the page in their account language.
+    if (
+      user &&
+      wantsAccountLanguage({ localeCookie: cookies.get(LOCALE_COOKIE)?.value, hasSession: true })
+    ) {
+      const account = await locals.api.me().catch(() => null);
+      if (account) {
+        locals.locale = resolveLocale({
+          cookie: cookies.get(LOCALE_COOKIE)?.value,
+          account: account.language,
+          acceptLanguage,
+        });
+        locals.t = getMessages(locals.locale);
+      }
+    }
+    return next();
+  }
 
   if (!user) return context.redirect('/entrar');
 

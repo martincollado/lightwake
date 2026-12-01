@@ -24,7 +24,7 @@ export const helpEn: typeof helpEs = {
   },
   search: {
     label: 'Search the help',
-    placeholder: 'Search the help: sketch, capture, cap…',
+    placeholder: 'Search the help: sketch, capture, spending limit…',
     shortcutHint: 'Press / to search',
     clear: 'Clear the search',
     results: { one: '{n} result for “{query}”', other: '{n} results for “{query}”' },
