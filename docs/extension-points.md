@@ -77,6 +77,8 @@ side effects, while charging writes, must be idempotent and has a way back.
 @dataclass(frozen=True)
 class AIUsage:  workspace_id; reference: str; estimated_cost: Decimal; cost_unit: str
                 origin: Origin; provider: str; kind: str
+                settled: bool = False; model: str | None; input_tokens: int | None
+                output_tokens: int | None; actor: str | None   # the last five: see "Settled usage"
 @dataclass(frozen=True)
 class Charge:   allowed: bool = True; charged: int = 0; code: str | None = None; upgradable: bool = False
 
@@ -101,6 +103,17 @@ class UsageMetering(Protocol):
   fails (nothing was delivered). It must be idempotent and a no-op for a reference never charged,
   because the base does not remember which generations were charged.
 - Not metered: `register_external` (Claude's own connectors; already spent).
+- **Settled usage (assistant turns).** An assistant turn costs an unknown amount until the model has
+  answered, so it cannot be approved beforehand. Once the turn is stored (answered, stopped, or
+  failed after paid rounds), the base calls `charge` ONCE with the real cost (all tool rounds
+  summed, at the workspace's or the model's price per million tokens), `kind="assistant"`,
+  `settled=True`, the token counts, the model and `actor` (`<via>:<user id>`), and
+  `reference="generation:<id>"` of the `generations` row the spend panel sums, so the two can never
+  disagree and a repeated report is idempotent. The spend is already incurred: the metering should
+  record it (it may take a balance below zero) and refuse the next paid action instead. The base
+  never loses the answer to it: a refusal is logged (`ai_usage_refused`) and a metering that raises
+  is logged (`ai_metering_failed`) and ignored. Turns with no cost (no price, no tokens) are not
+  reported. The brief organizer (`assistant/brief.py`) reports the same way.
 - **A refunded reference may be charged again.** A refused batch refunds the images it already
   charged, and the same `generation:<id>` references are charged when it is approved later; a
   refund must not leave an "already charged" marker that makes that charge free.
@@ -134,6 +147,7 @@ Provide `register(extensions: Extensions) -> None` and assign the points you rep
 ```python
 # lightwake_ee/__init__.py
 from lightwake_domain.extensions import Extensions
+
 
 def register(ext: Extensions) -> None:
     if not license_is_valid():  # no licence: stay Community
