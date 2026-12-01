@@ -133,7 +133,7 @@ Restart `api`, `mcp` and `worker` after changing any of these.
 One setting pair serves everything that sends mail: `SMTP_URL` and `SMTP_FROM` in `deploy/.env`
 (on Kubernetes, keys of the `lightwake-secrets` Secret, never a ConfigMap). The web app uses it for
 magic links; the worker uses it for collaboration email: a notification goes by email only to a person
-who turned on «Por correo» for that kind in Ajustes → Notificaciones, and an invitation is emailed to
+who turned on «Por correo» for that kind in Cuenta → Notificaciones, and an invitation is emailed to
 the address the owner typed (the link is still shown to copy). Without `SMTP_URL` none of this is
 queued and the screens say email is not configured. Restart `api`, `mcp`, `worker` and `web` after
 changing it.
@@ -170,7 +170,7 @@ The Mac runner (`lightwake-local`: rushes stills, DaVinci Resolve conform and an
 your own instance as a wheel index at `https://<PUBLIC_HOST>/runner/simple/`, so users run it with
 `uvx --index https://<PUBLIC_HOST>/runner/simple/ lightwake-local@latest ...` and no PyPI or git remote.
 Nothing to configure: the `web` image builds and serves it. See [runner.md](runner.md) for the user
-steps (install uv, `login` with a token from Ajustes > Tokens, where the card folder is).
+steps (install uv, `login` with a token from Account > MCP tokens, where the card folder is).
 
 ## 5. Object storage
 

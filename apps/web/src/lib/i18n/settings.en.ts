@@ -5,10 +5,10 @@ import type { settingsEs } from './settings.es.ts';
 export const settingsEn: typeof settingsEs = {
   title: 'Settings',
   breadcrumb: 'Settings',
-  intro: 'How this workspace works: the shoot data, artificial intelligence and who gets in.',
+  intro: 'How this workspace works: the shoot data, artificial intelligence and the team.',
   sections: 'Sections',
   back: 'Back to Settings',
-  groups: { shoot: 'Shoot', ai: 'Assistant and AI', access: 'Access' },
+  groups: { shoot: 'Shoot', ai: 'AI and team' },
   hub: {
     lists: { one: '{n} list', other: '{n} lists' },
     sunDefault: 'Default bands',
@@ -32,7 +32,7 @@ export const settingsEn: typeof settingsEs = {
   saveFailed: 'Could not save.',
   team: {
     title: 'Team and access',
-    body: 'Members, invitations, sign-in, language and theme.',
+    body: 'Members, teams, invitations and sign-in.',
     open: 'Open team and access',
   },
   nav: {
@@ -57,7 +57,14 @@ export const settingsEn: typeof settingsEs = {
     addLine: 'Add a line',
     save: 'Save lists',
     applyTitle: 'Apply to a project that already exists',
-    applyBody: 'Adds the lines the project is missing. It never duplicates the ones it has.',
+    applyBody:
+      'Adds the lines from the saved template that the project is missing. It does not duplicate the ones it already has.',
+    applyUnsaved: 'Save your changes to apply the template: what is saved is what gets applied.',
+    empty: {
+      before_leaving: 'What must be in the bag: batteries, cards…',
+      sounds: 'Sounds to record at each place: ambience, room tone…',
+      permits: 'Permits to have at hand: drone, public space…',
+    },
     project: 'Project',
     chooseProject: 'Choose a project',
     apply: 'Apply template',

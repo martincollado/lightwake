@@ -29,6 +29,7 @@ export default function PrefsSwitcher({
   theme,
   labels,
   stacked = false,
+  only,
   bare = false,
 }: {
   locale: Locale;
@@ -36,6 +37,8 @@ export default function PrefsSwitcher({
   labels: PrefsLabels;
   /** Settings layout: each control on its own row with a visible label, 44 px tall. */
   stacked?: boolean;
+  /** Stacked layout with just one control (the account page gives each its own card). */
+  only?: 'language' | 'theme';
   /** Sign-in layout (E1): discreet 12 px selects without a box, icon and value only. */
   bare?: boolean;
 }) {
@@ -55,44 +58,48 @@ export default function PrefsSwitcher({
   if (stacked) {
     return (
       <div className="flex max-w-md flex-col gap-4">
-        <div>
-          <label htmlFor="prefs-language" className="label-mono flex items-center gap-2 pb-1.5">
-            <Languages className="size-4" aria-hidden="true" />
-            {labels.language}
-          </label>
-          <Select
-            id="prefs-language"
-            className="h-11 w-full"
-            value={locale}
-            disabled={busy}
-            onChange={(event) => change({ locale: event.target.value })}
-          >
-            {LOCALES.map((code) => (
-              <option key={code} value={code}>
-                {LOCALE_NAMES[code]}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <label htmlFor="prefs-theme" className="label-mono flex items-center gap-2 pb-1.5">
-            <SunMoon className="size-4" aria-hidden="true" />
-            {labels.theme}
-          </label>
-          <Select
-            id="prefs-theme"
-            className="h-11 w-full"
-            value={theme}
-            disabled={busy}
-            onChange={(event) => change({ theme: event.target.value })}
-          >
-            {THEMES.map((value) => (
-              <option key={value} value={value}>
-                {themeLabel[value]}
-              </option>
-            ))}
-          </Select>
-        </div>
+        {only !== 'theme' && (
+          <div>
+            <label htmlFor="prefs-language" className="label-mono flex items-center gap-2 pb-1.5">
+              <Languages className="size-4" aria-hidden="true" />
+              {labels.language}
+            </label>
+            <Select
+              id="prefs-language"
+              className="h-11 w-full"
+              value={locale}
+              disabled={busy}
+              onChange={(event) => change({ locale: event.target.value })}
+            >
+              {LOCALES.map((code) => (
+                <option key={code} value={code}>
+                  {LOCALE_NAMES[code]}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+        {only !== 'language' && (
+          <div>
+            <label htmlFor="prefs-theme" className="label-mono flex items-center gap-2 pb-1.5">
+              <SunMoon className="size-4" aria-hidden="true" />
+              {labels.theme}
+            </label>
+            <Select
+              id="prefs-theme"
+              className="h-11 w-full"
+              value={theme}
+              disabled={busy}
+              onChange={(event) => change({ theme: event.target.value })}
+            >
+              {THEMES.map((value) => (
+                <option key={value} value={value}>
+                  {themeLabel[value]}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
       </div>
     );
   }

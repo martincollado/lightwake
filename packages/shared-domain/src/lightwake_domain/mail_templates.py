@@ -6,7 +6,7 @@ Rules, on purpose: no tracking pixel, no remote image, no script, inline styles 
 interpolated value is escaped for HTML and stripped of control characters; a comment is quoted
 only as a short excerpt (`EXCERPT_CHARS`), whatever the project's privacy; a cost appears only in
 an approval request (which only owners receive). The footer says why the mail arrived and where to
-change it (Ajustes → Notificaciones); an invitation says who invited and that it can be ignored.
+change it (Cuenta → Notificaciones); an invitation says who invited and that it can be ignored.
 """
 
 from dataclasses import dataclass
@@ -52,9 +52,9 @@ COPY: dict[str, dict[str, Any]] = {
         "open": "Abrir en Lightwake",
         "why": (
             "Recibes este correo porque activaste el aviso por correo de «{kind}» en "
-            "Lightwake. Puedes cambiarlo en Ajustes → Notificaciones"
+            "Lightwake. Puedes cambiarlo en Cuenta → Notificaciones"
         ),
-        "why_link": "Ajustes → Notificaciones",
+        "why_link": "Cuenta → Notificaciones",
         "someone": "Alguien",
         "kinds": {
             "mention": "Menciones",
@@ -108,9 +108,9 @@ COPY: dict[str, dict[str, Any]] = {
         "open": "Open in Lightwake",
         "why": (
             "You get this email because you turned on email alerts for “{kind}” in Lightwake. "
-            "You can change it in Settings → Notifications"
+            "You can change it in Account → Notifications"
         ),
-        "why_link": "Settings → Notifications",
+        "why_link": "Account → Notifications",
         "someone": "Someone",
         "kinds": {
             "mention": "Mentions",
@@ -180,7 +180,7 @@ def _wrap_html(lines: list[str], button: tuple[str, str] | None, footer_html: st
 
 
 def _settings_url(origin: str) -> str:
-    return f"{origin}/ajustes/notificaciones" if origin else ""
+    return f"{origin}/cuenta/notificaciones" if origin else ""
 
 
 def render_notification(

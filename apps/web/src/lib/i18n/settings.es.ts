@@ -5,11 +5,10 @@
 export const settingsEs = {
   title: 'Ajustes',
   breadcrumb: 'Ajustes',
-  intro:
-    'Cómo trabaja este espacio: los datos del rodaje, la inteligencia artificial y quién entra.',
+  intro: 'Cómo trabaja este espacio: los datos del rodaje, la inteligencia artificial y el equipo.',
   sections: 'Secciones',
   back: 'Volver a Ajustes',
-  groups: { shoot: 'Rodaje', ai: 'Asistente e IA', access: 'Acceso' },
+  groups: { shoot: 'Rodaje', ai: 'IA y equipo' },
   hub: {
     lists: { one: '{n} lista', other: '{n} listas' },
     sunDefault: 'Franjas por defecto',
@@ -33,7 +32,7 @@ export const settingsEs = {
   saveFailed: 'No se pudo guardar.',
   team: {
     title: 'Equipo y acceso',
-    body: 'Miembros, invitaciones, inicio de sesión, idioma y tema.',
+    body: 'Miembros, equipos, invitaciones e inicio de sesión.',
     open: 'Abrir equipo y acceso',
   },
   nav: {
@@ -58,7 +57,14 @@ export const settingsEs = {
     addLine: 'Añadir una línea',
     save: 'Guardar listas',
     applyTitle: 'Aplicar a un proyecto ya creado',
-    applyBody: 'Añade las líneas que al proyecto le faltan. No duplica las que ya tiene.',
+    applyBody:
+      'Añade al proyecto las líneas de la plantilla guardada que le faltan. No duplica las que ya tiene.',
+    applyUnsaved: 'Guarda los cambios para poder aplicar la plantilla: se aplica lo guardado.',
+    empty: {
+      before_leaving: 'Lo que no puede faltar en la mochila: baterías, tarjetas…',
+      sounds: 'Sonidos que grabar en cada sitio: ambiente, room tone…',
+      permits: 'Permisos que tener a mano: dron, espacio público…',
+    },
     project: 'Proyecto',
     chooseProject: 'Elige un proyecto',
     apply: 'Aplicar plantilla',

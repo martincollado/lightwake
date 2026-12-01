@@ -1,0 +1,32 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Cuenta · Preferences: language and theme of the person. Same control as the sign-in page; it
+// saves through /api/prefs (cookie + PATCH /v1/me) and reloads so the server renders the change.
+import PrefsSwitcher from '../../components/islands/PrefsSwitcher';
+import SettingsShell from '../../components/layout/SettingsShell.astro';
+import { Panel } from '../../components/settings/Panel';
+import App from '../../layouts/App.astro';
+
+const { t, locale, themePref } = Astro.locals;
+const a = t.account;
+const labels = {
+  language: t.common.language,
+  theme: t.common.theme,
+  system: t.prefs.system,
+  dark: t.prefs.dark,
+  light: t.prefs.light,
+};
+---
+
+<App title={a.preferences.title} active="settings" project={null} crumbs={[{ label: a.breadcrumb, href: '/cuenta' }, { label: a.preferences.title }]}>
+  <SettingsShell area="account" current="preferences" title={a.preferences.title} description={a.preferences.body}>
+    <div class="grid items-start gap-5 @3xl:grid-cols-2">
+      <Panel>
+        <PrefsSwitcher client:only="react" stacked only="language" locale={locale} theme={themePref} labels={labels} />
+      </Panel>
+      <Panel>
+        <PrefsSwitcher client:only="react" stacked only="theme" locale={locale} theme={themePref} labels={labels} />
+      </Panel>
+    </div>
+  </SettingsShell>
+</App>

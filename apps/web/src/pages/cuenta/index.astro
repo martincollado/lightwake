@@ -1,0 +1,87 @@
+---
+import SettingsHub from '../../components/layout/SettingsHub.astro';
+import SettingsShell from '../../components/layout/SettingsShell.astro';
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Cuenta · Profile: who the signed-in person is (name, email and photo come from Google, read
+// only) and how to ask for the account to be deleted. On a phone the bare /cuenta is the index
+// list (SettingsHub); the profile itself is `?s=perfil`, as Ajustes does for its first section.
+import UserAvatar from '../../components/layout/UserAvatar';
+import { Panel } from '../../components/settings/Panel';
+import App from '../../layouts/App.astro';
+import { legalLinks } from '../../lib/legal.ts';
+import { load } from '../../lib/server-api.ts';
+import { accountHubLines } from '../../lib/settingsHub.ts';
+import { toSessionUser } from '../../lib/user.ts';
+
+const { t, locale, themePref, api, user } = Astro.locals;
+const a = t.account;
+const person = user ? toSessionUser(user) : null;
+const bare = Astro.url.searchParams.get('s') === null;
+
+// The phone index also summarises the MCP tokens, so only the bare URL asks for them.
+const tokens = bare ? await load(() => api.mcpTokens()) : { data: null, error: null };
+const hub = bare
+  ? accountHubLines(
+      {
+        email: person?.email ?? null,
+        locale,
+        themeLabel: t.prefs[themePref],
+        tokenCount: tokens.data ? tokens.data.length : null,
+      },
+      t.settings.hub,
+      locale,
+    )
+  : null;
+
+// How to ask for the deletion is written in the privacy policy the operator publishes; link to it
+// when there is one, instead of repeating a procedure here that could drift from it.
+const policy = (await legalLinks(locale)).find((link) => link.doc === 'privacidad');
+---
+
+<App title={a.title} active="settings" project={null} crumbs={[{ label: a.breadcrumb, href: '/cuenta' }, { label: a.profile.title }]}>
+  {hub && <SettingsHub area="account" lines={hub} />}
+  <SettingsShell area="account" current="profile" title={a.profile.title} description={a.profile.body} phoneIndex={bare}>
+    <div class="grid items-start gap-5 @3xl:grid-cols-2">
+      <Panel title={a.profile.title}>
+        {
+          person ? (
+            <div class="flex flex-col gap-5">
+              <div class="flex items-center gap-4">
+                <UserAvatar client:load user={person} size="lg" />
+                <p class="text-fg-muted text-[0.8125rem]">{person.image ? a.profile.photo : a.profile.noPhoto}</p>
+              </div>
+              <dl class="grid gap-4 text-sm">
+                <div>
+                  <dt class="label-mono pb-1">{a.profile.name}</dt>
+                  <dd class="break-words">{person.name}</dd>
+                </div>
+                <div>
+                  <dt class="label-mono pb-1">{a.profile.email}</dt>
+                  <dd class="break-all">{person.email}</dd>
+                </div>
+              </dl>
+              <p class="text-fg-muted text-[0.8125rem]">{a.profile.fromGoogle}</p>
+            </div>
+          ) : (
+            <p class="text-fg-muted text-sm">{t.states.unavailableBody}</p>
+          )
+        }
+      </Panel>
+      <Panel title={a.data.title}>
+        <p class="text-fg-muted text-[0.8125rem]">{a.data.body}</p>
+        {
+          policy ? (
+            <a
+              href={`/legal/${policy.doc}`}
+              class="text-fg focus-visible:ring-accent mt-3 inline-block rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-2"
+            >
+              {a.data.link}
+            </a>
+          ) : (
+            <p class="text-fg-muted mt-3 text-[0.8125rem]">{a.data.noPolicy}</p>
+          )
+        }
+      </Panel>
+    </div>
+  </SettingsShell>
+</App>
