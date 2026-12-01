@@ -23,8 +23,7 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import uuid
 
-from sqlalchemy import delete, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import live
@@ -40,13 +39,12 @@ from lightwake_domain.errors import (
 )
 from lightwake_domain.persistence.models import (
     Asset,
-    CaptureReceipt,
     Part,
     Project,
     Reference,
     Shot,
 )
-from lightwake_domain.services import access, media
+from lightwake_domain.services import access, idempotency, media
 from lightwake_domain.services.common import audit, get_project
 from lightwake_domain.storage import Storage as Store
 
@@ -60,10 +58,8 @@ MAX_TEXT = 20000
 MAX_TAGS = 20
 MAX_TAG = 60
 MAX_TARGETS = 200
-RECEIPT_TTL = timedelta(days=30)
 CLIENTS = ("extension", "mobile", "other")
 
-_KEY = re.compile(r"^[A-Za-z0-9_.:\-]{8,128}$")
 _TRACKING = re.compile(r"^(utm_.*|fbclid|gclid|dclid|msclkid|mc_eid|igshid|_hsenc|_hsmi)$", re.I)
 # Tags that mean something to the library: a client cannot forge them.
 _RESERVED = ("project:", "shot:", "via:")
@@ -105,14 +101,6 @@ class CaptureOut:
     outcome: str  # created | existing | replayed
     destination: dict
     rerouted: bool = False
-
-
-def check_key(key: str | None) -> str | None:
-    if key is None:
-        return None
-    if not _KEY.match(key):
-        raise ValidationError("the idempotency key must be 8 to 128 of A-Z a-z 0-9 _ . : -")
-    return key
 
 
 def normalize_url(raw: str) -> str:
@@ -308,51 +296,13 @@ def _text_asset_body(c: CaptureIn, url: str | None) -> bytes:
     return "\n".join(lines).strip().encode()
 
 
-async def _claim(
-    session: AsyncSession, actor: Actor, key: str, digest: str
-) -> CaptureReceipt | None:
-    """Reserves the key. None = it is ours (go on); a receipt = someone already holds it. Two
-    concurrent retries meet at the unique constraint: the second waits for the first to commit."""
-    await session.execute(
-        delete(CaptureReceipt).where(
-            CaptureReceipt.workspace_id == actor.workspace_id,
-            CaptureReceipt.created_at < datetime.now(UTC) - RECEIPT_TTL,
-        )
-    )
-    claimed = (
-        await session.execute(
-            pg_insert(CaptureReceipt)
-            .values(
-                id=uuid.uuid4(),
-                workspace_id=actor.workspace_id,
-                user_id=actor.user_id,
-                idempotency_key=key,
-                request_hash=digest,
-            )
-            .on_conflict_do_nothing(index_elements=["workspace_id", "user_id", "idempotency_key"])
-            .returning(CaptureReceipt.id)
-        )
-    ).scalar_one_or_none()
-    if claimed is not None:
-        return None
-    return (
-        await session.execute(
-            select(CaptureReceipt).where(
-                CaptureReceipt.workspace_id == actor.workspace_id,
-                CaptureReceipt.user_id == actor.user_id,
-                CaptureReceipt.idempotency_key == key,
-            )
-        )
-    ).scalar_one()
-
-
 async def capture(session: AsyncSession, actor: Actor, storage: Store, c: CaptureIn) -> CaptureOut:
     actor.write()  # editors and the owner; a viewer or a client cannot send things in
     if c.client not in CLIENTS:
         raise ValidationError("unknown client", client=c.client)
     if c.on_target_missing not in ("fail", "inbox"):
         raise ValidationError("on_target_missing is fail or inbox")
-    key = check_key(c.idempotency_key)
+    key = idempotency.check_key(c.idempotency_key)
     url = normalize_url(c.url) if c.url else None
     if len(c.title) > MAX_TITLE or len(c.selection) > MAX_SELECTION or len(c.note) > MAX_NOTE:
         raise ValidationError("title, selection or note too long")
@@ -374,7 +324,7 @@ async def capture(session: AsyncSession, actor: Actor, storage: Store, c: Captur
 
     digest = request_hash(c, url, sha)
     if key is not None:
-        held = await _claim(session, actor, key, digest)
+        held = await idempotency.claim(session, actor, key, digest)
         if held is not None:
             if held.request_hash != digest:
                 raise ConflictError("this idempotency key was used with another payload")
@@ -449,15 +399,7 @@ async def capture(session: AsyncSession, actor: Actor, storage: Store, c: Captur
     destination = _destination(target)
 
     if key is not None:
-        receipt = (
-            await session.execute(
-                select(CaptureReceipt).where(
-                    CaptureReceipt.workspace_id == actor.workspace_id,
-                    CaptureReceipt.user_id == actor.user_id,
-                    CaptureReceipt.idempotency_key == key,
-                )
-            )
-        ).scalar_one()
+        receipt = await idempotency.receipt(session, actor, key)
         receipt.reference_id, receipt.outcome, receipt.destination = ref.id, outcome, destination
     # In a project the entry is the one «save a search result» leaves (the project's feed knows
     # it); in the inbox there is no project to tell, so it is only provenance.

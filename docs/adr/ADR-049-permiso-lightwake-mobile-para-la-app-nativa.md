@@ -69,7 +69,7 @@ Los 403/404 de los servicios son los de siempre: un proyecto que la persona no v
 
 ### 6. Rutas dedicadas, finas sobre los servicios
 
-Las rutas existentes del lienzo (`/v1/projects/{ref}/canvas…`) son demasiado anchas (colocan cualquier tipo de nodo, mueven, autodisponen, y el PUT del boceto no comprueba que el nodo sea del proyecto de la ruta). Se añade `/v1/mobile` con envoltorios finos: la lógica vive en `lightwake_domain.services` (`notes`, `mobile`), que llaman a los mismos `get_project`, `Actor.write` y servicios del lienzo que la web y el MCP, así que roles, RLS, auditoría y eventos en vivo son idénticos. Sin migración.
+Las rutas existentes del lienzo (`/v1/projects/{ref}/canvas…`) son demasiado anchas (colocan cualquier tipo de nodo, mueven, autodisponen, y el PUT del boceto no comprueba que el nodo sea del proyecto de la ruta). Se añade `/v1/mobile` con envoltorios finos: la lógica vive en `lightwake_domain.services` (`notes`, `mobile`), que llaman a los mismos `get_project`, `Actor.write` y servicios del lienzo que la web y el MCP, así que roles, RLS, auditoría y eventos en vivo son idénticos. Sin migración en esta primera entrega (la 0056 de §9 llegó después, solo para la idempotencia).
 
 - **Notas.** Nodos `note` de cualquier lienzo del proyecto (los fantasmas de una propuesta no cuentan); se crean en el primer lienzo, en un hueco libre. Contenido `{text}` más, si procede, `shot`, `site` y `asset` (ids). Los enlaces **van en el contenido y no en las columnas tipadas** `shot_id`/`location_id` del nodo: esas columnas hacen que el lienzo trate el nodo como la tarjeta de ese plano (`view_canvas`, `layout_canvas`) y borran el nodo en cascada. El plano, el sitio y la foto deben ser **del mismo proyecto** (404 si no). La web sigue enseñando el texto de estas notas (`canvasApi.readContent`).
 - **Foto.** `POST …/photos` guarda la imagen con el proyecto por el camino de captura (tipo por los primeros bytes: JPEG, PNG, WebP o HEIC; 25 MiB; HEIC se conserva como original y el worker lo convierte, ADR-044 §3), como activo `reference` del proyecto, y devuelve su `asset_id` para `photo_asset_id`. `GET …/images/{asset_id}` sirve (misma negociación de renditions que `/v1/assets/{id}`) **solo** imágenes del proyecto de la ruta que sean activos `reference` (las fotos subidas por `…/photos`; también las que esa ruta no ha adjuntado aún a una nota) o `frame` (fotogramas de plano): ni exportaciones, ni audio, ni referencias de la biblioteca, ni activos de otros proyectos. Las imágenes tienen su propio cubo de ritmo (600/min: una lista de planos carga una por plano). Cambiar o quitar la foto de una nota o borrarla no borra el activo (queda con el proyecto; sin recolector todavía).
@@ -87,12 +87,24 @@ Las rutas existentes del lienzo (`/v1/projects/{ref}/canvas…`) son demasiado a
 
 Quien ya tenga la app con un permiso `lightwake:capture` lo conserva vivo tras actualizar. Al conectarse con `lightwake:mobile` la app debe revocar el permiso viejo con `POST /oauth/revoke` (con su refresh token anterior) y borrarlo del almacén seguro; si no, quedaría un segundo permiso de captura abierto en la lista de la persona.
 
+### 9. Idempotencia de las creaciones (`Idempotency-Key`)
+
+La app manda `Idempotency-Key` al crear. Sin ella, una creación cuya respuesta se pierde se repite y duplica la nota o el boceto. `POST /v1/mobile/projects/{ref}/notes`, `…/sketches` y `…/photos` la respetan, con **el mismo mecanismo que las capturas** (ADR-044 §5) y no con un almacén nuevo:
+
+- **Cabecera opcional.** Sin clave, el comportamiento es el de siempre. Con clave: 8–128 caracteres de `A-Z a-z 0-9 _ . : -` (la misma regla que en las capturas; otra cosa da 422).
+- **Una fila de `capture_receipts` por (espacio, persona, clave).** La migración **0056** (la única de este cambio) es solo aditiva: añade a la tabla de la 0051 dos columnas, `status_code` y `response` (la respuesta que recibió la app, tal cual). La restricción única no cambia, así que los pods con la versión anterior siguen funcionando durante el despliegue o tras una vuelta atrás. La tabla ya tenía `workspace_id`, RLS `ENABLE` + `FORCE` y su política. Las claves son por persona **y** espacio: otra persona con la misma clave tiene la suya. Una clave es una petición: reutilizarla para otra cosa (otro tipo de creación, otro proyecto, una captura) es un 409. El borrado de cuenta ya elimina estas filas (`accounts.py`).
+- **Mismo cuerpo, misma respuesta.** El hash cubre el ámbito, el proyecto (`{ref}`) y el cuerpo (JSON de la nota o del boceto; bytes y nombre de la foto). Misma clave y mismo hash devuelve **el mismo estado y el mismo cuerpo** que la primera vez, con la cabecera `Idempotent-Replayed: true`, sin volver a crear nada (tampoco la foto en el almacén) y aunque entretanto se haya borrado lo creado: es lo que la app ya recibió. Misma clave con otro cuerpo, otro tipo de creación, otro proyecto u otra foto: **409**. La repetición se devuelve tal cual, **sin volver a comprobar el rol** de la persona (no puede repetir una creación que no pudo hacer: la clave solo existe si la primera salió bien).
+- **Duplicados simultáneos.** La fila se reserva dentro de la transacción de la propia petición y la restricción única hace esperar a la segunda hasta que la primera confirme; entonces lee su respuesta. Si la primera falla (404, 403, 422, caída), la transacción se deshace, la reserva desaparece y la clave queda libre para el reintento: **un error nunca se guarda**. Solo se guardan las creaciones con éxito (201).
+- **Retención.** 30 días (≥ 24 h pedidas): cada reserva borra antes las filas de su espacio con más de 30 días. Un boceto de hasta 2 MiB guarda su respuesta ese tiempo en la fila.
+- Las otras rutas de `/v1/mobile` no cambian: `PATCH`/`PUT`/`DELETE` ya son idempotentes por construcción (última escritura gana).
+
 ## Alternativas descartadas
 
 - **Dos permisos (captura + app).** Dos consentimientos y dos refrescos rotativos en el móvil (ver §1).
 - **Un token del MCP con `lightwake:write`.** Abre las herramientas del MCP, la generación con IA y la audiencia del conector.
 - **Aceptar el token de la app en las rutas actuales del lienzo.** Ancho de más y sin comprobar que el nodo es del proyecto; habría que revisar cada ruta para decir lo que no.
 - **Enlaces de nota en las columnas tipadas o como aristas.** Cascada de borrado y tarjetas fantasma (columnas); exigir que el plano esté en el lienzo (aristas).
+- **Un almacén aparte para las claves de la app** (`mobile_receipts`). Mismo molde, otra tabla y otra migración con RLS: se amplió `capture_receipts` con las columnas de la respuesta.
 - **Un permiso por persona con espacio elegido por petición.** Mejor producto, pero cambia el modelo del servidor OAuth; se deja a ADR aparte si el dueño lo quiere.
 
 ## Consecuencias
@@ -100,7 +112,7 @@ Quien ya tenga la app con un permiso `lightwake:capture` lo conserva vivo tras a
 - Una app con un token robado lee los proyectos de esa persona y cambia sus notas y bocetos durante ≤15 min (30 días si roba también el refresco, hasta que se revoque o la persona pierda el acceso), pero no llega a miembros, ajustes, facturación, MCP, IA ni exportaciones.
 - Sin variables nuevas: la API y el MCP usan las de ADR-044 (`MCP_PUBLIC_URL`, `MCP_JWT_SECRET`, `OAUTH_NATIVE_SCHEMES=lightwake`). Los despliegues que ya sirven `/v1/captures` sirven `/v1/mobile`.
 - `/v1/capture-grants` mantiene su nombre por compatibilidad aunque ahora lista también el permiso de la app (`kind`).
-- Un test nuevo (`apps/api/tests/test_mobile.py`) y su base (`lightwake_test_api_mobile`, en `scripts/test_dbs.sh`).
+- Una migración (0056, §9). Un test nuevo (`apps/api/tests/test_mobile.py`) y su base (`lightwake_test_api_mobile`, en `scripts/test_dbs.sh`).
 
 ## Preguntas abiertas para el dueño
 
