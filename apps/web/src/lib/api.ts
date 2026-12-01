@@ -451,8 +451,6 @@ export function createApi(options: ApiOptions) {
     accountDeletion: () => json<DeletionPreview>('/v1/me/deletion'),
     deleteAccount: (confirmEmail: string) =>
       json<void>('/v1/me', send('DELETE', { confirm_email: confirmEmail })),
-    activateWorkspace: (workspaceId: string) =>
-      json<unknown>('/v1/workspaces/active', send('POST', { workspace_id: workspaceId })),
     invite: (invitation: {
       email: string;
       role: Role;
