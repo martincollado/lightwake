@@ -14,10 +14,12 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 import uuid
 
 from obstore import delete_async, get_async, head_async, put_async, sign_async
+from obstore import list as list_objects
 from obstore.exceptions import BaseError
 from obstore.store import GCSStore
 
@@ -43,6 +45,12 @@ class Storage(Protocol):
 
     async def exists(self, key: str) -> bool: ...
 
+    async def delete_workspace(self, workspace_id: uuid.UUID, limit: int | None = None) -> int:
+        """Removes the objects of a workspace (all its keys start with its id), at most `limit`.
+        Returns how many went: `limit` of them means some may be left. Calling it again, or for a
+        workspace with no files, is not an error."""
+        ...
+
 
 @runtime_checkable
 class PresigningStorage(Storage, Protocol):
@@ -55,6 +63,13 @@ def _key(workspace_id: uuid.UUID, sha: str, suffix: str) -> str:
     if not _SUFFIX.fullmatch(suffix):
         raise ValidationError("invalid storage suffix", suffix=suffix)
     return f"{workspace_id}/{sha[:2]}/{sha}{suffix}"
+
+
+def _workspace_prefix(workspace_id: uuid.UUID) -> str:
+    # only a real UUID: an empty or crafted value must never widen what a delete reaches
+    if not isinstance(workspace_id, uuid.UUID):
+        raise ValidationError("invalid workspace id")
+    return str(workspace_id)
 
 
 def _check_key(key: str) -> str:
@@ -87,6 +102,20 @@ class LocalStorage:
 
     async def exists(self, key: str) -> bool:
         return (self.root / key).exists()
+
+    async def delete_workspace(self, workspace_id: uuid.UUID, limit: int | None = None) -> int:
+        folder = self.root / _workspace_prefix(workspace_id)
+        if not folder.is_dir():
+            return 0
+        removed = 0
+        for path in folder.rglob("*"):
+            if limit is not None and removed >= limit:
+                return removed
+            if path.is_file():
+                path.unlink(missing_ok=True)
+                removed += 1
+        shutil.rmtree(folder)  # only empty folders are left
+        return removed
 
 
 class PresignUnavailableError(DomainError):
@@ -167,6 +196,18 @@ class GCSStorage:
         """Idempotent: deleting a missing key is not an error."""
         with suppress(FileNotFoundError):
             await delete_async(self._store, _check_key(key))
+
+    async def delete_workspace(self, workspace_id: uuid.UUID, limit: int | None = None) -> int:
+        removed = 0
+        prefix = f"{_workspace_prefix(workspace_id)}/"
+        async for page in list_objects(self._store, prefix):
+            for meta in page:
+                if limit is not None and removed >= limit:
+                    return removed
+                with suppress(FileNotFoundError):
+                    await delete_async(self._store, meta["path"])
+                removed += 1
+        return removed
 
     async def presigned_get(self, key: str, expires: timedelta) -> str:
         """A V4 signed URL. Needs a service account key or Workload Identity with signBlob

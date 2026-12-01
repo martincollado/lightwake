@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type CheckoutReturn,
   CloudError,
+  displayCents,
   errorKind,
   formatCents,
   formatCount,
@@ -29,6 +30,7 @@ import {
   percentOf,
   type StatusTone,
   subscriptionStatus,
+  taxView,
   type UsageMeter,
   type UsagePayload,
 } from '../../lib/billing.ts';
@@ -37,7 +39,7 @@ import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts
 import { cn } from '../../lib/utils.ts';
 import { Panel } from '../settings/Panel.tsx';
 import { Button } from '../ui/button.tsx';
-import { BuyCreditsDialog, ChangePlanDialog } from './PlanDialogs.tsx';
+import { BuyCreditsDialog, ChangePlanDialog, taxName } from './PlanDialogs.tsx';
 
 export type PlanBillingCopy = Pick<Messages, 'account' | 'common'>;
 
@@ -204,10 +206,11 @@ export default function PlanBilling({
   const subscribed = hasPaidSubscription(usage.subscription_status);
   // The service does not say whether a paid subscription is monthly or yearly, so a price is shown
   // only while there is none.
+  const tax = plans ? taxView(plans) : null;
   const price =
-    !subscribed && plan && plans && plan.price_monthly_cents !== null
+    !subscribed && plan && plans && tax && plan.price_monthly_cents !== null
       ? fmt(t.plan.perMonth, {
-          price: formatCents(locale, plan.price_monthly_cents, plans.currency),
+          price: formatCents(locale, displayCents(plan.price_monthly_cents, tax), plans.currency),
         })
       : null;
   const credits = usage.ai_credits;
@@ -280,7 +283,9 @@ export default function PlanBilling({
             {price && (
               <p className="text-fg-muted mt-1 text-sm">
                 {price}
-                {plans?.tax_included ? ` · ${t.plan.taxIncluded}` : ''}
+                {plans && tax && tax.mode !== 'none'
+                  ? ` · ${fmt(t.plan.taxIncluded, { tax: taxName(plans, copy) })}`
+                  : ''}
               </p>
             )}
             <p className="text-fg-muted mt-4 max-w-3xl text-sm">{t.status.explain[status.id]}</p>

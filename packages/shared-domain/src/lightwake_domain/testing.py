@@ -297,6 +297,9 @@ class HashEmbedder:
 class _NoSeatLimit(UnlimitedEntitlements):
     """Entitlements for suites that are not about seats and make more than five editors."""
 
+    async def account_deletion_blockers(self, session, user_id, owned_workspace_ids) -> tuple:
+        return ()
+
     async def editor_seat_limit(self, workspace_id) -> None:
         return None
 

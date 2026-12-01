@@ -7,7 +7,7 @@ The base (Community, AGPL) asks six small interfaces instead of branching on the
 | Point | Question it answers | Community |
 | --- | --- | --- |
 | `Edition` | Which edition runs, static limits (`max_workspaces`, `editor_seats`, `features`) | `community`, 1 workspace, 5 editor seats, no `ee` features |
-| `Entitlements` | `editor_seat_limit`, `allows`, `active_project_limit`, `storage_limit_bytes`, `capability` | Seats and `allows` answer from `Edition`; projects, storage and capabilities are unlimited / allowed |
+| `Entitlements` | `editor_seat_limit`, `allows`, `account_deletion_blockers`, `active_project_limit`, `storage_limit_bytes`, `capability` | Seats and `allows` answer from `Edition`; nothing holds back an account deletion; projects, storage and capabilities are unlimited / allowed |
 | `UsageMetering` | `charge(AIUsage)`, `refund(workspace_id, reference)` for paid AI | Charges nothing |
 | `AuthProviders` | `methods()`: allowed sign-in method ids | Google, GitHub, OIDC, magic link (no SAML, no SCIM) |
 | `AuditSink` | `emit(AuditRecord)` for every audited action | structlog logger `lightwake.audit` |
@@ -67,6 +67,24 @@ The error is `EntitlementDeniedError` (`code`, `upgradable`, context `limit`/`us
 `application/problem+json` with `status: 402`, `code`, the usual string `context` and a **boolean**
 top-level `upgradable`; the MCP answers a tool error `"<code>: <message> (a higher plan lifts this)"`
 or `"(no plan lifts this)"`. The web only needs the code; the notice screens are designed apart.
+
+### Account deletion
+
+`account_deletion_blockers(session, user_id, owned_workspace_ids) -> Sequence[DeletionBlocker]` is
+asked before an account is deleted ([account-deletion.md](account-deletion.md)), on the preview and
+again inside the deletion. `owned_workspace_ids` is **every** workspace the person owns, not only
+the ones that would be deleted: a co-owned one they would only leave is in it too, because the
+person leaving may be who pays for it. `session` is the owner-role one (no workspace scope: filter by id), read
+only. A `DeletionBlocker(code, workspace_id)` refuses the deletion (HTTP 409
+`account_deletion_blocked`); Cloud uses `subscription_active` for a workspace they own whose
+subscription would keep billing.
+
+**This one fails closed.** A plugin without the method gets `billing_unchecked` and nobody on that
+instance can delete their account until it answers: deleting is irreversible, and a subscription
+left behind would keep charging. **An inherited method does not count either**: the class that is
+registered must define it, so a billing edition built on `CommunityEntitlements` or
+`LicenseEntitlements` cannot take over their "nothing is billed" by accident. An installed edition
+that replaces `entitlements` must add it before taking a base release that has account deletion.
 
 ### UsageMetering (paid AI)
 
