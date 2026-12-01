@@ -31,11 +31,17 @@ class MePatch(BaseModel):
 
 
 @router.get("/me")
-async def me(actor: CurrentActor, db: Db) -> dict:
+async def me(request: Request, actor: CurrentActor, db: Db) -> dict:
     ws = await db.get(Workspace, actor.workspace_id)
     member = (
         await db.execute(select(Member).where(Member.user_id == actor.user_id))
     ).scalar_one_or_none()
+    # the workspace switcher offers «Crear espacio» only when this would work (an owner, under the
+    # edition's cap); the count needs the owner role, which only an owner can ever need
+    can_create = False
+    if actor.role == Role.OWNER:
+        async with owner_scope(request.app.state.owner_factory) as session:
+            can_create = await workspaces.can_create_workspace(session, actor)
     return {
         "user_id": actor.user_id,
         "member_id": str(member.id) if member else None,
@@ -51,13 +57,14 @@ async def me(actor: CurrentActor, db: Db) -> dict:
         # which edition runs ("community", "enterprise", "cloud"): the web shows the plan and billing
         # tab only on Cloud
         "edition": get_extensions().edition.name,
+        "can_create_workspace": can_create,
     }
 
 
 # ── Several workspaces per instance (ADR-002 phase B, issue #43) ────────────
 # These read and write across workspaces (the caller's memberships, the instance's workspace
-# count), so they run as the owner role, filtered by the caller. No screen yet: the selector
-# needs a design in Pen first.
+# count), so they run as the owner role, filtered by the caller. The web shows them in the sidebar
+# switcher (Pen E98).
 
 
 class WorkspaceIn(BaseModel):
@@ -69,7 +76,13 @@ class ActiveIn(BaseModel):
 
 
 def _workspace_out(w: workspaces.WorkspaceSummary) -> dict:
-    return {"id": str(w.id), "name": w.name, "role": w.role, "active": w.active}
+    return {
+        "id": str(w.id),
+        "name": w.name,
+        "role": w.role,
+        "active": w.active,
+        "project_count": w.project_count,
+    }
 
 
 @router.get("/workspaces")

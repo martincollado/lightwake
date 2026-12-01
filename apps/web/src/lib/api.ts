@@ -76,6 +76,7 @@ import type {
   Team,
   WorkspaceSettings,
 } from './types.ts';
+import type { WorkspaceItem } from './workspaces.ts';
 
 export const DEV_BYPASS_TOKEN = 'dev-bypass-token';
 
@@ -238,6 +239,16 @@ export function createApi(options: ApiOptions) {
     updateMe: (patch: { language?: string; theme?: string }) =>
       json<Me>('/v1/me', send('PATCH', patch)),
     projects: () => json<ProjectSummary[]>('/v1/projects'),
+    /** The workspaces the person belongs to (`active` marks the one this session acts in). */
+    workspaces: () => json<WorkspaceItem[]>('/v1/workspaces'),
+    /** Creates a workspace owned by the caller; it is not activated (switch with the next call). */
+    createWorkspace: (name: string) =>
+      json<WorkspaceItem>('/v1/workspaces', send('POST', { name })),
+    activateWorkspace: (workspaceId: string) =>
+      json<{ workspace_id: string; role: Role }>(
+        '/v1/workspaces/active',
+        send('POST', { workspace_id: workspaceId }),
+      ),
     removeReference: (id: string) => json<void>(`/v1/references/${seg(id)}`, send('DELETE')),
     spendToday: () =>
       json<{ people: { member_id: string | null; user_id: string; spent: number }[] }>(

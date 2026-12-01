@@ -19,6 +19,7 @@ from lightwake_domain.persistence.models import (
     AuthUser,
     Invitation,
     Member,
+    Project,
     Workspace,
 )
 from lightwake_domain.services import mcp_oauth, workspaces
@@ -71,6 +72,36 @@ async def test_a_multi_workspace_edition_creates_more_and_the_creator_owns_them(
         ("Workspace", Role.OWNER, True),
         ("Second space", Role.OWNER, False),
     ]
+
+
+async def test_the_list_counts_each_workspaces_visible_projects_and_not_archived_ones(
+    engines, multi
+):
+    ana = await _owner_of_first(engines)
+    async with AsyncSession(engines[0]) as s, s.begin():
+        second, _ = await workspaces.create_workspace(s, ana, "Second")
+        second_id = second.id
+        for ws_id, title, status in (
+            (ana.workspace_id, "One", "idea"),
+            (ana.workspace_id, "Two", "shooting"),
+            (ana.workspace_id, "Gone", "archived"),
+            (second_id, "Elsewhere", "idea"),
+        ):
+            s.add(Project(workspace_id=ws_id, title=title, slug=title.lower(), status=status))
+    async with AsyncSession(engines[0]) as s:
+        mine = await workspaces.list_for_user(s, "ana", ana.workspace_id)
+    assert [(w.name, w.project_count) for w in mine] == [("Workspace", 2), ("Second", 1)]
+
+
+async def test_can_create_workspace_follows_role_and_the_instance_cap(engines, multi, member_of):
+    ana = await _owner_of_first(engines)
+    editor = await member_of(ana, Role.EDITOR, "ed")
+    async with AsyncSession(engines[0]) as s:
+        assert await workspaces.can_create_workspace(s, ana) is True
+        assert await workspaces.can_create_workspace(s, editor) is False  # not an owner
+    reset_extensions()  # Community again: one workspace, and it exists
+    async with AsyncSession(engines[0]) as s:
+        assert await workspaces.can_create_workspace(s, ana) is False
 
 
 async def test_only_an_owner_creates_workspaces(engines, multi, member_of):

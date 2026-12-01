@@ -27,7 +27,7 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.auth import Actor
-from lightwake_domain.enums import Role
+from lightwake_domain.enums import ProjectStatus, Role
 from lightwake_domain.errors import ForbiddenError, NotFoundError, SeatLimitError, ValidationError
 from lightwake_domain.extensions import get_extensions
 from lightwake_domain.persistence.models import (
@@ -621,6 +621,8 @@ class WorkspaceSummary:
     name: str
     role: Role
     active: bool
+    #: Projects (not archived) this person sees in the workspace: what the switcher shows under the name.
+    project_count: int = 0
 
 
 async def list_for_user(
@@ -630,13 +632,42 @@ async def list_for_user(
     request acts in. Owner-role session; only the caller's own memberships."""
     rows = (
         await session.execute(
-            select(Workspace, Member.role)
+            select(Workspace, Member)
             .join(Member, Member.workspace_id == Workspace.id)
             .where(Member.user_id == user_id)
             .order_by(Member.created_at, Member.id)
         )
     ).all()
-    return [WorkspaceSummary(w.id, w.name, Role(role), w.id == active) for w, role in rows]
+    out: list[WorkspaceSummary] = []
+    for w, member in rows:
+        actor = _actor(member)
+        count = (
+            await session.execute(
+                select(func.count())
+                .select_from(Project)
+                .where(
+                    Project.workspace_id == w.id,
+                    Project.status != ProjectStatus.ARCHIVED.value,
+                    access.project_filter(actor, Project.id),
+                )
+            )
+        ).scalar_one()
+        out.append(WorkspaceSummary(w.id, w.name, Role(member.role), w.id == active, count))
+    return out
+
+
+async def can_create_workspace(session: AsyncSession, actor: Actor) -> bool:
+    """Whether `create_workspace` would be allowed to this person right now, for the web to offer or
+    dim «Crear espacio». Only an owner creates one; the edition's provisioning may cap the instance
+    (`limit`, as Community's does). A provisioning that does not expose a cap is assumed to allow it:
+    the `POST` stays the judge and answers 409 `workspace_limit`. Owner-role session."""
+    if actor.role != Role.OWNER:
+        return False
+    limit = getattr(get_extensions().provisioning, "limit", None)
+    if limit is None:
+        return True
+    existing = (await session.execute(select(func.count()).select_from(Workspace))).scalar_one()
+    return existing < limit
 
 
 async def set_active(

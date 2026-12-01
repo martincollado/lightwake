@@ -18,4 +18,28 @@ export const shellEn: typeof shellEs = {
   mobileIntro:
     'The canvas is only available on larger screens. You can open the rest of the project from here.',
   mobileNavLabel: 'Project sections',
+  workspace: {
+    switchWorkspace: 'Switch workspace',
+    workspaceEyebrow: 'Workspace',
+    workspacesHeading: 'Your workspaces',
+    one: '{n} project',
+    other: '{n} projects',
+    create: 'Create workspace',
+    lockedCommunity:
+      'Your edition ({edition}) does not allow creating more workspaces. Enterprise and Cloud do.',
+    lockedOther: 'Your edition ({edition}) does not allow creating more workspaces.',
+    seeEditions: 'See editions',
+    createEyebrow: 'Workspaces · New',
+    createDescription:
+      "A workspace is a separate working area: its projects, people, keys and spend are not mixed with another's.",
+    nameLabel: 'Name',
+    nameHint: 'It shows in the workspace switcher. You can change it later.',
+    ownerNote: 'You will be the owner of the workspace. You can invite people once you create it.',
+    cancel: 'Cancel',
+    close: 'Close',
+    failed: 'Could not switch workspace. Try again.',
+    createFailed: 'Could not create the workspace. Try again.',
+    limitReached: 'Your edition no longer allows creating more workspaces.',
+    editions: { community: 'Community', enterprise: 'Enterprise', cloud: 'Cloud' },
+  },
 };
