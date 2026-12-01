@@ -136,6 +136,7 @@ async def reset_schema(owner_url: str) -> None:
             for stmt in [
                 *rls.enable_statements(),
                 *rls.read_only_statements(),
+                *rls.owner_only_statements(),
                 *rls.grant_statements(),
             ]:
                 await conn.execute(text(stmt))
