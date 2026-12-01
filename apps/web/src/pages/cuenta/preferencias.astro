@@ -4,7 +4,6 @@
 // saves through /api/prefs (cookie + PATCH /v1/me) and reloads so the server renders the change.
 import PrefsSwitcher from '../../components/islands/PrefsSwitcher';
 import SettingsShell from '../../components/layout/SettingsShell.astro';
-import { Panel } from '../../components/settings/Panel';
 import App from '../../layouts/App.astro';
 
 const { t, locale, themePref } = Astro.locals;
@@ -15,18 +14,15 @@ const labels = {
   system: t.prefs.system,
   dark: t.prefs.dark,
   light: t.prefs.light,
+  languageHint: a.preferences.languageHint,
+  themeHint: a.preferences.themeHint,
+  systemShort: a.preferences.themeSystem,
+  projectNote: a.preferences.projectNote,
 };
 ---
 
 <App title={a.preferences.title} account project={null} crumbs={[{ label: a.breadcrumb, href: '/cuenta' }, { label: a.preferences.title }]}>
   <SettingsShell area="account" current="preferences" title={a.preferences.title} description={a.preferences.body}>
-    <div class="grid items-start gap-5 @3xl:grid-cols-2">
-      <Panel>
-        <PrefsSwitcher client:only="react" stacked only="language" locale={locale} theme={themePref} labels={labels} />
-      </Panel>
-      <Panel>
-        <PrefsSwitcher client:only="react" stacked only="theme" locale={locale} theme={themePref} labels={labels} />
-      </Panel>
-    </div>
+    <PrefsSwitcher client:only="react" segmented locale={locale} theme={themePref} labels={labels} />
   </SettingsShell>
 </App>

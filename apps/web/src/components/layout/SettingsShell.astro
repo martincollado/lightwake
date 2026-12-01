@@ -95,7 +95,7 @@ const hasAside = aside ?? Astro.slots.has('aside');
       class:list={[
         'grid grid-cols-[minmax(0,1fr)] gap-5',
         stretch ? 'flex-1 grid-rows-[minmax(0,1fr)] items-stretch' : 'items-start',
-        hasAside && '@3xl:grid-cols-[minmax(0,1fr)_17.6rem]',
+        hasAside && '@3xl:grid-cols-[minmax(0,1fr)_21.25rem]',
       ]}
     >
       <div class:list={['min-w-0', stretch && 'flex flex-col']}><slot /></div>
