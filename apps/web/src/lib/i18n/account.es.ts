@@ -6,18 +6,17 @@
 export const accountEs = {
   title: 'Cuenta',
   breadcrumb: 'Cuenta',
-  intro: 'Lo tuyo, no del espacio: tu perfil, tus preferencias, tus avisos y tus tokens del MCP.',
+  intro: 'Lo tuyo: perfil, preferencias, avisos, conexiones y plan.',
   sections: 'Secciones de la cuenta',
   back: 'Volver a Cuenta',
   groups: { you: 'Tú', connect: 'Conexiones' },
   nav: { profile: 'Perfil', preferences: 'Preferencias' },
   profile: {
     title: 'Perfil',
-    body: 'Quién eres en Lightwake. Viene de la cuenta con la que entras.',
+    body: 'Tu nombre y tu correo vienen de tu cuenta de Google. Aquí no se editan.',
     name: 'Nombre',
     email: 'Correo',
     photo: 'Foto',
-    fromGoogle: 'El nombre, el correo y la foto vienen de tu cuenta de Google: se cambian allí.',
     noPhoto: 'Sin foto: se muestran tus iniciales.',
   },
   preferences: {
@@ -26,8 +25,7 @@ export const accountEs = {
   },
   data: {
     title: 'Borrar tu cuenta',
-    body: 'Todavía no se puede borrar desde la aplicación. El procedimiento para pedirlo está en la política de privacidad.',
+    body: 'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, escribe a info@lightwake.app desde el correo de tu cuenta y lo gestionamos.',
     link: 'Leer la política de privacidad',
-    noPolicy: 'Pídelo a la persona que administra esta instancia.',
   },
 };

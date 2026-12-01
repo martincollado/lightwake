@@ -87,8 +87,8 @@ that talks to a model (the assistant, frames, voice, music, gear search) is off 
 
 Pick one backend with `AI_BACKEND` (details in [configuration.md](configuration.md#ai-calls)):
 
-- **`keys` (default)**: the owner pastes each provider's API key in the app, under Ajustes → AI keys
-  (Claves de IA). Keys are stored encrypted with `SECRETS_KEY` and only their last characters are shown
+- **`keys` (default)**: the owner pastes each provider's API key in the app, under Ajustes → Integrations
+  (Integraciones). Keys are stored encrypted with `SECRETS_KEY` and only their last characters are shown
   again. In this mode the assistant uses an Anthropic key, frames and image versions a Google Gemini
   key, and voice, music and effects an ElevenLabs key; Pexels and Unsplash keys (free) enable the
   reference search. Add only what you want to use.
@@ -170,7 +170,7 @@ The Mac runner (`lightwake-local`: rushes stills, DaVinci Resolve conform and an
 your own instance as a wheel index at `https://<PUBLIC_HOST>/runner/simple/`, so users run it with
 `uvx --index https://<PUBLIC_HOST>/runner/simple/ lightwake-local@latest ...` and no PyPI or git remote.
 Nothing to configure: the `web` image builds and serves it. See [runner.md](runner.md) for the user
-steps (install uv, `login` with a token from Account > MCP tokens, where the card folder is).
+steps (install uv, `login` with a token from Cuenta > Tokens del MCP, where the card folder is).
 
 ## 5. Object storage
 

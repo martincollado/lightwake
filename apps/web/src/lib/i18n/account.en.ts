@@ -5,19 +5,17 @@ import type { accountEs } from './account.es.ts';
 export const accountEn: typeof accountEs = {
   title: 'Account',
   breadcrumb: 'Account',
-  intro:
-    'What is yours, not the workspace’s: your profile, your preferences, your alerts and your MCP tokens.',
+  intro: 'What is yours: profile, preferences, alerts, connections and plan.',
   sections: 'Account sections',
   back: 'Back to Account',
   groups: { you: 'You', connect: 'Connections' },
   nav: { profile: 'Profile', preferences: 'Preferences' },
   profile: {
     title: 'Profile',
-    body: 'Who you are in Lightwake. It comes from the account you sign in with.',
+    body: 'Your name and email come from your Google account. They are not edited here.',
     name: 'Name',
     email: 'Email',
     photo: 'Photo',
-    fromGoogle: 'Your name, email and photo come from your Google account: change them there.',
     noPhoto: 'No photo: your initials are shown.',
   },
   preferences: {
@@ -26,8 +24,7 @@ export const accountEn: typeof accountEs = {
   },
   data: {
     title: 'Delete your account',
-    body: 'It cannot be deleted from the app yet. How to ask for it is described in the privacy policy.',
+    body: 'Soon you will be able to delete your account from here. Until then, write to info@lightwake.app from your account email and we will handle it.',
     link: 'Read the privacy policy',
-    noPolicy: 'Ask the person who runs this instance.',
   },
 };

@@ -239,7 +239,11 @@ export default function ChecklistsForm({
       <div className="flex min-h-11 flex-wrap items-center justify-end gap-3">
         <div className="mr-auto min-w-0">
           {canEdit ? (
-            <Feedback message={message} />
+            changed && !message ? (
+              <p className="text-fg-muted text-sm">{t.unsaved}</p>
+            ) : (
+              <Feedback message={message} />
+            )
           ) : (
             <p className="text-fg-muted text-sm">{copy.settings.ownerOnly}</p>
           )}
@@ -276,6 +280,7 @@ export default function ChecklistsForm({
             <div className="min-w-0 flex-1 basis-60">
               <h3 className="font-display text-base font-medium">{t.applyTitle}</h3>
               <p className="text-fg-muted mt-0.5 text-[0.8125rem]">{t.applyBody}</p>
+              <p className="text-fg-muted mt-0.5 text-[0.8125rem]">{t.applyHint}</p>
             </div>
             {projects.length === 0 ? (
               <p className="text-fg-muted text-sm">{t.noProjects}</p>

@@ -33,8 +33,7 @@ const hub = bare
     )
   : null;
 
-// How to ask for the deletion is written in the privacy policy the operator publishes; link to it
-// when there is one, instead of repeating a procedure here that could drift from it.
+// The privacy policy the operator publishes is linked, when there is one, next to the deletion note.
 const policy = (await legalLinks(locale)).find((link) => link.doc === 'privacidad');
 ---
 
@@ -60,7 +59,6 @@ const policy = (await legalLinks(locale)).find((link) => link.doc === 'privacida
                   <dd class="break-all">{person.email}</dd>
                 </div>
               </dl>
-              <p class="text-fg-muted text-[0.8125rem]">{a.profile.fromGoogle}</p>
             </div>
           ) : (
             <p class="text-fg-muted text-sm">{t.states.unavailableBody}</p>
@@ -70,15 +68,13 @@ const policy = (await legalLinks(locale)).find((link) => link.doc === 'privacida
       <Panel title={a.data.title}>
         <p class="text-fg-muted text-[0.8125rem]">{a.data.body}</p>
         {
-          policy ? (
+          policy && (
             <a
               href={`/legal/${policy.doc}`}
               class="text-fg focus-visible:ring-accent mt-3 inline-block rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-2"
             >
               {a.data.link}
             </a>
-          ) : (
-            <p class="text-fg-muted mt-3 text-[0.8125rem]">{a.data.noPolicy}</p>
           )
         }
       </Panel>

@@ -1218,7 +1218,7 @@ Es lo que hay que diseñar en `design/lightwake.pen` antes de escribir código (
 | E17 | Exportar: animatic para DaVinci | Preparar el paquete, estado del runner local (conectado o no, SSD montado o no), pasos 1 a 9 del §9.2 con su resultado e informe de mezcla | sin runner, en curso, terminado, fallo en un paso | 4 |
 | E18 | Gasto | Generaciones con coste estimado y real, pendientes de aprobar y tope mensual | dentro del tope, superado | 5 |
 | E19 | Instantáneas | Historial con etiqueta y origen (web o MCP), y restaurar con confirmación | — | 3 |
-| E20 | Ajustes | Listas plantilla (antes de salir), umbrales de sol, fuente de mareas, tope de gasto y tokens del MCP | — | 3 |
+| E20 | Ajustes | Listas plantilla (antes de salir), umbrales de sol, fuente de mareas, tope de gasto y tokens del MCP (estos, ahora en Cuenta) | — | 3 |
 | E21 | Asistente (ADR-025) | En todas las pantallas: insignia con el especialista de la etapa y su estado, avisos anclados a planos, sitios y bloques, y panel bajo demanda (tecla `A`) con hallazgos con fuente, tarjetas que se aceptan una a una, conversación y progreso en vivo | activo, sin clave, tope, respuesta retenida | 2 |
 | E22 | Lienzo: el proyecto entero | Zoom semántico: los 34 planos en bloques de color por estado, por partes, con voz, sitios y vistas vivas. Minimapa y saltar a una parte | lejos, media distancia | 2 |
 | E23 | Lienzo: pide al lienzo | Barra con su contexto (la selección), propuesta con nodos fantasma, el porqué con su criterio de director, y aceptar o descartar | pidiendo, propuesta, aceptada | 2 |
