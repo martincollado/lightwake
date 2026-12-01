@@ -25,7 +25,9 @@ export const accountEs = {
   },
   data: {
     title: 'Borrar tu cuenta',
-    body: 'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, escribe a info@lightwake.app desde el correo de tu cuenta y lo gestionamos.',
+    body: 'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, escribe a {email} desde el correo de tu cuenta y lo gestionamos.',
+    bodyNoContact:
+      'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, pídeselo a quien administra esta instancia desde el correo de tu cuenta.',
     link: 'Leer la política de privacidad',
   },
 };

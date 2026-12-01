@@ -8,6 +8,8 @@ import SettingsShell from '../../components/layout/SettingsShell.astro';
 import UserAvatar from '../../components/layout/UserAvatar';
 import { Panel } from '../../components/settings/Panel';
 import App from '../../layouts/App.astro';
+import { contactEmail } from '../../lib/config.ts';
+import { fmt } from '../../lib/i18n/index.ts';
 import { legalLinks } from '../../lib/legal.ts';
 import { load } from '../../lib/server-api.ts';
 import { accountHubLines } from '../../lib/settingsHub.ts';
@@ -35,6 +37,9 @@ const hub = bare
 
 // The privacy policy the operator publishes is linked, when there is one, next to the deletion note.
 const policy = (await legalLinks(locale)).find((link) => link.doc === 'privacidad');
+// The operator's contact comes from the instance (CONTACT_EMAIL), never from the code.
+const contact = contactEmail();
+const deletionBody = contact ? fmt(a.data.body, { email: contact }) : a.data.bodyNoContact;
 ---
 
 <App title={a.title} account project={null} crumbs={[{ label: a.breadcrumb, href: '/cuenta' }, { label: a.profile.title }]}>
@@ -66,7 +71,7 @@ const policy = (await legalLinks(locale)).find((link) => link.doc === 'privacida
         }
       </Panel>
       <Panel title={a.data.title}>
-        <p class="text-fg-muted text-[0.8125rem]">{a.data.body}</p>
+        <p class="text-fg-muted text-[0.8125rem]">{deletionBody}</p>
         {
           policy && (
             <a

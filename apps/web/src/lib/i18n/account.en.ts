@@ -24,7 +24,9 @@ export const accountEn: typeof accountEs = {
   },
   data: {
     title: 'Delete your account',
-    body: 'Soon you will be able to delete your account from here. Until then, write to info@lightwake.app from your account email and we will handle it.',
+    body: 'Soon you will be able to delete your account from here. Until then, write to {email} from your account email and we will handle it.',
+    bodyNoContact:
+      'Soon you will be able to delete your account from here. Until then, ask whoever runs this instance, from your account email.',
     link: 'Read the privacy policy',
   },
 };
