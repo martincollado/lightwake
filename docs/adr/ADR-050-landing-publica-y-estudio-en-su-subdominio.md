@@ -61,7 +61,7 @@ Con `LANDING_HOST` activo, en ese host todo lo que **no** esté en la lista blan
 | Cualquier otra ruta con `GET` o `HEAD` | **301** a `WEB_ORIGIN` con la misma ruta y consulta |
 | Cualquier otra ruta con otro método (`/mcp`, `/oauth/*`, `/api/*`…) | **308** a `WEB_ORIGIN` con la misma ruta (conserva método y cuerpo) |
 
-La redirección se decide antes que la comprobación de origen de los formularios, para que un `POST` sin cabecera `Origin` (por ejemplo a `/oauth/token`) reciba el 308 y no un 403.
+Por comprobar en stg: la comprobación de origen del framework para formularios puede responder 403 a un `POST` de formulario sin cabecera `Origin` (por ejemplo a `/oauth/token`) antes de que llegue la redirección. Si es así, ese 308 lo pone el proxy de delante.
 
 El 308 es una ayuda, no una garantía: un cliente OAuth que compruebe que el emisor coincide con la URL que pidió rechazará el documento de descubrimiento redirigido. Por eso la extensión y la app publican antes del corte una versión con `studio.lightwake.app` por defecto, y el runbook dice cómo cambiar la instancia a mano en una versión antigua.
 
