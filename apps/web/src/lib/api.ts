@@ -2,6 +2,7 @@
 // API client. Server side it talks to API_URL forwarding the session cookie (or the dev bypass
 // token); in the browser, islands call the same-origin proxy under /api/v1.
 
+import type { DeletionPreview } from './accountDeletion.ts';
 import type { AudioTimeline, CuePatch, SegmentBody, SegmentPatch } from './audio.ts';
 import type { RunResponse } from './audioGenerate.ts';
 import type { BatchOut, BatchRunOut } from './batch.ts';
@@ -46,6 +47,7 @@ import type {
 import type { TemplateEntry, TemplateOptionsBody } from './templates.ts';
 import type {
   CoordinatesPatch,
+  IntegrationInfo,
   Invitation,
   LocationSun,
   LocationTides,
@@ -76,6 +78,7 @@ import type {
   Team,
   WorkspaceSettings,
 } from './types.ts';
+import type { WorkspaceItem } from './workspaces.ts';
 
 export const DEV_BYPASS_TOKEN = 'dev-bypass-token';
 
@@ -238,6 +241,16 @@ export function createApi(options: ApiOptions) {
     updateMe: (patch: { language?: string; theme?: string }) =>
       json<Me>('/v1/me', send('PATCH', patch)),
     projects: () => json<ProjectSummary[]>('/v1/projects'),
+    /** The workspaces the person belongs to (`active` marks the one this session acts in). */
+    workspaces: () => json<WorkspaceItem[]>('/v1/workspaces'),
+    /** Creates a workspace owned by the caller; it is not activated (switch with the next call). */
+    createWorkspace: (name: string) =>
+      json<WorkspaceItem>('/v1/workspaces', send('POST', { name })),
+    activateWorkspace: (workspaceId: string) =>
+      json<{ workspace_id: string; role: Role }>(
+        '/v1/workspaces/active',
+        send('POST', { workspace_id: workspaceId }),
+      ),
     removeReference: (id: string) => json<void>(`/v1/references/${seg(id)}`, send('DELETE')),
     spendToday: () =>
       json<{ people: { member_id: string | null; user_id: string; spent: number }[] }>(
@@ -434,6 +447,10 @@ export function createApi(options: ApiOptions) {
     /** Settings, Assistant: the state of the traces and the thumbs of the last days. */
     assistantQuality: () => json<unknown>('/v1/assistant/quality'),
     members: () => json<Member[]>('/v1/members'),
+    // ── Deleting your own account (docs/account-deletion.md) ──
+    accountDeletion: () => json<DeletionPreview>('/v1/me/deletion'),
+    deleteAccount: (confirmEmail: string) =>
+      json<void>('/v1/me', send('DELETE', { confirm_email: confirmEmail })),
     invite: (invitation: {
       email: string;
       role: Role;
@@ -545,6 +562,13 @@ export function createApi(options: ApiOptions) {
         `/v1/projects/${seg(ref)}/checklists/apply-template`,
         send('POST', {}),
       ),
+    integrations: () => json<IntegrationInfo[]>('/v1/integrations'),
+    setIntegrationEnabled: (id: string, enabled: boolean) =>
+      json<IntegrationInfo>(`/v1/integrations/${seg(id)}/state`, send('PUT', { enabled })),
+    setIntegrationCredential: (id: string, secret: string) =>
+      json<IntegrationInfo>(`/v1/integrations/${seg(id)}/credential`, send('PUT', { secret })),
+    removeIntegrationCredential: (id: string) =>
+      json<IntegrationInfo>(`/v1/integrations/${seg(id)}/credential`, send('DELETE')),
     providerKeys: () => json<ProviderKeyInfo[]>('/v1/settings/provider-keys'),
     setProviderKey: (provider: string, apiKey: string) =>
       json<ProviderKeyInfo>(

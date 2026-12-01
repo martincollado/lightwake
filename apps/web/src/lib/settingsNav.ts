@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Navigation of the two settings areas (E90): Ajustes (the workspace: Rodaje · IA y equipo) and
+// Navigation of the two settings areas (E90): Ajustes (the workspace: Rodaje · IA y colaboradores) and
 // Cuenta (what belongs to the person: profile, preferences, notifications, MCP connections, and on
 // Cloud the owner's plan and billing). Both are
 // rendered by the same shell and phone index; this file only says which entries exist, how they

@@ -40,11 +40,13 @@ const name = instanceName();
 // it for the official button and One Tap. Same value as the server's GOOGLE_CLIENT_ID, never in git.
 const googleClientId = googleCredentials()?.clientId ?? null;
 const error = errorKey ? t.login.errors[errorKey] : null;
+// Where deleting an account lands: says so, once, to whoever has no session left.
+const deleted = Astro.url.searchParams.get('deleted') === '1';
 ---
 
 <Base title={t.common.appName}>
   <!-- E1: the aerial frame bleeds across the left half (a band on top on a phone); the column is on the right. -->
-  <div class="grid min-h-dvh grid-cols-[minmax(0,1fr)] md:grid-cols-2">
+  <div class="grid min-h-dvh grid-cols-[minmax(0,1fr)] [--k:max(1px,calc(100vw/1440))] md:grid-cols-2">
     <aside class="relative h-[38vh] min-h-56 overflow-hidden md:h-auto md:min-h-dvh">
       <picture>
         <source
@@ -70,16 +72,21 @@ const error = errorKey ? t.login.errors[errorKey] : null;
         />
       </picture>
       <p
-        class="absolute bottom-[16px] left-[16px] max-w-[calc(100%-32px)] rounded-[4px] bg-[#0a0a0acc] px-[10px] py-[6px] font-mono text-[11px] tracking-[1.5px] text-[#e5e5e5] uppercase md:bottom-[40px] md:left-[40px]"
+        class="absolute bottom-[16px] left-[16px] max-w-[calc(100%-32px)] rounded-[4px] bg-[#0a0a0acc] px-[10px] py-[6px] font-mono text-[11px] tracking-[1.5px] md:rounded-[calc(4*var(--k))] md:px-[calc(10*var(--k))] md:py-[calc(6*var(--k))] md:text-[length:calc(11*var(--k))] md:tracking-[calc(1.5*var(--k))] text-[#e5e5e5] uppercase md:bottom-[calc(40*var(--k))] md:left-[calc(40*var(--k))]"
       >
         {t.login.photoCaption}
       </p>
     </aside>
 
-    <main class="min-w-0 flex min-h-[62dvh] flex-col justify-center px-6 py-12 sm:px-10 md:min-h-dvh md:px-[clamp(40px,8.34vw,120px)]">
-      <div class="flex w-full max-w-[420px] flex-col gap-[28px]">
-        <h1 class="leading-none"><Logo class="h-auto w-full max-w-[176px]" /></h1>
-        <p class="text-fg-muted max-w-[420px] text-[16px] leading-normal">{t.login.tagline}</p>
+    <!-- Large screens (E1g 2560, E1h 3840, E1i): the whole column scales by k = viewport width / 1440, no cap.
+         --k is one "design pixel" (1px at 1440 and below, so phones and small laptops keep today's layout);
+         the column is 420k wide (29% of the viewport) and the side padding is 1/12 of the width. -->
+    <main
+      class="min-w-0 flex min-h-[62dvh] flex-col justify-center px-6 py-12 sm:px-10 md:min-h-dvh md:px-[max(40px,8.34vw)]"
+    >
+      <div class="flex w-full max-w-[calc(420*var(--k))] flex-col gap-[calc(28*var(--k))]">
+        <h1 class="leading-none"><Logo class="h-auto w-full max-w-[calc(176*var(--k))]" /></h1>
+        <p class="text-fg-muted text-[length:calc(16*var(--k))] leading-normal">{t.login.tagline}</p>
 
         {
           providers.length > 0 ? (
@@ -101,26 +108,38 @@ const error = errorKey ? t.login.errors[errorKey] : null;
                 linkSent: t.login.linkSent,
                 failed: t.login.errors.failed.body,
                 notAllowed: t.login.errors.not_allowed.body,
+                failedLabel: fmt(t.login.errorLabel, { reason: t.login.errors.failed.title }),
+                notAllowedLabel: fmt(t.login.errorLabel, {
+                  reason: t.login.errors.not_allowed.title,
+                }),
               }}
             />
           ) : (
             <>
-              <p class="text-warn text-[0.9375rem]" role="status">
+              <p class="text-warn text-[length:calc(15*var(--k))]" role="status">
                 {t.login.noProviders}
               </p>
-              <p class="text-fg-muted text-[12px]">{name ? fmt(t.login.instanceLine, { name }) : t.login.inviteOnly}</p>
+              <p class="text-fg-muted text-[length:calc(12*var(--k))]">{name ? fmt(t.login.instanceLine, { name }) : t.login.inviteOnly}</p>
             </>
           )
         }
 
 
         {
+          deleted && !error && (
+            <p role="status" class="border-border rounded-[calc(6*var(--k))] border p-[calc(14*var(--k))] text-[length:calc(13*var(--k))] leading-normal">
+              {t.accountDeletion.deletedNotice}
+            </p>
+          )
+        }
+
+        {
           error && (
-            <div role="alert" class="border-destructive rounded-md border p-[14px]">
-              <p class="text-destructive font-mono text-[10px] tracking-[1.5px] uppercase">
+            <div role="alert" class="border-destructive rounded-[calc(6*var(--k))] border p-[calc(14*var(--k))]">
+              <p class="text-destructive font-mono text-[length:calc(10*var(--k))] tracking-[calc(1.5*var(--k))] uppercase">
                 {fmt(t.login.errorLabel, { reason: error.title })}
               </p>
-              <p class="mt-[6px] text-[13px] leading-normal">{error.body}</p>
+              <p class="mt-[calc(6*var(--k))] text-[length:calc(13*var(--k))] leading-normal">{error.body}</p>
             </div>
           )
         }
@@ -138,8 +157,8 @@ const error = errorKey ? t.login.errors[errorKey] : null;
             light: t.prefs.light,
           }}
         />
-        <p class="label-mono text-[10px] text-balance">{t.common.openSource}</p>
-        <LegalLinks />
+        <p class="label-mono text-[length:calc(10*var(--k))] tracking-[calc(1.5*var(--k))] text-balance">{t.common.openSource}</p>
+        <LegalLinks class="[&_ul]:text-[length:calc(12*var(--k))]" />
       </div>
     </main>
   </div>

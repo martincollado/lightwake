@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CanvasUiContext, type CanvasUiContextValue } from "../src/context";
@@ -14,6 +14,8 @@ const stored: SketchContent = {
   h: 750,
   title: "Pier",
   strokes: [{ c: "info", w: 6, p: [100, 100, 50, 400, 120, 50] }],
+  paper: "paper",
+  texts: [],
 };
 
 const sketchNode = (content: unknown = stored): CanvasNode => ({
@@ -277,6 +279,73 @@ describe("on a tablet (coarse pointer)", () => {
   });
 });
 
+describe("on a phone (narrow, coarse pointer)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const stubPhone = (narrow: boolean, coarse = true) =>
+    vi.stubGlobal(
+      "matchMedia",
+      (query: string) =>
+        ({
+          matches: query.includes("coarse") ? coarse : query.includes("max-width") ? narrow : false,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+
+  it("takes the whole screen: close, title and Export on top, the bar below, no Done in the bar", () => {
+    stubPhone(true);
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    const page = screen.getByTestId("sketch-phone");
+    expect(page.className).toContain("inset-0");
+    const bar = within(page).getByRole("toolbar", { name: "Drawing tools" });
+    expect(within(bar).queryByRole("button", { name: "Done" })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: "Export" })).toBeNull();
+    expect(within(page).getByRole("button", { name: "Done" })).toBeInTheDocument();
+    expect(within(page).getByRole("button", { name: /Export/ })).toBeInTheDocument();
+    expect(within(page).getByTestId("sketch-surface")).toBeInTheDocument();
+  });
+
+  it("opens Export as a bottom sheet", () => {
+    stubPhone(true);
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    fireEvent.click(
+      within(screen.getByTestId("sketch-phone")).getByRole("button", { name: /Export/ }),
+    );
+    expect(screen.getByRole("menu", { name: "Export sketch" }).className).toContain("rounded-t");
+  });
+
+  it("a narrow window with a mouse keeps the editor inside the node", () => {
+    stubPhone(true, false);
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    expect(screen.queryByTestId("sketch-phone")).toBeNull();
+    expect(screen.getByTestId("sketch-node")).toContainElement(
+      screen.getByTestId("sketch-surface"),
+    );
+  });
+
+  it("draws with a finger and ignores a second finger landing mid-stroke", () => {
+    stubPhone(true);
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    fireEvent.pointerDown(surface(), ptr("touch", 100, 100, { pointerId: 1 }));
+    fireEvent.pointerMove(surface(), ptr("touch", 200, 150, { pointerId: 1 }));
+    fireEvent.pointerDown(surface(), ptr("touch", 600, 600, { pointerId: 2 }));
+    fireEvent.pointerMove(surface(), ptr("touch", 620, 640, { pointerId: 2 }));
+    fireEvent.pointerUp(surface(), ptr("touch", 620, 640, { pointerId: 2, buttons: 0 }));
+    fireEvent.pointerMove(surface(), ptr("touch", 300, 200, { pointerId: 1 }));
+    fireEvent.pointerUp(surface(), ptr("touch", 300, 200, { pointerId: 1, buttons: 0 }));
+    expect(livePaths()).toHaveLength(2); // the first stroke survived, the second finger drew nothing
+  });
+
+  it("the surface takes no scroll or zoom, and the Draw button is on the card without selecting", () => {
+    stubPhone(true);
+    const onEdit = vi.fn();
+    render(<Harness save={vi.fn()} onEdit={onEdit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Draw" }));
+    expect(onEdit).toHaveBeenCalledWith("s1");
+    expect(screen.getByTestId("sketch-phone").style.touchAction).toBe("none");
+  });
+});
+
 describe("a very long stroke", () => {
   it("goes on in a new stroke at the point cap instead of stopping under the pen", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
@@ -346,5 +415,248 @@ describe("leaving", () => {
     fireEvent.change(screen.getByLabelText("Sketch title"), { target: { value: "Harbour" } });
     await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
     expect((save.mock.calls[0]?.[1] as SketchContent).title).toBe("Harbour");
+  });
+});
+
+describe("text", () => {
+  const pickText = () => fireEvent.click(screen.getByRole("button", { name: "Text" }));
+  const clickAt = (x: number, y: number) => {
+    fireEvent.pointerDown(surface(), ptr("mouse", x, y, { button: 0 }));
+    fireEvent.pointerUp(surface(), ptr("mouse", x, y, { button: 0, buttons: 0 }));
+  };
+  const field = () => screen.getByRole("textbox", { name: "Sketch text" });
+  const savedOf = async (save: ReturnType<typeof vi.fn>) => {
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    return save.mock.calls.at(-1)?.[1] as SketchContent;
+  };
+
+  it("a click places a text box; typing and Enter store it with the ink and the default size", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<Harness startEditing save={save} />);
+    pickText();
+    clickAt(300, 400);
+    fireEvent.change(field(), { target: { value: "enter the boat, 6:40" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(screen.queryByRole("textbox", { name: "Sketch text" })).toBeNull();
+    expect(surface().querySelector("text")).toHaveTextContent("enter the boat, 6:40");
+    const out = await savedOf(save);
+    expect(out.texts).toEqual([{ x: 300, y: 381, s: 16, c: "fg", t: "enter the boat, 6:40" }]);
+  });
+
+  it("the press that places a text box does not move focus (the board's node is focusable and would take it)", () => {
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    // pen: the default stays (nothing to protect)
+    expect(fireEvent.mouseDown(surface(), { button: 0 })).toBe(true);
+    pickText();
+    clickAt(300, 400);
+    expect(field()).toHaveFocus();
+    // a browser would run the default of this mousedown: focus to the nearest focusable ancestor
+    expect(fireEvent.mouseDown(surface(), { button: 0 })).toBe(false);
+    expect(field()).toHaveFocus();
+  });
+
+  it("typing in the box never reaches the board's shortcuts; Esc ends the box and keeps the editor open", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const onWindowKey = vi.fn();
+    window.addEventListener("keydown", onWindowKey);
+    render(<Harness startEditing save={save} />);
+    pickText();
+    clickAt(300, 400);
+    fireEvent.keyDown(field(), { key: "a" });
+    fireEvent.change(field(), { target: { value: "a" } });
+    expect(onWindowKey).not.toHaveBeenCalled();
+    fireEvent.keyDown(field(), { key: "Escape" });
+    window.removeEventListener("keydown", onWindowKey);
+    expect(screen.queryByRole("textbox", { name: "Sketch text" })).toBeNull();
+    expect(screen.getByTestId("sketch-surface")).toBeInTheDocument();
+    expect((await savedOf(save)).texts[0]?.t).toBe("a");
+  });
+
+  it("A+ and A- change the size of the text being typed, and the size is kept for the next one", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<Harness startEditing save={save} />);
+    pickText();
+    clickAt(300, 400);
+    fireEvent.change(field(), { target: { value: "big" } });
+    fireEvent.click(screen.getByRole("button", { name: "Bigger text" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bigger text" }));
+    expect(screen.getByTestId("sketch-text-chip")).toHaveTextContent("20");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    clickAt(300, 600);
+    expect(screen.getByTestId("sketch-text-chip")).toHaveTextContent("20");
+    fireEvent.click(screen.getByRole("button", { name: "Smaller text" }));
+    fireEvent.change(field(), { target: { value: "small" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    const out = await savedOf(save);
+    expect(out.texts.map((t) => [t.t, t.s])).toEqual([
+      ["big", 20],
+      ["small", 18],
+    ]);
+  });
+
+  it("a text can be edited afterwards, and emptying it removes it; Undo brings it back", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const withText = {
+      ...stored,
+      texts: [{ x: 300, y: 381, s: 16, c: "destructive", t: "old" }],
+    } as SketchContent;
+    render(<Harness node={sketchNode(withText)} startEditing save={save} />);
+    pickText();
+    clickAt(310, 390);
+    expect(field()).toHaveValue("old");
+    fireEvent.change(field(), { target: { value: "new" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect((await savedOf(save)).texts[0]).toMatchObject({ t: "new", c: "destructive" });
+    clickAt(310, 390);
+    fireEvent.change(field(), { target: { value: "" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect((await savedOf(save)).texts).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect((await savedOf(save)).texts[0]?.t).toBe("new");
+  });
+
+  it("an empty box that is never typed in leaves nothing behind, and Esc ends the box only", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const onEdit = vi.fn();
+    render(<Harness startEditing save={save} onEdit={onEdit} />);
+    pickText();
+    clickAt(300, 400);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Sketch text" })).toBeNull();
+    expect(onEdit).not.toHaveBeenCalled(); // still editing the sketch
+    expect(screen.getByTestId("sketch-surface").querySelector("text")).toBeNull();
+  });
+});
+
+describe("paper and ink", () => {
+  it("offers five inks (no amber) and a paper menu with four papers; the choice is stored as a token", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<Harness startEditing save={save} />);
+    const inks = within(screen.getByRole("group", { name: "Ink colour" }));
+    expect(inks.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Black",
+      "Red",
+      "Blue",
+      "Green",
+      "Violet",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Paper" }));
+    expect(screen.getByText(/does not change colour/)).toBeInTheDocument();
+    for (const name of ["Paper", "Ivory", "Flat blue", "Light grey"]) {
+      expect(within(screen.getByRole("dialog")).getByRole("button", { name })).toBeInTheDocument();
+    }
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Ivory" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    expect((save.mock.calls.at(-1)?.[1] as SketchContent).paper).toBe("ivory");
+  });
+
+  it("changing the ink only colours the strokes drawn afterwards", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<Harness startEditing save={save} />);
+    penStroke([
+      [100, 100, 0.5],
+      [200, 120, 0.5],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Violet" }));
+    penStroke([
+      [100, 300, 0.5],
+      [200, 320, 0.5],
+    ]);
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const strokes = (save.mock.calls.at(-1)?.[1] as SketchContent).strokes;
+    expect(strokes.map((s) => s.c)).toEqual(["info", "fg", "violet"]);
+  });
+
+  it("a stroke drawn with the old amber ink is still painted", () => {
+    const old = { ...stored, strokes: [{ c: "warn", w: 6, p: [1, 1, 50, 9, 9, 50] }] };
+    render(<Harness node={sketchNode(old)} />);
+    expect(screen.getByRole("img", { name: "Pier" }).querySelector("path")).toHaveAttribute(
+      "fill",
+      "var(--sketch-ink-warn)",
+    );
+  });
+});
+
+describe("export", () => {
+  let anchors: HTMLAnchorElement[];
+  let blobs: Blob[];
+  beforeEach(() => {
+    anchors = [];
+    blobs = [];
+    URL.createObjectURL = vi.fn((b: Blob) => {
+      blobs.push(b);
+      return "blob:x";
+    });
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      anchors.push(this);
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const openExport = () => fireEvent.click(screen.getByRole("button", { name: /^Export$/ }));
+
+  it("lists PNG and SVG with the file name, and SVG downloads the vector without paper", async () => {
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    openExport();
+    expect(screen.getByText("sketch-pier")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Export as SVG/ }));
+    expect(anchors[0]?.download).toBe("sketch-pier.svg");
+    const text = await blobs[0]?.text();
+    expect(text).toContain("<svg");
+    expect(text).toContain("<path");
+    expect(text).not.toContain("<rect");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("PNG paints paper and strokes on a 2x canvas and downloads it", async () => {
+    const fills: unknown[] = [];
+    const ctx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      scale: vi.fn(),
+      fillRect: vi.fn(),
+      fill: vi.fn((p: unknown) => fills.push(p)),
+      fillText: vi.fn(),
+    };
+    class FakePath {
+      constructor(public d: string) {}
+    }
+    vi.stubGlobal("Path2D", FakePath);
+    let canvas: HTMLCanvasElement | undefined;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      canvas = this;
+      return ctx as unknown as CanvasRenderingContext2D;
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) =>
+      cb(new Blob(["png"], { type: "image/png" })),
+    );
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    openExport();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Export as PNG/ }));
+    });
+    expect(canvas?.width).toBe(2000);
+    expect(canvas?.height).toBe(1500);
+    expect(ctx.scale).toHaveBeenCalledWith(2, 2);
+    expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 1000, 750);
+    expect(fills).toHaveLength(1);
+    expect(anchors[0]?.download).toBe("sketch-pier.png");
+    vi.unstubAllGlobals();
+  });
+
+  it("says so when the PNG cannot be made", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    openExport();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Export as PNG/ }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not export the sketch");
   });
 });

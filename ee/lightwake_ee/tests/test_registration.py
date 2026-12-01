@@ -61,3 +61,23 @@ def test_features_gate_everything(
     assert ext.edition.name == "enterprise"
     assert "saml" not in ext.auth_providers.methods()
     assert "scim" not in ext.auth_providers.methods()
+
+
+async def test_a_billing_edition_built_on_the_licence_class_must_answer_for_itself() -> None:
+    """Inheriting "nothing blocks" would let an account go with its subscription still billing."""
+    from lightwake_domain.services import entitlements
+    from lightwake_ee import LicenseEntitlements
+
+    class _Inherits(LicenseEntitlements):
+        pass
+
+    ext = get_extensions()
+    before = ext.entitlements
+    try:
+        ext.entitlements = _Inherits(None)  # type: ignore[arg-type]
+        found = await entitlements.account_deletion_blockers(None, "u", [])  # type: ignore[arg-type]
+        assert [b.code for b in found] == ["billing_unchecked"]
+        ext.entitlements = LicenseEntitlements(None)  # type: ignore[arg-type]
+        assert await entitlements.account_deletion_blockers(None, "u", []) == []  # type: ignore[arg-type]
+    finally:
+        ext.entitlements = before

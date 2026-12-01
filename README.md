@@ -143,7 +143,7 @@ Cada decisión dice **qué**, **por qué**, **alternativa considerada** y **cost
 
 > **Actualizado por ADR-046 y ADR-048 (28 nov 2026)**: lo que aquí se descarta (planes, Stripe, cuotas, back office, multiempresa) sigue fuera de **la base**, pero se retoma en Lightwake Cloud, en el repo privado `lightwake-cloud`, siguiendo el patrón de Aerset.
 
-**Coste aceptado**: hay roles y permisos desde el principio, una pantalla de equipo y acceso (E27) y tests de autorización.
+**Coste aceptado**: hay roles y permisos desde el principio, una pantalla de colaboradores (E27) y tests de autorización.
 
 ### ADR-003: Monolito modular en Python (api, mcp, worker y web, más un dominio compartido)
 
@@ -1225,7 +1225,7 @@ Es lo que hay que diseñar en `design/lightwake.pen` antes de escribir código (
 | E24 | Lienzo: selección y lote | Varios planos seleccionados con su barra de acciones. «Generar 6 viñetas» con presupuesto en lote y referencias de estilo unidas | — | 2 (la generación, 5) |
 | E25 | Lienzo: de una frase al tablero | Proyecto nuevo y vacío: la frase y la propuesta de estructura entera (visión, partes, planos, sitios por comprobar, voz) | vacío, propuesta | 2 |
 | E26 | Lienzo: soltar ficheros y vistas vivas | Una foto con GPS que propone su sitio, un PDF del que se extrae una tabla de permisos, y las vistas de storyboard, mapa y tablero de rodaje | soltando, procesado | 2 |
-| E27 | Equipo y acceso | Miembros con su rol, invitaciones, dominios permitidos y proveedores de login (Google, GitHub, OIDC o SAML de la empresa). Idioma y tema por usuario | — | 3 |
+| E27 | Colaboradores | Miembros con su rol, invitaciones, dominios permitidos y proveedores de login (Google, GitHub, OIDC o SAML de la empresa). Idioma y tema por usuario | — | 3 |
 | E28 | Biblioteca de referencias | Capturas del espacio etiquetadas (plano, transición, paleta, luz, sonido), filtros y «usar en el proyecto» | vacía, con datos | 2 |
 | E8 claro | Ficha del plano en modo claro | La misma E8 con el tema claro, para comprobar los tokens | — | 2 |
 | E50 | Estudio de voz: lector ([docs/estudio-de-voz.md](docs/estudio-de-voz.md)) | Como en el doblaje español: el guion pautado en takes, el animatic arriba y el take debajo con su TCR, quién lo dice, la indicación y la petición de la dirección; tres pitidos (o streamer) y modo cabina (E50b) | cuenta atrás, grabando, cabina | 4 |
@@ -1272,7 +1272,7 @@ Es lo que hay que diseñar en `design/lightwake.pen` antes de escribir código (
 /p/:slug/sonido            [vídeo] Voz, música, cues y tramos sobre la línea de tiempo
 /p/:slug/exportar          Guía de rodaje y paquete para Resolve
 /p/:slug/gasto             Generaciones, coste estimado y real
-/ajustes                   Pestañas en dos grupos (E90): Rodaje (listas plantilla, sol, mareas) e IA y equipo (asistente, claves de IA, gasto) con ?s=; en el móvil, el índice
+/ajustes                   Pestañas en dos grupos (E90): Rodaje (listas plantilla, sol, mareas) e IA y colaboradores (asistente, claves de IA, gasto) con ?s=; en el móvil, el índice
 /ajustes/equipo            Personas, equipos, invitaciones, acceso y SSO (E27)
 /cuenta                    Lo personal: perfil (?s=perfil; a secas es el índice en el móvil), con cómo pedir el borrado de la cuenta
 /cuenta/preferencias       Idioma y tema
@@ -1732,10 +1732,10 @@ Contrastado con el código el 23 nov 2026: marcada solo la casilla que existe y 
 - [x] Ficha del plano y edición sobre los mismos servicios (`ShotSheet`, inspector del lienzo, versiones de viñeta).
 - [x] Logo Arco (barras laterales, entrada, iconos y cabecera de la guía), con tamaños ópticos de 16, 32 y maestro; y escala de la interfaz con un único ajuste en `rem` (`DESIGN.md` §3).
 
-### Fase 3: cadena guiada, páginas, equipo y acceso
+### Fase 3: cadena guiada, páginas, colaboradores
 
 - [x] Páginas `/p/:slug`, `/cadena`, `/planos`, `/sitios` (MapLibre, ficha de sitio y scouting), `/permisos`, `/textos`, `/instantaneas`, `/exportar`, `/dia` y `/gasto`.
-- [x] Equipo y acceso (E27): miembros, roles, invitaciones y entrada configurable (Google con One Tap, GitHub, OIDC y enlace mágico). SAML aparcado (24 nov 2026): solo haría falta si otra organización autohospeda la plataforma.
+- [x] Colaboradores (E27): miembros, roles, invitaciones y entrada configurable (Google con One Tap, GitHub, OIDC y enlace mágico). SAML aparcado (24 nov 2026): solo haría falta si otra organización autohospeda la plataforma.
 - [x] Fuente de mareas (ADR-037, migración 0037): tablas del IHM por puerto, con `TIDES_NETWORK_ENABLED`; sin fuente sigue el «compruébalo». Falta que el dueño verifique las horas contra una tabla impresa.
 - [x] Claves de IA por espacio (E20b, ADR-024): cifradas, con prueba gratuita de lectura. Ajustes del espacio E20, tokens MCP por persona y OAuth 2.1 del MCP.
 - [x] Plan del día (M6) con choques y tiempo, e importación del progreso de la guía.
@@ -1791,7 +1791,7 @@ Orden propuesto (Martin puede cambiarlo):
 4. [ ] **Clipper del navegador**: extensión de Chrome y Firefox para guardar la página, una imagen o un fragmento en Referencias, con proyecto y plano opcionales. Reutiliza lo aprendido con la extensión de Aerset (el login dentro de `launchWebAuthFlow` no comparte sesión: conservar `redirect_uri`).
 5. [ ] **App móvil de captura (Expo, iOS y Android)**: compartir desde cualquier app (Instagram, fotos, Safari) a Lightwake, foto de scouting con GPS y rumbo, nota de voz rápida, y ver la guía de rodaje sin conexión. Sencilla, sin 3D. Necesita build nativo (dev client), no Expo Go, y dependencias en su última versión estable. Pendiente de Martin: nombre e identificador de la app, cuentas de Apple, Google y EAS, y si vive en este repositorio público.
 6. [ ] **Boceto a mano en el lienzo**: un tipo de nodo nuevo para dibujar con ratón, lápiz o dedo (trazos vectoriales guardados como datos, exportables a PNG y a JSON Canvas), útil para encuadres y planos de planta. Antes de dimensionarlo, revisar lo que toca un tipo de nodo nuevo: modelo, API, tiempo real, exportaciones, MCP y guía.
-   - **Hecho**: nodo `sketch` con trazos vectoriales en `content` (versión 1; puntos `x, y, presión` enteros en un espacio de 1000 de ancho; colores como NOMBRE de token; límites 400 trazos, 1500 puntos por trazo y 20000 en total, validados por Pydantic en `lightwake_domain.sketch`), `perfect-freehand` (MIT) para pintar, lápiz, goma, deshacer y cuatro tintas. Tableta primero: presión del Apple Pencil, muestras fusionadas y predichas, rechazo de palma (con un lápiz a la vista el tacto mueve el lienzo en vez de dibujar), botones de 44 px abajo en pantalla táctil; el móvil (menos de 768 px) solo ve el boceto. Se guarda con `PUT /canvas/nodes/{id}/sketch` (el dibujo entero, gana la última escritura), avisa por el canal en vivo y el MCP lo lee y lo crea con `place_on_canvas`.
+   - **Hecho**: nodo `sketch` con trazos vectoriales en `content` (versión 1; puntos `x, y, presión` enteros en un espacio de 1000 de ancho; colores como NOMBRE de token; límites 400 trazos, 1500 puntos por trazo y 20000 en total, validados por Pydantic en `lightwake_domain.sketch`), `perfect-freehand` (MIT) para pintar, lápiz, goma, deshacer y cuatro tintas. Tableta primero: presión del Apple Pencil, muestras fusionadas y predichas, rechazo de palma (con un lápiz a la vista el tacto mueve el lienzo en vez de dibujar), botones de 44 px abajo en pantalla táctil; el móvil (menos de 768 px con dedo) dibuja a pantalla completa (Pen M99a-c, barra de dos filas abajo, exportar como hoja inferior) e ignora un segundo dedo mientras dura el trazo. Se guarda con `PUT /canvas/nodes/{id}/sketch` (el dibujo entero, gana la última escritura), avisa por el canal en vivo y el MCP lo lee y lo crea con `place_on_canvas`.
    - **JSON Canvas 1.0 no tiene nodo de dibujo y la exportación es un solo JSON sin ficheros al lado**, así que el boceto sale como nodo `text` («Boceto: título (n)», con n = número de trazos). Pendiente: exportar a PNG o SVG, el texto dentro del boceto (herramienta T del diseño), los planos que enlaza el boceto («V1 · V4» del diseño) y la guía.
 
 Ya existe la búsqueda de Pexels dentro de Referencias (E91), así que la parte «stock» de capturar ya está cubierta.

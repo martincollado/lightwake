@@ -4,7 +4,18 @@
 // pressure, coalesced and predicted samples, the live stroke on its own path updated once per
 // animation frame, and a save only after the stroke ends (debounced, flushed on Done, Esc and
 // unmount). While a pen is around, touch never draws: fingers pan and zoom the canvas.
-import { Eraser, Pencil, Undo2 } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Download,
+  Eraser,
+  FileCode,
+  Image as ImageIcon,
+  Pencil,
+  Type,
+  Undo2,
+  X,
+} from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -17,9 +28,13 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useCanvasUi } from "../context";
+import { downloadPng, downloadSvg, exportName } from "../sketch/export";
 import {
   addStroke,
+  addText,
   cachedStrokePath,
+  clampTextSize,
+  DEFAULT_TEXT_SIZE,
   emptyHistory,
   emptySketch,
   eraseAt,
@@ -28,37 +43,65 @@ import {
   type InkColor,
   inkVar,
   MAX_POINTS_PER_STROKE,
+  MAX_TEXT_CHARS,
+  MAX_TEXT_SIZE,
   MAX_TITLE,
+  MIN_TEXT_SIZE,
+  PAPERS,
+  type PaperName,
   PEN_WIDTH,
+  paperVar,
   parseSketch,
   pressureOf,
   pushPoint,
   remember,
   type SketchContent,
+  type Snapshot,
   SPACE_WIDTH,
-  type Stroke,
+  setText,
+  snapshotOf,
   strokePath,
+  TEXT_SCALE,
+  TEXT_SIZE_STEP,
+  textAt,
+  textBaseline,
+  textFontSize,
   toSpace,
   undo,
 } from "../sketch/model";
-import { markPenSeen, penSeen, useCoarsePointer } from "../sketch/pen";
+import { markPenSeen, penSeen, useCoarsePointer, usePhoneEditor } from "../sketch/pen";
 import type { CanvasNode } from "../types";
 import { Handles, MonoLabel, NodeShell, type RjNodeProps } from "./shell";
 
-type Tool = "pen" | "eraser";
+type Tool = "pen" | "eraser" | "text";
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 /** Quiet period after a stroke before the drawing is saved. */
 export const SAVE_DEBOUNCE_MS = 700;
 
-/** The strokes as SVG, in sketch space. */
-function Strokes({ strokes }: { strokes: readonly Stroke[] }) {
+/** The strokes and texts as SVG, in sketch space. `skipText` is the text being typed (the field shows it). */
+function Drawing({ content, skipText }: { content: SketchContent; skipText?: number | null }) {
   return (
     <>
-      {strokes.map((s, i) => (
+      {content.strokes.map((s, i) => (
         // strokes only ever append or disappear, and an undo restores the same objects
         <path key={i} d={cachedStrokePath(s)} fill={inkVar(s.c)} />
       ))}
+      {content.texts.map((t, i) =>
+        i === skipText ? null : (
+          <text
+            key={`t${i}`}
+            x={t.x}
+            y={textBaseline(t)}
+            fontSize={textFontSize(t)}
+            fontStyle="italic"
+            fill={inkVar(t.c)}
+            style={{ fontFamily: "var(--font-text), system-ui, sans-serif" }}
+          >
+            {t.t}
+          </text>
+        ),
+      )}
     </>
   );
 }
@@ -90,37 +133,116 @@ function toolButtonClass(active: boolean) {
   }`;
 }
 
+type Menu = "paper" | "export" | null;
+
 interface ToolsProps {
   tool: Tool;
   color: InkColor;
+  paper: PaperName;
+  menu: Menu;
   canUndo: boolean;
   status: SaveState;
   full: boolean;
+  exportFailed: boolean;
+  fileName: string;
   onTool: (t: Tool) => void;
   onColor: (c: InkColor) => void;
+  onPaper: (p: PaperName) => void;
+  onMenu: (m: Menu) => void;
+  onExport: (kind: "png" | "svg") => void;
   onUndo: () => void;
   onDone: () => void;
+  /** A phone: the bar sits in the flow of the full-screen editor, and Export and Done are in its header. */
+  phone?: boolean;
+}
+
+const POPOVER =
+  "nodrag nopan nowheel absolute z-10 w-72 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 text-[var(--fg)] shadow-[0_10px_30px_rgba(0,0,0,0.4)]";
+
+function InkButtons({ p, big }: { p: ToolsProps; big?: boolean }) {
+  const { messages } = useCanvasUi();
+  const m = messages.sketch;
+  const inking = p.tool !== "eraser";
+  return (
+    <>
+      {INK_COLORS.map((c) => (
+        <button
+          key={c}
+          type="button"
+          aria-label={m[c]}
+          title={m[c]}
+          aria-pressed={inking && p.color === c}
+          className={toolButtonClass(inking && p.color === c)}
+          onClick={() => {
+            // an ink picked with the eraser in hand goes back to the pen; with the text tool it stays
+            if (p.tool === "eraser") p.onTool("pen");
+            p.onColor(c);
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{ background: inkVar(c) }}
+            className={`rounded-full border border-[var(--control-border)] ${big ? "size-6" : "size-4 pointer-coarse:size-5"}`}
+          />
+        </button>
+      ))}
+    </>
+  );
 }
 
 /**
- * Pen, eraser, four inks, undo and Done. Buttons are 44 px where the pointer is coarse (a finger or
- * a Pencil on a tablet). On a tablet the bar sits at the bottom of the screen, where a thumb
- * reaches it in portrait and in landscape and whatever the zoom; with a mouse it floats above the
- * sketch as in the design.
+ * Pen, eraser, text, paper, five inks, undo, Export and Done (Pen E99a-d). Buttons are 44 px where
+ * the pointer is coarse (a finger or a Pencil on a tablet). There the bar sits at the bottom of the
+ * screen on two rows (tools, then inks) and Export opens as a bottom sheet; with a mouse it floats
+ * above the sketch and the menus drop below it.
  */
 function SketchTools(p: ToolsProps) {
   const { messages } = useCanvasUi();
   const m = messages.sketch;
   const coarse = useCoarsePointer();
+  const side = coarse ? "bottom-full mb-2" : "top-full mt-2";
+  const exportItems = [
+    { kind: "png", Icon: ImageIcon, label: m.exportPng, hint: m.exportPngHint },
+    { kind: "svg", Icon: FileCode, label: m.exportSvg, hint: m.exportSvgHint },
+  ] as const;
+  const exportList = (
+    <>
+      <div className="mb-2 font-[family-name:var(--font-mono)] text-[10px] tracking-[1.5px] text-[var(--fg-muted)] uppercase">
+        {m.exportTitle}
+      </div>
+      <div className="flex flex-col gap-2">
+        {exportItems.map(({ kind, Icon, label, hint }) => (
+          <button
+            key={kind}
+            type="button"
+            onClick={() => p.onExport(kind)}
+            className="flex items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--border)] bg-transparent p-2.5 text-left text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:p-3.5"
+          >
+            <Icon aria-hidden="true" size={18} />
+            <span className="flex flex-col">
+              <span className="text-[0.8125rem]">{label}</span>
+              <span className="text-[0.6875rem] text-[var(--fg-muted)]">{hint}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 font-[family-name:var(--font-mono)] text-[10px] text-[var(--fg-muted)]">
+        {p.fileName}
+      </div>
+    </>
+  );
   const bar = (
     <div
       role="toolbar"
       aria-label={m.tools}
       data-testid="sketch-tools"
-      className={`nodrag nopan nowheel pointer-events-auto flex w-max max-w-[calc(100vw-1rem)] flex-wrap items-center gap-0.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--fg)] shadow-[0_10px_30px_rgba(0,0,0,0.4)] ${
-        coarse
-          ? "fixed bottom-4 left-1/2 z-[70] -translate-x-1/2"
-          : "absolute bottom-full left-0 mb-2"
+      data-sketch-menu=""
+      className={`nodrag nopan nowheel pointer-events-auto flex items-center gap-0.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--fg)] shadow-[0_10px_30px_rgba(0,0,0,0.4)] ${
+        p.phone
+          ? "w-full flex-none flex-wrap rounded-b-none border-x-0 border-b-0 !px-3 !pt-2 !pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          : coarse
+            ? "fixed bottom-4 left-1/2 z-[70] w-[min(calc(100vw-1rem),30rem)] -translate-x-1/2 flex-wrap"
+            : "absolute bottom-full left-0 mb-2 w-max max-w-[calc(100vw-1rem)] flex-wrap"
       }`}
     >
       <button
@@ -143,64 +265,191 @@ function SketchTools(p: ToolsProps) {
       >
         <Eraser aria-hidden="true" size={16} />
       </button>
-      <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--border)]" />
-      <fieldset aria-label={m.colors} className="m-0 flex min-w-0 gap-0.5 border-0 p-0">
-        {INK_COLORS.map((c) => (
-          <button
-            key={c}
-            type="button"
-            aria-label={m[c]}
-            title={m[c]}
-            aria-pressed={p.tool === "pen" && p.color === c}
-            className={toolButtonClass(p.tool === "pen" && p.color === c)}
-            onClick={() => {
-              p.onTool("pen");
-              p.onColor(c);
-            }}
-          >
-            <span
-              aria-hidden="true"
-              style={{ background: inkVar(c) }}
-              className="size-4 rounded-full border border-[var(--control-border)] pointer-coarse:size-5"
-            />
-          </button>
-        ))}
+      <button
+        type="button"
+        aria-label={m.text}
+        title={m.text}
+        aria-pressed={p.tool === "text"}
+        className={toolButtonClass(p.tool === "text")}
+        onClick={() => p.onTool("text")}
+      >
+        <Type aria-hidden="true" size={16} />
+      </button>
+      {coarse && (
+        <button
+          type="button"
+          aria-label={m.undo}
+          title={m.undo}
+          disabled={!p.canUndo}
+          className={`${toolButtonClass(false)} disabled:opacity-40`}
+          onClick={p.onUndo}
+        >
+          <Undo2 aria-hidden="true" size={16} />
+        </button>
+      )}
+      {coarse && <span className="flex-1" />}
+      <div className="relative" data-sketch-menu="">
+        <button
+          type="button"
+          aria-label={m.paper}
+          title={m.paper}
+          aria-haspopup="dialog"
+          aria-expanded={p.menu === "paper"}
+          className={`flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--control-border)] bg-transparent px-1.5 text-[var(--fg-muted)] hover:text-[var(--fg)] pointer-coarse:h-11 pointer-coarse:px-2.5 ${p.menu === "paper" ? "border-[var(--accent)]" : ""}`}
+          onClick={() => p.onMenu(p.menu === "paper" ? null : "paper")}
+        >
+          <span
+            aria-hidden="true"
+            style={{ background: paperVar(p.paper) }}
+            className="size-4 rounded-[3px] border border-[var(--control-border)]"
+          />
+          {coarse && <span className="text-[0.8125rem] text-[var(--fg)]">{m.paper}</span>}
+          <ChevronDown aria-hidden="true" size={12} />
+        </button>
+        {p.menu === "paper" && (
+          <div role="dialog" aria-label={m.paper} className={`${POPOVER} left-0 ${side}`}>
+            <div className="mb-2 font-[family-name:var(--font-mono)] text-[10px] tracking-[1.5px] text-[var(--fg-muted)] uppercase">
+              {m.paper}
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {PAPERS.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-label={m.papers[name]}
+                  aria-pressed={p.paper === name}
+                  onClick={() => p.onPaper(name)}
+                  className="flex flex-col items-center gap-1 border-0 bg-transparent p-0 text-[0.6875rem] text-[var(--fg-muted)]"
+                >
+                  <span
+                    style={{ background: paperVar(name) }}
+                    className={`flex h-10 w-full items-center justify-center rounded-[var(--radius-sm)] border text-[#1f2328] ${p.paper === name ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--control-border)]"}`}
+                  >
+                    {p.paper === name && <Check aria-hidden="true" size={14} />}
+                  </span>
+                  <span className={p.paper === name ? "font-medium text-[var(--fg)]" : ""}>
+                    {m.papers[name]}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 border-t border-[var(--border)] pt-2 font-[family-name:var(--font-mono)] text-[10px] tracking-[1.5px] text-[var(--fg-muted)] uppercase">
+              {m.inkHeading.replace("{name}", m[p.color === "warn" ? "fg" : p.color])}
+            </div>
+            <div className="mt-1 flex justify-between">
+              <InkButtons p={p} big />
+            </div>
+            <p className="m-0 mt-2 text-[0.6875rem] leading-snug text-[var(--fg-muted)]">
+              {m.inkNote}
+            </p>
+          </div>
+        )}
+      </div>
+      {!coarse && <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--border)]" />}
+      <fieldset
+        aria-label={m.colors}
+        className={`m-0 flex min-w-0 gap-0.5 border-0 p-0 ${coarse ? "order-last basis-full justify-between" : ""}`}
+      >
+        <InkButtons p={p} big={coarse} />
       </fieldset>
-      <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--border)]" />
-      <button
-        type="button"
-        aria-label={m.undo}
-        title={m.undo}
-        disabled={!p.canUndo}
-        className={`${toolButtonClass(false)} disabled:opacity-40`}
-        onClick={p.onUndo}
-      >
-        <Undo2 aria-hidden="true" size={16} />
-      </button>
-      <button
-        type="button"
-        onClick={p.onDone}
-        className="ml-0.5 h-8 shrink-0 rounded-[var(--radius-sm)] border-0 bg-[var(--primary)] px-3 text-[0.8125rem] font-medium text-[var(--primary-fg)] pointer-coarse:h-11 pointer-coarse:px-4"
-      >
-        {m.done}
-      </button>
+      {!coarse && (
+        <>
+          <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--border)]" />
+          <button
+            type="button"
+            aria-label={m.undo}
+            title={m.undo}
+            disabled={!p.canUndo}
+            className={`${toolButtonClass(false)} disabled:opacity-40`}
+            onClick={p.onUndo}
+          >
+            <Undo2 aria-hidden="true" size={16} />
+          </button>
+        </>
+      )}
+      {!p.phone && (
+        <div className="relative" data-sketch-menu="">
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={p.menu === "export"}
+            onClick={() => p.onMenu(p.menu === "export" ? null : "export")}
+            className={`flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--control-border)] bg-transparent px-2 text-[0.8125rem] text-[var(--fg)] pointer-coarse:h-11 pointer-coarse:px-3 ${p.menu === "export" ? "border-[var(--accent)]" : ""}`}
+          >
+            <Download aria-hidden="true" size={14} />
+            {m.exportLabel}
+            <ChevronDown aria-hidden="true" size={12} />
+          </button>
+          {p.menu === "export" && !coarse && (
+            <div role="menu" aria-label={m.exportTitle} className={`${POPOVER} right-0 ${side}`}>
+              {exportList}
+            </div>
+          )}
+        </div>
+      )}
+      {!p.phone && (
+        <button
+          type="button"
+          onClick={p.onDone}
+          className="ml-0.5 h-8 shrink-0 rounded-[var(--radius-sm)] border-0 bg-[var(--primary)] px-3 text-[0.8125rem] font-medium text-[var(--primary-fg)] pointer-coarse:h-11 pointer-coarse:px-4"
+        >
+          {m.done}
+        </button>
+      )}
       <span
-        role={p.full || p.status === "error" ? "alert" : "status"}
+        role={p.full || p.status === "error" || p.exportFailed ? "alert" : "status"}
         className="px-1.5 text-[0.6875rem] text-[var(--fg-muted)]"
       >
-        {p.full
-          ? m.full
-          : p.status === "saving"
-            ? m.saving
-            : p.status === "saved"
-              ? m.saved
-              : p.status === "error"
-                ? m.saveFailed
-                : ""}
+        {p.exportFailed
+          ? m.exportFailed
+          : p.full
+            ? m.full
+            : p.status === "saving"
+              ? m.saving
+              : p.status === "saved"
+                ? m.saved
+                : p.status === "error"
+                  ? m.saveFailed
+                  : ""}
       </span>
     </div>
   );
-  return coarse && typeof document !== "undefined" ? createPortal(bar, document.body) : bar;
+  const sheet =
+    coarse && p.menu === "export" && typeof document !== "undefined"
+      ? createPortal(
+          <div data-sketch-menu="" className="fixed inset-0 z-[80] flex items-end">
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-black/60"
+              onPointerDown={() => p.onMenu(null)}
+            />
+            <div
+              role="menu"
+              aria-label={m.exportTitle}
+              className="relative w-full rounded-t-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 pb-8 text-[var(--fg)]"
+            >
+              {exportList}
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
+  if (p.phone) {
+    return (
+      <>
+        {bar}
+        {sheet}
+      </>
+    );
+  }
+  return coarse && typeof document !== "undefined" ? (
+    <>
+      {createPortal(bar, document.body)}
+      {sheet}
+    </>
+  ) : (
+    bar
+  );
 }
 
 /** The static card: the title, the strokes on paper and, when allowed, the way to start drawing. */
@@ -216,6 +465,8 @@ function SketchCard({
   const { messages, canDrawSketch, onEditSketch } = useCanvasUi();
   const m = messages.sketch;
   const canDraw = canDrawSketch && !node.proposal;
+  // with a finger there is no hover or double-click habit: the way in is always on the card
+  const coarse = useCoarsePointer();
   return (
     <NodeShell
       proposal={node.proposal}
@@ -224,7 +475,7 @@ function SketchCard({
       className="flex h-full w-full flex-col overflow-hidden"
     >
       <Header title={<PaperLabel text={sketch.title} />}>
-        {canDraw && selected && (
+        {canDraw && (selected || coarse) && (
           <button
             type="button"
             onClick={() => onEditSketch?.(node.id)}
@@ -239,7 +490,8 @@ function SketchCard({
         role="img"
         aria-label={sketch.title || m.node}
         onDoubleClick={canDraw ? () => onEditSketch?.(node.id) : undefined}
-        className="relative min-h-0 flex-1 bg-[var(--sketch-paper)]"
+        style={{ background: paperVar(sketch.paper) }}
+        className="relative min-h-0 flex-1"
       >
         <svg
           viewBox={`0 0 ${SPACE_WIDTH} ${sketch.h}`}
@@ -247,9 +499,9 @@ function SketchCard({
           className="absolute inset-0 size-full"
           aria-hidden="true"
         >
-          <Strokes strokes={sketch.strokes} />
+          <Drawing content={sketch} />
         </svg>
-        {sketch.strokes.length === 0 && (
+        {sketch.strokes.length === 0 && sketch.texts.length === 0 && (
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] text-[var(--sketch-ink-fg)] opacity-40">
             {m.empty}
           </span>
@@ -283,6 +535,24 @@ function spaceOf(svg: SVGSVGElement, e: { clientX: number; clientY: number }, h:
   return toSpace(e.clientX, e.clientY, svg.getBoundingClientRect(), h);
 }
 
+/** The text being typed: `index` is null for a new one that is not in the drawing yet. */
+interface TextEdit {
+  index: number | null;
+  x: number;
+  y: number;
+  s: number;
+  c: InkColor;
+  value: string;
+}
+
+/** Where a sketch-space point lies in the wrapper, in layout pixels (zoom-proof: no screen maths). */
+function layoutOf(svg: SVGSVGElement | null, h: number) {
+  const cw = svg?.clientWidth || 360;
+  const ch = svg?.clientHeight || (360 * h) / SPACE_WIDTH;
+  const k = Math.min(cw / SPACE_WIDTH, ch / h);
+  return { k, ox: (cw - SPACE_WIDTH * k) / 2, oy: (ch - h * k) / 2 };
+}
+
 interface Live {
   id: number;
   type: string;
@@ -290,6 +560,98 @@ interface Live {
   color: InkColor;
   pts: number[];
   erased: boolean;
+}
+
+/** The field a text is typed in, over the drawing, with the A-/A+ size chip above it (Pen E99a). */
+function TextField({
+  edit,
+  h,
+  svg,
+  onChange,
+  onSize,
+  onCommit,
+}: {
+  edit: TextEdit;
+  h: number;
+  svg: SVGSVGElement | null;
+  onChange: (value: string) => void;
+  onSize: (delta: number) => void;
+  onCommit: () => void;
+}) {
+  const { messages } = useCanvasUi();
+  const m = messages.sketch;
+  const { k, ox, oy } = layoutOf(svg, h);
+  const left = ox + edit.x * k;
+  const top = oy + edit.y * k;
+  const font = textFontSize(edit) * k;
+  const chipButton =
+    "flex h-6 min-w-6 items-center justify-center rounded-[var(--radius-sm)] border-0 bg-transparent px-1 text-[11px] font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)] disabled:opacity-40 pointer-coarse:h-9 pointer-coarse:min-w-9";
+  return (
+    <>
+      <div
+        data-testid="sketch-text-chip"
+        role="group"
+        aria-label={m.textSize}
+        style={{ left, top: Math.max(0, top - 6), transform: "translateY(-100%)" }}
+        className="nodrag nopan absolute z-10 flex items-center gap-0.5 rounded-[var(--radius-sm)] bg-[var(--surface)] p-0.5 text-[var(--fg)] shadow-[0_4px_14px_rgba(0,0,0,0.4)]"
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        <button
+          type="button"
+          aria-label={m.textSmaller}
+          title={m.textSmaller}
+          disabled={edit.s <= MIN_TEXT_SIZE}
+          className={chipButton}
+          onClick={() => onSize(-TEXT_SIZE_STEP)}
+        >
+          A-
+        </button>
+        <span className="min-w-7 rounded-[var(--radius-sm)] bg-[var(--surface-2)] px-1 text-center font-[family-name:var(--font-mono)] text-[11px]">
+          {edit.s}
+        </span>
+        <button
+          type="button"
+          aria-label={m.textBigger}
+          title={m.textBigger}
+          disabled={edit.s >= MAX_TEXT_SIZE}
+          className={chipButton}
+          onClick={() => onSize(TEXT_SIZE_STEP)}
+        >
+          A+
+        </button>
+      </div>
+      <input
+        autoFocus
+        type="text"
+        value={edit.value}
+        maxLength={MAX_TEXT_CHARS}
+        aria-label={m.textBox}
+        placeholder={m.textPlaceholder}
+        style={{
+          left,
+          top,
+          fontSize: font,
+          color: inkVar(edit.c),
+          width: `${Math.max(6, edit.value.length + 1)}ch`,
+          fontFamily: "var(--font-text), system-ui, sans-serif",
+        }}
+        className="nodrag nopan nowheel absolute m-0 max-w-full border border-dashed border-[var(--accent)] bg-transparent p-0 leading-[1.25] italic outline-none placeholder:text-[var(--fg-muted)] placeholder:opacity-60"
+        onPointerDown={(e) => e.stopPropagation()}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onCommit}
+        onKeyDown={(e) => {
+          // typing belongs to the box: the board's shortcuts (a, c, Delete...) never see it. Esc is
+          // handled by the editor's own capture listener.
+          if (e.key !== "Escape") e.stopPropagation();
+          if (e.key === "Enter") {
+            e.preventDefault();
+            onCommit();
+          }
+        }}
+      />
+    </>
+  );
 }
 
 function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
@@ -301,6 +663,13 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
   const historyRef = useRef(history);
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState<InkColor>("fg");
+  const [menu, setMenu] = useState<Menu>(null);
+  const menuRef = useRef<Menu>(null);
+  menuRef.current = menu;
+  const [exportFailed, setExportFailed] = useState(false);
+  const [textEdit, setTextEdit] = useState<TextEdit | null>(null);
+  const textEditRef = useRef<TextEdit | null>(null);
+  const textSize = useRef(DEFAULT_TEXT_SIZE);
   const [full, setFull] = useState(false);
   const [status, setStatus] = useState<SaveState>("idle");
 
@@ -351,11 +720,11 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
 
   /** Every change to the drawing goes through here. `keepUndo` records the strokes before it. */
   const apply = useCallback(
-    (next: SketchContent, opts: { undoable?: boolean; before?: Stroke[] } = {}) => {
+    (next: SketchContent, opts: { undoable?: boolean; before?: Snapshot } = {}) => {
       if (opts.undoable) {
         historyRef.current = remember(
           historyRef.current,
-          opts.before ?? contentRef.current.strokes,
+          opts.before ?? snapshotOf(contentRef.current),
         );
         setHistory(historyRef.current);
       }
@@ -366,22 +735,64 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
     [scheduleSave],
   );
 
+  const changeEdit = (e: TextEdit | null) => {
+    textEditRef.current = e;
+    setTextEdit(e);
+  };
+
+  /** The text being typed joins the drawing (one undo step); a blank one removes or never exists. */
+  const commitText = useCallback(() => {
+    const e = textEditRef.current;
+    if (!e) return;
+    textEditRef.current = null;
+    setTextEdit(null);
+    const before = contentRef.current;
+    if (e.index === null) {
+      if (e.value.trim() === "") return;
+      const next = addText(before, { x: e.x, y: e.y, s: e.s, c: e.c, t: e.value });
+      if (!next) setFull(true);
+      else {
+        apply(next, { undoable: true });
+        setFull(false);
+      }
+      return;
+    }
+    const old = before.texts[e.index];
+    if (!old || (old.t === e.value && old.s === e.s)) return;
+    apply(setText(before, e.index, { ...old, s: e.s, t: e.value }), { undoable: true });
+  }, [apply]);
+
+  const phone = usePhoneEditor();
   const exit = useCallback(async () => {
     live.current = null;
+    commitText();
     if (await flush()) onCloseRef.current(contentRef.current);
-  }, [flush]);
+  }, [flush, commitText]);
 
-  // Esc leaves the editor (and nothing else: the canvas never sees it).
+  // Esc closes the open menu, else ends the text being typed, else leaves the editor (and nothing
+  // else: the canvas never sees it).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
-      void exit();
+      if (menuRef.current) setMenu(null);
+      else if (textEditRef.current) commitText();
+      else void exit();
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [exit]);
+  }, [exit, commitText]);
+
+  // A press outside the open menu closes it.
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.("[data-sketch-menu]")) setMenu(null);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [menu]);
 
   // What the drawing is saved with if the editor is torn down (the board unmounts, the node goes).
   useEffect(
@@ -408,7 +819,14 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
   useEffect(() => {
     const el = svgRef.current;
     if (!el) return;
-    const stop = (e: Event) => e.stopPropagation();
+    // With the text tool the press must not move focus either: the board's node is focusable, and a
+    // default mousedown would hand it the focus right after the text box took it (blur = commit of an
+    // empty box = no box at all). React's own onMouseDown never runs here (this stops the event
+    // before the root), so the default is prevented in this listener.
+    const stop = (e: Event) => {
+      e.stopPropagation();
+      if (toolRef.current === "text") e.preventDefault();
+    };
     const onTouch = (e: Event) => {
       if (!penSeen() || live.current) e.stopPropagation();
     };
@@ -445,7 +863,7 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
     const before = contentRef.current;
     const next = eraseAt(before, x, y);
     if (next === before) return;
-    apply(next, { undoable: !l.erased, before: l.erased ? undefined : before.strokes });
+    apply(next, { undoable: !l.erased, before: l.erased ? undefined : snapshotOf(before) });
     l.erased = true;
     setFull(false);
   };
@@ -474,14 +892,29 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
     // Palm rejection: with a pen around a touch never draws; the canvas pans and zooms with it.
     if (e.pointerType === "touch" && penSeen()) return;
     if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 5) return;
-    if (live.current) {
-      // a second finger: it is a gesture, not a drawing
-      if (e.pointerType === "touch") {
-        live.current = null;
-        schedulePaint();
-      }
+    if (toolRef.current === "text" && !live.current) {
+      const svg = svgRef.current;
+      if (!svg) return;
+      const at = spaceOf(svg, e, contentRef.current.h);
+      commitText();
+      const hit = textAt(contentRef.current, at.x, at.y);
+      const old = hit >= 0 ? contentRef.current.texts[hit] : undefined;
+      changeEdit(
+        old
+          ? { index: hit, x: old.x, y: old.y, s: old.s, c: old.c, value: old.t }
+          : {
+              index: null,
+              x: at.x,
+              y: Math.max(0, at.y - textSize.current * TEXT_SCALE * 0.6),
+              s: textSize.current,
+              c: colorRef.current,
+              value: "",
+            },
+      );
       return;
     }
+    // A stroke is on: a second finger (or a palm landing late) is ignored, the first one goes on.
+    if (live.current) return;
     const svg = svgRef.current;
     if (!svg) return;
     // The pen's own eraser end or barrel button (where the browser reports it) erases as well.
@@ -558,7 +991,29 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
     schedulePaint();
   };
 
+  const sizeStep = (delta: number) => {
+    const e = textEditRef.current;
+    if (!e) return;
+    const s = clampTextSize(e.s + delta);
+    textSize.current = s;
+    changeEdit({ ...e, s });
+  };
+
+  const exportAs = async (kind: "png" | "svg") => {
+    commitText();
+    setMenu(null);
+    setExportFailed(false);
+    const name = exportName(m.node, contentRef.current.title);
+    try {
+      if (kind === "svg") downloadSvg(contentRef.current, name);
+      else await downloadPng(contentRef.current, name);
+    } catch {
+      setExportFailed(true);
+    }
+  };
+
   const onUndo = () => {
+    commitText();
     const r = undo(historyRef.current, contentRef.current);
     if (r.content === contentRef.current) return;
     historyRef.current = r.history;
@@ -569,6 +1024,138 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
     scheduleSave();
   };
 
+  const tools = (
+    <SketchTools
+      tool={tool}
+      color={color}
+      paper={content.paper}
+      menu={menu}
+      canUndo={history.past.length > 0}
+      status={status}
+      full={full}
+      exportFailed={exportFailed}
+      fileName={exportName(m.node, content.title)}
+      onTool={(t) => {
+        commitText();
+        setTool(t);
+      }}
+      onColor={setColor}
+      onPaper={(p) => {
+        apply({ ...contentRef.current, paper: p });
+        setMenu(null);
+      }}
+      onMenu={(next) => {
+        commitText();
+        setExportFailed(false);
+        setMenu(next);
+      }}
+      onExport={(kind) => void exportAs(kind)}
+      onUndo={onUndo}
+      onDone={() => void exit()}
+      phone={phone}
+    />
+  );
+  const surface = (
+    <div
+      style={{ background: paperVar(content.paper) }}
+      className={`relative min-h-0 flex-1 overflow-hidden ${phone ? "rounded-[var(--radius)]" : "rounded-b-[var(--radius)]"}`}
+    >
+      <svg
+        ref={svgRef}
+        data-testid="sketch-surface"
+        viewBox={`0 0 ${SPACE_WIDTH} ${content.h}`}
+        preserveAspectRatio="xMidYMid meet"
+        role="group"
+        aria-label={m.surface}
+        className="rj-sketch-surface nodrag absolute inset-0 size-full"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={(e) => finish(e, false)}
+        onPointerCancel={(e) => finish(e, true)}
+        onContextMenu={(e) => e.preventDefault()}
+        onDragStart={(e) => e.preventDefault()}
+        style={
+          {
+            cursor: tool === "eraser" ? "cell" : tool === "text" ? "text" : "crosshair",
+          } as CSSProperties
+        }
+      >
+        <Drawing content={content} skipText={textEdit?.index ?? null} />
+        <path ref={liveRef} d="" fill={inkVar(color)} data-testid="sketch-live" />
+      </svg>
+      {textEdit && (
+        <TextField
+          edit={textEdit}
+          h={content.h}
+          svg={svgRef.current}
+          onChange={(value) => changeEdit({ ...textEdit, value })}
+          onSize={sizeStep}
+          onCommit={commitText}
+        />
+      )}
+    </div>
+  );
+
+  if (phone && typeof document !== "undefined") {
+    // The whole screen is the page (Pen M99a-c): close, title and Export on top, the page, the bar.
+    return (
+      <>
+        <div className="h-full w-full" />
+        {createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={m.node}
+            data-testid="sketch-phone"
+            data-sketch-menu=""
+            style={{ touchAction: "none" }}
+            className="fixed inset-0 z-[65] flex h-dvh flex-col bg-[var(--bg)] text-[var(--fg)]"
+          >
+            <div className="flex flex-none items-center gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+              <button
+                type="button"
+                aria-label={m.done}
+                onClick={() => void exit()}
+                className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border-0 bg-transparent text-[var(--fg)]"
+              >
+                <X aria-hidden="true" size={22} />
+              </button>
+              <div className="flex min-w-0 flex-1 flex-col items-center">
+                <MonoLabel>{m.node}</MonoLabel>
+                <input
+                  type="text"
+                  value={content.title}
+                  maxLength={MAX_TITLE}
+                  aria-label={m.titleLabel}
+                  placeholder={m.titlePlaceholder}
+                  onChange={(e) => apply({ ...contentRef.current, title: e.target.value })}
+                  className="w-full min-w-0 border-0 bg-transparent text-center text-[0.9375rem] font-medium text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
+                />
+              </div>
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menu === "export"}
+                onClick={() => {
+                  commitText();
+                  setExportFailed(false);
+                  setMenu(menu === "export" ? null : "export");
+                }}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--control-border)] bg-transparent px-3 text-[0.8125rem] text-[var(--fg)]"
+              >
+                <Download aria-hidden="true" size={14} />
+                {m.exportLabel}
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col px-3 pb-3">{surface}</div>
+            {tools}
+          </div>,
+          document.body,
+        )}
+      </>
+    );
+  }
+
   return (
     <NodeShell
       proposal={null}
@@ -576,17 +1163,7 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
       testId="sketch-node"
       className="relative flex h-full w-full flex-col !overflow-visible ring-2 ring-[var(--accent)]"
     >
-      <SketchTools
-        tool={tool}
-        color={color}
-        canUndo={history.past.length > 0}
-        status={status}
-        full={full}
-        onTool={setTool}
-        onColor={setColor}
-        onUndo={onUndo}
-        onDone={() => void exit()}
-      />
+      {tools}
       <Header
         title={
           <>
@@ -603,27 +1180,7 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
           </>
         }
       />
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-b-[var(--radius)] bg-[var(--sketch-paper)]">
-        <svg
-          ref={svgRef}
-          data-testid="sketch-surface"
-          viewBox={`0 0 ${SPACE_WIDTH} ${content.h}`}
-          preserveAspectRatio="xMidYMid meet"
-          role="group"
-          aria-label={m.surface}
-          className="rj-sketch-surface nodrag absolute inset-0 size-full"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={(e) => finish(e, false)}
-          onPointerCancel={(e) => finish(e, true)}
-          onContextMenu={(e) => e.preventDefault()}
-          onDragStart={(e) => e.preventDefault()}
-          style={{ cursor: tool === "eraser" ? "cell" : "crosshair" } as CSSProperties}
-        >
-          <Strokes strokes={content.strokes} />
-          <path ref={liveRef} d="" fill={inkVar(color)} data-testid="sketch-live" />
-        </svg>
-      </div>
+      {surface}
     </NodeShell>
   );
 }

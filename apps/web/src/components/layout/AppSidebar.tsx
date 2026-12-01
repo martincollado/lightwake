@@ -6,7 +6,9 @@
 import { Clapperboard, Menu, X } from 'lucide-react';
 import { useEffect } from 'react';
 import type { NavKey } from '../../lib/nav.ts';
+import type { Role } from '../../lib/types.ts';
 import type { SessionUser } from '../../lib/user.ts';
+import type { SwitcherModel } from '../../lib/workspaces.ts';
 import ArcoIcon from '../brand/ArcoIcon.tsx';
 import {
   Sidebar,
@@ -31,6 +33,7 @@ import ProjectSwitcher, {
   type SwitcherProject,
 } from './ProjectSwitcher.tsx';
 import UserMenu from './UserMenu.tsx';
+import WorkspaceSwitcher, { type WorkspaceSwitcherCopy } from './WorkspaceSwitcher.tsx';
 
 export interface SidebarItem {
   key: NavKey;
@@ -63,6 +66,10 @@ export interface SidebarProject {
   /** The visible projects, with where each one lands from this page. */
   items: SwitcherProject[];
 }
+export interface SidebarWorkspace extends SwitcherModel {
+  roleLabels: Record<Role, string>;
+  copy: WorkspaceSwitcherCopy;
+}
 interface Props {
   groups: SidebarGroupData[];
   /** The current item; `undefined` on the projects list. */
@@ -75,6 +82,8 @@ interface Props {
   accountActive?: boolean;
   /** The open or remembered project; null when the person has none yet. */
   project: SidebarProject | null;
+  /** The workspace switcher; a row with one workspace, the selector with 2+. */
+  workspace?: SidebarWorkspace | null;
   showSignOut: boolean;
   user: SessionUser | null;
   defaultOpen: boolean;
@@ -130,6 +139,7 @@ function Rail({
   projectsActive,
   accountActive = false,
   project,
+  workspace = null,
   showSignOut,
   user,
   copy,
@@ -195,6 +205,17 @@ function Rail({
             />
           )}
         </div>
+        {workspace ? (
+          <WorkspaceSwitcher
+            current={workspace.current}
+            items={workspace.items}
+            create={workspace.create}
+            roleLabels={workspace.roleLabels}
+            copy={workspace.copy}
+            mode={workspace.mode}
+            variant={isMobile ? 'sheet' : 'menu'}
+          />
+        ) : null}
         {project ? (
           <ProjectSwitcher
             current={project}

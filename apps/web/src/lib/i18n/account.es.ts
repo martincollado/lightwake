@@ -28,12 +28,6 @@ export const accountEs = {
     projectNote:
       'El idioma de los textos del proyecto (guion, guía de rodaje) se elige en cada proyecto.',
   },
-  data: {
-    title: 'Borrar tu cuenta',
-    body: 'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, escribe a {email} desde el correo de tu cuenta y lo gestionamos.',
-    bodyNoContact:
-      'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, pídeselo a quien administra esta instancia desde el correo de tu cuenta.',
-  },
   billing: {
     title: 'Plan y facturación',
     body: 'Tu plan de Lightwake Cloud, lo que usas y los créditos de IA. Solo lo ve el dueño del espacio.',
@@ -55,7 +49,8 @@ export const accountEs = {
       eyebrow: 'Plan actual',
       noPlan: 'Sin plan',
       perMonth: '{price} al mes',
-      taxIncluded: 'impuestos incluidos',
+      taxIncluded: '{tax} incluido',
+      taxName: 'IVA',
       change: 'Cambiar plan',
       portal: 'Gestionar pago y facturas',
       portalNote: '«Gestionar pago y facturas» abre el portal de pagos de Stripe en otra pestaña.',
@@ -129,7 +124,8 @@ export const accountEs = {
       year: 'Anual',
       perMonth: '{price} al mes',
       perYear: '{price} al año',
-      taxIncluded: 'Precios con impuestos incluidos.',
+      taxIncluded: 'Precios con {tax} incluido.',
+      taxFinal: 'El impuesto final se calcula según tu país al pagar.',
       taxExcluded: 'Precios sin impuestos.',
       current: 'Plan actual',
       choose: 'Elegir',
@@ -144,7 +140,8 @@ export const accountEs = {
     creditsDialog: {
       title: 'Comprar créditos',
       body: 'Elige un paquete. El pago se hace en Stripe y vuelves aquí.',
-      taxIncluded: 'Precios con impuestos incluidos.',
+      taxIncluded: 'Precios con {tax} incluido.',
+      taxFinal: 'El impuesto final se calcula según tu país al pagar.',
       taxExcluded: 'Precios sin impuestos.',
       expires: { one: 'Caducan a los {n} mes', other: 'Caducan a los {n} meses' },
       buy: 'Comprar',

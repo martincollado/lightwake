@@ -23,7 +23,7 @@ export interface CanvasUiContextValue {
   onEditSketch?: (nodeId: string | null) => void;
   /** Saves the whole drawing of a sketch node. Absent: sketches are shown, never edited. */
   onSaveSketch?: (nodeId: string, content: SketchContent) => Promise<void>;
-  /** False on phones (the mobile web only views sketches) and without `onSaveSketch`. */
+  /** False without `onSaveSketch` (the host cannot save a drawing). */
   canDrawSketch?: boolean;
 }
 

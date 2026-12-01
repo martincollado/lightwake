@@ -1,13 +1,13 @@
 # Extension points (ADR-046)
 
-The base (Community, AGPL) asks six small interfaces instead of branching on the edition. `ee/`
+The base (Community, AGPL) asks six small interfaces (plus one hook for API routes, below) instead of branching on the edition. `ee/`
 (`lightwake_ee`) and the private `lightwake-cloud` replace them at startup. The code lives in
 `lightwake_domain.extensions`; read the docstrings of `protocols.py` for the exact contract.
 
 | Point | Question it answers | Community |
 | --- | --- | --- |
 | `Edition` | Which edition runs, static limits (`max_workspaces`, `editor_seats`, `features`) | `community`, 1 workspace, 5 editor seats, no `ee` features |
-| `Entitlements` | `editor_seat_limit`, `allows`, `active_project_limit`, `storage_limit_bytes`, `capability` | Seats and `allows` answer from `Edition`; projects, storage and capabilities are unlimited / allowed |
+| `Entitlements` | `editor_seat_limit`, `allows`, `account_deletion_blockers`, `active_project_limit`, `storage_limit_bytes`, `capability` | Seats and `allows` answer from `Edition`; nothing holds back an account deletion; projects, storage and capabilities are unlimited / allowed |
 | `UsageMetering` | `charge(AIUsage)`, `refund(workspace_id, reference)` for paid AI | Charges nothing |
 | `AuthProviders` | `methods()`: allowed sign-in method ids | Google, GitHub, OIDC, magic link (no SAML, no SCIM) |
 | `AuditSink` | `emit(AuditRecord)` for every audited action | structlog logger `lightwake.audit` |
@@ -68,6 +68,24 @@ The error is `EntitlementDeniedError` (`code`, `upgradable`, context `limit`/`us
 top-level `upgradable`; the MCP answers a tool error `"<code>: <message> (a higher plan lifts this)"`
 or `"(no plan lifts this)"`. The web only needs the code; the notice screens are designed apart.
 
+### Account deletion
+
+`account_deletion_blockers(session, user_id, owned_workspace_ids) -> Sequence[DeletionBlocker]` is
+asked before an account is deleted ([account-deletion.md](account-deletion.md)), on the preview and
+again inside the deletion. `owned_workspace_ids` is **every** workspace the person owns, not only
+the ones that would be deleted: a co-owned one they would only leave is in it too, because the
+person leaving may be who pays for it. `session` is the owner-role one (no workspace scope: filter by id), read
+only. A `DeletionBlocker(code, workspace_id)` refuses the deletion (HTTP 409
+`account_deletion_blocked`); Cloud uses `subscription_active` for a workspace they own whose
+subscription would keep billing.
+
+**This one fails closed.** A plugin without the method gets `billing_unchecked` and nobody on that
+instance can delete their account until it answers: deleting is irreversible, and a subscription
+left behind would keep charging. **An inherited method does not count either**: the class that is
+registered must define it, so a billing edition built on `CommunityEntitlements` or
+`LicenseEntitlements` cannot take over their "nothing is billed" by accident. An installed edition
+that replaces `entitlements` must add it before taking a base release that has account deletion.
+
 ### UsageMetering (paid AI)
 
 A sixth point rather than more `Entitlements` methods: those are cheap, cacheable questions with no
@@ -77,6 +95,8 @@ side effects, while charging writes, must be idempotent and has a way back.
 @dataclass(frozen=True)
 class AIUsage:  workspace_id; reference: str; estimated_cost: Decimal; cost_unit: str
                 origin: Origin; provider: str; kind: str
+                settled: bool = False; model: str | None; input_tokens: int | None
+                output_tokens: int | None; actor: str | None   # the last five: see "Settled usage"
 @dataclass(frozen=True)
 class Charge:   allowed: bool = True; charged: int = 0; code: str | None = None; upgradable: bool = False
 
@@ -101,6 +121,17 @@ class UsageMetering(Protocol):
   fails (nothing was delivered). It must be idempotent and a no-op for a reference never charged,
   because the base does not remember which generations were charged.
 - Not metered: `register_external` (Claude's own connectors; already spent).
+- **Settled usage (assistant turns).** An assistant turn costs an unknown amount until the model has
+  answered, so it cannot be approved beforehand. Once the turn is stored (answered, stopped, or
+  failed after paid rounds), the base calls `charge` ONCE with the real cost (all tool rounds
+  summed, at the workspace's or the model's price per million tokens), `kind="assistant"`,
+  `settled=True`, the token counts, the model and `actor` (`<via>:<user id>`), and
+  `reference="generation:<id>"` of the `generations` row the spend panel sums, so the two can never
+  disagree and a repeated report is idempotent. The spend is already incurred: the metering should
+  record it (it may take a balance below zero) and refuse the next paid action instead. The base
+  never loses the answer to it: a refusal is logged (`ai_usage_refused`) and a metering that raises
+  is logged (`ai_metering_failed`) and ignored. Turns with no cost (no price, no tokens) are not
+  reported. The brief organizer (`assistant/brief.py`) reports the same way.
 - **A refunded reference may be charged again.** A refused batch refunds the images it already
   charged, and the same `generation:<id>` references are charged when it is approved later; a
   refund must not leave an "already charged" marker that makes that charge free.
@@ -127,6 +158,20 @@ A seat is an owner or an editor (workspace role); viewers and clients are free a
 It only refuses additions: people already in are never removed or blocked, even over the limit
 (for example after a licence expires). The error has code `seat_limit` and context `limit`, `used`.
 
+## API routes from a plugin
+
+`Extensions.api_routers` is a list of `build(ctx) -> fastapi.APIRouter` callables, empty in Community.
+The API (`lightwake_api.extensions.mount_extension_routers`) calls each one once at startup with an
+`ApiContext` and includes the router, so a plugin adds endpoints without the base importing it and
+without the plugin importing `lightwake_api`. The context carries the API's own pieces: `current_actor`
+and `db` (FastAPI dependencies: the signed-in actor and an app-role session bound to their workspace,
+RLS applied), `owner_factory(request)` and `app_factory(request)` (session factories, for lookups that
+happen before a workspace is known, such as a bearer token), and `public_origin(request)`.
+
+Rules: mounting is decided at startup, a licence or plan is not, so **every request checks its own
+entitlement** (`get_extensions().entitlements.allows(workspace_id, feature)`) and answers 404 or
+402 when it is off; a router that fails to build stops the app from starting.
+
 ## Registering from `ee/` or Cloud
 
 Provide `register(extensions: Extensions) -> None` and assign the points you replace:
@@ -134,6 +179,7 @@ Provide `register(extensions: Extensions) -> None` and assign the points you rep
 ```python
 # lightwake_ee/__init__.py
 from lightwake_domain.extensions import Extensions
+
 
 def register(ext: Extensions) -> None:
     if not license_is_valid():  # no licence: stay Community
@@ -165,8 +211,9 @@ replaces:
 
 - `edition` and `entitlements`: seats and features come from the licence; Enterprise has
   no workspace limit (`provisioning` is Community's, which follows `edition.max_workspaces`);
-- `auth_providers`: Community's methods plus `saml` and `scim` when licensed (their implementations
-  are skeletons that raise `NotImplementedFeatureError`);
+- `auth_providers`: Community's methods plus `saml` and `scim` when licensed. SCIM is implemented and
+  mounted through `api_routers` (see `ee/README.md`); SAML is still a skeleton that raises
+  `NotImplementedFeatureError`;
 - `audit`: structlog plus an optional JSONL file and signed webhook, with the `audit_export` feature.
 
 With no valid licence `register` changes nothing: the instance is Community, a warning says why and

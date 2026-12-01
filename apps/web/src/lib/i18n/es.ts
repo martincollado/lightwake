@@ -4,6 +4,7 @@
 
 import { accessEs } from './access.es.ts';
 import { accountEs } from './account.es.ts';
+import { accountDeletionEs } from './accountDeletion.es.ts';
 import { audioGenEs } from './audioGen.es.ts';
 import { audioPlayEs } from './audioPlay.es.ts';
 import { batchEs } from './batch.es.ts';
@@ -11,6 +12,7 @@ import { briefEs } from './brief.es.ts';
 import { collabEs } from './collab.es.ts';
 import { deletesEs } from './deletes.es.ts';
 import { gearEs } from './gear.es.ts';
+import { helpEs } from './help.es.ts';
 import { legalEs } from './legal.es.ts';
 import { liveEs } from './live.es.ts';
 import { onboardingEs } from './onboarding.es.ts';
@@ -619,7 +621,7 @@ export const es = {
     createdOn: '{date}',
   },
   team: {
-    title: 'Equipo y acceso',
+    title: 'Colaboradores',
     breadcrumbSettings: 'Ajustes',
     tabMembers: 'Miembros',
     tabAccess: 'Acceso y SSO',
@@ -641,7 +643,7 @@ export const es = {
     expiresIn: 'caduca en {n} días',
     rolesHelp:
       'Roles: propietario (todo), editor (crea y cambia), lector (ve), cliente (ve solo lo compartido). El primer usuario de la instancia es el propietario.',
-    forbidden: 'Solo el propietario puede ver y cambiar el equipo.',
+    forbidden: 'Solo el propietario puede ver y cambiar los colaboradores.',
     howSignIn: 'Cómo se entra en esta instancia',
     providers: {
       google: 'Google',
@@ -819,6 +821,59 @@ export const es = {
     attributionField: 'Atribución para copiar',
     viewIn: 'Ver en {provider}',
     thumbOpen: 'Ver el detalle de {title}',
+    instagram: {
+      source: 'Instagram',
+      tabImage: 'Imagen',
+      tabLink: 'Enlace de Instagram',
+      linkLabel: 'Enlace de la publicación',
+      linkPlaceholder: 'https://www.instagram.com/p/…',
+      detectedTitle: 'Publicación de Instagram detectada',
+      detectedBody:
+        'Se guarda solo el enlace, el autor y tus notas. No se copia la imagen ni se contacta con Instagram hasta que cargues la publicación.',
+      invalidLink: 'No es un enlace de una publicación, un reel o un IGTV de Instagram.',
+      authorLabel: 'Autor · usuario de Instagram',
+      authorPlaceholder: '@usuario',
+      authorHint: 'Escríbelo tú: Lightwake no consulta Instagram al guardar.',
+      projectLabel: 'Proyecto',
+      noProject: 'Sin proyecto',
+      shotLabel: 'Plano',
+      shotPlaceholder: 'Código, por ejemplo 1.1',
+      notesLabel: 'Notas',
+      save: 'Guardar referencia',
+      saving: 'Guardando…',
+      saveFailed: 'No se pudo guardar el enlace.',
+      addBody:
+        'Pega el enlace de una publicación, un reel o un IGTV. Queda en el espacio y no se copia nada de Instagram.',
+      cardNotLoaded: 'SIN CARGAR',
+      cardUnavailable: 'PRIVADA O ELIMINADA',
+      cardPillUnavailable: 'Instagram · no disponible',
+      unavailableTitle: 'Publicación no disponible',
+      openCard: 'Abrir la publicación guardada «{title}»',
+      eyebrow: 'REFERENCIA · INSTAGRAM',
+      eyebrowUnavailable: 'REFERENCIA · INSTAGRAM · NO DISPONIBLE',
+      openInstagram: 'Abrir en Instagram',
+      notLoadedTitle: 'La publicación no se carga hasta que lo pidas',
+      notLoadedBody:
+        'Por privacidad, Lightwake no contacta con Instagram mientras no pulses el botón.',
+      load: 'Cargar publicación de Instagram',
+      loading: 'Cargando publicación…',
+      privacyNotice: 'Al cargarla, Instagram puede registrar tu visita y usar cookies.',
+      loadedStatus: 'CARGADA DESDE INSTAGRAM',
+      hide: 'Ocultar publicación',
+      embedTitle: 'Publicación de Instagram de {author}',
+      errorTitle: 'No se puede mostrar la publicación',
+      errorBody: 'Puede ser privada o haberse eliminado. El enlace y tus notas siguen guardados.',
+      noAnswer:
+        'Instagram no ha respondido. Puede estar bloqueado en tu navegador o no haber conexión; prueba otra vez.',
+      retry: 'Reintentar',
+      checkedAt: 'COMPROBADO {when}',
+      tags: 'Etiquetas',
+      projectAndShot: 'Proyecto y plano',
+      notes: 'Notas',
+      collectionChip: 'Guardados · {name}',
+      remove: 'Quitar de referencias',
+      removeFailed: 'No se pudo quitar la referencia.',
+    },
     canvas: {
       title: 'Referencias',
       kicker: 'BUSCAR Y LLEVAR AL LIENZO',
@@ -1966,11 +2021,13 @@ export const es = {
   settings: settingsEs,
   account: accountEs,
   legal: legalEs,
+  help: helpEs,
   gear: gearEs,
   batch: batchEs,
   live: liveEs,
   collab: collabEs,
   access: accessEs,
+  accountDeletion: accountDeletionEs,
   brief: briefEs,
   quality: qualityEs,
   deletes: deletesEs,

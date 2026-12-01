@@ -9,6 +9,7 @@ import { NAV_GROUPS, type NavKey } from '../../lib/nav.ts';
 import { buildNavSections, switchHref, visibleProjects } from '../../lib/navModel.ts';
 import { navLabel, shellCopy } from '../../lib/shell.ts';
 import { toSessionUser } from '../../lib/user.ts';
+import { switcherModel } from '../../lib/workspaces.ts';
 import { SIDEBAR_COOKIE_NAME } from '../ui/sidebar.tsx';
 import AppSidebar from './AppSidebar';
 
@@ -49,6 +50,10 @@ const items = choices.map((p) => ({
 const sidebarProject = shown
   ? { slug: shown.slug, title: shown.title, meta: metaOf(shown.kind, shown.privacy), items }
   : null;
+const switcher = switcherModel(await Astro.locals.workspaceList(), Astro.locals.me);
+const workspace = switcher
+  ? { ...switcher, roleLabels: t.enums.role, copy: shell.workspace }
+  : null;
 const showSignOut = !devBypass();
 const defaultOpen = Astro.cookies.get(SIDEBAR_COOKIE_NAME)?.value !== 'false';
 ---
@@ -61,6 +66,7 @@ const defaultOpen = Astro.cookies.get(SIDEBAR_COOKIE_NAME)?.value !== 'false';
   projectsActive={!project && active === undefined && !account}
   accountActive={account}
   project={sidebarProject}
+  workspace={workspace}
   showSignOut={showSignOut}
   user={user ? toSessionUser(user) : null}
   defaultOpen={defaultOpen}

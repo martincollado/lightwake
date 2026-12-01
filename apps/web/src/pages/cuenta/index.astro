@@ -1,10 +1,11 @@
 ---
 import { Info, Lock } from 'lucide-react';
+import DeleteAccount from '../../components/islands/DeleteAccount';
 import SettingsHub from '../../components/layout/SettingsHub.astro';
 import SettingsShell from '../../components/layout/SettingsShell.astro';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Cuenta · Profile: who the signed-in person is (name, email and photo come from Google, read
-// only) and how to ask for the account to be deleted. On a phone the bare /cuenta is the index
+// only) and deleting the account. On a phone the bare /cuenta is the index
 // list (SettingsHub); the profile itself is `?s=perfil`, as Ajustes does for its first section.
 import UserAvatar from '../../components/layout/UserAvatar';
 import App from '../../layouts/App.astro';
@@ -41,7 +42,6 @@ const hub = bare
 
 // The operator's contact comes from the instance (CONTACT_EMAIL), never from the code.
 const contact = contactEmail();
-const deletionBody = contact ? fmt(a.data.body, { email: contact }) : a.data.bodyNoContact;
 ---
 
 <App title={a.title} account project={null} crumbs={[{ label: a.breadcrumb, href: '/cuenta' }, { label: a.profile.title }]}>
@@ -87,9 +87,14 @@ const deletionBody = contact ? fmt(a.data.body, { email: contact }) : a.data.bod
     </section>
     {/* E97b: the quiet block at the very bottom, set apart by one rule. */}
     <div class="mt-auto pt-10">
-      <section aria-labelledby="delete-account-title" class="border-border flex flex-col gap-2 border-t pt-5">
-        <h3 id="delete-account-title" class="text-sm font-semibold">{a.data.title}</h3>
-        <p class="text-fg-muted text-[0.8125rem]">{deletionBody}</p>
+      <section aria-labelledby="delete-account-title" class="border-border flex flex-col items-start gap-2 border-t pt-5">
+        <h3 id="delete-account-title" class="text-sm font-semibold">{t.accountDeletion.title}</h3>
+        <p class="text-fg-muted text-[0.8125rem]">{t.accountDeletion.body}</p>
+        <DeleteAccount
+          client:only="react"
+          contact={contact}
+          copy={{ accountDeletion: t.accountDeletion, common: t.common, errors: t.errors }}
+        />
       </section>
     </div>
   </SettingsShell>

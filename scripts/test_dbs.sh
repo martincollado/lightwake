@@ -14,6 +14,7 @@ cd "$(dirname "$0")/.."
 
 DBS=(
   lightwake_test_shared_domain
+  lightwake_test_ee
   lightwake_test_api
   lightwake_test_api_audio
   lightwake_test_api_dayplan
@@ -38,8 +39,10 @@ DBS=(
   lightwake_test_api_collab
   lightwake_test_api_captures
   lightwake_test_api_admission
+  lightwake_test_api_extroutes
   lightwake_test_api_isolation
   lightwake_test_api_workspaces
+  lightwake_test_api_account
   lightwake_test_mcp
   lightwake_test_worker
 )

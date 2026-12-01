@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: LicenseRef-Lightwake-Commercial
 """Enterprise implementations of `Edition` and `Entitlements`, driven by a verified licence."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 import uuid
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from lightwake_domain.extensions.community import UnlimitedEntitlements
+from lightwake_domain.extensions.protocols import DeletionBlocker
 from lightwake_ee.license import License
 
 
@@ -41,3 +45,9 @@ class LicenseEntitlements(UnlimitedEntitlements):
 
     async def allows(self, workspace_id: uuid.UUID, feature: str) -> bool:
         return feature in self._licence.features
+
+    async def account_deletion_blockers(
+        self, session: AsyncSession, user_id: str, owned_workspace_ids: Sequence[uuid.UUID]
+    ) -> Sequence[DeletionBlocker]:
+        # a licence is the instance's: nobody pays per account. Not inherited by a subclass
+        return ()

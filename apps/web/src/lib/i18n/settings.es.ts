@@ -5,10 +5,10 @@
 export const settingsEs = {
   title: 'Ajustes',
   breadcrumb: 'Ajustes',
-  intro: 'Cómo trabaja este espacio: el rodaje, la inteligencia artificial y el equipo.',
+  intro: 'Cómo trabaja este espacio: el rodaje, la inteligencia artificial y los colaboradores.',
   sections: 'Secciones',
   back: 'Volver a Ajustes',
-  groups: { shoot: 'Rodaje', ai: 'IA y equipo' },
+  groups: { shoot: 'Rodaje', ai: 'IA y colaboradores' },
   hub: {
     lists: { one: '{n} lista', other: '{n} listas' },
     sunDefault: 'Franjas por defecto',
@@ -32,9 +32,9 @@ export const settingsEs = {
   off: 'No',
   saveFailed: 'No se pudo guardar.',
   team: {
-    title: 'Equipo y acceso',
+    title: 'Colaboradores',
     body: 'Miembros, equipos, invitaciones e inicio de sesión.',
-    open: 'Abrir equipo y acceso',
+    open: 'Abrir colaboradores',
   },
   nav: {
     checklists: 'Listas plantilla',
@@ -44,7 +44,7 @@ export const settingsEs = {
     keys: 'Integraciones',
     spend: 'Gasto',
     tokens: 'Conexiones MCP',
-    team: 'Equipo',
+    team: 'Colaboradores',
   },
   checklists: {
     title: 'Listas plantilla',
@@ -172,16 +172,49 @@ export const settingsEs = {
   },
   keys: {
     title: 'Integraciones',
-    introManaged:
-      'Gemini lo gestiona la instancia, {via}, y no necesita clave. El resto de proveedores usan la clave de este espacio: se guarda cifrada y solo ves su final.',
     viaLitellm: 'vía LiteLLM',
     viaVertex: 'vía Vertex AI',
     groupInstance: 'Los gestiona la instancia',
-    groupInstanceHint: 'No hay nada que poner aquí.',
+    groupInstanceHint: 'La pone la instancia: no hay clave que guardar.',
     groupKeyed: 'Con la clave de este espacio',
     groupKeyedAll: 'Las claves de este espacio',
     groupKeyedHint: 'Sin clave, esa función no hace ninguna llamada ni gasta nada.',
+    groups: {
+      ai: 'Imagen, texto y asistente',
+      voice: 'Voz, música y sonido',
+      references: 'Referencias visuales',
+      drones: 'Drones',
+    },
+    capabilitiesLabel: 'Qué da al espacio',
+    capabilities: {
+      llm: 'Texto',
+      image: 'Imagen',
+      tts: 'Voz',
+      sfx: 'Efectos',
+      music: 'Música',
+      'stock-references': 'Referencias',
+      'drone-regulations': 'Normativa de dron',
+    },
+    switchLabel: 'Usar {provider} en este espacio',
+    switchedOn: '{provider} encendida.',
+    switchedOff: '{provider} apagada: su clave se queda guardada.',
+    alwaysOn: 'siempre encendida',
+    offNoKey:
+      'Apagada. Enciéndela y pega la clave de {provider}: esa parte de Lightwake solo llama a {provider} con ella.',
+    offReader:
+      'Apagada: esta parte de Lightwake no llama a nadie. Pídele al propietario que la encienda.',
+    offLine: 'Apagada: {provider} no se usa en este espacio.',
+    offKeptLast4: 'La clave ····{last4} se queda guardada.',
+    offKept: 'La clave se queda guardada.',
+    pausedLine: 'La red está apagada en esta instancia: no se hace ninguna llamada.',
+    unavailable: {
+      aerset:
+        'Todavía no se puede encender: Aerset aún no ofrece una conexión para terceros. Cuando la abra, aparecerá aquí.',
+    },
+    unavailableGeneric: 'Todavía no se puede encender: la conexión aún no existe.',
     badge: {
+      off: 'Apagada',
+      unavailable: 'No disponible',
       managed: 'Gestionado por la instancia',
       notUsed: 'No se usa',
       paused: 'En pausa',
@@ -223,7 +256,7 @@ export const settingsEs = {
     storeBody:
       'Se guardan cifradas en el servidor y no se vuelven a mostrar enteras. Solo el propietario del espacio las añade, cambia o quita.',
     storeBody2: 'Ninguna generación de pago arranca sin presupuesto y sin que la apruebes.',
-    body: 'Este espacio paga su propio uso de IA con sus claves. Se guardan cifradas y solo se ve su final. Sin clave, esa función no hace ninguna llamada ni gasta nada.',
+    body: 'Cada integración da una capacidad al espacio. Enciéndela y pon su clave; apagada, esa parte de Lightwake no llama a nadie y la clave se queda guardada.',
     capLabel: 'Tope de gasto',
     capPerMonth: '{cap} al mes',
     capChange: 'Cambiar en Gasto',
@@ -311,6 +344,12 @@ export const settingsEs = {
         use: 'Buscar referencias visuales.',
         missing: 'Pide una clave gratuita en unsplash.com y pégala aquí.',
         effect: 'La búsqueda de referencias dejará de mirar en Unsplash.',
+      },
+      aerset: {
+        name: 'Aerset',
+        use: 'Si se puede volar en cada sitio y fecha: zonas, NOTAM y altura máxima, en la ficha del sitio y en el plan del día.',
+        missing: 'Necesita una cuenta de Aerset: pega aquí el token que te da Aerset.',
+        effect: 'La normativa de dron dejará de salir en la ficha del sitio y en el plan del día.',
       },
     },
   },

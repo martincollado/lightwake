@@ -10,16 +10,21 @@ from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from lightwake_api.auth import drop_cached_token, token_from
-from lightwake_api.deps import CurrentActor, Db
+from lightwake_api.auth import (
+    drop_cached_actors,
+    drop_cached_token,
+    expire_session_cookies,
+    token_from,
+)
+from lightwake_api.deps import CurrentActor, Db, SessionUser
 from lightwake_domain import derivatives, mail, sun
 from lightwake_domain.db import owner_scope
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ForbiddenError
 from lightwake_domain.extensions import get_extensions
 from lightwake_domain.persistence.models import Asset, Member, Workspace
+from lightwake_domain.services import accounts, media, workspaces
 from lightwake_domain.services import derivatives as derivatives_svc
-from lightwake_domain.services import media, workspaces
 from lightwake_domain.services import settings as settings_svc
 
 router = APIRouter(prefix="/v1", tags=["workspace"])
@@ -31,11 +36,17 @@ class MePatch(BaseModel):
 
 
 @router.get("/me")
-async def me(actor: CurrentActor, db: Db) -> dict:
+async def me(request: Request, actor: CurrentActor, db: Db) -> dict:
     ws = await db.get(Workspace, actor.workspace_id)
     member = (
         await db.execute(select(Member).where(Member.user_id == actor.user_id))
     ).scalar_one_or_none()
+    # the workspace switcher offers «Crear espacio» only when this would work (an owner, under the
+    # edition's cap); the count needs the owner role, which only an owner can ever need
+    can_create = False
+    if actor.role == Role.OWNER:
+        async with owner_scope(request.app.state.owner_factory) as session:
+            can_create = await workspaces.can_create_workspace(session, actor)
     return {
         "user_id": actor.user_id,
         "member_id": str(member.id) if member else None,
@@ -51,13 +62,53 @@ async def me(actor: CurrentActor, db: Db) -> dict:
         # which edition runs ("community", "enterprise", "cloud"): the web shows the plan and billing
         # tab only on Cloud
         "edition": get_extensions().edition.name,
+        "can_create_workspace": can_create,
     }
+
+
+# ── Deleting your own account ───────────────────────────────────────────────
+# About the person, not one workspace: the identity is the web session alone (no personal token,
+# no MCP tool) and the service works as the owner role across every workspace, filtered by it.
+
+
+@router.get("/me/deletion")
+async def account_deletion_preview(request: Request, who: SessionUser) -> dict:
+    """What deleting the account would do: what stands in the way, the workspaces that would be
+    deleted with it and the ones the person would only leave."""
+    async with owner_scope(request.app.state.owner_factory) as session:
+        plan = await accounts.deletion_plan(session, who[0])
+    return {
+        "email": plan.email,
+        "blockers": plan.blocker_list(),
+        "deletes": [{"id": str(w.id), "name": w.name} for w in plan.deletes],
+        "leaves": [{"id": str(w.id), "name": w.name} for w in plan.leaves],
+    }
+
+
+class AccountDeletionIn(BaseModel):
+    #: typed by the person: their own email, so nobody deletes an account by a stray click
+    confirm_email: str
+
+
+@router.delete("/me", status_code=204)
+async def delete_me(
+    data: AccountDeletionIn, request: Request, response: Response, who: SessionUser
+) -> None:
+    """Deletes the account, now and for good. 422 `confirmation_mismatch` when the email is not
+    theirs; 409 `account_deletion_blocked` (with `blockers`) when something must be settled
+    first. The session goes with the account, and the answer expires its cookies."""
+    user_id, token = who
+    async with owner_scope(request.app.state.owner_factory) as session:
+        await accounts.delete_account(session, user_id, data.confirm_email)
+    drop_cached_token(token)
+    drop_cached_actors()  # this replica now; the others get the access event of the commit
+    expire_session_cookies(request, response)
 
 
 # ── Several workspaces per instance (ADR-002 phase B, issue #43) ────────────
 # These read and write across workspaces (the caller's memberships, the instance's workspace
-# count), so they run as the owner role, filtered by the caller. No screen yet: the selector
-# needs a design in Pen first.
+# count), so they run as the owner role, filtered by the caller. The web shows them in the sidebar
+# switcher (Pen E98).
 
 
 class WorkspaceIn(BaseModel):
@@ -69,7 +120,13 @@ class ActiveIn(BaseModel):
 
 
 def _workspace_out(w: workspaces.WorkspaceSummary) -> dict:
-    return {"id": str(w.id), "name": w.name, "role": w.role, "active": w.active}
+    return {
+        "id": str(w.id),
+        "name": w.name,
+        "role": w.role,
+        "active": w.active,
+        "project_count": w.project_count,
+    }
 
 
 @router.get("/workspaces")

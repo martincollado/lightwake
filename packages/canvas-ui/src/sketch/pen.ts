@@ -40,6 +40,13 @@ export function useMediaQuery(query: string, fallback = false): boolean {
 /** The main pointer is a finger or a pen (a tablet): big targets, the tool bar at the thumb. */
 export const useCoarsePointer = () => useMediaQuery("(pointer: coarse)");
 
-/** Phones (under 768 px) only look at sketches; tablets and desktops draw. */
-export const TABLET_MIN_WIDTH = 768;
-export const useCanDrawWidth = () => useMediaQuery(`(min-width: ${TABLET_MIN_WIDTH}px)`, true);
+/** Phone width: the editor takes the whole screen there (Pen M99a-c). */
+export const PHONE_MAX_WIDTH = 767;
+export const useNarrowScreen = () => useMediaQuery(`(max-width: ${PHONE_MAX_WIDTH}px)`);
+
+/** A phone: a narrow screen with a finger on it. A narrow desktop window keeps the in-node editor. */
+export function usePhoneEditor(): boolean {
+  const narrow = useNarrowScreen();
+  const coarse = useCoarsePointer();
+  return narrow && coarse;
+}

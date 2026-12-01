@@ -27,12 +27,6 @@ export const accountEn: typeof accountEs = {
     projectNote:
       'The language of the project texts (script, shoot guide) is chosen in each project.',
   },
-  data: {
-    title: 'Delete your account',
-    body: 'Soon you will be able to delete your account from here. Until then, write to {email} from your account email and we will handle it.',
-    bodyNoContact:
-      'Soon you will be able to delete your account from here. Until then, ask whoever runs this instance, from your account email.',
-  },
   billing: {
     title: 'Plan and billing',
     body: 'Your Lightwake Cloud plan, what you use and the AI credits. Only the workspace owner sees this.',
@@ -54,7 +48,8 @@ export const accountEn: typeof accountEs = {
       eyebrow: 'Current plan',
       noPlan: 'No plan',
       perMonth: '{price} a month',
-      taxIncluded: 'tax included',
+      taxIncluded: '{tax} included',
+      taxName: 'VAT',
       change: 'Change plan',
       portal: 'Manage payment and invoices',
       portalNote: '“Manage payment and invoices” opens the Stripe payments portal in another tab.',
@@ -127,7 +122,8 @@ export const accountEn: typeof accountEs = {
       year: 'Yearly',
       perMonth: '{price} a month',
       perYear: '{price} a year',
-      taxIncluded: 'Prices include tax.',
+      taxIncluded: 'Prices include {tax}.',
+      taxFinal: 'The final tax is calculated for your country at checkout.',
       taxExcluded: 'Prices exclude tax.',
       current: 'Current plan',
       choose: 'Choose',
@@ -142,7 +138,8 @@ export const accountEn: typeof accountEs = {
     creditsDialog: {
       title: 'Buy credits',
       body: 'Pick a pack. You pay on Stripe and come back here.',
-      taxIncluded: 'Prices include tax.',
+      taxIncluded: 'Prices include {tax}.',
+      taxFinal: 'The final tax is calculated for your country at checkout.',
       taxExcluded: 'Prices exclude tax.',
       expires: { one: 'Expire after {n} month', other: 'Expire after {n} months' },
       buy: 'Buy',

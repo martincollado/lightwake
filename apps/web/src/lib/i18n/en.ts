@@ -2,6 +2,7 @@
 
 import { accessEn } from './access.en.ts';
 import { accountEn } from './account.en.ts';
+import { accountDeletionEn } from './accountDeletion.en.ts';
 import { audioGenEn } from './audioGen.en.ts';
 import { audioPlayEn } from './audioPlay.en.ts';
 import { batchEn } from './batch.en.ts';
@@ -9,6 +10,7 @@ import { briefEn } from './brief.en.ts';
 import { collabEn } from './collab.en.ts';
 import { deletesEn } from './deletes.en.ts';
 import { gearEn } from './gear.en.ts';
+import { helpEn } from './help.en.ts';
 import { legalEn } from './legal.en.ts';
 import { liveEn } from './live.en.ts';
 import type { Messages } from './messages';
@@ -819,6 +821,59 @@ export const en: Messages = {
     attributionField: 'Attribution to copy',
     viewIn: 'View on {provider}',
     thumbOpen: 'See the detail of {title}',
+    instagram: {
+      source: 'Instagram',
+      tabImage: 'Image',
+      tabLink: 'Instagram link',
+      linkLabel: 'Post link',
+      linkPlaceholder: 'https://www.instagram.com/p/…',
+      detectedTitle: 'Instagram post detected',
+      detectedBody:
+        'Only the link, the author and your notes are saved. The image is not copied and Instagram is not contacted until you load the post.',
+      invalidLink: 'That is not the link of an Instagram post, reel or IGTV video.',
+      authorLabel: 'Author · Instagram username',
+      authorPlaceholder: '@username',
+      authorHint: 'Type it yourself: Lightwake does not query Instagram when saving.',
+      projectLabel: 'Project',
+      noProject: 'No project',
+      shotLabel: 'Shot',
+      shotPlaceholder: 'Code, for example 1.1',
+      notesLabel: 'Notes',
+      save: 'Save reference',
+      saving: 'Saving…',
+      saveFailed: 'The link could not be saved.',
+      addBody:
+        'Paste the link of a post, reel or IGTV video. It stays in the space and nothing is copied from Instagram.',
+      cardNotLoaded: 'NOT LOADED',
+      cardUnavailable: 'PRIVATE OR REMOVED',
+      cardPillUnavailable: 'Instagram · unavailable',
+      unavailableTitle: 'Post unavailable',
+      openCard: 'Open the saved post «{title}»',
+      eyebrow: 'REFERENCE · INSTAGRAM',
+      eyebrowUnavailable: 'REFERENCE · INSTAGRAM · UNAVAILABLE',
+      openInstagram: 'Open on Instagram',
+      notLoadedTitle: 'The post does not load until you ask',
+      notLoadedBody:
+        'For privacy, Lightwake does not contact Instagram until you press the button.',
+      load: 'Load Instagram post',
+      loading: 'Loading post…',
+      privacyNotice: 'When loaded, Instagram may record your visit and use cookies.',
+      loadedStatus: 'LOADED FROM INSTAGRAM',
+      hide: 'Hide post',
+      embedTitle: 'Instagram post by {author}',
+      errorTitle: 'The post cannot be shown',
+      errorBody: 'It may be private or removed. The link and your notes are still saved.',
+      noAnswer:
+        'Instagram did not answer. It may be blocked in your browser or you may be offline; try again.',
+      retry: 'Try again',
+      checkedAt: 'CHECKED {when}',
+      tags: 'Tags',
+      projectAndShot: 'Project and shot',
+      notes: 'Notes',
+      collectionChip: 'Saved · {name}',
+      remove: 'Remove from references',
+      removeFailed: 'The reference could not be removed.',
+    },
     canvas: {
       title: 'References',
       kicker: 'FIND AND BRING TO THE CANVAS',
@@ -1952,11 +2007,13 @@ export const en: Messages = {
   settings: settingsEn,
   account: accountEn,
   legal: legalEn,
+  help: helpEn,
   gear: gearEn,
   batch: batchEn,
   live: liveEn,
   collab: collabEn,
   access: accessEn,
+  accountDeletion: accountDeletionEn,
   brief: briefEn,
   quality: qualityEn,
   deletes: deletesEn,

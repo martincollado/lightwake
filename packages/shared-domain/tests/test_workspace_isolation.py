@@ -250,6 +250,7 @@ async def test_a_workspace_actor_cannot_be_pointed_at_a_foreign_project_id(scope
 RANDOM_UNIQUE = {
     ("invitations", "token_hash"),
     ("mcp_tokens", "prefix"),
+    ("scim_tokens", "prefix"),
     ("client_shares", "prefix"),
     ("mcp_oauth_codes", "code_hash"),
     ("mcp_oauth_refresh_tokens", "token_hash"),
