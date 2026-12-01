@@ -75,7 +75,7 @@ async def test_a_multi_workspace_edition_creates_more_and_the_creator_owns_them(
 
 
 async def test_the_list_counts_each_workspaces_visible_projects_and_not_archived_ones(
-    engines, multi
+    engines, multi, member_of
 ):
     ana = await _owner_of_first(engines)
     async with AsyncSession(engines[0]) as s, s.begin():
@@ -91,6 +91,11 @@ async def test_the_list_counts_each_workspaces_visible_projects_and_not_archived
     async with AsyncSession(engines[0]) as s:
         mine = await workspaces.list_for_user(s, "ana", ana.workspace_id)
     assert [(w.name, w.project_count) for w in mine] == [("Workspace", 2), ("Second", 1)]
+    # a viewer on one project of the first workspace counts what they are on, not the total
+    viewer = await member_of(ana, Role.VIEWER, "vi", projects=["one"])
+    async with AsyncSession(engines[0]) as s:
+        theirs = await workspaces.list_for_user(s, "vi", viewer.workspace_id)
+    assert [(w.name, w.role, w.project_count) for w in theirs] == [("Workspace", Role.VIEWER, 1)]
 
 
 async def test_can_create_workspace_follows_role_and_the_instance_cap(engines, multi, member_of):
