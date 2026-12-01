@@ -13,7 +13,7 @@ import {
   sectionFrom,
 } from './settingsNav.ts';
 
-test('Ajustes has two groups, Rodaje and IA y equipo, in the design order', () => {
+test('Ajustes has two groups, Rodaje and IA y colaboradores, in the design order', () => {
   const { groups } = SETTINGS_AREAS.workspace;
   assert.deepEqual(
     groups.map((g) => g.id),

@@ -86,7 +86,7 @@ export const accessEs = {
     introTeams: 'Un equipo da el mismo rol en varios proyectos de golpe.',
     introInvitations: 'Cada invitación da un rol y caduca. Aquí se reenvía y se cancela.',
     introAccess: 'Con qué proveedores entra la gente en esta instancia.',
-    chipsLabel: 'Secciones de equipo y acceso',
+    chipsLabel: 'Secciones de colaboradores y acceso',
     colPerson: 'Persona',
     colRole: 'Rol',
     colTeams: 'Equipos',

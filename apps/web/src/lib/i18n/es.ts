@@ -621,7 +621,7 @@ export const es = {
     createdOn: '{date}',
   },
   team: {
-    title: 'Equipo y acceso',
+    title: 'Colaboradores',
     breadcrumbSettings: 'Ajustes',
     tabMembers: 'Miembros',
     tabAccess: 'Acceso y SSO',
@@ -643,7 +643,7 @@ export const es = {
     expiresIn: 'caduca en {n} días',
     rolesHelp:
       'Roles: propietario (todo), editor (crea y cambia), lector (ve), cliente (ve solo lo compartido). El primer usuario de la instancia es el propietario.',
-    forbidden: 'Solo el propietario puede ver y cambiar el equipo.',
+    forbidden: 'Solo el propietario puede ver y cambiar los colaboradores.',
     howSignIn: 'Cómo se entra en esta instancia',
     providers: {
       google: 'Google',
