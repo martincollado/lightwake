@@ -22,6 +22,8 @@ export interface Me {
   email_enabled?: boolean;
   /** Which edition runs: `community`, `enterprise` or `cloud` (the plan tab is Cloud only). */
   edition?: string;
+  /** Whether this person may create another workspace now (an owner, under the edition's cap). */
+  can_create_workspace?: boolean;
 }
 
 export interface ProjectSummary {

@@ -14,6 +14,8 @@ declare namespace App {
     api: import('./lib/api.ts').Api;
     /** Visible-project list, fetched once per request on demand (null when the API fails). */
     projectList: () => Promise<import('./lib/types.ts').ProjectSummary[] | null>;
+    /** The workspaces of the person (the sidebar switcher), once per request (null when the API fails). */
+    workspaceList: () => Promise<import('./lib/workspaces.ts').WorkspaceItem[] | null>;
     /** The slug the sidebar keeps showing: the open project, or the remembered one if still visible. */
     lastProject: string | null;
   }

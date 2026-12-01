@@ -15,6 +15,7 @@ import {
 import { LOCALE_COOKIE, parseTheme, THEME_COOKIE } from './lib/prefs.ts';
 import { serverApi } from './lib/server-api.ts';
 import type { ProjectSummary } from './lib/types.ts';
+import type { WorkspaceItem } from './lib/workspaces.ts';
 
 /** Reachable without a session. The API proxy is open here because the API authenticates itself. */
 const PUBLIC_PREFIXES = [
@@ -148,6 +149,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   locals.projectList = () => {
     projects ??= locals.api.projects().catch(() => null);
     return projects;
+  };
+  let workspaces: Promise<WorkspaceItem[] | null> | null = null;
+  locals.workspaceList = () => {
+    workspaces ??= locals.api.workspaces().catch(() => null);
+    return workspaces;
   };
 
   const path = url.pathname;
