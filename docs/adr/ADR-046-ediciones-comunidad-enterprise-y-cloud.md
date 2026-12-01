@@ -60,6 +60,8 @@ La API y la web preguntan siempre a estos puntos; ningún `if edition == ...` re
 
 **Cambio incompatible (2026-11-29)**: `WorkspaceProvisioning.create_workspace` pasó de `(session, name)` a `(session, actor, name)`. Las implementaciones externas añaden el parámetro y aplican su regla por persona; cómo adaptarse, en `docs/extension-points.md`. Comunidad: solo propietarios, y un tope opcional por instancia (`MAX_WORKSPACES`) que solo puede bajar el límite de la edición.
 
+**Ampliación (rutas de API desde un plugin y SCIM, 2026-12-01)**: un séptimo punto, `Extensions.api_routers`, deja que `ee/` o Cloud añadan rutas a la API sin que la base los importe: cada entrada es `build(ctx) -> APIRouter` y la API la llama una vez al arrancar con un `ApiContext` (actor, sesión con RLS, fábricas de sesión). El arranque no decide la licencia: cada petición vuelve a preguntar a `Entitlements`. Sobre él, `ee/` implementa SCIM 2.0 (usuarios) detrás de la función `scim`: tokens por espacio guardados con hash (`scim_tokens`), una identidad estable para el proveedor (`scim_users`, migración 0055, con FORCE RLS) y las altas, cambios de rol y bajas pasan por `workspaces` (asientos, auditoría, último propietario). Detalle en `ee/README.md`.
+
 ### Clave de licencia (propuesta, pendiente del dueño)
 
 - Un documento firmado (Ed25519) con cliente, edición, asientos de editor, funciones y caducidad, que la instancia comprueba **sin conexión** con la clave pública incluida en `ee/`.

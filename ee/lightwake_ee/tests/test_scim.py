@@ -627,3 +627,90 @@ async def test_audit_trail_names_the_token(world: ScimWorld, auth) -> None:
             ).all()
         ]
     assert actors and all(a.startswith("scim:scim_") for a in actors)
+
+
+# ── invariants the base enforces, kept by SCIM too ───────────────────────────
+
+
+async def test_an_unverified_login_gets_an_invitation_not_a_membership(
+    world: ScimWorld, auth
+) -> None:
+    from lightwake_domain.persistence.models import AuthUser
+
+    async with world.owner_factory() as s, s.begin():
+        s.add(AuthUser(id="u-unv", email="unv@example.org", name="Unv", emailVerified=False))
+    r = await world.client.post(f"{BASE}/Users", json=_user("unv@example.org"), headers=auth)
+    assert r.status_code == 201
+    assert await _member(world, "unv@example.org") is None
+    async with workspace_scope(world.app_factory, world.workspace_id) as s:
+        found = (
+            await s.execute(
+                select(func.count())
+                .select_from(Invitation)
+                .where(Invitation.email == "unv@example.org")
+            )
+        ).scalar_one()
+    assert found == 1
+
+
+async def test_promoting_a_pending_invitation_respects_the_seats(
+    world: ScimWorld, licensed
+) -> None:
+    licensed(editor_seats=await _seats(world))  # every seat taken
+    auth = await _token(world, name="inv-seats")
+    made = (
+        await world.client.post(f"{BASE}/Users", json=_user("pend@example.org"), headers=auth)
+    ).json()  # a viewer invitation takes no seat
+    r = await world.client.patch(
+        f"{BASE}/Users/{made['id']}",
+        json={
+            "schemas": [PATCH],
+            "Operations": [{"op": "replace", "path": "roles", "value": [{"value": "editor"}]}],
+        },
+        headers=auth,
+    )
+    assert r.status_code == 409 and r.json()["scimType"] == "tooMany"
+    async with workspace_scope(world.app_factory, world.workspace_id) as s:
+        role = (
+            await s.execute(select(Invitation.role).where(Invitation.email == "pend@example.org"))
+        ).scalar_one()
+    assert role == "viewer"
+
+
+class _Sink:
+    def __init__(self) -> None:
+        self.actions: list[str] = []
+
+    def emit(self, record) -> None:
+        self.actions.append(record.action)
+
+
+async def test_a_refused_change_never_reaches_the_audit_sink(world: ScimWorld, auth) -> None:
+    from lightwake_domain.extensions import get_extensions
+
+    await world.client.post(f"{BASE}/Users", json=_user("boss@example.org"), headers=auth)
+    found = await world.client.get(
+        f'{BASE}/Users?filter=userName eq "boss@example.org"', headers=auth
+    )
+    made = found.json()["Resources"][0]
+    sink = _Sink()
+    get_extensions().audit = sink  # what audit_export would be
+    r = await world.client.patch(
+        f"{BASE}/Users/{made['id']}",
+        json={"schemas": [PATCH], "Operations": [{"op": "replace", "value": {"active": False}}]},
+        headers=auth,
+    )
+    assert r.status_code == 409
+    assert not any(a.startswith("scim.") for a in sink.actions), sink.actions
+
+
+async def test_two_concurrent_creates_of_one_user_are_409_not_500(world: ScimWorld, auth) -> None:
+    import asyncio
+
+    results = await asyncio.gather(
+        *[
+            world.client.post(f"{BASE}/Users", json=_user("race@example.org"), headers=auth)
+            for _ in range(2)
+        ]
+    )
+    assert sorted(r.status_code for r in results) == [201, 409]

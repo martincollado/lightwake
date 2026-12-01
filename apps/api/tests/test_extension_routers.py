@@ -40,23 +40,23 @@ def build_router(ctx: ApiContext) -> APIRouter:
 @pytest.fixture(scope="module")
 async def client(tmp_path_factory):
     reset_extensions()
+    # registered before the app starts, as a plugin's `register` would: the lifespan mounts it
+    get_extensions().api_routers.append(build_router)
     async with running_app(OWNER, APP, tmp_path_factory.mktemp("storage")) as c:
         yield c
 
 
-async def test_community_adds_no_routes(client) -> None:
-    assert get_extensions().api_routers == []
-    assert (await client.get("/v1/fake-plugin/whoami")).status_code == 404
+async def test_community_adds_no_routes() -> None:
+    reset_extensions()
+    assert get_extensions().api_routers == []  # nobody registered: a Community instance
 
 
-async def test_a_plugin_router_is_mounted_once_with_the_api_dependencies(client) -> None:
+async def test_the_lifespan_mounts_a_plugin_router_with_the_api_dependencies(client) -> None:
     from lightwake_api.main import app
 
-    get_extensions().api_routers.append(build_router)
-    mount_extension_routers(app)
+    assert len(CALLS) == 1
     mount_extension_routers(app)  # a second lifespan must not mount it again
     assert len(CALLS) == 1
     me = await client.get("/v1/fake-plugin/whoami")
     assert me.status_code == 200 and me.json()["role"] == "owner"  # DEV_AUTH_BYPASS actor
     assert (await client.get("/v1/fake-plugin/rls")).json() == {"workspaces": 1}
-    reset_extensions()

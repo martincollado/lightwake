@@ -14,6 +14,7 @@ from typing import Any
 import uuid
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.auth import Actor
@@ -149,9 +150,10 @@ async def _grant(session: AsyncSession, actor: Actor, row: ScimUser) -> None:
     login = (
         await session.execute(select(AuthUser).where(func.lower(AuthUser.email) == row.user_name))
     ).scalar_one_or_none()
-    if login is not None:
-        # the person already has a Lightwake login (they belong to another workspace of this
-        # instance): the IdP is the authority for this workspace, so they join directly
+    if login is not None and login.emailVerified:
+        # the person already has a verified Lightwake login (they belong to another workspace of
+        # this instance): the IdP is the authority for this workspace, so they join directly. An
+        # address nobody verified gets the invitation instead, as `resolve_member` would demand
         if role in workspaces.SEAT_ROLES:
             await workspaces.require_editor_seat(session, ws)
         member = Member(
@@ -216,10 +218,14 @@ async def create(session: AsyncSession, token: ScimToken, payload: dict[str, Any
         role=role_from_payload(payload, token.default_role).value,
     )
     session.add(row)
-    await session.flush()
-    audit(session, actor, "scim.user_created", email, active=active, role=row.role)
+    try:
+        await session.flush()
+    except IntegrityError:  # two concurrent creates of the same userName
+        raise ScimError(409, f"{email} is already provisioned", "uniqueness") from None
     if active:
         await _grant_or_conflict(session, actor, row)
+    # audited last: a refusal above (seats) rolls everything back and must leave no record in a sink
+    audit(session, actor, "scim.user_created", email, active=active, role=row.role)
     return row
 
 
@@ -270,15 +276,25 @@ async def update(
                 await workspaces.set_role(session, actor, member.id, role)
             except ConflictError as exc:
                 raise ScimError(409, str(exc), "tooMany") from exc
-        for inv in await _open_invitations(session, actor.workspace_id, row.user_name):
+        invitations = await _open_invitations(session, actor.workspace_id, row.user_name)
+        if invitations and member is None and role in workspaces.SEAT_ROLES:
+            try:  # an invitation counts toward the seats: do not over-promise them
+                await workspaces.require_editor_seat(
+                    session, actor.workspace_id, count_invitations=True
+                )
+            except ConflictError as exc:
+                raise ScimError(409, str(exc), "tooMany") from exc
+        for inv in invitations:
             inv.role = role.value
+        if invitations:
+            audit(session, actor, "scim.invitation_role", row.user_name, role=role)
     if active is not None and active != row.active:
         row.active = active
-        audit(session, actor, "scim.user_active", row.user_name, active=active)
         if active:
             await _grant_or_conflict(session, actor, row)
         else:
             await _revoke_access(session, actor, row)
+        audit(session, actor, "scim.user_active", row.user_name, active=active)
     row.updated_at = datetime.now(UTC)
     return row
 

@@ -72,8 +72,10 @@ workspace**. Base URL for the IdP: `https://<your host>/api/v1/scim/v2` (the gat
   case-insensitively, with or without `path`, and `active` as a boolean or `"True"`/`"False"`.
   Unmapped attributes (phone numbers, title, enterprise extension...) are accepted and ignored.
 - **Mapping**: `userName` is the person's email and cannot change. A new user is a member right away
-  if that email already has a Lightwake login on this instance, else an invitation is created and
-  emailed (the person enters with it, or with the sign-in the invitation allows). An email that is
+  if that email already has a verified Lightwake login on this instance (the IdP is the authority
+  for the workspace, so no acceptance step); otherwise an invitation is created and emailed, which
+  **needs the instance's SMTP configured**: without it the invitation exists but nobody receives the
+  link (the owner can still reissue one from the app). An email that is
   already a member is adopted and keeps their role. `roles[].value` (`editor`, `viewer`, `client`)
   or the token's default sets the role; SCIM never grants `owner`. Names (`displayName`,
   `name.givenName`, `name.familyName`) are stored; the member's display name follows them.
