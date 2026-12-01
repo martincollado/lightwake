@@ -37,7 +37,7 @@ const hub = bare
 const policy = (await legalLinks(locale)).find((link) => link.doc === 'privacidad');
 ---
 
-<App title={a.title} active="settings" project={null} crumbs={[{ label: a.breadcrumb, href: '/cuenta' }, { label: a.profile.title }]}>
+<App title={a.title} account project={null} crumbs={[{ label: a.breadcrumb, href: '/cuenta' }, { label: a.profile.title }]}>
   {hub && <SettingsHub area="account" lines={hub} />}
   <SettingsShell area="account" current="profile" title={a.profile.title} description={a.profile.body} phoneIndex={bare}>
     <div class="grid items-start gap-5 @3xl:grid-cols-2">

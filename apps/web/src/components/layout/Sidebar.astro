@@ -17,8 +17,10 @@ interface Props {
   project?: { slug: string; title: string; kind: string; privacy: string } | null;
   /** Title of the phone's 56px bar: the project, or the page when there is no project. */
   barTitle?: string;
+  /** A Cuenta page: the user row is current. */
+  account?: boolean;
 }
-const { active, project = null, barTitle } = Astro.props;
+const { active, project = null, barTitle, account = false } = Astro.props;
 const { t, locale, user, lastProject } = Astro.locals;
 
 const shell = shellCopy(locale);
@@ -56,7 +58,8 @@ const defaultOpen = Astro.cookies.get(SIDEBAR_COOKIE_NAME)?.value !== 'false';
   groups={sections}
   active={active}
   inProjects={!project}
-  projectsActive={!project && active === undefined}
+  projectsActive={!project && active === undefined && !account}
+  accountActive={account}
   project={sidebarProject}
   showSignOut={showSignOut}
   user={user ? toSessionUser(user) : null}

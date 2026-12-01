@@ -19,9 +19,11 @@ import Avatar from './UserAvatar.tsx';
 interface Props {
   user: SessionUser;
   copy: { account: string; signOut: string };
+  /** The current page is the person's Cuenta. */
+  active?: boolean;
 }
 
-export default function UserMenu({ user, copy }: Props) {
+export default function UserMenu({ user, copy, active = false }: Props) {
   const { isMobile, setOpenMobile } = useSidebar();
 
   // Same behaviour as before: end the session, then back to the sign-in page.
@@ -36,9 +38,10 @@ export default function UserMenu({ user, copy }: Props) {
         <DropdownMenuTrigger asChild>
           <SidebarMenuButton
             size="lg"
+            isActive={active}
             aria-label={`${copy.account}: ${user.name}`}
             tooltip={user.name}
-            className="data-[state=open]:bg-sidebar-accent focus-visible:ring-sidebar-ring"
+            className="data-[state=open]:bg-sidebar-accent data-[active=true]:bg-surface-2 data-[active=true]:text-fg focus-visible:ring-sidebar-ring"
           >
             <Avatar user={user} />
             <span className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">

@@ -16,7 +16,7 @@ const { data: me } = await load(() => api.me());
 
 <App
   title={c.settings.title}
-  active="settings"
+  account
   project={null}
   crumbs={[{ label: t.account.breadcrumb, href: '/cuenta' }, { label: c.settings.title }]}
 >
