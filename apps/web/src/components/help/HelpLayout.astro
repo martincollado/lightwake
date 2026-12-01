@@ -13,8 +13,10 @@ import HelpIcon from './HelpIcon.astro';
 interface Props {
   title: string;
   description?: string;
+  /** M101: on a phone the header shows «‹ Ayuda» instead of the logo (the section pages and a search). */
+  back?: boolean;
 }
-const { title, description } = Astro.props;
+const { title, description, back = false } = Astro.props;
 const { t, locale, themePref, user } = Astro.locals;
 const h = t.help;
 
@@ -29,10 +31,14 @@ const buttonClass =
 
 <Base title={`${title} · ${t.common.appName}`} description={description}>
   <div class="flex min-h-dvh flex-col">
-    <header class="border-border border-b">
+    <header id="help-header" class="group/hdr border-border border-b" data-back={back ? '' : undefined}>
       <div class="relative flex h-[72px] items-center gap-8 px-6 sm:px-[60px]">
-        <a href="/ayuda" class="focus-visible:ring-accent rounded-sm outline-none focus-visible:ring-2" aria-label={`${t.common.appName} · ${h.nav.help}`}>
+        <a href="/ayuda" class="focus-visible:ring-accent rounded-sm outline-none focus-visible:ring-2 max-sm:group-data-[back]/hdr:hidden" aria-label={`${t.common.appName} · ${h.nav.help}`}>
           <Logo class="h-6 w-auto" />
+        </a>
+        <a id="help-back" href="/ayuda" class="focus-visible:ring-accent hidden min-h-11 items-center gap-2 rounded-sm text-[1.0625rem] font-medium outline-none focus-visible:ring-2 max-sm:group-data-[back]/hdr:flex">
+          <HelpIcon name="chevron-left" class="size-5" />
+          {h.nav.help}
         </a>
         <nav aria-label={h.nav.label} class="hidden items-center gap-6 sm:flex">
           <a href="/ayuda" aria-current="page" class="text-fg border-accent focus-visible:ring-accent -mb-px rounded-sm border-b-2 py-[26px] text-[0.875rem] outline-none focus-visible:ring-2">{h.nav.help}</a>
@@ -63,7 +69,7 @@ const buttonClass =
 
     <slot />
 
-    <footer class="mx-auto mt-auto w-full max-w-[1120px] px-6 pb-8 sm:px-10">
+    <footer class="mx-auto mt-auto w-full max-w-[1200px] px-6 pb-8 sm:px-10">
       <div class="border-border flex flex-col gap-4 border-t pt-6">
         <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <LegalLinks class="min-w-0" />

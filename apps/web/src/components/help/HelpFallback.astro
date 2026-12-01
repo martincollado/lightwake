@@ -23,9 +23,9 @@ const email = contactEmail();
     email ? (
       <a
         href={`mailto:${email}`}
-        class="border-control-border hover:bg-surface-2 focus-visible:ring-accent inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-md border px-4 text-[0.875rem] outline-none focus-visible:ring-2"
+        class="border-control-border hover:bg-surface-2 focus-visible:ring-accent inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-md border px-4 text-[0.875rem] outline-none focus-visible:ring-2 max-sm:justify-start max-sm:border-0 max-sm:px-0 max-sm:text-accent"
       >
-        <HelpIcon name="mail" />
+        <HelpIcon name="mail" class="size-4 max-sm:hidden" />
         <span class="min-w-0 break-all">{email}</span>
       </a>
     ) : (

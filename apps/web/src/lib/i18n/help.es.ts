@@ -25,7 +25,6 @@ export const helpEs = {
   search: {
     label: 'Buscar en la ayuda',
     placeholder: 'Busca en la ayuda: boceto, captura, tope…',
-    placeholderShort: 'Busca en la ayuda…',
     shortcutHint: 'Pulsa / para buscar',
     clear: 'Borrar la búsqueda',
     results: { one: '{n} resultado para «{query}»', other: '{n} resultados para «{query}»' },
@@ -40,7 +39,6 @@ export const helpEs = {
   section: {
     nav: 'Secciones',
     breadcrumb: 'Miga de pan',
-    permalink: 'Enlace a este artículo',
   },
   fallback: {
     title: '¿No encuentras lo que buscas?',
@@ -81,7 +79,7 @@ export const helpEs = {
           title: 'Empezar desde una frase',
           body: [
             'Escribe la idea en una frase y el asistente propone el brief, las partes y los planos. No se crea nada hasta que la envías, y aceptas solo lo que quieras.',
-            'Necesita que la instancia tenga la IA configurada: pregunta a quien la administra si no ves la opción.',
+            'Necesita que el espacio tenga claves de IA: pregunta a quien lo administra si no ves la opción.',
           ],
         },
         'camino-de-un-proyecto': {
@@ -144,7 +142,7 @@ export const helpEs = {
           title: 'Pedir algo al lienzo',
           body: [
             'Con ⌘K (Ctrl+K en Windows y Linux) pides algo a todo el tablero o a la selección. La respuesta llega como propuesta: nodos fantasma con borde discontinuo y una lista de cambios que marcas o desmarcas antes de aceptar.',
-            'Los cambios de pago vienen sin marcar, con su coste, y no se aceptan desde ahí. Necesita la IA configurada.',
+            'Los cambios de pago vienen sin marcar, con su coste, y no se aceptan desde ahí. Necesita claves de IA en el espacio.',
           ],
         },
         'comentar-y-colaborar': {
@@ -177,7 +175,7 @@ export const helpEs = {
         'conectar-la-app': {
           title: 'Conectar la app del móvil',
           body: [
-            'Abre la app, escribe la dirección de tu instancia y entra. Se abre una pestaña de Lightwake donde aceptas un único permiso: guardar referencias. No hay ningún token que copiar.',
+            'La app inicia sesión contra tu instancia: se abre una página de Lightwake donde aceptas un único permiso, el de guardar referencias. No hay ningún token que copiar a mano.',
             'Solo capturan los propietarios y los editores; un lector o un cliente no puede.',
           ],
         },
@@ -239,8 +237,8 @@ export const helpEs = {
         'estados-del-asistente': {
           title: 'Estados: sin clave, tope, sin red',
           body: [
-            'La insignia puede decir Activo, Sin clave, Tope, Sin red, Apagado o Sin precio. «Sin clave» significa que la instancia no tiene un proveedor de IA configurado; «Tope», que se alcanzó el límite de gasto.',
-            'Las claves y los topes los ajusta quien administra el espacio, en Ajustes › Gasto.',
+            'La insignia puede decir Activo, Sin clave, Tope, Sin red, Apagado o Sin precio. «Sin clave» significa que el espacio no tiene clave de IA; «Tope», que se alcanzó el límite de gasto.',
+            'Las claves de IA las pone el propietario del espacio en Ajustes › Integraciones, y el tope de gasto se ajusta en Ajustes › Gasto.',
           ],
         },
         'valorar-respuestas': {
@@ -286,7 +284,7 @@ export const helpEs = {
         'creditos-y-gasto': {
           title: 'Créditos de IA y tope de gasto',
           body: [
-            'En Cloud, el saldo de créditos y el tope mensual aparecen en Plan y facturación, donde también se compran créditos. En una instancia propia, la IA va con las claves de quien la administra.',
+            'En Cloud, el saldo de créditos y el tope mensual aparecen en Plan y facturación, donde también se compran créditos. En una instancia propia, la IA va con las claves del espacio.',
             'En los dos casos, Ajustes › Gasto define quién puede aprobar gasto de IA y cuánto, y cada acción de pago enseña su coste antes de confirmarla.',
           ],
         },

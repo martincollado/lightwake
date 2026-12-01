@@ -25,7 +25,6 @@ export const helpEn: typeof helpEs = {
   search: {
     label: 'Search the help',
     placeholder: 'Search the help: sketch, capture, cap…',
-    placeholderShort: 'Search the help…',
     shortcutHint: 'Press / to search',
     clear: 'Clear the search',
     results: { one: '{n} result for “{query}”', other: '{n} results for “{query}”' },
@@ -40,7 +39,6 @@ export const helpEn: typeof helpEs = {
   section: {
     nav: 'Sections',
     breadcrumb: 'Breadcrumb',
-    permalink: 'Link to this article',
   },
   fallback: {
     title: 'Can’t find what you are looking for?',
@@ -80,7 +78,7 @@ export const helpEn: typeof helpEs = {
           title: 'Start from a sentence',
           body: [
             'Write the idea in one sentence and the assistant proposes the brief, the parts and the shots. Nothing is created until you send it, and you accept only what you want.',
-            'It needs the instance to have AI configured: ask whoever runs it if you do not see the option.',
+            'It needs the workspace to have AI keys: ask whoever manages it if you do not see the option.',
           ],
         },
         'camino-de-un-proyecto': {
@@ -143,7 +141,7 @@ export const helpEn: typeof helpEs = {
           title: 'Ask the canvas for something',
           body: [
             'With ⌘K (Ctrl+K on Windows and Linux) you ask something of the whole board or of the selection. The answer arrives as a proposal: ghost nodes with a dashed border and a list of changes you tick or untick before accepting.',
-            'Paid changes come unticked, with their cost, and cannot be accepted from there. It needs AI to be configured.',
+            'Paid changes come unticked, with their cost, and cannot be accepted from there. It needs AI keys in the workspace.',
           ],
         },
         'comentar-y-colaborar': {
@@ -176,7 +174,7 @@ export const helpEn: typeof helpEs = {
         'conectar-la-app': {
           title: 'Connect the mobile app',
           body: [
-            'Open the app, type your instance’s address and sign in. A Lightwake tab opens where you accept a single permission: saving references. There is no token to copy.',
+            'The app signs in against your instance: a Lightwake page opens where you accept a single permission, saving references. There is no token to copy by hand.',
             'Only owners and editors can capture; a viewer or a client cannot.',
           ],
         },
@@ -238,8 +236,8 @@ export const helpEn: typeof helpEs = {
         'estados-del-asistente': {
           title: 'Statuses: no key, cap, offline',
           body: [
-            'The badge can read Active, No key, Cap, Offline, Off or Unpriced. “No key” means the instance has no AI provider configured; “Cap” means the spending limit was reached.',
-            'Keys and caps are set by whoever manages the workspace, in Settings › Spend.',
+            'The badge can read Active, No key, Cap, Offline, Off or Unpriced. “No key” means the workspace has no AI key; “Cap” means the spending limit was reached.',
+            'AI keys are set by the workspace owner in Settings › Integrations, and the spending cap is adjusted in Settings › Spend.',
           ],
         },
         'valorar-respuestas': {
@@ -285,7 +283,7 @@ export const helpEn: typeof helpEs = {
         'creditos-y-gasto': {
           title: 'AI credits and spending cap',
           body: [
-            'On Cloud, the credit balance and the monthly cap appear in Plan and billing, where you can also buy credits. On your own instance, AI runs on the keys of whoever manages it.',
+            'On Cloud, the credit balance and the monthly cap appear in Plan and billing, where you can also buy credits. On your own instance, AI runs on the workspace’s keys.',
             'In both cases, Settings › Spend sets who can approve AI spending and how much, and every paid action shows its cost before you confirm it.',
           ],
         },

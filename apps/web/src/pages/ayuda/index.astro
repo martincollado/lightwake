@@ -29,7 +29,7 @@ const data = JSON.stringify({
 ---
 
 <HelpLayout title={h.meta.title} description={h.meta.description}>
-  <main id="help-main" class="group mx-auto w-full max-w-[1120px] px-6 py-12 sm:px-10 sm:py-20 data-[searching]:max-w-[900px]">
+  <main id="help-main" class="group mx-auto w-full max-w-[1200px] px-6 py-12 sm:px-10 sm:py-20 data-[searching]:max-w-[900px]">
     <p class="label-mono text-accent text-[0.6875rem] tracking-[1.5px] uppercase">{h.hero.eyebrow}</p>
     <div class="group-data-[searching]:hidden">
       <h1 class="font-display mt-6 text-[clamp(2rem,5vw,3.5rem)] leading-[1.1] font-semibold text-balance">{h.hero.title}</h1>
@@ -60,22 +60,25 @@ const data = JSON.stringify({
 
     <div id="help-home">
       <h2 class="sr-only">{h.home.sections}</h2>
-      <ul class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul class="max-sm:border-border mt-10 grid gap-4 max-sm:gap-0 max-sm:border-t sm:grid-cols-2 lg:grid-cols-3">
         {
           sections.map((s) => (
-            <li>
+            <li class="max-sm:border-border max-sm:border-b">
               <a
                 href={`/ayuda/${s.id}`}
-                class="bg-surface border-border hover:border-control-border focus-visible:ring-accent flex h-full flex-col gap-3 rounded-lg border p-6 outline-none focus-visible:ring-2"
+                class="sm:bg-surface sm:border-border sm:hover:border-control-border focus-visible:ring-accent flex h-full items-center gap-4 rounded-lg outline-none focus-visible:ring-2 max-sm:min-h-16 max-sm:py-3 sm:flex-col sm:items-stretch sm:gap-3 sm:border sm:p-6"
               >
-                <span class="bg-accent-soft text-accent flex size-10 items-center justify-center rounded-md">
+                <span class="bg-accent-soft text-accent flex size-10 shrink-0 items-center justify-center rounded-md">
                   <HelpIcon name={sectionIcon(s.id)} class="size-5" />
                 </span>
-                <span class="font-display mt-2 text-[1.25rem] leading-snug font-semibold">{s.title}</span>
-                <span class="text-fg-muted text-[0.9375rem] leading-relaxed">{s.summary}</span>
-                <span class="label-mono mt-auto pt-1 text-[0.625rem]">
-                  {s.id === CONTACT_SECTION ? h.home.contactHint : plural(locale, h.home.articles, s.count)}
+                <span class="flex min-w-0 flex-1 flex-col gap-1 sm:gap-3 sm:pt-2">
+                  <span class="font-display text-[1.0625rem] leading-snug font-semibold sm:text-[1.25rem]">{s.title}</span>
+                  <span class="text-fg-muted hidden text-[0.9375rem] leading-relaxed sm:block">{s.summary}</span>
+                  <span class="label-mono text-[0.625rem] sm:mt-auto sm:pt-1">
+                    {s.id === CONTACT_SECTION ? h.home.contactHint : plural(locale, h.home.articles, s.count)}
+                  </span>
                 </span>
+                <HelpIcon name="chevron-right" class="text-fg-muted size-5 shrink-0 sm:hidden" />
               </a>
             </li>
           ))
@@ -136,6 +139,8 @@ const data = JSON.stringify({
   const empty = byId<HTMLElement>('help-empty');
   const emptyTitle = byId<HTMLElement>('help-empty-title');
   const fallbackSearch = byId<HTMLElement>('help-fallback-search');
+  const header = byId<HTMLElement>('help-header');
+  const back = byId<HTMLAnchorElement>('help-back');
   const raw = byId<HTMLScriptElement>('help-data')?.textContent;
 
   if (main && input && form && clear && home && results && count && list && empty && emptyTitle && fallbackSearch && raw) {
@@ -150,6 +155,8 @@ const data = JSON.stringify({
       home.hidden = searching;
       results.hidden = !searching;
       clear.hidden = !searching;
+      // M101c: while searching, a phone's header says «‹ Ayuda» and that clears the search.
+      header?.toggleAttribute('data-back', searching);
       kbd?.classList.toggle('sm:inline', !searching);
       if (!searching) {
         fallbackSearch.hidden = true;
@@ -233,6 +240,14 @@ const data = JSON.stringify({
       event.preventDefault();
       input.focus();
       input.select();
+    });
+
+    back?.addEventListener('click', (event) => {
+      if (!input.value) return;
+      event.preventDefault();
+      input.value = '';
+      render();
+      syncUrl();
     });
 
     input.value = new URL(window.location.href).searchParams.get('q') ?? '';
