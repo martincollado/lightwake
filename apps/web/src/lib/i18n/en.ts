@@ -9,6 +9,7 @@ import { briefEn } from './brief.en.ts';
 import { collabEn } from './collab.en.ts';
 import { deletesEn } from './deletes.en.ts';
 import { gearEn } from './gear.en.ts';
+import { helpEn } from './help.en.ts';
 import { legalEn } from './legal.en.ts';
 import { liveEn } from './live.en.ts';
 import type { Messages } from './messages';
@@ -1952,6 +1953,7 @@ export const en: Messages = {
   settings: settingsEn,
   account: accountEn,
   legal: legalEn,
+  help: helpEn,
   gear: gearEn,
   batch: batchEn,
   live: liveEn,

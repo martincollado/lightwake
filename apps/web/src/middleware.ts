@@ -26,6 +26,8 @@ const PUBLIC_PREFIXES = [
   '/c',
   // Legal documents the operator mounts (LEGAL_DIR): public, a missing one is a 404 from the page.
   '/legal',
+  // The public help (#65): readable before signing in, and indexable.
+  '/ayuda',
   '/healthz',
   // The Mac runner's wheel index: public, the code is AGPL and holds no secrets (docs/runner.md).
   '/runner/simple',
