@@ -1,0 +1,40 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// «¿No encuentras lo que buscas?»: the way out of the help. The address is this instance's own
+// CONTACT_EMAIL; without one there is no button and the text points at whoever runs the instance.
+import { contactEmail } from '../../lib/config.ts';
+import HelpIcon from './HelpIcon.astro';
+
+interface Props {
+  class?: string;
+}
+const { class: className } = Astro.props;
+const { t } = Astro.locals;
+const f = t.help.fallback;
+const email = contactEmail();
+---
+
+<aside class:list={['bg-surface border-border flex flex-col gap-4 rounded-lg border p-6 sm:flex-row sm:items-center sm:justify-between', className]}>
+  <div class="min-w-0">
+    <h2 class="font-display text-[1.125rem] font-semibold">{f.title}</h2>
+    <p class="text-fg-muted mt-1 text-[0.9375rem]">{email ? f.withEmail : f.withoutEmail}</p>
+  </div>
+  {
+    email ? (
+      <a
+        href={`mailto:${email}`}
+        class="border-control-border hover:bg-surface-2 focus-visible:ring-accent inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-md border px-4 text-[0.875rem] outline-none focus-visible:ring-2"
+      >
+        <HelpIcon name="mail" />
+        <span class="min-w-0 break-all">{email}</span>
+      </a>
+    ) : (
+      <a
+        href="/ayuda/contacto"
+        class="border-control-border hover:bg-surface-2 focus-visible:ring-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-4 text-[0.875rem] outline-none focus-visible:ring-2"
+      >
+        {f.seeContact}
+      </a>
+    )
+  }
+</aside>

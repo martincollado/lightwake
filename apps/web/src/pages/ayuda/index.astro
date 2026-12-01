@@ -1,0 +1,241 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E101a/d/c · Public help (#65): the six sections in a grid and a search box over the help text.
+// Everything is rendered on the server so the page works signed out, without script and is
+// indexable; the search is a progressive enhancement that runs in the browser over the same text
+// (lib/help.ts), with no external service. Privacy is NOT here: it is the operator's own document at
+// /legal/privacidad (LEGAL_DIR), linked from the header and the footer when it exists.
+import HelpFallback from '../../components/help/HelpFallback.astro';
+import HelpIcon from '../../components/help/HelpIcon.astro';
+import HelpLayout from '../../components/help/HelpLayout.astro';
+import { sectionIcon } from '../../components/help/sectionIcons.ts';
+import { CONTACT_SECTION, helpEntries } from '../../lib/help.ts';
+import { plural } from '../../lib/i18n/index.ts';
+
+const { t, locale } = Astro.locals;
+const h = t.help;
+const sections = Object.entries(h.sections).map(([id, section]) => ({
+  id,
+  ...section,
+  count: Object.keys(section.articles).length,
+}));
+const entries = helpEntries(h.sections);
+// The script reads this, so a `<` in a help text can never close the tag.
+const data = JSON.stringify({
+  entries,
+  results: h.search.results,
+  emptyTitle: h.search.emptyTitle,
+}).replace(/</g, '\\u003c');
+---
+
+<HelpLayout title={h.meta.title} description={h.meta.description}>
+  <main id="help-main" class="group mx-auto w-full max-w-[1120px] px-6 py-12 sm:px-10 sm:py-20 data-[searching]:max-w-[900px]">
+    <p class="label-mono text-accent text-[0.6875rem] tracking-[1.5px] uppercase">{h.hero.eyebrow}</p>
+    <div class="group-data-[searching]:hidden">
+      <h1 class="font-display mt-6 text-[clamp(2rem,5vw,3.5rem)] leading-[1.1] font-semibold text-balance">{h.hero.title}</h1>
+      <p class="text-fg-muted mt-5 max-w-[60ch] text-[1.0625rem] leading-relaxed">{h.hero.lead}</p>
+    </div>
+
+    <form id="help-form" role="search" action="/ayuda" method="get" class="mt-8 max-w-[720px] group-data-[searching]:mt-4 group-data-[searching]:max-w-none">
+      <label for="help-q" class="sr-only">{h.search.label}</label>
+      <div class="bg-surface border-control-border focus-within:border-accent focus-within:ring-accent flex h-14 items-center gap-3 rounded-lg border px-4 focus-within:ring-1">
+        <HelpIcon name="search" class="text-fg-muted size-5 shrink-0" />
+        <input
+          id="help-q"
+          name="q"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          enterkeyhint="search"
+          placeholder={h.search.placeholder}
+          aria-keyshortcuts="/"
+          class="placeholder:text-fg-muted min-w-0 flex-1 appearance-none bg-transparent text-[1rem] outline-none [&::-webkit-search-cancel-button]:hidden"
+        />
+        <kbd id="help-kbd" class="border-border text-fg-muted hidden rounded border px-2 py-0.5 font-mono text-[0.75rem] sm:inline" title={h.search.shortcutHint}>/</kbd>
+        <button id="help-clear" type="button" hidden aria-label={h.search.clear} class="text-fg-muted hover:text-fg focus-visible:ring-accent -mr-2 flex size-11 items-center justify-center rounded-md outline-none focus-visible:ring-2">
+          <HelpIcon name="x" class="size-5" />
+        </button>
+      </div>
+    </form>
+
+    <div id="help-home">
+      <h2 class="sr-only">{h.home.sections}</h2>
+      <ul class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          sections.map((s) => (
+            <li>
+              <a
+                href={`/ayuda/${s.id}`}
+                class="bg-surface border-border hover:border-control-border focus-visible:ring-accent flex h-full flex-col gap-3 rounded-lg border p-6 outline-none focus-visible:ring-2"
+              >
+                <span class="bg-accent-soft text-accent flex size-10 items-center justify-center rounded-md">
+                  <HelpIcon name={sectionIcon(s.id)} class="size-5" />
+                </span>
+                <span class="font-display mt-2 text-[1.25rem] leading-snug font-semibold">{s.title}</span>
+                <span class="text-fg-muted text-[0.9375rem] leading-relaxed">{s.summary}</span>
+                <span class="label-mono mt-auto pt-1 text-[0.625rem]">
+                  {s.id === CONTACT_SECTION ? h.home.contactHint : plural(locale, h.home.articles, s.count)}
+                </span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <section id="help-results" hidden aria-label={h.search.label} class="mt-6">
+      <p id="help-count" class="label-mono text-[0.6875rem]" role="status" aria-live="polite"></p>
+      <ul id="help-list" class="mt-4 flex flex-col gap-4"></ul>
+      <div id="help-empty" hidden class="bg-surface border-border mt-2 flex flex-col items-center gap-3 rounded-lg border px-6 py-10 text-center">
+        <HelpIcon name="search" class="text-fg-muted size-7" />
+        <h2 id="help-empty-title" class="font-display text-[1.375rem] font-semibold"></h2>
+        <p class="text-fg-muted text-[0.9375rem]">{h.search.emptyBody}</p>
+        <ul class="mt-2 flex flex-wrap justify-center gap-2">
+          {
+            sections
+              .filter((s) => s.id !== CONTACT_SECTION)
+              .map((s) => (
+                <li>
+                  <a href={`/ayuda/${s.id}`} class="border-control-border hover:bg-surface-2 focus-visible:ring-accent inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-[0.875rem] outline-none focus-visible:ring-2">
+                    <HelpIcon name={sectionIcon(s.id)} />
+                    {s.title}
+                  </a>
+                </li>
+              ))
+          }
+        </ul>
+      </div>
+    </section>
+
+    <HelpFallback class="mt-10 group-data-[searching]:hidden" />
+    <div id="help-fallback-search" hidden class="mt-6"><HelpFallback /></div>
+
+    <script id="help-data" type="application/json" set:html={data} />
+  </main>
+</HelpLayout>
+
+<script>
+  import { articleHref, excerpt, searchHelp, type HelpEntry } from '../../lib/help.ts';
+
+  interface HelpData {
+    entries: HelpEntry[];
+    results: { one: string; other: string };
+    emptyTitle: string;
+  }
+
+  const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+  const main = byId<HTMLElement>('help-main');
+  const input = byId<HTMLInputElement>('help-q');
+  const form = byId<HTMLFormElement>('help-form');
+  const clear = byId<HTMLButtonElement>('help-clear');
+  const kbd = byId<HTMLElement>('help-kbd');
+  const home = byId<HTMLElement>('help-home');
+  const results = byId<HTMLElement>('help-results');
+  const count = byId<HTMLElement>('help-count');
+  const list = byId<HTMLElement>('help-list');
+  const empty = byId<HTMLElement>('help-empty');
+  const emptyTitle = byId<HTMLElement>('help-empty-title');
+  const fallbackSearch = byId<HTMLElement>('help-fallback-search');
+  const raw = byId<HTMLScriptElement>('help-data')?.textContent;
+
+  if (main && input && form && clear && home && results && count && list && empty && emptyTitle && fallbackSearch && raw) {
+    const data = JSON.parse(raw) as HelpData;
+    const fill = (template: string, values: Record<string, string | number>) =>
+      template.replace(/\{(\w+)\}/g, (whole, key: string) => String(values[key] ?? whole));
+
+    const render = () => {
+      const query = input.value.trim();
+      const searching = query.length > 0;
+      main.toggleAttribute('data-searching', searching);
+      home.hidden = searching;
+      results.hidden = !searching;
+      clear.hidden = !searching;
+      kbd?.classList.toggle('sm:inline', !searching);
+      if (!searching) {
+        fallbackSearch.hidden = true;
+        list.replaceChildren();
+        return;
+      }
+      const found = searchHelp(data.entries, query);
+      list.replaceChildren(
+        ...found.map((entry) => {
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.href = articleHref(entry);
+          a.className =
+            'bg-surface border-border hover:border-control-border focus-visible:ring-accent flex flex-col gap-2 rounded-lg border p-5 outline-none focus-visible:ring-2';
+          const title = document.createElement('span');
+          title.className = 'font-display text-[1.125rem] font-semibold';
+          title.textContent = entry.title;
+          const text = document.createElement('span');
+          text.className = 'text-fg-muted text-[0.9375rem] leading-relaxed';
+          text.textContent = excerpt(entry.text, query);
+          const tag = document.createElement('span');
+          tag.className = 'label-mono border-border w-fit rounded border px-1.5 py-0.5 text-[0.625rem]';
+          tag.textContent = entry.sectionTitle;
+          a.append(title, text, tag);
+          li.append(a);
+          return li;
+        }),
+      );
+      const none = found.length === 0;
+      empty.hidden = !none;
+      fallbackSearch.hidden = !none;
+      if (none) {
+        emptyTitle.textContent = fill(data.emptyTitle, { query });
+        count.textContent = '';
+        count.hidden = true;
+      } else {
+        count.hidden = false;
+        count.textContent = fill(found.length === 1 ? data.results.one : data.results.other, {
+          n: found.length,
+          query,
+        });
+      }
+    };
+
+    const syncUrl = () => {
+      const url = new URL(window.location.href);
+      const query = input.value.trim();
+      if (query) url.searchParams.set('q', query);
+      else url.searchParams.delete('q');
+      history.replaceState(null, '', url);
+    };
+
+    input.addEventListener('input', () => {
+      render();
+      syncUrl();
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      render();
+      syncUrl();
+    });
+    clear.addEventListener('click', () => {
+      input.value = '';
+      render();
+      syncUrl();
+      input.focus();
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && input.value) {
+        event.preventDefault();
+        input.value = '';
+        render();
+        syncUrl();
+      }
+    });
+    // «/» jumps to the search, as long as nobody is typing somewhere else.
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (/^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable)) return;
+      event.preventDefault();
+      input.focus();
+      input.select();
+    });
+
+    input.value = new URL(window.location.href).searchParams.get('q') ?? '';
+    render();
+  }
+</script>

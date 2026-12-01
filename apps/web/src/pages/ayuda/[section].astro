@@ -1,0 +1,114 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E101b · One section of the public help: the other sections on the left, the articles as
+// collapsible answers on the right (native <details>, so it reads and indexes without script). An
+// article's anchor (#id) opens it; that is where a search result lands. «Contacto» has no articles:
+// it shows the instance's own CONTACT_EMAIL, or says to ask whoever runs it. Never a hardcoded address.
+import HelpFallback from '../../components/help/HelpFallback.astro';
+import HelpIcon from '../../components/help/HelpIcon.astro';
+import HelpLayout from '../../components/help/HelpLayout.astro';
+import { sectionIcon } from '../../components/help/sectionIcons.ts';
+import { contactEmail } from '../../lib/config.ts';
+import { CONTACT_SECTION } from '../../lib/help.ts';
+import { fmt } from '../../lib/i18n/index.ts';
+
+const { t } = Astro.locals;
+const h = t.help;
+const sections = Object.entries(h.sections).map(([id, s]) => ({ id, title: s.title }));
+const id = Astro.params.section ?? '';
+const section = Object.hasOwn(h.sections, id) ? h.sections[id as keyof typeof h.sections] : null;
+if (!section) return new Response(null, { status: 404 });
+
+const articles = Object.entries(section.articles as Record<string, { title: string; body: string[] }>);
+const isContact = id === CONTACT_SECTION;
+const email = contactEmail();
+const contactBody = email ? h.contact.withEmail : h.contact.withoutEmail;
+---
+
+<HelpLayout title={section.title + ' · ' + h.meta.title} description={section.summary}>
+  <main class="mx-auto w-full max-w-[1120px] px-6 py-10 sm:px-10 sm:py-14">
+    <div class="grid gap-8 md:grid-cols-[240px_minmax(0,1fr)] md:gap-14">
+      <nav aria-label={h.section.nav} class="md:pt-1">
+        <p class="label-mono mb-3 hidden text-[0.625rem] md:block">{h.hero.eyebrow}</p>
+        <ul class="flex flex-wrap gap-2 md:flex-col md:gap-1">
+          {
+            sections.map((s) => (
+              <li>
+                <a
+                  href={`/ayuda/${s.id}`}
+                  aria-current={s.id === id ? 'page' : undefined}
+                  class="text-fg-muted hover:text-fg aria-[current=page]:bg-surface-2 aria-[current=page]:text-fg focus-visible:ring-accent border-border aria-[current=page]:border-accent flex min-h-11 items-center gap-3 rounded-md border px-3 text-[0.9375rem] outline-none focus-visible:ring-2 md:border-0 md:border-l-2 md:border-l-transparent md:aria-[current=page]:border-l-accent"
+                >
+                  <HelpIcon name={sectionIcon(s.id)} class="size-4 shrink-0" />
+                  {s.title}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+
+      <div class="min-w-0">
+        <nav aria-label={h.section.breadcrumb} class="text-fg-muted flex items-center gap-2 text-[0.8125rem]">
+          <a href="/ayuda" class="hover:text-fg rounded-sm underline-offset-4 hover:underline">{h.nav.help}</a>
+          <HelpIcon name="chevron-right" class="size-3.5" />
+          <span class="text-fg" aria-current="page">{section.title}</span>
+        </nav>
+        <h1 class="font-display mt-5 text-[clamp(1.75rem,4vw,2.75rem)] leading-[1.15] font-semibold text-balance">{section.title}</h1>
+        <p class="text-fg-muted mt-4 max-w-[60ch] text-[1.0625rem] leading-relaxed">{section.summary}</p>
+
+        {
+          isContact ? (
+            <div class="border-border mt-8 flex flex-col gap-4 border-t pt-8">
+              {contactBody.map((paragraph) => (
+                <p class="max-w-[70ch] text-[1rem] leading-relaxed">{fmt(paragraph, { email: email ?? '' })}</p>
+              ))}
+              {email && (
+                <a
+                  href={`mailto:${email}`}
+                  class="border-control-border hover:bg-surface-2 focus-visible:ring-accent inline-flex min-h-11 w-fit max-w-full items-center gap-2 rounded-md border px-4 text-[0.875rem] outline-none focus-visible:ring-2"
+                >
+                  <HelpIcon name="mail" />
+                  <span class="min-w-0 break-all">{email}</span>
+                </a>
+              )}
+            </div>
+          ) : (
+            <div class="border-border mt-8 border-t" id="help-articles">
+              {articles.map(([articleId, article]) => (
+                <details id={articleId} class="group border-border scroll-mt-6 border-b">
+                  <summary class="focus-visible:ring-accent flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-4 text-[1.0625rem] font-medium outline-none focus-visible:ring-2 [&::-webkit-details-marker]:hidden">
+                    <h2 class="text-[inherit] font-[inherit]">{article.title}</h2>
+                    <HelpIcon name="chevron-down" class="text-fg-muted size-5 shrink-0 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div class="flex max-w-[70ch] flex-col gap-3 pb-6">
+                    {article.body.map((paragraph) => (
+                      <p class="text-fg-muted text-[1rem] leading-relaxed">{paragraph}</p>
+                    ))}
+                  </div>
+                </details>
+              ))}
+            </div>
+          )
+        }
+
+        {!isContact && <HelpFallback class="mt-12" />}
+      </div>
+    </div>
+  </main>
+</HelpLayout>
+
+<script>
+  // An article's link (#id) opens it, on load and when the hash changes.
+  const openFromHash = () => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (!id) return;
+    const target = document.getElementById(id);
+    if (target instanceof HTMLDetailsElement) {
+      target.open = true;
+      target.scrollIntoView({ block: 'start' });
+    }
+  };
+  openFromHash();
+  window.addEventListener('hashchange', openFromHash);
+</script>
