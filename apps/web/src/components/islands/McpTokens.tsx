@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
-import { type FormatLocale, formatDateTime } from '../../lib/format.ts';
+import { type FormatLocale, formatDateTime, formatDay } from '../../lib/format.ts';
 import { fmt, type Messages, plural } from '../../lib/i18n/index.ts';
 import { claudeCodeCommand, TOKEN_PLACEHOLDER } from '../../lib/settings.ts';
 import { type TokenUse, tokenUse } from '../../lib/tokenUse.ts';
@@ -106,7 +106,7 @@ function useDescriber(copy: McpTokensCopy, locale: FormatLocale) {
   };
 }
 
-const COLS = '@xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto]';
+const COLS = '@lg:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_5.5rem_5.5rem]';
 
 export default function McpTokens({
   initial,
@@ -178,7 +178,7 @@ export default function McpTokens({
               {fmt(t.freshTitle, { name: fresh.name })}
             </p>
             <p className="text-fg-muted mt-3 text-sm">{t.createdBody}</p>
-            <div className="mt-2 flex flex-col gap-2 @xl:flex-row">
+            <div className="mt-2 flex flex-col gap-2 @lg:flex-row">
               <Input
                 readOnly
                 aria-label={t.tokenField}
@@ -215,7 +215,7 @@ export default function McpTokens({
 
       <section className="border-border bg-surface rounded-lg border p-5">
         <h2 className="font-display text-base font-semibold">{t.createCardTitle}</h2>
-        <form onSubmit={create} className="mt-3 flex flex-col gap-3 @xl:flex-row @xl:items-end">
+        <form onSubmit={create} className="mt-3 flex flex-col gap-3 @lg:flex-row @lg:items-end">
           <div className="min-w-0 flex-1">
             <Label
               htmlFor="token-name"
@@ -260,7 +260,7 @@ export default function McpTokens({
       </section>
 
       {tokens.length === 0 ? (
-        <div className="border-border bg-surface flex flex-col gap-4 rounded-lg border border-dashed p-5 @xl:flex-row @xl:items-center @xl:justify-between">
+        <div className="border-border bg-surface flex flex-col gap-4 rounded-lg border border-dashed p-5 @lg:flex-row @lg:items-center @lg:justify-between">
           <div className="flex items-center gap-3">
             <SquareTerminal className="text-fg-muted size-5 shrink-0" aria-hidden="true" />
             <div>
@@ -281,13 +281,13 @@ export default function McpTokens({
           </div>
           <div
             aria-hidden="true"
-            className={`bg-surface-2 text-fg-muted hidden gap-3 px-5 py-2.5 text-sm @xl:grid ${COLS}`}
+            className={`bg-surface-2 text-fg-muted hidden gap-x-2 px-5 py-2.5 text-sm @lg:grid ${COLS}`}
           >
             <span>{t.colName}</span>
             <span>{t.prefix}</span>
             <span>{t.created}</span>
             <span>{t.lastUsed}</span>
-            <span className="w-24" />
+            <span />
           </div>
           <ul className="divide-border divide-y">
             {tokens.map((token) => {
@@ -296,24 +296,26 @@ export default function McpTokens({
               return (
                 <li key={token.id}>
                   <div
-                    className={`grid grid-cols-1 items-center gap-x-3 gap-y-1.5 px-5 py-3 ${COLS}`}
+                    className={`grid grid-cols-1 items-center gap-x-2 gap-y-1.5 px-5 py-3 ${COLS}`}
                   >
                     <p className="flex min-w-0 items-center gap-2.5 text-sm font-medium">
                       <SquareTerminal
                         className="text-fg-muted size-4 shrink-0"
                         aria-hidden="true"
                       />
-                      <span className="truncate">{token.name}</span>
+                      <span className="truncate" title={token.name}>
+                        {token.name}
+                      </span>
                     </p>
-                    <p className="data-mono text-fg-muted text-xs">
+                    <p className="data-mono text-fg-muted truncate text-xs">
                       <span className="sr-only">{t.prefix}: </span>
                       {token.prefix}…
                     </p>
-                    <p className="text-fg-muted text-sm">
+                    <p className="text-fg-muted text-sm whitespace-nowrap">
                       <span className="sr-only">{t.created}: </span>
-                      {formatDateTime(locale, token.created_at)}
+                      {formatDay(locale, token.created_at.slice(0, 10))}
                     </p>
-                    <p className="flex items-center gap-2 text-sm">
+                    <p className="flex items-center gap-2 text-sm whitespace-nowrap">
                       <UseIcon
                         className={use.kind === 'never' ? 'text-fg-muted size-4' : 'text-ok size-4'}
                         aria-hidden="true"
@@ -324,7 +326,7 @@ export default function McpTokens({
                     <Button
                       type="button"
                       variant="destructive"
-                      className="h-11 @xl:h-9"
+                      className="h-11 @lg:h-9"
                       aria-label={fmt(t.revokeLabel, { name: token.name })}
                       aria-expanded={asking === token.id}
                       onClick={() => setAsking(token.id)}
@@ -334,7 +336,7 @@ export default function McpTokens({
                     </Button>
                   </div>
                   {asking === token.id ? (
-                    <div className="bg-surface-2 flex flex-col gap-3 px-5 py-3 @xl:flex-row @xl:items-center @xl:justify-between">
+                    <div className="bg-surface-2 flex flex-col gap-3 px-5 py-3 @lg:flex-row @lg:items-center @lg:justify-between">
                       <p role="alert" className="text-destructive flex items-start gap-2.5 text-sm">
                         <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                         {fmt(t.revokeConfirm, { name: token.name })}
@@ -343,7 +345,7 @@ export default function McpTokens({
                         <Button
                           type="button"
                           variant="ghost"
-                          className="h-11 @xl:h-9"
+                          className="h-11 @lg:h-9"
                           onClick={() => setAsking(null)}
                         >
                           {t.cancel}
@@ -351,7 +353,7 @@ export default function McpTokens({
                         <Button
                           type="button"
                           variant="destructive"
-                          className="h-11 @xl:h-9"
+                          className="h-11 @lg:h-9"
                           onClick={() => void revoke(token)}
                         >
                           <Trash2 aria-hidden="true" />
