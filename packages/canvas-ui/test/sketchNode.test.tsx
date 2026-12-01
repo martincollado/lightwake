@@ -443,6 +443,35 @@ describe("text", () => {
     expect(out.texts).toEqual([{ x: 300, y: 381, s: 16, c: "fg", t: "enter the boat, 6:40" }]);
   });
 
+  it("the press that places a text box does not move focus (the board's node is focusable and would take it)", () => {
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    // pen: the default stays (nothing to protect)
+    expect(fireEvent.mouseDown(surface(), { button: 0 })).toBe(true);
+    pickText();
+    clickAt(300, 400);
+    expect(field()).toHaveFocus();
+    // a browser would run the default of this mousedown: focus to the nearest focusable ancestor
+    expect(fireEvent.mouseDown(surface(), { button: 0 })).toBe(false);
+    expect(field()).toHaveFocus();
+  });
+
+  it("typing in the box never reaches the board's shortcuts; Esc ends the box and keeps the editor open", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const onWindowKey = vi.fn();
+    window.addEventListener("keydown", onWindowKey);
+    render(<Harness startEditing save={save} />);
+    pickText();
+    clickAt(300, 400);
+    fireEvent.keyDown(field(), { key: "a" });
+    fireEvent.change(field(), { target: { value: "a" } });
+    expect(onWindowKey).not.toHaveBeenCalled();
+    fireEvent.keyDown(field(), { key: "Escape" });
+    window.removeEventListener("keydown", onWindowKey);
+    expect(screen.queryByRole("textbox", { name: "Sketch text" })).toBeNull();
+    expect(screen.getByTestId("sketch-surface")).toBeInTheDocument();
+    expect((await savedOf(save)).texts[0]?.t).toBe("a");
+  });
+
   it("A+ and A- change the size of the text being typed, and the size is kept for the next one", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     render(<Harness startEditing save={save} />);
