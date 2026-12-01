@@ -46,6 +46,7 @@ import type {
 import type { TemplateEntry, TemplateOptionsBody } from './templates.ts';
 import type {
   CoordinatesPatch,
+  IntegrationInfo,
   Invitation,
   LocationSun,
   LocationTides,
@@ -545,6 +546,13 @@ export function createApi(options: ApiOptions) {
         `/v1/projects/${seg(ref)}/checklists/apply-template`,
         send('POST', {}),
       ),
+    integrations: () => json<IntegrationInfo[]>('/v1/integrations'),
+    setIntegrationEnabled: (id: string, enabled: boolean) =>
+      json<IntegrationInfo>(`/v1/integrations/${seg(id)}/state`, send('PUT', { enabled })),
+    setIntegrationCredential: (id: string, secret: string) =>
+      json<IntegrationInfo>(`/v1/integrations/${seg(id)}/credential`, send('PUT', { secret })),
+    removeIntegrationCredential: (id: string) =>
+      json<IntegrationInfo>(`/v1/integrations/${seg(id)}/credential`, send('DELETE')),
     providerKeys: () => json<ProviderKeyInfo[]>('/v1/settings/provider-keys'),
     setProviderKey: (provider: string, apiKey: string) =>
       json<ProviderKeyInfo>(

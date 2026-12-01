@@ -9,7 +9,7 @@
 Hoy cada proveedor está escrito a mano en varios sitios:
 
 - La tupla `PROVIDERS` de `lightwake_domain/services/provider_keys.py` (Anthropic, Gemini, ElevenLabs, Pexels y Unsplash) y `AI_PROVIDERS` de `apps/api/src/lightwake_api/providers.py`.
-- Una tarjeta por proveedor en `ProviderKeys.tsx` (Ajustes → Claves) y sus textos en los catálogos.
+- Una tarjeta por proveedor en `Integrations.tsx` (Ajustes → Integraciones) y sus textos en los catálogos.
 - Las claves se guardan bien: tabla `provider_keys`, cifradas por espacio con una clave derivada de `SECRETS_KEY`.
 - El encendido es global: `AI_NETWORK_ENABLED` y `REFERENCES_NETWORK_ENABLED` por instancia, no por proveedor ni por espacio.
 - Cuando la instancia sirve la IA (`AI_BACKEND=vertex|litellm`), el espacio no puede poner su clave de Gemini, pero la interfaz no lo explica como tal.
