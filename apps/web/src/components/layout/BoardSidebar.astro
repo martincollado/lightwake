@@ -9,11 +9,13 @@ import { devBypass } from '../../lib/config.ts';
 import { boardNavGroups, NAV_GROUPS, type NavKey } from '../../lib/nav.ts';
 import { buildNavSections, switchHref, visibleProjects } from '../../lib/navModel.ts';
 import { navLabel, shellCopy } from '../../lib/shell.ts';
+import { switcherModel } from '../../lib/workspaces.ts';
 import Logo from '../brand/Logo.astro';
 import SignOutButton from '../islands/SignOutButton';
 import BoardSidebarGroup from './BoardSidebarGroup.astro';
 import { NAV_ICONS } from './navIcons.ts';
 import ProjectSwitcher from './ProjectSwitcher';
+import WorkspaceSwitcher from './WorkspaceSwitcher';
 
 interface Props {
   slug: string;
@@ -38,6 +40,7 @@ const mainGroups = groups.filter((g) => g.key !== 'bottom');
 const bottomGroups = groups.filter((g) => g.key === 'bottom');
 const metaOf = (kind: string, privacy: string) =>
   `${t.enums.kind[kind as 'video' | 'photo'] ?? kind} · ${t.enums.privacy[privacy as 'public' | 'private'] ?? privacy}`;
+const workspace = switcherModel(await Astro.locals.workspaceList(), Astro.locals.me);
 const visible = visibleProjects((await Astro.locals.projectList()) ?? []);
 const choices = visible.some((p) => p.slug === slug) ? visible : [{ ...project, slug }, ...visible];
 const switcher = choices.map((p) => ({
@@ -68,6 +71,22 @@ const switcher = choices.map((p) => ({
       <PanelLeftOpen className="bsb-icon-expand size-4" aria-hidden="true" />
     </button>
   </div>
+
+  {
+    workspace && (
+      <div class="bsb-project mx-3 mb-2">
+        <WorkspaceSwitcher
+          client:load
+          current={workspace.current}
+          items={workspace.items}
+          create={workspace.create}
+          roleLabels={t.enums.role}
+          copy={shell.workspace}
+          mode={workspace.mode}
+        />
+      </div>
+    )
+  }
 
   <div class="bsb-project mx-3 mb-2">
     <ProjectSwitcher

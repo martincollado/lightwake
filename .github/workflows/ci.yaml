@@ -64,7 +64,7 @@ jobs:
           # The package-runner tests run real ffmpeg when it is installed.
           - { suite: local, task: "local:test", ffmpeg: true }
           # Enterprise edition (ee/, ADR-046): licence, entry-point registration, audit export.
-          - { suite: ee, task: "ee:test" }
+          - { suite: ee, task: "ee:test", db: true }
           - { suite: scripts, task: "scripts-test" }
     services:
       postgres:

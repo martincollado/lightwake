@@ -27,7 +27,7 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.auth import Actor
-from lightwake_domain.enums import Role
+from lightwake_domain.enums import ProjectStatus, Role
 from lightwake_domain.errors import ForbiddenError, NotFoundError, SeatLimitError, ValidationError
 from lightwake_domain.extensions import get_extensions
 from lightwake_domain.persistence.models import (
@@ -384,6 +384,8 @@ async def invite(
     workspace with `role`, accepting can put the person in a team and/or on a project with
     `project_role` (default: editor, capped by `role` when they act). Owner only."""
     actor.admin()
+    if actor.via == "scim" and role == Role.OWNER:
+        raise ForbiddenError("an identity provider cannot make an owner")
     if role in SEAT_ROLES and not await _is_member_email(session, actor.workspace_id, email):
         await require_editor_seat(session, actor.workspace_id, count_invitations=True)
     team: Team | None = None
@@ -574,11 +576,15 @@ async def list_members(session: AsyncSession, actor: Actor) -> list[Member]:
 
 async def set_role(session: AsyncSession, actor: Actor, member_id: uuid.UUID, role: Role) -> Member:
     actor.admin()
+    if actor.via == "scim" and role == Role.OWNER:
+        raise ForbiddenError("an identity provider cannot make an owner")
     # taken before reading: a co-owner deleting their account must not leave nobody in charge
     await lock_memberships(session)
     me = await _membership(session, actor.workspace_id, actor.user_id)
-    if me is None or me.role != Role.OWNER:
-        # the actor may be a cached (up to 15 s old) role: the row, read under the lock, decides
+    # the actor may be a cached (up to 15 s old) role: the row, read under the lock, decides. The
+    # one exception is a SCIM call (`via == "scim"`): its actor is a token, not a person, and the
+    # token is only ever made by an owner and checked for the licence on every request
+    if actor.via != "scim" and (me is None or me.role != Role.OWNER):
         raise ForbiddenError("only an owner can change roles")
     member = await session.get(Member, member_id)
     if member is None or member.workspace_id != actor.workspace_id:
@@ -628,6 +634,8 @@ class WorkspaceSummary:
     name: str
     role: Role
     active: bool
+    #: Projects (not archived) this person sees in the workspace: what the switcher shows under the name.
+    project_count: int = 0
 
 
 async def list_for_user(
@@ -637,13 +645,42 @@ async def list_for_user(
     request acts in. Owner-role session; only the caller's own memberships."""
     rows = (
         await session.execute(
-            select(Workspace, Member.role)
+            select(Workspace, Member)
             .join(Member, Member.workspace_id == Workspace.id)
             .where(Member.user_id == user_id)
             .order_by(Member.created_at, Member.id)
         )
     ).all()
-    return [WorkspaceSummary(w.id, w.name, Role(role), w.id == active) for w, role in rows]
+    out: list[WorkspaceSummary] = []
+    for w, member in rows:
+        actor = _actor(member)
+        count = (
+            await session.execute(
+                select(func.count())
+                .select_from(Project)
+                .where(
+                    Project.workspace_id == w.id,
+                    Project.status != ProjectStatus.ARCHIVED.value,
+                    access.project_filter(actor, Project.id),
+                )
+            )
+        ).scalar_one()
+        out.append(WorkspaceSummary(w.id, w.name, Role(member.role), w.id == active, count))
+    return out
+
+
+async def can_create_workspace(session: AsyncSession, actor: Actor) -> bool:
+    """Whether `create_workspace` would be allowed to this person right now, for the web to offer or
+    dim «Crear espacio». Only an owner creates one; the edition's provisioning may cap the instance
+    (`limit`, as Community's does). A provisioning that does not expose a cap is assumed to allow it:
+    the `POST` stays the judge and answers 409 `workspace_limit`. Owner-role session."""
+    if actor.role != Role.OWNER:
+        return False
+    limit = getattr(get_extensions().provisioning, "limit", None)
+    if limit is None:
+        return True
+    existing = (await session.execute(select(func.count()).select_from(Workspace))).scalar_one()
+    return existing < limit
 
 
 async def set_active(

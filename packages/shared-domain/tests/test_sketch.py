@@ -54,11 +54,37 @@ def test_valid_content_is_kept_and_the_title_is_cleaned():
         _sketch([{"c": "fg", "w": 4, "p": [1.5, 1, 1]}]),  # integers only
         _sketch([{"c": "fg", "w": 4, "p": [1, 1, 1], "x": 1}]),
         {"v": 1, "h": 10},
+        _sketch(paper="#ffffff"),  # paper is a token name too
+        _sketch(paper="sepia"),
+        _sketch(texts=[{"x": 10, "y": 10, "s": 16, "c": "#fff", "t": "hi"}]),
+        _sketch(texts=[{"x": 10, "y": 10, "s": 7, "t": "hi"}]),  # too small
+        _sketch(texts=[{"x": 10, "y": 10, "s": 49, "t": "hi"}]),  # too big
+        _sketch(texts=[{"x": 1001, "y": 10, "s": 16, "t": "hi"}]),  # outside the space
+        _sketch(texts=[{"x": 10, "y": 10, "s": 16, "t": "   "}]),  # blank
+        _sketch(texts=[{"x": 10, "y": 10, "s": 16, "t": "x" * 121}]),
+        _sketch(texts=[{"x": 10, "y": 10, "s": 16, "t": "hi", "z": 1}]),
+        _sketch(texts=[{"x": 1, "y": 1, "s": 16, "t": "a"}] * 61),
     ],
 )
 def test_malformed_content_is_refused(content):
     with pytest.raises(ValidationError):
         validate_sketch_content(content)
+
+
+def test_texts_paper_and_the_new_inks_are_kept_and_old_sketches_still_load():
+    out = validate_sketch_content(
+        _sketch(
+            [_stroke(3, "ok"), _stroke(3, "violet"), _stroke(3, "warn")],  # warn: legacy amber
+            paper="ivory",
+            texts=[{"x": 10, "y": 20, "s": 16, "c": "destructive", "t": "enter the boat\n6:40"}],
+        )
+    )
+    assert out["paper"] == "ivory"
+    assert out["texts"] == [
+        {"x": 10, "y": 20, "s": 16, "c": "destructive", "t": "enter the boat 6:40"}
+    ]
+    old = validate_sketch_content(_sketch())  # written before texts and paper existed
+    assert "paper" not in old and "texts" not in old  # defaults are not stored
 
 
 def test_size_limits():

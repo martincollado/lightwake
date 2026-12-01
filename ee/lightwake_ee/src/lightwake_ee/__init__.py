@@ -14,7 +14,7 @@ from lightwake_domain.extensions.community import SingleWorkspaceProvisioning
 from lightwake_ee.audit import ENV_JSONL, ENV_WEBHOOK_URL, ExportingAuditSink
 from lightwake_ee.auth import EnterpriseAuthProviders
 from lightwake_ee.edition import EnterpriseEdition, LicenseEntitlements
-from lightwake_ee.license import FEATURE_AUDIT_EXPORT, load_license
+from lightwake_ee.license import FEATURE_AUDIT_EXPORT, FEATURE_SCIM, load_license
 
 __all__ = ["register"]
 
@@ -35,5 +35,9 @@ def register(ext: Extensions) -> None:
         _log.warning(
             "audit export is configured but the licence has no audit_export feature: not exporting"
         )
+    if FEATURE_SCIM in status.license.features:
+        from lightwake_ee.scim import build_router
+
+        ext.api_routers.append(build_router)
     # Community's provisioning already reads `max_workspaces` from the edition it is given.
     ext.provisioning = SingleWorkspaceProvisioning(edition)

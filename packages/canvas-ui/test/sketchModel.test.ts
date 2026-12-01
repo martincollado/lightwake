@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addStroke,
+  addText,
   emptyHistory,
   emptySketch,
   eraseAt,
@@ -9,14 +10,19 @@ import {
   hits,
   MAX_POINTS_PER_STROKE,
   MAX_STROKES,
+  MAX_TEXTS,
   MAX_TOTAL_POINTS,
   parseSketch,
   pointCount,
   pressureOf,
   pushPoint,
   remember,
+  type SketchContent,
   type Stroke,
+  setText,
+  snapshotOf,
   strokePath,
+  textAt,
   toSpace,
   undo,
 } from "../src/sketch/model";
@@ -105,7 +111,7 @@ describe("erase and undo", () => {
     const a = emptySketch();
     const b = addStroke(a, line(1)) as typeof a;
     const c = addStroke(b, line(2)) as typeof a;
-    let h = remember(remember(emptyHistory(), a.strokes), b.strokes);
+    let h = remember(remember(emptyHistory(), snapshotOf(a)), snapshotOf(b));
     const first = undo(h, c);
     expect(first.content.strokes).toEqual(b.strokes);
     h = first.history;
@@ -141,5 +147,75 @@ describe("strokePath", () => {
   it("is finite for pen strokes with varying pressure", () => {
     const d = strokePath(stroke([10, 10, 20, 200, 120, 90, 400, 130, 60]));
     expect(d).not.toContain("NaN");
+  });
+});
+
+describe("texts, paper and the new inks", () => {
+  it("an old sketch (no paper, no texts) loads with the default paper and no texts", () => {
+    const s = parseSketch({ v: 1, h: 750, title: "", strokes: [] });
+    expect(s?.paper).toBe("paper");
+    expect(s?.texts).toEqual([]);
+  });
+
+  it("reads texts defensively and keeps the legacy amber ink on old strokes", () => {
+    const s = parseSketch({
+      v: 1,
+      paper: "sepia",
+      strokes: [{ c: "warn", w: 4, p: [1, 1, 1] }],
+      texts: [
+        { x: 10, y: 20, s: 16, c: "violet", t: "ok" },
+        { x: 10, y: 20, s: 999, c: "#fff", t: "clamped" },
+        { x: 10, y: 20, s: 16, t: "   " },
+        { x: "a", y: 1, t: "bad" },
+        null,
+      ],
+    });
+    expect(s?.paper).toBe("paper");
+    expect(s?.strokes[0]?.c).toBe("warn");
+    expect(s?.texts.map((t) => [t.t, t.s, t.c])).toEqual([
+      ["ok", 16, "violet"],
+      ["clamped", 48, "fg"],
+    ]);
+  });
+
+  it("addText and setText respect the limits; a blank text removes it", () => {
+    const base = emptySketch();
+    const one = addText(base, { x: 5, y: 5, s: 16, c: "fg", t: "a" }) as SketchContent;
+    expect(one.texts).toHaveLength(1);
+    expect(addText(base, { x: 5, y: 5, s: 16, c: "fg", t: "  " })).toBeNull();
+    const full = { ...base, texts: Array.from({ length: MAX_TEXTS }, () => one.texts[0] as never) };
+    expect(addText(full, { x: 5, y: 5, s: 16, c: "fg", t: "z" })).toBeNull();
+    expect(setText(one, 0, { x: 5, y: 5, s: 100, c: "fg", t: "b" }).texts[0]).toMatchObject({
+      t: "b",
+      s: 48,
+    });
+    expect(setText(one, 0, { x: 5, y: 5, s: 16, c: "fg", t: "" }).texts).toEqual([]);
+    expect(setText(one, 7, one.texts[0] as never)).toBe(one);
+  });
+
+  it("textAt finds the topmost text and the eraser removes a text it touches", () => {
+    const c = addText(emptySketch(), {
+      x: 100,
+      y: 100,
+      s: 16,
+      c: "fg",
+      t: "hello",
+    }) as SketchContent;
+    expect(textAt(c, 120, 110)).toBe(0);
+    expect(textAt(c, 900, 700)).toBe(-1);
+    expect(eraseAt(c, 120, 110).texts).toEqual([]);
+    expect(eraseAt(c, 900, 700)).toBe(c);
+  });
+
+  it("undo gives back the texts too", () => {
+    const withText = addText(emptySketch(), {
+      x: 1,
+      y: 1,
+      s: 16,
+      c: "fg",
+      t: "a",
+    }) as SketchContent;
+    const h = remember(emptyHistory(), snapshotOf(emptySketch()));
+    expect(undo(h, withText).content.texts).toEqual([]);
   });
 });

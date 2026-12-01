@@ -6,6 +6,7 @@
 import { ImageIcon, Images, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { fmt, type Messages } from '../../lib/i18n/index.ts';
+import type { UnavailableMap } from '../../lib/instagram.ts';
 import {
   EMPTY_FILTER,
   filterLibrary,
@@ -14,6 +15,7 @@ import {
   type LibraryFilter,
   type LibraryReference,
   type LibrarySort,
+  type LibrarySource,
   libraryProjects,
   libraryShots,
   PROVIDER_IDS,
@@ -40,6 +42,8 @@ export function LibraryView({
   onSearch,
   onAdd,
   onRemove,
+  onOpen,
+  unavailable,
 }: {
   library: LibraryReference[];
   projects: ProjectRef[];
@@ -48,6 +52,10 @@ export function LibraryView({
   onSearch: () => void;
   onAdd: () => void;
   onRemove: (reference: LibraryReference) => Promise<string | null>;
+  /** Opens the detail of an Instagram reference. */
+  onOpen: (reference: LibraryReference) => void;
+  /** Instagram posts that did not load the last time they were asked for, by reference id. */
+  unavailable: UnavailableMap;
 }) {
   const [filter, setFilter] = useState<LibraryFilter>(EMPTY_FILTER);
   const [visible, setVisible] = useState(LIBRARY_PAGE_SIZE);
@@ -64,6 +72,8 @@ export function LibraryView({
     [library, projects, filter],
   );
   const filtered = isFiltered(filter);
+  const sourceName = (id: LibrarySource) =>
+    id === 'instagram' ? t.instagram.source : t.providers[id];
 
   if (library.length === 0) {
     return (
@@ -89,7 +99,7 @@ export function LibraryView({
 
   const parts: string[] = [];
   if (filter.text.trim()) parts.push(fmt(t.partText, { text: filter.text.trim() }));
-  if (filter.source) parts.push(fmt(t.partSource, { name: t.providers[filter.source] }));
+  if (filter.source) parts.push(fmt(t.partSource, { name: sourceName(filter.source) }));
   const project = projects.find((p) => p.slug === filter.project);
   if (project) parts.push(fmt(t.partProject, { name: project.title }));
   if (filter.shot) parts.push(fmt(t.partShot, { code: filter.shot }));
@@ -127,9 +137,9 @@ export function LibraryView({
           className={selectClass}
         >
           <option value="">{t.filterSource}</option>
-          {PROVIDER_IDS.map((id) => (
+          {[...PROVIDER_IDS, 'instagram' as const].map((id) => (
             <option key={id} value={id}>
-              {t.providers[id]}
+              {sourceName(id)}
             </option>
           ))}
         </Select>
@@ -222,6 +232,8 @@ export function LibraryView({
                   projects={projects}
                   copy={t}
                   onRemove={canWrite ? onRemove : undefined}
+                  onOpen={onOpen}
+                  unavailable={r.id in unavailable}
                 />
               </li>
             ))}

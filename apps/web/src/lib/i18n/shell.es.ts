@@ -17,4 +17,29 @@ export const shellEs = {
   mobileIntro:
     'El lienzo solo está en pantallas grandes. Desde aquí puedes abrir el resto del proyecto.',
   mobileNavLabel: 'Secciones del proyecto',
+  workspace: {
+    switchWorkspace: 'Cambiar de espacio',
+    workspaceEyebrow: 'Espacio',
+    workspacesHeading: 'Tus espacios',
+    workspaceHeadingOne: 'Tu espacio',
+    one: '{n} proyecto',
+    other: '{n} proyectos',
+    create: 'Crear espacio',
+    lockedCommunity: 'Tu edición ({edition}) no permite crear más espacios. Enterprise y Cloud sí.',
+    lockedOther: 'Tu edición ({edition}) no permite crear más espacios.',
+    seeEditions: 'Ver ediciones',
+    createEyebrow: 'Espacios · Nuevo',
+    createDescription:
+      'Un espacio es una zona de trabajo aparte: sus proyectos, personas, claves y gasto no se mezclan con los de otro.',
+    nameLabel: 'Nombre',
+    nameHint: 'Se verá en el selector de espacios. Puedes cambiarlo después.',
+    ownerNote:
+      'Serás la propietaria o el propietario del espacio. Podrás invitar personas cuando lo crees.',
+    cancel: 'Cancelar',
+    close: 'Cerrar',
+    failed: 'No se pudo cambiar de espacio. Inténtalo de nuevo.',
+    createFailed: 'No se pudo crear el espacio. Inténtalo de nuevo.',
+    limitReached: 'Tu edición ya no permite crear más espacios.',
+    editions: { community: 'Comunidad', enterprise: 'Enterprise', cloud: 'Cloud' },
+  },
 };

@@ -37,6 +37,7 @@ from lightwake_domain.persistence.models import (
     Member,
     Notification,
     Project,
+    ScimUser,
     StoragePurge,
     Workspace,
 )
@@ -175,6 +176,8 @@ async def _private_rows(db, ws, name: str) -> None:
         expires_at=datetime.now(UTC) + timedelta(days=1),
     )
     db.add(invitation)
+    # the identity provider's copy of the person (Enterprise SCIM): email, display name
+    db.add(ScimUser(workspace_id=ws, user_name=email.lower(), display_name=name, active=True))
     await db.flush()
     db.add(
         Job(
@@ -428,6 +431,15 @@ async def test_a_workspace_of_one_goes_and_nothing_of_the_person_stays(client, d
     assert imported_talk.created_by_name is None
     assert imported_talk.resolved_by_name == "Somebody Else"
 
+    # the identity provider's copy of her in the workspace she only LEAVES is gone too
+    assert await _count(db, ScimUser, ScimUser.workspace_id == shared) == 1  # Ben's remains
+    assert (
+        await _count(
+            db, ScimUser, ScimUser.workspace_id == shared, ScimUser.user_name == "ana@example.org"
+        )
+        == 0
+    )
+
     # nobody else lost a row: only what was hers went from the shared workspace
     after_shared = await _rows_of_workspace(db, shared)
     lost = {t: before_shared[t] - n for t, n in after_shared.items() if before_shared[t] != n}
@@ -439,6 +451,7 @@ async def test_a_workspace_of_one_goes_and_nothing_of_the_person_stays(client, d
         "capture_receipts": 1,
         "mcp_tokens": 1,
         "invitations": 1,
+        "scim_users": 1,
         "notifications": 1,
         "jobs": 2,
     }

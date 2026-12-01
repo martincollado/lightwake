@@ -193,7 +193,7 @@ test('the CanvasApi talks to the project routes through the proxy', async () => 
   await api.removeEdge('e1');
   await api.removeNode('n1');
   await api.moveNodes([{ id: 'n1', x: 1, y: 2 }]);
-  await api.saveSketch?.('n1', { v: 1, h: 750, title: '', strokes: [] });
+  await api.saveSketch?.('n1', { v: 1, h: 750, title: '', strokes: [], paper: 'paper', texts: [] });
   await api.layout('sites', ['n1']);
   const proposal = await api.ask('more', { kind: 'board' });
   await api.acceptProposal(proposal.id, [0]);
