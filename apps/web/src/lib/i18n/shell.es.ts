@@ -21,6 +21,7 @@ export const shellEs = {
     switchWorkspace: 'Cambiar de espacio',
     workspaceEyebrow: 'Espacio',
     workspacesHeading: 'Tus espacios',
+    workspaceHeadingOne: 'Tu espacio',
     one: '{n} proyecto',
     other: '{n} proyectos',
     create: 'Crear espacio',

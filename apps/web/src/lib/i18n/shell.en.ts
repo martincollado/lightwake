@@ -22,6 +22,7 @@ export const shellEn: typeof shellEs = {
     switchWorkspace: 'Switch workspace',
     workspaceEyebrow: 'Workspace',
     workspacesHeading: 'Your workspaces',
+    workspaceHeadingOne: 'Your workspace',
     one: '{n} project',
     other: '{n} projects',
     create: 'Create workspace',

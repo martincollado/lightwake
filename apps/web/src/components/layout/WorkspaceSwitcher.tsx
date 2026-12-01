@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The workspace block of both sidebars (Pen E98): a bordered row (initials, «ESPACIO», name,
+// With ONE workspace the row is still shown (E98c/E98g/M98c): a button with a dashed «+» when the
+// person can create another (compact menu on desktop, the create dialog straight away on a phone),
+// otherwise informative only. The workspace block of both sidebars (Pen E98): a bordered row (initials, «ESPACIO», name,
 // chevrons) between the brand and the project switcher. On desktop it opens a 288px menu below the row with the
 // person's workspaces (name, role, project count, check on the active one) that closes with
 // «Crear espacio»; on a phone, inside the side menu, it opens the «Cambiar de espacio» sheet. A
@@ -15,6 +17,8 @@ import {
   cleanName,
   EDITIONS_URL,
   projectCountLabel,
+  rowAction,
+  type SwitcherMode,
   type WorkspaceItem,
   workspaceInitials,
 } from '../../lib/workspaces.ts';
@@ -35,6 +39,7 @@ export interface WorkspaceSwitcherCopy {
   switchWorkspace: string;
   workspaceEyebrow: string;
   workspacesHeading: string;
+  workspaceHeadingOne: string;
   one: string;
   other: string;
   create: string;
@@ -59,6 +64,8 @@ interface Props {
   create: CreateRow;
   roleLabels: Record<Role, string>;
   copy: WorkspaceSwitcherCopy;
+  /** `single`: one workspace, the row is always shown; `multi` (default): the selector. */
+  mode?: SwitcherMode;
   /** `menu` opens under the row (desktop); `sheet` is the phone's bottom sheet. */
   variant?: 'menu' | 'sheet';
 }
@@ -100,6 +107,7 @@ export default function WorkspaceSwitcher({
   create,
   roleLabels,
   copy,
+  mode = 'multi',
   variant = 'menu',
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -207,6 +215,106 @@ export default function WorkspaceSwitcher({
       {copy.workspacesHeading} · {items.length}
     </span>
   );
+
+  if (mode === 'single') {
+    const action = rowAction(mode, create, variant === 'sheet');
+    const rowBody = (
+      <>
+        <Initials name={current.name} active size="sm" />
+        <span className={`${FOLDED_HIDE} grid min-w-0 flex-1`}>
+          <span className="label-mono block truncate text-[0.5625rem]">
+            {copy.workspaceEyebrow}
+          </span>
+          <span className="block truncate text-sm font-medium">{current.name}</span>
+        </span>
+        {action === 'none' ? null : (
+          <span
+            aria-hidden="true"
+            className={`${FOLDED_HIDE} border-control-border text-fg-muted flex size-7 shrink-0 items-center justify-center rounded-md border border-dashed`}
+          >
+            <Plus className="size-4" />
+          </span>
+        )}
+      </>
+    );
+    const rowClass =
+      "border-control-border flex w-full min-w-0 items-center gap-2 rounded-md border px-2.5 py-1.5 text-left group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:px-0 [html[data-board-sidebar='collapsed']_&]:justify-center [html[data-board-sidebar='collapsed']_&]:border-transparent [html[data-board-sidebar='collapsed']_&]:px-0";
+    if (action === 'none') {
+      // informative: not focusable, no pointer cursor, no menu
+      return (
+        <div
+          data-workspace-row="static"
+          title={current.name}
+          className={`${rowClass} ${variant === 'sheet' ? 'py-2' : ''} cursor-default`}
+        >
+          {rowBody}
+        </div>
+      );
+    }
+    const interactive = `${rowClass} hover:bg-surface-2/60 focus-visible:ring-accent data-[state=open]:border-accent outline-hidden focus-visible:ring-2`;
+    const label = `${copy.create}: ${current.name}`;
+    if (action === 'dialog') {
+      return (
+        <>
+          <button
+            type="button"
+            data-workspace-row="button"
+            aria-label={label}
+            onClick={() => setCreating(true)}
+            className={`${interactive} py-2`}
+          >
+            {rowBody}
+          </button>
+          <CreateDialog open={creating} onOpenChange={setCreating} copy={copy} />
+        </>
+      );
+    }
+    return (
+      <>
+        <DropdownMenu open={open} onOpenChange={setOpen}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              data-workspace-row="button"
+              aria-label={label}
+              title={label}
+              className={interactive}
+            >
+              {rowBody}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="bottom" align="start" className="w-72">
+            <DropdownMenuLabel>
+              <span className="label-mono">
+                {copy.workspaceHeadingOne} · {items.length}
+              </span>
+            </DropdownMenuLabel>
+            <DropdownMenuItem
+              aria-current="true"
+              onSelect={() => setOpen(false)}
+              className="bg-surface-2 h-auto min-h-14 py-2"
+            >
+              {rows[0]}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => setCreating(true)}
+              className="h-auto min-h-10 gap-3 py-1.5"
+            >
+              <span
+                aria-hidden="true"
+                className="border-control-border text-fg-muted flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed"
+              >
+                <Plus />
+              </span>
+              {copy.create}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <CreateDialog open={creating} onOpenChange={setCreating} copy={copy} />
+      </>
+    );
+  }
 
   return (
     <>

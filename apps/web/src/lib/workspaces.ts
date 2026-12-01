@@ -73,13 +73,35 @@ export function createRow(input: {
 /** Trims and collapses the spaces of a name, as the API does; empty means "not yet". */
 export const cleanName = (raw: string): string => raw.replace(/\s+/g, ' ').trim();
 
+/** `single`: one workspace, shown as an always-visible row; `multi`: the selector of two or more. */
+export type SwitcherMode = 'single' | 'multi';
+
+/** What clicking the row does: open the menu, open the create dialog, or nothing (informative). */
+export type RowAction = 'menu' | 'dialog' | 'none';
+
+/**
+ * With ONE workspace the row is a button only if the person can create another one: a compact menu
+ * on desktop, the create dialog straight away on a phone (Pen E98c, M98c). Otherwise it only
+ * informs (E98g). With 2+ workspaces it is always today's selector.
+ */
+export function rowAction(mode: SwitcherMode, create: CreateRow, mobile: boolean): RowAction {
+  if (mode === 'multi') return 'menu';
+  if (create.kind !== 'available') return 'none';
+  return mobile ? 'dialog' : 'menu';
+}
+
 export interface SwitcherModel {
+  mode: SwitcherMode;
   current: WorkspaceItem;
   items: WorkspaceItem[];
   create: CreateRow;
 }
 
-/** What the sidebars hand to the switcher; `null` when there is nothing to switch to. */
+/**
+ * What the sidebars hand to the switcher; `null` only when the list failed or is empty. With one
+ * workspace the row is still shown (mode `single`), and there the create row is either
+ * available or not offered at all (a locked edition makes the row informative, no lock row).
+ */
 export function switcherModel(
   items: readonly WorkspaceItem[] | null | undefined,
   me: {
@@ -89,16 +111,19 @@ export function switcherModel(
     can_create_workspace?: boolean;
   } | null,
 ): SwitcherModel | null {
-  if (!items || !showSwitcher(items)) return null;
+  if (!items || items.length === 0) return null;
   const current = currentWorkspace(items, me?.workspace.id);
   if (!current) return null;
+  const mode: SwitcherMode = showSwitcher(items) ? 'multi' : 'single';
+  const create = createRow({
+    role: me?.role,
+    canCreate: me?.can_create_workspace,
+    edition: me?.edition,
+  });
   return {
+    mode,
     current,
     items: [...items],
-    create: createRow({
-      role: me?.role,
-      canCreate: me?.can_create_workspace,
-      edition: me?.edition,
-    }),
+    create: mode === 'single' && create.kind === 'locked' ? { kind: 'hidden' } : create,
   };
 }
