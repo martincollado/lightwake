@@ -2,10 +2,11 @@
 // "Tarjeta de referencia" (E91): an 11 rem image, the source pill, the title (two lines), the
 // "author · licence" line and the project and shot chips. The round actions on the image show on
 // hover, on focus inside the card and always on touch screens, so keyboard users reach them too.
-import { Clapperboard, ExternalLink, Folder, Trash2 } from 'lucide-react';
+import { Clapperboard, ExternalLink, Folder, Trash2, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { assetUrl } from '../../lib/api.ts';
 import { fmt, type Messages } from '../../lib/i18n/index.ts';
+import { authorLabel, instagramOf } from '../../lib/instagram.ts';
 import {
   type LibraryReference,
   type ProjectRef,
@@ -13,8 +14,10 @@ import {
   sourceHost,
   sourceOf,
 } from '../../lib/references.ts';
+import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
 import FrameImage from '../ui/FrameImage.tsx';
+import { InstagramIcon } from '../ui/InstagramIcon.tsx';
 
 export type RefCopy = Messages['references'];
 
@@ -39,37 +42,112 @@ export function Chip({ icon, children }: { icon: ReactNode; children: ReactNode 
   );
 }
 
+/**
+ * The dark tile of an Instagram reference (E100b): nothing from Instagram is loaded for it, so it
+ * is the glyph and a mono label, never the post's picture. A stable image the person attached
+ * (for the offline guide) is shown instead when there is one.
+ */
+function InstagramTile({
+  reference,
+  unavailable,
+  copy: t,
+}: {
+  reference: LibraryReference;
+  unavailable: boolean;
+  copy: RefCopy;
+}) {
+  const ig = instagramOf(reference);
+  if (ig?.has_screenshot) {
+    return (
+      <FrameImage
+        src={assetUrl(reference.asset, 640)}
+        alt={fmt(t.thumbAlt, { title: reference.title || t.untitled })}
+        label={t.noImage}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+      />
+    );
+  }
+  const Icon = unavailable ? TriangleAlert : InstagramIcon;
+  return (
+    <div
+      className={cn(
+        'bg-surface-2 flex size-full flex-col items-center justify-center gap-2.5',
+        unavailable ? 'text-warn' : 'text-fg-muted',
+      )}
+    >
+      <Icon className="size-8" aria-hidden="true" />
+      <span className="data-mono text-[0.6875rem] tracking-[0.2em]">
+        {unavailable ? t.instagram.cardUnavailable : t.instagram.cardNotLoaded}
+      </span>
+    </div>
+  );
+}
+
 export function ReferenceCard({
   reference,
   projects,
   copy: t,
   onRemove,
+  onOpen,
+  unavailable = false,
 }: {
   reference: LibraryReference;
   projects: ProjectRef[];
   copy: RefCopy;
   /** Present when the person may remove references; resolves to an error text or null. */
   onRemove?: (reference: LibraryReference) => Promise<string | null>;
+  /** Opens the detail of an Instagram reference (the only kind that has one in the library). */
+  onOpen?: (reference: LibraryReference) => void;
+  /** An Instagram post that did not load the last time the person asked for it (E100e). */
+  unavailable?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const title = reference.title || t.untitled;
+  const ig = instagramOf(reference);
+  const warn = Boolean(ig) && unavailable;
+  const title = ig && unavailable ? t.instagram.unavailableTitle : reference.title || t.untitled;
   const chips = referenceChips(reference, projects);
   const source = sourceOf(reference);
   const host = sourceHost(reference.source);
-  const line = reference.license || host || t.uploadedLine;
+  const line = ig ? authorLabel(ig) : reference.license || host || t.uploadedLine;
+  const pill =
+    source === 'instagram'
+      ? warn
+        ? t.instagram.cardPillUnavailable
+        : t.instagram.source
+      : t.providers[source];
   return (
-    <article className="group h-full bg-surface border-border hover:border-control-border focus-within:border-control-border flex min-w-0 flex-col overflow-hidden rounded-[var(--radius)] border transition-colors">
+    <article
+      className={cn(
+        'group h-full bg-surface flex min-w-0 flex-col overflow-hidden rounded-[var(--radius)] border transition-colors',
+        warn
+          ? 'border-warn'
+          : 'border-border hover:border-control-border focus-within:border-control-border',
+      )}
+    >
       <div className="relative h-44 shrink-0 overflow-hidden">
-        <FrameImage
-          src={assetUrl(reference.asset, 640)}
-          alt={fmt(t.thumbAlt, { title })}
-          label={t.noImage}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-        />
-        <SourcePill>{t.providers[source]}</SourcePill>
+        {ig ? (
+          <InstagramTile reference={reference} unavailable={warn} copy={t} />
+        ) : (
+          <FrameImage
+            src={assetUrl(reference.asset, 640)}
+            alt={fmt(t.thumbAlt, { title })}
+            label={t.noImage}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+          />
+        )}
+        {ig && onOpen ? (
+          <button
+            type="button"
+            aria-label={fmt(t.instagram.openCard, { title })}
+            onClick={() => onOpen(reference)}
+            className="focus-visible:ring-accent absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+          />
+        ) : null}
+        <SourcePill>{pill}</SourcePill>
         {(host && reference.source) || chips.shot?.href || onRemove ? (
           <div className="absolute top-2.5 right-2.5 flex gap-1.5 pointer-coarse:top-auto pointer-coarse:bottom-2.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
             {host && reference.source ? (
@@ -137,7 +215,17 @@ export function ReferenceCard({
           </div>
         ) : null}
         <h3 className={confirming ? 'sr-only' : 'line-clamp-2 text-sm leading-snug font-medium'}>
-          {title}
+          {ig && onOpen ? (
+            <button
+              type="button"
+              onClick={() => onOpen(reference)}
+              className="focus-visible:ring-accent rounded-sm text-left outline-none focus-visible:ring-2"
+            >
+              {title}
+            </button>
+          ) : (
+            title
+          )}
         </h3>
         <p className="text-fg-muted truncate text-xs">{line}</p>
         {chips.project || chips.shot ? (

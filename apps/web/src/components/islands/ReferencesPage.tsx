@@ -8,6 +8,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserApi } from '../../lib/api.ts';
 import type { Locale, Messages } from '../../lib/i18n/index.ts';
 import {
+  clearUnavailable,
+  instagramOf,
+  loadUnavailable,
+  markUnavailable,
+  saveUnavailable,
+  type UnavailableMap,
+} from '../../lib/instagram.ts';
+import {
   type LibraryReference,
   type ProjectRef,
   type ProviderStatus,
@@ -15,9 +23,11 @@ import {
 } from '../../lib/references.ts';
 import type { Role } from '../../lib/types.ts';
 import { AddReferenceDialog } from '../references/AddReferenceDialog.tsx';
+import { InstagramDetail } from '../references/InstagramDetail.tsx';
 import { LibraryView } from '../references/LibraryView.tsx';
 import { SearchPanel } from '../references/SearchPanel.tsx';
 import { Button } from '../ui/button.tsx';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../ui/sheet.tsx';
 import { UnderlineTabs } from '../ui/UnderlineTabs.tsx';
 
 export type ReferencesCopy = Pick<Messages, 'references' | 'errors'>;
@@ -66,6 +76,28 @@ export default function ReferencesPage(props: Props) {
   const [library, setLibrary] = useState(props.initialLibrary);
   const [adding, setAdding] = useState(false);
   const { ref, wide } = useWide(WIDE_REM);
+  const [openId, setOpenId] = useState<string | null>(null);
+  // «Privada o eliminada» is learned in this browser, after a click, so it is kept here.
+  const [unavailable, setUnavailable] = useState<UnavailableMap>(() =>
+    typeof window === 'undefined' ? {} : loadUnavailable(window.localStorage),
+  );
+  const changeUnavailable = useCallback((change: (map: UnavailableMap) => UnavailableMap) => {
+    setUnavailable((map) => {
+      const next = change(map);
+      saveUnavailable(window.localStorage, next);
+      return next;
+    });
+  }, []);
+  const markGone = useCallback(
+    (id: string) => changeUnavailable((map) => markUnavailable(map, id, new Date())),
+    [changeUnavailable],
+  );
+  const clearGone = useCallback(
+    (id: string) => changeUnavailable((map) => (id in map ? clearUnavailable(map, id) : map)),
+    [changeUnavailable],
+  );
+  const opened = library.find((r) => r.id === openId) ?? null;
+  const openedInfo = opened ? instagramOf(opened) : null;
 
   const refreshLibrary = useCallback(async () => {
     try {
@@ -141,6 +173,8 @@ export default function ReferencesPage(props: Props) {
           onSearch={() => open('search')}
           onAdd={() => setAdding(true)}
           onRemove={remove}
+          onOpen={(reference) => setOpenId(reference.id)}
+          unavailable={unavailable}
         />
       </div>
       <div hidden={tab !== 'search'}>
@@ -164,8 +198,35 @@ export default function ReferencesPage(props: Props) {
         onOpenChange={setAdding}
         copy={t}
         errors={props.copy.errors}
+        projects={props.projects}
         onAdded={refreshLibrary}
       />
+
+      <Sheet open={Boolean(opened && openedInfo)} onOpenChange={(next) => !next && setOpenId(null)}>
+        <SheetContent
+          side={wide ? 'right' : 'bottom'}
+          className="bg-surface text-fg data-[side=right]:w-full data-[side=right]:max-w-[34rem] data-[side=bottom]:h-[88dvh]"
+        >
+          <SheetTitle className="sr-only">{t.drawerTitle}</SheetTitle>
+          <SheetDescription className="sr-only">{opened?.title || t.untitled}</SheetDescription>
+          {opened && openedInfo ? (
+            <InstagramDetail
+              key={opened.id}
+              reference={opened}
+              info={openedInfo}
+              projects={props.projects}
+              copy={t}
+              locale={props.locale}
+              unavailableAt={unavailable[opened.id] ?? null}
+              canWrite={canWrite}
+              onMark={markGone}
+              onClear={clearGone}
+              onRemove={remove}
+              onClose={() => setOpenId(null)}
+            />
+          ) : null}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
