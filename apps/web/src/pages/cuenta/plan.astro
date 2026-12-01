@@ -1,0 +1,23 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E97 · Cuenta → Plan y facturación. Cloud edition and the workspace owner only: anyone else goes
+// back to Cuenta. The data is read in the browser from the Cloud service (it answers on this same
+// origin and reads the session cookie), so this page only hands the island who the workspace is.
+// Stripe sends people back through /ajustes?checkout=…, which lands here with `?checkout=`.
+import PlanBilling from '../../components/islands/PlanBilling';
+import SettingsShell from '../../components/layout/SettingsShell.astro';
+import App from '../../layouts/App.astro';
+import { canSeePlan, checkoutReturn } from '../../lib/billing.ts';
+
+const { t, locale, me } = Astro.locals;
+if (!me || !canSeePlan(me)) return Astro.redirect('/cuenta', 302);
+const b = t.account.billing;
+const checkout = checkoutReturn(Astro.url.searchParams.get('checkout'));
+const copy = { account: t.account, common: t.common };
+---
+
+<App title={b.title} account project={null} crumbs={[{ label: t.account.breadcrumb, href: '/cuenta' }, { label: b.title }]}>
+  <SettingsShell area="account" current="plan" title={b.title} description={b.body}>
+    <PlanBilling client:only="react" workspaceId={me.workspace.id} locale={locale} checkout={checkout} copy={copy} />
+  </SettingsShell>
+</App>

@@ -8,6 +8,7 @@
 // not by rules. On a phone there are no tabs: the section opens from the index (SettingsHub) and
 // has a back link. The legal links sit at the bottom of the page, whatever the content's height.
 import { ChevronLeft } from 'lucide-react';
+import { canSeePlan } from '../../lib/billing.ts';
 import { settingsArea } from '../../lib/settingsAreas.ts';
 import type { SettingsAreaId, SettingsEntry } from '../../lib/settingsNav.ts';
 import LegalLinks from './LegalLinks.astro';
@@ -27,8 +28,8 @@ interface Props {
   aside?: boolean;
 }
 const { area: areaId, current, description, title, phoneIndex = false, aside } = Astro.props;
-const { t } = Astro.locals;
-const area = settingsArea(areaId, t);
+const { t, me } = Astro.locals;
+const area = settingsArea(areaId, t, { plan: canSeePlan(me) });
 const hasAside = aside ?? Astro.slots.has('aside');
 ---
 
