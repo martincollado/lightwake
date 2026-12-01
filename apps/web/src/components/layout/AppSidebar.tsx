@@ -82,7 +82,7 @@ interface Props {
   accountActive?: boolean;
   /** The open or remembered project; null when the person has none yet. */
   project: SidebarProject | null;
-  /** The workspace switcher; null with a single workspace (nothing to switch to). */
+  /** The workspace switcher; a row with one workspace, the selector with 2+. */
   workspace?: SidebarWorkspace | null;
   showSignOut: boolean;
   user: SessionUser | null;
@@ -212,6 +212,7 @@ function Rail({
             create={workspace.create}
             roleLabels={workspace.roleLabels}
             copy={workspace.copy}
+            mode={workspace.mode}
             variant={isMobile ? 'sheet' : 'menu'}
           />
         ) : null}

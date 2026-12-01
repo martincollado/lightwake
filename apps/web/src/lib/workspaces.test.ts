@@ -6,6 +6,7 @@ import {
   createRow,
   currentWorkspace,
   projectCountLabel,
+  rowAction,
   showSwitcher,
   switcherModel,
   type WorkspaceItem,
@@ -73,11 +74,62 @@ test('cleanName collapses spaces', () => {
   assert.equal(cleanName('   '), '');
 });
 
-test('switcherModel is null for one workspace, a failed list or no current one', () => {
+test('switcherModel is null for a failed or empty list, or no current one', () => {
   const me = { role: 'owner' as const, workspace: { id: 'a' }, edition: 'community' };
   assert.equal(switcherModel(null, me), null);
-  assert.equal(switcherModel([ws('a', true)], me), null);
+  assert.equal(switcherModel([], me), null);
   assert.equal(switcherModel([ws('x'), ws('y')], null), null);
+});
+
+test('one workspace still gives a row (single mode); two or more give the selector', () => {
+  const me = {
+    role: 'owner' as const,
+    workspace: { id: 'a' },
+    edition: 'enterprise',
+    can_create_workspace: true,
+  };
+  const one = switcherModel([ws('a', true)], me);
+  assert.equal(one?.mode, 'single');
+  assert.deepEqual(one?.create, { kind: 'available' });
+  assert.equal(switcherModel([ws('a', true), ws('b')], me)?.mode, 'multi');
+});
+
+test('single mode: no lock row when the edition cannot create or the person is not owner', () => {
+  const base = { workspace: { id: 'a' }, edition: 'community' };
+  const locked = switcherModel([ws('a', true)], {
+    ...base,
+    role: 'owner',
+    can_create_workspace: false,
+  });
+  assert.deepEqual(locked?.create, { kind: 'hidden' });
+  const editor = switcherModel([ws('a', true, 'editor')], {
+    ...base,
+    role: 'editor',
+    can_create_workspace: true,
+  });
+  assert.deepEqual(editor?.create, { kind: 'hidden' });
+  // with 2+ the locked row stays, as before
+  const multi = switcherModel([ws('a', true), ws('b')], {
+    ...base,
+    role: 'owner',
+    can_create_workspace: false,
+  });
+  assert.deepEqual(multi?.create, { kind: 'locked', edition: 'community' });
+});
+
+test('rowAction: menu on desktop, dialog on a phone, none when it cannot create', () => {
+  const available = { kind: 'available' } as const;
+  const hidden = { kind: 'hidden' } as const;
+  const locked = { kind: 'locked', edition: 'community' } as const;
+  assert.equal(rowAction('single', available, false), 'menu');
+  assert.equal(rowAction('single', available, true), 'dialog');
+  assert.equal(rowAction('single', hidden, false), 'none');
+  assert.equal(rowAction('single', hidden, true), 'none');
+  assert.equal(rowAction('single', locked, false), 'none');
+  for (const mobile of [false, true]) {
+    assert.equal(rowAction('multi', available, mobile), 'menu');
+    assert.equal(rowAction('multi', hidden, mobile), 'menu');
+  }
 });
 
 test('switcherModel carries the current workspace and the state of the create row', () => {
