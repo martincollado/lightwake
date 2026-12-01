@@ -1,6 +1,6 @@
 # Extension points (ADR-046)
 
-The base (Community, AGPL) asks six small interfaces instead of branching on the edition. `ee/`
+The base (Community, AGPL) asks six small interfaces (plus one hook for API routes, below) instead of branching on the edition. `ee/`
 (`lightwake_ee`) and the private `lightwake-cloud` replace them at startup. The code lives in
 `lightwake_domain.extensions`; read the docstrings of `protocols.py` for the exact contract.
 
@@ -127,6 +127,20 @@ A seat is an owner or an editor (workspace role); viewers and clients are free a
 It only refuses additions: people already in are never removed or blocked, even over the limit
 (for example after a licence expires). The error has code `seat_limit` and context `limit`, `used`.
 
+## API routes from a plugin
+
+`Extensions.api_routers` is a list of `build(ctx) -> fastapi.APIRouter` callables, empty in Community.
+The API (`lightwake_api.extensions.mount_extension_routers`) calls each one once at startup with an
+`ApiContext` and includes the router, so a plugin adds endpoints without the base importing it and
+without the plugin importing `lightwake_api`. The context carries the API's own pieces: `current_actor`
+and `db` (FastAPI dependencies: the signed-in actor and an app-role session bound to their workspace,
+RLS applied), `owner_factory(request)` and `app_factory(request)` (session factories, for lookups that
+happen before a workspace is known, such as a bearer token), and `public_origin(request)`.
+
+Rules: mounting is decided at startup, a licence or plan is not, so **every request checks its own
+entitlement** (`get_extensions().entitlements.allows(workspace_id, feature)`) and answers 404 or
+402 when it is off; a router that fails to build stops the app from starting.
+
 ## Registering from `ee/` or Cloud
 
 Provide `register(extensions: Extensions) -> None` and assign the points you replace:
@@ -165,8 +179,9 @@ replaces:
 
 - `edition` and `entitlements`: seats and features come from the licence; Enterprise has
   no workspace limit (`provisioning` is Community's, which follows `edition.max_workspaces`);
-- `auth_providers`: Community's methods plus `saml` and `scim` when licensed (their implementations
-  are skeletons that raise `NotImplementedFeatureError`);
+- `auth_providers`: Community's methods plus `saml` and `scim` when licensed. SCIM is implemented and
+  mounted through `api_routers` (see `ee/README.md`); SAML is still a skeleton that raises
+  `NotImplementedFeatureError`;
 - `audit`: structlog plus an optional JSONL file and signed webhook, with the `audit_export` feature.
 
 With no valid licence `register` changes nothing: the instance is Community, a warning says why and

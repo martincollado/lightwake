@@ -1074,18 +1074,30 @@ version = "0.1.0"
 source = { editable = "ee/lightwake_ee" }
 dependencies = [
     { name = "cryptography" },
+    { name = "fastapi" },
     { name = "lightwake-domain" },
     { name = "pydantic" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "structlog" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "httpx" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "cryptography", specifier = ">=50.0.2,<51" },
+    { name = "fastapi", specifier = ">=0.165,<0.166" },
     { name = "lightwake-domain", editable = "packages/shared-domain" },
     { name = "pydantic", specifier = ">=2.14.4,<3" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.9,<2.2" },
     { name = "structlog", specifier = ">=26.1,<27" },
 ]
+
+[package.metadata.requires-dev]
+dev = [{ name = "httpx", specifier = ">=0.28.1,<1" }]
 
 [[package]]
 name = "lightwake-local"

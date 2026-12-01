@@ -13,7 +13,6 @@ import pytest
 from lightwake_domain.extensions import AuditRecord
 from lightwake_ee.audit import ExportingAuditSink
 from lightwake_ee.saml import NotImplementedFeatureError, SamlProvider
-from lightwake_ee.scim import ScimProvisioner
 
 
 def _record(action: str = "member.invited") -> AuditRecord:
@@ -27,11 +26,9 @@ def _record(action: str = "member.invited") -> AuditRecord:
     )
 
 
-def test_saml_and_scim_skeletons_raise_clearly() -> None:
+def test_saml_skeleton_raises_clearly() -> None:
     with pytest.raises(NotImplementedFeatureError, match="SAML"):
         SamlProvider().begin_login("ws")
-    with pytest.raises(NotImplementedFeatureError, match="SCIM"):
-        ScimProvisioner().create_user({})
     assert issubclass(NotImplementedFeatureError, NotImplementedError)
 
 

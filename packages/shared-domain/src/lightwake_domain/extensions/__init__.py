@@ -3,7 +3,7 @@
 and `lightwake-cloud` register.
 
 The base calls `get_extensions()`; the first call builds the Community set and then lets plugins
-replace any of the six points. Plugins are found in two ways, both calling
+replace any of the six points (and add API routes). Plugins are found in two ways, both calling
 `register(extensions: Extensions) -> None`:
 
 - the `lightwake.extensions` entry-point group (each entry point is that callable, or a module with
@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from importlib import import_module
 from importlib.metadata import entry_points
 import os
+from typing import Any
 
 from lightwake_domain.extensions.community import (
     CommunityAuthProviders,
@@ -80,6 +81,11 @@ class Extensions:
     audit: AuditSink
     provisioning: WorkspaceProvisioning
     metering: UsageMetering = field(default_factory=CommunityUsageMetering)
+    #: HTTP routes a plugin adds to the API: each entry takes the API's `ApiContext`
+    #: (`lightwake_api.extensions`) and returns a FastAPI `APIRouter`. Typed loosely on purpose: the
+    #: domain package does not depend on FastAPI. Community adds none. A router must check its own
+    #: entitlement per request (the registry is built lazily and licences can differ per workspace).
+    api_routers: list[Callable[[Any], Any]] = field(default_factory=list)
     loaded: list[str] = field(default_factory=list)  # plugin names applied, for diagnostics
 
 

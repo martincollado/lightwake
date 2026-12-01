@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from lightwake_api import capture_auth
 from lightwake_api.auth import drop_cached_actors
+from lightwake_api.extensions import mount_extension_routers
 from lightwake_api.live.hub import Hub, HubConfig
 from lightwake_api.routes import (
     access,
@@ -94,6 +95,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app_engine = make_engine(settings.database_url)
     owner_engine = make_engine(settings.owner_database_url, pool_size=2)
     app.state.settings = settings
+    mount_extension_routers(app)  # routes contributed by ee/ or Cloud, if registered
     # assistant traces to Lens; a no-op unless LENS_TRACING_ENABLED with AI_BACKEND=litellm
     if (lens := settings.lens_config(VERSION)) is not None:
         tracing.configure(lens)
