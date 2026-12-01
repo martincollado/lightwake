@@ -262,10 +262,10 @@ export const helpEs = {
           ],
         },
         'equipo-y-roles': {
-          title: 'Equipo y roles',
+          title: 'Colaboradores y roles',
           body: [
             'Hay cuatro roles: propietario, editor, lector y cliente. Propietarios y editores cuentan como asientos de editor; lectores y clientes pueden ser tantos como haga falta.',
-            'Las invitaciones y los accesos por proyecto se gestionan en Ajustes › Equipo. El número de editores que admite el espacio depende de la edición y de la licencia.',
+            'Las invitaciones y los accesos por proyecto se gestionan en Ajustes › Colaboradores. El número de editores que admite el espacio depende de la edición y de la licencia.',
           ],
         },
         'conexiones-mcp': {
@@ -293,7 +293,7 @@ export const helpEs = {
           body: [
             'Se hace en Cuenta › Perfil, con «Borrar mi cuenta…». Antes ves qué se va a borrar y confirmas escribiendo tu correo. Se borra al momento y no se puede deshacer.',
             'Los espacios en los que no hay nadie más se borran enteros, con sus proyectos y ficheros. En los compartidos, los proyectos y los comentarios se quedan para el resto, sin tu nombre.',
-            'Si algo lo impide, el diálogo dice qué. Por ejemplo, ser la única persona propietaria de un espacio con más gente (haz propietaria a otra en Ajustes › Equipo) o, en Lightwake Cloud, tener una suscripción que se renueva.',
+            'Si algo lo impide, el diálogo dice qué. Por ejemplo, ser la única persona propietaria de un espacio con más gente (haz propietaria a otra en Ajustes › Colaboradores) o, en Lightwake Cloud, tener una suscripción que se renueva.',
           ],
         },
       },

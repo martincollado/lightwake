@@ -5,10 +5,10 @@
 export const settingsEs = {
   title: 'Ajustes',
   breadcrumb: 'Ajustes',
-  intro: 'Cómo trabaja este espacio: el rodaje, la inteligencia artificial y el equipo.',
+  intro: 'Cómo trabaja este espacio: el rodaje, la inteligencia artificial y los colaboradores.',
   sections: 'Secciones',
   back: 'Volver a Ajustes',
-  groups: { shoot: 'Rodaje', ai: 'IA y equipo' },
+  groups: { shoot: 'Rodaje', ai: 'IA y colaboradores' },
   hub: {
     lists: { one: '{n} lista', other: '{n} listas' },
     sunDefault: 'Franjas por defecto',
@@ -32,9 +32,9 @@ export const settingsEs = {
   off: 'No',
   saveFailed: 'No se pudo guardar.',
   team: {
-    title: 'Equipo y acceso',
+    title: 'Colaboradores',
     body: 'Miembros, equipos, invitaciones e inicio de sesión.',
-    open: 'Abrir equipo y acceso',
+    open: 'Abrir colaboradores',
   },
   nav: {
     checklists: 'Listas plantilla',
@@ -44,7 +44,7 @@ export const settingsEs = {
     keys: 'Integraciones',
     spend: 'Gasto',
     tokens: 'Conexiones MCP',
-    team: 'Equipo',
+    team: 'Colaboradores',
   },
   checklists: {
     title: 'Listas plantilla',

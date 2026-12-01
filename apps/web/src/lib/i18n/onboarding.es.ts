@@ -156,7 +156,7 @@ export const onboardingEs = {
         action: 'Ir a los sitios',
       },
       team: {
-        title: 'Invitar al equipo',
+        title: 'Invitar colaboradores',
         explain:
           'Si no rodarás solo, invita a quien ayude. Es opcional: puedes hacerlo cuando quieras.',
         action: 'Invitar',
