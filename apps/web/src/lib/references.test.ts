@@ -266,3 +266,23 @@ test('parseTagInput trims, lower-cases and drops empties and repeats', () => {
   assert.deepEqual(parseTagInput(' Luz, plano ,, LUZ,'), ['luz', 'plano']);
   assert.deepEqual(parseTagInput(''), []);
 });
+
+test('an Instagram link is its own source and its system tags never show as chips', () => {
+  const ig: LibraryReference = {
+    id: 'i1',
+    asset: 'a1',
+    title: 'Luz baja',
+    source: 'https://www.instagram.com/p/DKq3x9aRt2L/',
+    tags: ['instagram', 'author:mareasdelnorte', 'collection:luz', 'niebla'],
+    note: null,
+  };
+  assert.equal(sourceOf(ig), 'instagram');
+  assert.deepEqual(userTags(ig.tags), ['niebla']);
+  assert.deepEqual(
+    filterLibrary([ig], [], { ...EMPTY_FILTER, source: 'instagram' }).map((r) => r.id),
+    ['i1'],
+  );
+  assert.equal(filterLibrary([ig], [], { ...EMPTY_FILTER, source: 'unsplash' }).length, 0);
+  assert.equal(filterLibrary([ig], [], { ...EMPTY_FILTER, text: 'mareasdelnorte' }).length, 1);
+  assert.equal(PROVIDER_IDS.includes('instagram' as never), false);
+});

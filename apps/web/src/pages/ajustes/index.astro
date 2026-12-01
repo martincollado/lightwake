@@ -5,7 +5,7 @@
 // (SettingsHub). Team (E27) has its own page. What belongs to the person (notifications, MCP
 // tokens, language) lives in Cuenta; the old `?s=tokens` redirects there.
 import { parseQuality } from '../../components/assistant/quality.ts';
-import ProviderKeys from '../../components/islands/ProviderKeys';
+import Integrations from '../../components/islands/Integrations';
 import SettingsHub from '../../components/layout/SettingsHub.astro';
 import SettingsShell from '../../components/layout/SettingsShell.astro';
 import StateBox from '../../components/layout/StateBox.astro';
@@ -22,8 +22,7 @@ import SpendSettings from '../../components/settings/SpendSettings';
 import SunForm from '../../components/settings/SunForm';
 import { TidesExamples, TidesPanel } from '../../components/settings/TidesPanel';
 import App from '../../layouts/App.astro';
-import { managedVia, missingKeys, type ProviderId } from '../../lib/aiKeys.ts';
-import { fmt } from '../../lib/i18n/index.ts';
+import { missingKeys, type ProviderId } from '../../lib/aiKeys.ts';
 import { load } from '../../lib/server-api.ts';
 import { hubLines } from '../../lib/settingsHub.ts';
 import { checkoutRedirect, movedSection, type SettingsEntry, sectionFrom } from '../../lib/settingsNav.ts';
@@ -47,11 +46,11 @@ const isKeys = section === 'keys';
 
 const none = { data: null, error: null };
 // The phone index also needs the summaries, so the bare URL loads what each line says.
-const [settings, projects, providerKeys, spend, members, invitations, today, approvals, qualityRaw] = await Promise.all([
+const [settings, projects, integrations, spend, members, invitations, today, approvals, qualityRaw] = await Promise.all([
   load(() => api.settings()),
   ['checklists', 'keys', 'spend'].includes(section) ? load(() => api.projects()) : Promise.resolve(none),
-  // The key endings are the owner's only; other members get the provider names from settings.
-  isOwner && isKeys ? load(() => api.providerKeys()) : Promise.resolve(none),
+  // Every member reads the state of the integrations; the key endings come to the owner only.
+  isKeys ? load(() => api.integrations()) : Promise.resolve(none),
   isKeys || isSpend || bare ? load(() => api.spendSummary()) : Promise.resolve(none),
   isSpend || (bare && isOwner) ? load(() => api.members()) : Promise.resolve(none),
   bare && isOwner ? load(() => api.invitations()) : Promise.resolve(none),
@@ -67,17 +66,12 @@ const tidesOn = !settings.data?.tides.provider || settings.data.tides.provider =
 const spendHref = projectList[0] ? `/p/${encodeURIComponent(projectList[0].slug)}/gasto` : null;
 
 const backend = settings.data?.ai_backend ?? null;
-const via = managedVia(backend);
-const keysIntro =
-  via === null
-    ? s.keys.body
-    : fmt(s.keys.introManaged, { via: via === 'litellm' ? s.keys.viaLitellm : s.keys.viaVertex });
 const intro: Record<string, string> = {
   checklists: s.checklists.body,
   sun: s.sun.body,
   tides: s.tides.body,
   assistant: s.assistant.intro,
-  keys: keysIntro,
+  keys: s.keys.body,
   spend: t.access.spend.intro,
 };
 const current: SettingsEntry = section;
@@ -172,11 +166,11 @@ const hub =
               />
             </div>
           )}
-          {section === 'keys' && (
-            <ProviderKeys
+          {section === 'keys' && !integrations.data && <StateBox error={integrations.error} />}
+          {section === 'keys' && integrations.data && (
+            <Integrations
               client:only="react"
-              initialKeys={providerKeys.data}
-              configured={settings.data.provider_keys ?? []}
+              initial={integrations.data}
               isOwner={isOwner}
               networkEnabled={settings.data.ai_network_enabled ?? true}
               backend={backend}

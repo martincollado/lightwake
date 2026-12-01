@@ -74,7 +74,9 @@ async def _login(uid: str, token: str | None = None, role: str | None = None) ->
 
 async def test_community_refuses_a_second_workspace_with_409(client):
     ana = await _login("ana")  # the first person in claims the instance
-    assert (await client.get("/v1/me", headers=ana)).json()["role"] == "owner"
+    me = (await client.get("/v1/me", headers=ana)).json()
+    assert me["role"] == "owner"
+    assert me["can_create_workspace"] is False  # Community holds one: the switcher dims the row
     r = await client.post("/v1/workspaces", json={"name": "Second"}, headers=ana)
     assert r.status_code == 409 and r.json()["code"] == "workspace_limit"
     assert len((await client.get("/v1/workspaces", headers=ana)).json()) == 1
@@ -88,8 +90,10 @@ async def test_create_list_switch_and_isolation(client, multi):
     second = r.json()
     assert second["role"] == "owner" and second["active"] is False
 
+    assert (await client.get("/v1/me", headers=ana)).json()["can_create_workspace"] is True
     listed = (await client.get("/v1/workspaces", headers=ana)).json()
     assert [(w["id"], w["active"]) for w in listed] == [(first["id"], True), (second["id"], False)]
+    assert [w["project_count"] for w in listed] == [0, 0]
 
     await client.post("/v1/projects", json={"title": "Only in first"}, headers=ana)
     other_session = await _login("ana2", "tok-ana2-other", role="owner")  # another device
@@ -133,6 +137,7 @@ async def test_cannot_activate_a_workspace_one_does_not_belong_to(client, multi)
     ]
     r = await client.post("/v1/workspaces", json={"name": "Not mine"}, headers=bob)  # a viewer
     assert r.status_code == 403
+    assert (await client.get("/v1/me", headers=bob)).json()["can_create_workspace"] is False
 
 
 async def test_an_invitation_from_the_second_workspace_lands_there(client, multi):
