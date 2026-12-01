@@ -38,22 +38,22 @@ export const confirmsAccount = (typed: string, email: string): boolean =>
 export const teamTarget = (blocker: DeletionBlocker): string | null =>
   blocker.code === 'sole_owner' ? blocker.workspace_id : null;
 
-/** What a failed deletion means. A refusal (409, 422) changed nothing. Anything else (a lost
- * connection, a gateway error) may have happened after the commit: only the API can tell, by
- * refusing the session that went with the account. */
-export type DeletionFailure = 'refused' | 'deleted' | 'unknown';
+/** What a failed deletion means. Only the 204 says the account is gone. A refusal (409, 422)
+ * changed nothing, and so did a failure after which the session still works. A 401 proves nothing:
+ * the session may have expired while the dialog was open, before anything was deleted, or it may
+ * have gone with the account after a lost answer. */
+export type DeletionFailure = 'refused' | 'unknown';
 
 export async function afterFailedDeletion(
   status: number,
   whoAmI: () => Promise<unknown>,
-  statusOf: (error: unknown) => number,
 ): Promise<DeletionFailure> {
   if (status === 409 || status === 422) return 'refused';
-  if (status === 401) return 'deleted';
+  if (status === 401) return 'unknown';
   try {
     await whoAmI();
     return 'refused';
-  } catch (error) {
-    return statusOf(error) === 401 ? 'deleted' : 'unknown';
+  } catch {
+    return 'unknown';
   }
 }

@@ -432,3 +432,49 @@ async def test_an_edition_that_cannot_answer_blocks_the_deletion(client, db):
     r = await _delete(client, ana, "ana@example.org")
     assert r.status_code == 409, r.text
     assert [b["code"] for b in r.json()["blockers"]] == ["billing_unchecked"]
+
+
+async def test_the_answer_expires_the_sign_in_cookies(client, db):
+    ws = await _instance(db)
+    await _person(db, "ana", {ws: Role.EDITOR})
+    cookies = (
+        "better-auth.session_token=tok-ana.signature; better-auth.session_data.0=x; theme=dark"
+    )
+    r = await _delete(client, {"Cookie": cookies}, "ana@example.org")
+    assert r.status_code == 204, r.text
+    expired = {h.split("=", 1)[0]: h.lower() for h in r.headers.get_list("set-cookie")}
+    assert set(expired) == {
+        "better-auth.session_token",
+        "__Secure-better-auth.session_token",
+        "better-auth.session_data",
+        "__Secure-better-auth.session_data",
+        "better-auth.session_data.0",
+    }
+    for name, header in expired.items():
+        assert "max-age=0" in header and "path=/" in header, header
+        assert ("secure" in header.split("; ")) == name.startswith("__Secure-"), header
+
+
+async def test_a_refused_deletion_leaves_the_cookies_alone(client, db):
+    ws = await _instance(db)
+    ana = await _person(db, "ana", {ws: Role.EDITOR})
+    r = await _delete(client, ana, "someone@example.org")
+    assert r.status_code == 422 and "set-cookie" not in r.headers
+
+
+async def test_a_role_cached_before_losing_ownership_changes_no_roles(client, db):
+    """The API keeps an actor for 15 s: who is an owner is read again from the row."""
+    team = await _workspace(db, "Shared crew")
+    ana = await _person(db, "ana", {team: Role.OWNER})
+    await _person(db, "ben", {team: Role.OWNER})
+    assert (await client.get("/v1/me", headers=ana)).json()["role"] == "owner"  # now cached
+    await db.execute(text("UPDATE members SET role = 'editor' WHERE user_id = 'u-ana'"))
+    await db.commit()
+    ben_id = (await db.execute(select(Member.id).where(Member.user_id == "u-ben"))).scalar_one()
+    for role in ("editor", "owner"):
+        r = await client.patch(f"/v1/members/{ben_id}", headers=ana, json={"role": role})
+        assert r.status_code == 403, r.text
+    db.expire_all()
+    assert (
+        await db.execute(select(Member.role).where(Member.user_id == "u-ben"))
+    ).scalar_one() == "owner"

@@ -48,15 +48,15 @@ test('the deletion sends the typed email and reads a 204', async () => {
   ]);
 });
 
-test('a failure only says «nothing was deleted» when that is known', async () => {
-  const statusOf = (error: unknown) => (error as { status: number }).status;
+test('a failure never claims the account was deleted, and says «nothing» only when known', async () => {
   const answers = () => Promise.resolve({});
   const refuses = (status: number) => () => Promise.reject({ status });
   const never = () => Promise.reject(new Error('not asked'));
-  assert.equal(await afterFailedDeletion(409, never, statusOf), 'refused');
-  assert.equal(await afterFailedDeletion(422, never, statusOf), 'refused');
-  assert.equal(await afterFailedDeletion(401, never, statusOf), 'deleted');
-  assert.equal(await afterFailedDeletion(502, answers, statusOf), 'refused');
-  assert.equal(await afterFailedDeletion(0, refuses(401), statusOf), 'deleted');
-  assert.equal(await afterFailedDeletion(0, refuses(0), statusOf), 'unknown');
+  assert.equal(await afterFailedDeletion(409, never), 'refused');
+  assert.equal(await afterFailedDeletion(422, never), 'refused');
+  // an expired session answers 401 before anything is deleted
+  assert.equal(await afterFailedDeletion(401, never), 'unknown');
+  assert.equal(await afterFailedDeletion(502, answers), 'refused');
+  assert.equal(await afterFailedDeletion(0, refuses(401)), 'unknown');
+  assert.equal(await afterFailedDeletion(0, refuses(0)), 'unknown');
 });

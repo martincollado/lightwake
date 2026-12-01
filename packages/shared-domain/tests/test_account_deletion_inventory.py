@@ -36,12 +36,21 @@ def test_every_column_about_a_person_says_what_deleting_the_account_does_with_it
         "new columns about a person: decide in services/accounts.py what deleting an account does"
     )
     assert set(accounts.USER_COLUMNS) - found == set(), "USER_COLUMNS names columns that are gone"
-    assert set(accounts.USER_COLUMNS.values()) <= {"cascade", "delete", "scrub", "keep"}
+    assert set(accounts.USER_COLUMNS.values()) <= {
+        "cascade",
+        "set_null",
+        "delete",
+        "scrub",
+        "keep",
+    }
 
 
-def test_what_is_said_to_cascade_has_a_foreign_key_that_does():
+def test_what_a_foreign_key_does_is_what_the_list_says():
+    does = {"cascade": "CASCADE", "set_null": "SET NULL"}
     for key, how in accounts.USER_COLUMNS.items():
         table, name = key.split(".")
         keys = list(Base.metadata.tables[table].columns[name].foreign_keys)
-        if how == "cascade" and keys:
-            assert keys[0].ondelete in ("CASCADE", "SET NULL"), key
+        if how == "set_null":
+            assert keys, key  # without a foreign key nothing would empty it
+        if how in does and keys:
+            assert keys[0].ondelete == does[how], key

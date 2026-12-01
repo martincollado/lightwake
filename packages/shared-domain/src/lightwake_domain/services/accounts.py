@@ -59,7 +59,8 @@ _log = structlog.get_logger("lightwake.accounts")
 REDACTED = "[deleted account]"
 
 #: How each column that points at a person is dealt with:
-#: - `cascade`: a foreign key removes (or empties) the row with the login or the membership;
+#: - `cascade`: a foreign key removes the row with the login or the membership;
+#: - `set_null`: a foreign key empties the column and the row stays;
 #: - `delete`: no foreign key, so this module deletes the rows;
 #: - `scrub`: a record that stays, from which the email address is removed here;
 #: - `keep`: an opaque id (`web:<user id>`) that names nobody once the login is gone.
@@ -78,11 +79,11 @@ USER_COLUMNS: dict[str, str] = {
     "project_members.member_id": "cascade",
     "notification_prefs.member_id": "cascade",
     "notifications.recipient": "cascade",
-    "comments.author": "cascade",  # SET NULL: the comment stays, without its author
+    "comments.author": "set_null",
     "comments.mentions": "scrub",
-    "comment_threads.created_by": "cascade",
-    "comment_threads.resolved_by": "cascade",
-    "project_briefs.updated_by": "cascade",
+    "comment_threads.created_by": "set_null",
+    "comment_threads.resolved_by": "set_null",
+    "project_briefs.updated_by": "set_null",
     # private to the person, with no foreign key
     "assistant_threads.user_id": "delete",
     "cine_notes.user_id": "delete",

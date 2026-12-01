@@ -66,6 +66,8 @@ const handler: APIRoute = async ({ request, url }) => {
     const value = upstream.headers.get(name);
     if (value) out.set(name, value);
   }
+  // Deleting the account expires the sign-in cookies: one header each, never joined with commas.
+  for (const cookie of upstream.headers.getSetCookie()) out.append('set-cookie', cookie);
   // Streams (server-sent events for the canvas, NDJSON for the assistant) reach the browser as they
   // are produced: the body is passed through as is and intermediaries are told not to buffer it.
   const type = (upstream.headers.get('content-type') ?? '').toLowerCase();

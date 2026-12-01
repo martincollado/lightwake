@@ -39,6 +39,8 @@ and fails when a new one is missing from the list.
 
 The database rows go in the request. The files of a deleted workspace are noted in `storage_purges`
 (same transaction) and removed by the worker: it looks at start-up and then once a day, and leaves
-each one at least an hour so a running upload cannot write after the purge. Object versioning or
+each one at least an hour so a running upload cannot write after the purge. A note is only dropped
+by a pass made a day or more after the deletion, which also takes what a job that was already
+running stored meanwhile. Object versioning or
 soft delete in the bucket, database backups and logs follow the operator's own retention: publish it
 in your privacy policy.

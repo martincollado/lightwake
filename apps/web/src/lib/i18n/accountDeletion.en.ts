@@ -22,7 +22,7 @@ export const accountDeletionEn: typeof accountDeletionEs = {
   deleting: 'Deleting…',
   failed: 'The account could not be deleted. Nothing was removed.',
   unknown:
-    'We cannot tell whether it was deleted: the connection was lost. Reload the page to check.',
+    'We cannot tell whether the account was deleted: the session expired or the connection was lost. Reload the page and sign in again if asked, to check.',
   blockedTitle: 'Before you delete your account',
   blockers: {
     sole_owner:

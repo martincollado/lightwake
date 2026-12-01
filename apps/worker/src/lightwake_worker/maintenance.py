@@ -28,6 +28,9 @@ INTERVAL_S = 24 * 3600
 #: wait before removing the files of a deleted workspace: an upload or a render that was already
 #: running may still be writing under its prefix
 PURGE_GRACE = timedelta(hours=1)
+#: a purge is only forgotten once it is this old: a job claimed before the workspace went may still
+#: store a file after a pass, so a later one takes it too (with a daily pass, the next day's)
+PURGE_SETTLE = timedelta(hours=24)
 
 
 async def purge_old_notifications(
@@ -57,21 +60,19 @@ async def purge_deleted_storage(
     *,
     now: datetime | None = None,
 ) -> dict[uuid.UUID, int]:
-    """workspace -> how many files were removed. A failure leaves the row, so the next pass tries
-    again; the others are not held back by it."""
-    cutoff = (now or datetime.now(UTC)) - PURGE_GRACE
+    """workspace -> how many files were removed. The note stays until a pass made `PURGE_SETTLE`
+    after the deletion; a failure leaves it too, and holds no other back."""
+    now = now or datetime.now(UTC)
     async with owner_scope(owner) as s:
-        due = list(
-            (
-                await s.execute(
-                    select(StoragePurge.purged_workspace_id).where(
-                        StoragePurge.requested_at <= cutoff
-                    )
+        due = (
+            await s.execute(
+                select(StoragePurge.purged_workspace_id, StoragePurge.requested_at).where(
+                    StoragePurge.requested_at <= now - PURGE_GRACE
                 )
-            ).scalars()
-        )
+            )
+        ).all()
     removed: dict[uuid.UUID, int] = {}
-    for workspace_id in due:
+    for workspace_id, requested_at in due:
         try:
             async with owner_scope(owner) as s:
                 if await s.get(Workspace, workspace_id) is not None:
@@ -79,10 +80,11 @@ async def purge_deleted_storage(
                     log.error("worker.purge_of_a_live_workspace", workspace_id=str(workspace_id))
                     continue
             removed[workspace_id] = await storage.delete_workspace(workspace_id)
-            async with owner_scope(owner) as s:
-                await s.execute(
-                    delete(StoragePurge).where(StoragePurge.purged_workspace_id == workspace_id)
-                )
+            if requested_at <= now - PURGE_SETTLE:
+                async with owner_scope(owner) as s:
+                    await s.execute(
+                        delete(StoragePurge).where(StoragePurge.purged_workspace_id == workspace_id)
+                    )
         except Exception as exc:
             log.warning("worker.purge_failed", workspace_id=str(workspace_id), error=str(exc))
     if removed:

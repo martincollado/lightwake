@@ -33,6 +33,14 @@ async def test_files_go_after_the_grace_and_only_those(owner_factory, storage, o
 
     later = datetime.now(UTC) + maintenance.PURGE_GRACE + timedelta(minutes=1)
     assert await maintenance.purge_deleted_storage(owner_factory, storage, now=later) == {gone: 2}
+    assert await _pending(owner_factory) == [gone]  # not forgotten yet
+    assert await storage.exists(kept)
+
+    # a job claimed before the deletion stores a file after that pass: the later one takes it
+    late, _ = await storage.put(gone, b"late render")
+    settled = datetime.now(UTC) + maintenance.PURGE_SETTLE + timedelta(minutes=1)
+    assert await maintenance.purge_deleted_storage(owner_factory, storage, now=settled) == {gone: 1}
+    assert not await storage.exists(late)
     assert await _pending(owner_factory) == []
     assert await storage.exists(kept)
 
@@ -58,7 +66,7 @@ async def test_a_failure_is_retried_and_holds_nothing_else_back(owner_factory, s
                 raise OSError("bucket unreachable")
             return await storage.delete_workspace(workspace_id)
 
-    later = datetime.now(UTC) + timedelta(days=1)
+    later = datetime.now(UTC) + maintenance.PURGE_SETTLE + timedelta(minutes=1)
     removed = await maintenance.purge_deleted_storage(owner_factory, Flaky(), now=later)
     assert removed == {good: 1}
     assert await _pending(owner_factory) == [bad]

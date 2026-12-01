@@ -10,7 +10,12 @@ from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from lightwake_api.auth import drop_cached_actors, drop_cached_token, token_from
+from lightwake_api.auth import (
+    drop_cached_actors,
+    drop_cached_token,
+    expire_session_cookies,
+    token_from,
+)
 from lightwake_api.deps import CurrentActor, Db, SessionUser
 from lightwake_domain import derivatives, mail, sun
 from lightwake_domain.db import owner_scope
@@ -75,15 +80,18 @@ class AccountDeletionIn(BaseModel):
 
 
 @router.delete("/me", status_code=204)
-async def delete_me(data: AccountDeletionIn, request: Request, who: SessionUser) -> None:
+async def delete_me(
+    data: AccountDeletionIn, request: Request, response: Response, who: SessionUser
+) -> None:
     """Deletes the account, now and for good. 422 `confirmation_mismatch` when the email is not
     theirs; 409 `account_deletion_blocked` (with `blockers`) when something must be settled
-    first. The session goes with the account."""
+    first. The session goes with the account, and the answer expires its cookies."""
     user_id, token = who
     async with owner_scope(request.app.state.owner_factory) as session:
         await accounts.delete_account(session, user_id, data.confirm_email)
     drop_cached_token(token)
     drop_cached_actors()  # this replica now; the others get the access event of the commit
+    expire_session_cookies(request, response)
 
 
 # ── Several workspaces per instance (ADR-002 phase B, issue #43) ────────────

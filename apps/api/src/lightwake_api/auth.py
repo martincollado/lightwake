@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 import re
 import time
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.requests import HTTPConnection
@@ -88,6 +88,18 @@ def drop_cached_actors() -> None:
     changes (the live hub's `access.revoked` event, in every API process), so a reconnect or the
     next request re-reads the person from the database instead of waiting out the cache."""
     _cache.clear()
+
+
+def expire_session_cookies(request: Request, response: Response) -> None:
+    """Tells the browser to drop the sign-in cookies: Better Auth's session and its cached copy
+    (`session_data`, which it may split in numbered chunks), under both of their names."""
+    base = (COOKIE, SECURE_COOKIE, f"{COOKIE.split('.')[0]}.session_data")
+    names = {*base, f"__Secure-{base[2]}"}
+    names |= {n for n in request.cookies if n.startswith((*names,))}
+    for name in sorted(names):
+        response.delete_cookie(
+            name, path="/", httponly=True, samesite="lax", secure=name.startswith("__Secure-")
+        )
 
 
 async def session_user(

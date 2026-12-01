@@ -21,7 +21,7 @@ export const accountDeletionEs = {
   deleting: 'Borrando…',
   failed: 'No se ha podido borrar la cuenta. No se ha borrado nada.',
   unknown:
-    'No sabemos si se ha borrado: se ha perdido la conexión. Recarga la página para comprobarlo.',
+    'No sabemos si la cuenta se ha borrado: la sesión ha caducado o se ha perdido la conexión. Recarga la página y, si te lo pide, vuelve a entrar para comprobarlo.',
   blockedTitle: 'Antes de borrar la cuenta',
   blockers: {
     sole_owner:

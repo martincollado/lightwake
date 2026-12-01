@@ -65,23 +65,16 @@ export default function DeleteAccount({
     if (!preview || !confirmsAccount(typed, preview.email)) return;
     setBusy(true);
     setError(null);
-    const statusOf = (failure: unknown) => (failure instanceof ApiError ? failure.status : 0);
     try {
       await browserApi().deleteAccount(typed);
     } catch (failure) {
-      const outcome = await afterFailedDeletion(
-        statusOf(failure),
-        () => browserApi().me(),
-        statusOf,
-      );
-      if (outcome !== 'deleted') {
-        setBusy(false);
-        // something changed while the dialog was open: show what stands in the way now
-        if (failure instanceof ApiError && failure.code === 'account_deletion_blocked')
-          await load();
-        else setError(outcome === 'refused' ? t.failed : t.unknown);
-        return;
-      }
+      const status = failure instanceof ApiError ? failure.status : 0;
+      const outcome = await afterFailedDeletion(status, () => browserApi().me());
+      setBusy(false);
+      // something changed while the dialog was open: show what stands in the way now
+      if (failure instanceof ApiError && failure.code === 'account_deletion_blocked') await load();
+      else setError(outcome === 'refused' ? t.failed : t.unknown);
+      return;
     }
     // The session went with the account. Signing out clears the cookies, the cached session too;
     // if that fails, the next request is refused by the API and the middleware clears them.
