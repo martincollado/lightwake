@@ -384,6 +384,8 @@ async def invite(
     workspace with `role`, accepting can put the person in a team and/or on a project with
     `project_role` (default: editor, capped by `role` when they act). Owner only."""
     actor.admin()
+    if actor.via == "scim" and role == Role.OWNER:
+        raise ForbiddenError("an identity provider cannot make an owner")
     if role in SEAT_ROLES and not await _is_member_email(session, actor.workspace_id, email):
         await require_editor_seat(session, actor.workspace_id, count_invitations=True)
     team: Team | None = None
@@ -574,11 +576,15 @@ async def list_members(session: AsyncSession, actor: Actor) -> list[Member]:
 
 async def set_role(session: AsyncSession, actor: Actor, member_id: uuid.UUID, role: Role) -> Member:
     actor.admin()
+    if actor.via == "scim" and role == Role.OWNER:
+        raise ForbiddenError("an identity provider cannot make an owner")
     # taken before reading: a co-owner deleting their account must not leave nobody in charge
     await lock_memberships(session)
     me = await _membership(session, actor.workspace_id, actor.user_id)
-    if me is None or me.role != Role.OWNER:
-        # the actor may be a cached (up to 15 s old) role: the row, read under the lock, decides
+    # the actor may be a cached (up to 15 s old) role: the row, read under the lock, decides. The
+    # one exception is a SCIM call (`via == "scim"`): its actor is a token, not a person, and the
+    # token is only ever made by an owner and checked for the licence on every request
+    if actor.via != "scim" and (me is None or me.role != Role.OWNER):
         raise ForbiddenError("only an owner can change roles")
     member = await session.get(Member, member_id)
     if member is None or member.workspace_id != actor.workspace_id:

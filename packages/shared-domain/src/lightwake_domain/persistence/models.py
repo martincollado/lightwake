@@ -246,6 +246,43 @@ class WorkspaceIntegration(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     config: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
 
 
+class ScimToken(IdMixin, WorkspaceMixin, Base):
+    """A per-workspace bearer token an identity provider uses to call SCIM (Enterprise, ADR-046).
+    Same shape as `McpToken`: only a public prefix, a salt and `sha256(salt + token)` are stored; the
+    clear token is shown once. The table lives in the base so every suite and migration sees one
+    schema; the code that uses it is in `ee/`."""
+
+    __tablename__ = "scim_tokens"
+    name: Mapped[str] = mapped_column(String(80))
+    prefix: Mapped[str] = mapped_column(String(16), unique=True)
+    salt: Mapped[str] = mapped_column(String(32))
+    token_hash: Mapped[str] = mapped_column(String(64))
+    #: workspace role of people the IdP creates without saying one (never `owner`)
+    default_role: Mapped[str] = mapped_column(String(16), default="viewer", server_default="viewer")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ScimUser(IdMixin, TimestampMixin, WorkspaceMixin, Base):
+    """The identity provider's view of one person (SCIM `User`). Its `id` is what the IdP stores, so
+    it must outlive membership: deprovisioning removes the member but keeps this row with
+    `active = false`, and reactivating adds the person back under the same id. The person is found
+    by `user_name` (their email) among members and open invitations, never by a foreign key."""
+
+    __tablename__ = "scim_users"
+    __table_args__ = (UniqueConstraint("workspace_id", "user_name"),)
+    user_name: Mapped[str] = mapped_column(String(320))  # lower-cased email
+    external_id: Mapped[str | None] = mapped_column(String(255), index=True)
+    display_name: Mapped[str | None] = mapped_column(String(200))
+    given_name: Mapped[str | None] = mapped_column(String(100))
+    family_name: Mapped[str | None] = mapped_column(String(100))
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    role: Mapped[str] = mapped_column(String(16), default="viewer", server_default="viewer")
+
+
 class McpToken(IdMixin, WorkspaceMixin, Base):
     """A per-user API token for the MCP server. Only a salted hash is kept; the clear token is
     shown once at creation. `prefix` is the public selector (also what the UI lists)."""

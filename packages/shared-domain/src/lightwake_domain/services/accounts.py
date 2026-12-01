@@ -49,6 +49,7 @@ from lightwake_domain.persistence.models import (
     Job,
     Member,
     Notification,
+    ScimUser,
     StoragePurge,
     Workspace,
 )
@@ -95,6 +96,11 @@ USER_COLUMNS: dict[str, str] = {
     "cine_note_chunks.user_id": "delete",
     "capture_receipts.user_id": "delete",
     "invitations.email": "delete",
+    # the identity provider's copy of the person (Enterprise SCIM), found by email, in every workspace
+    "scim_users.user_name": "delete",
+    "scim_users.display_name": "delete",
+    "scim_users.given_name": "delete",
+    "scim_users.family_name": "delete",
     # records of a workspace
     "audit_log.actor": "keep",
     "generations.approved_by": "keep",
@@ -280,6 +286,7 @@ async def delete_account(session: AsyncSession, user_id: str, confirm_email: str
         await access.access_changed(session, member.workspace_id, member.id, None)
 
     await _delete_invitations(session, invitations)
+    await _delete_scim_users(session, _addresses(plan))
 
     for ref in plan.deletes:
         session.add(StoragePurge(purged_workspace_id=ref.id))
@@ -318,6 +325,15 @@ async def _find_invitations(session: AsyncSession, emails: Collection[str]) -> _
         )
     )
     return [(i, w) for i, w in rows.all()]
+
+
+async def _delete_scim_users(session: AsyncSession, emails: Collection[str]) -> None:
+    """The identity provider's rows for them (`scim_users`: email, display name, names), in every
+    workspace: their id is only meaningful to the IdP, which will see a 404 for it."""
+    if emails:
+        await session.execute(
+            delete(ScimUser).where(func.lower(ScimUser.user_name).in_(list(emails)))
+        )
 
 
 async def _delete_invitations(session: AsyncSession, found: _Invited) -> None:

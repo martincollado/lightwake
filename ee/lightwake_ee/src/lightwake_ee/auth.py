@@ -7,8 +7,9 @@ from lightwake_ee.license import FEATURE_SAML, FEATURE_SCIM, License
 
 
 class EnterpriseAuthProviders:
-    """Declares SAML and SCIM available when the licence grants them. They are declarations only:
-    `saml.SamlProvider` and `scim.ScimProvisioner` are skeletons that raise until implemented."""
+    """Declares SAML and SCIM available when the licence grants them. SCIM is implemented
+    (`lightwake_ee.scim`, mounted through `Extensions.api_routers`); `saml.SamlProvider` is still a
+    skeleton that raises until implemented."""
 
     def __init__(self, licence: License) -> None:
         self._licence = licence
