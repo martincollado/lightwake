@@ -1,31 +1,6 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// E78d · Settings → Notifications: per type, in the app and by email (DESIGN.md §6g). Personal.
-import NotificationSettings from '../../components/collab/NotificationSettings';
-import SettingsShell from '../../components/layout/SettingsShell.astro';
-import StateBox from '../../components/layout/StateBox.astro';
-import App from '../../layouts/App.astro';
-import { load } from '../../lib/server-api.ts';
-
-const { t, api } = Astro.locals;
-const c = t.collab;
-const { data: prefs, error } = await load(() => api.notificationPrefs());
-const { data: me } = await load(() => api.me());
+// Notifications are personal, so they moved to Cuenta. Kept as a redirect for the links already out
+// there (alert e-mails, bookmarks).
+return Astro.redirect('/cuenta/notificaciones', 301);
 ---
-
-<App
-  title={c.settings.title}
-  active="settings"
-  project={null}
-  crumbs={[{ label: t.team.breadcrumbSettings, href: '/ajustes' }, { label: c.settings.title }]}
->
-  <SettingsShell current="notifications" title={c.settings.title} description={c.settings.intro}>
-    {
-      error || !prefs ? (
-        <StateBox error={error} />
-      ) : (
-        <NotificationSettings client:only="react" copy={c} initial={prefs} emailEnabled={me?.email_enabled === true} />
-      )
-    }
-  </SettingsShell>
-</App>

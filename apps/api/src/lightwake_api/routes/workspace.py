@@ -16,6 +16,7 @@ from lightwake_domain import derivatives, mail, sun
 from lightwake_domain.db import owner_scope
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ForbiddenError
+from lightwake_domain.extensions import get_extensions
 from lightwake_domain.persistence.models import Asset, Member, Workspace
 from lightwake_domain.services import derivatives as derivatives_svc
 from lightwake_domain.services import media, workspaces
@@ -47,6 +48,9 @@ async def me(actor: CurrentActor, db: Db) -> dict:
         # whether this instance can send email at all (SMTP configured): the notification switches
         # for «Por correo» only work when it can
         "email_enabled": mail.enabled(),
+        # which edition runs ("community", "enterprise", "cloud"): the web shows the plan and billing
+        # tab only on Cloud
+        "edition": get_extensions().edition.name,
     }
 
 

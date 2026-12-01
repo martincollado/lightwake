@@ -36,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
         "login",
         help="connect this Mac to your Lightwake (saves the address and a token)",
         description=(
-            "Saves the instance address and a personal token (Ajustes > Tokens in the web app) "
+            "Saves the instance address and a personal token (Cuenta > Tokens del MCP in the web app) "
             "in your config folder, so the other commands need no flags or variables. The token "
             "is asked for without echo, or read from LIGHTWAKE_TOKEN; it is never a flag."
         ),
@@ -130,7 +130,7 @@ def _cmd_login(args: argparse.Namespace) -> int:
             if exc.response.status_code in (401, 403):
                 raise RunnerError(
                     "the server did not accept that token. Create a new one in "
-                    "Ajustes > Tokens and paste it whole (it starts with rdj_)."
+                    "Cuenta > Tokens del MCP and paste it whole (it starts with rdj_)."
                 ) from exc
             raise RunnerError(f"the server answered {exc.response.status_code}") from exc
         except httpx.HTTPError as exc:

@@ -27,16 +27,18 @@ interface Props {
   screen?: Screen;
   /** What the page has selected, as context for the assistant. */
   selection?: EntityRef[];
+  /** A Cuenta page: the user row in the sidebar is the current one, no nav item is. */
+  account?: boolean;
 }
-const { title, active, project = null, crumbs = [], screen, selection } = Astro.props;
+const { title, active, project = null, crumbs = [], screen, selection, account = false } = Astro.props;
 const { t, me, locale } = Astro.locals;
-const assistantScreen = screen ?? screenFor(active, project !== null);
+const assistantScreen = screen ?? (account ? screenFor('settings', project !== null) : screenFor(active, project !== null));
 const shell = shellCopy(locale);
 ---
 
 <Base title={`${title} · ${t.common.appName}`}>
   <div class="flex min-h-dvh flex-col md:flex-row">
-    <Sidebar active={active} project={project} barTitle={project?.title ?? title} />
+    <Sidebar active={active} account={account} project={project} barTitle={project?.title ?? title} />
     <div class="flex min-w-0 flex-1 flex-col">
       <header
         class="app-topbar border-border bg-bg/95 z-30 flex min-h-15 flex-wrap items-center justify-between gap-3 border-b px-6 py-2 backdrop-blur max-md:fixed max-md:top-0 max-md:right-0 max-md:z-40 max-md:h-14 max-md:min-h-0 max-md:w-auto max-md:flex-nowrap max-md:border-b-0 max-md:bg-transparent max-md:p-0 max-md:pr-2 max-md:backdrop-blur-none md:sticky md:top-0 md:px-7"

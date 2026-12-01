@@ -326,3 +326,20 @@ async def test_email_enabled_and_invitation_email_follow_the_smtp_setting(client
         assert on["email_sent"] is True and on["token"]
     finally:
         mail.reset()
+
+
+async def test_me_reports_the_edition_that_runs(client):
+    from lightwake_domain.extensions import get_extensions
+
+    assert (await client.get("/v1/me")).json()["edition"] == "community"
+
+    class _Cloud:
+        name = "cloud"
+
+    extensions = get_extensions()
+    original = extensions.edition
+    try:
+        extensions.edition = _Cloud()  # type: ignore[assignment]
+        assert (await client.get("/v1/me")).json()["edition"] == "cloud"
+    finally:
+        extensions.edition = original

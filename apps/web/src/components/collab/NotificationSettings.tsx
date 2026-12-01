@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Ajustes → Notificaciones (DESIGN.md §6g · E78d): one row per type with two switches, «En la app»
+// Cuenta → Notificaciones (DESIGN.md §6g · E78d): one row per type with two switches, «En la app»
 // and «Por correo», each with a written Sí/No besides the colour. Yours alone, saved when you
 // change it. The spend-request row is locked to the app. The email switches work only when the
 // instance has SMTP configured (`emailEnabled`); otherwise they stay off and the screen says why.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CATALOGUE } from './i18n/index.ts';
 import { SUN_DEFAULTS } from './settings.ts';
-import { type HubInput, hubLines } from './settingsHub.ts';
+import { accountHubLines, type HubInput, hubLines } from './settingsHub.ts';
 
 const base: HubInput = {
   checklists: { before_leaving: ['a'], sounds: ['b'], permits: [] },
@@ -12,7 +12,6 @@ const base: HubInput = {
   assistantEnabled: true,
   missingKeys: 1,
   spend: { committed: 38.4, cap: 120 },
-  tokenCount: 3,
   people: 6,
   invitations: 3,
 };
@@ -54,7 +53,30 @@ test('team joins people and invitations, and drops invitations at zero', () => {
   assert.equal(hubLines({ ...base, people: null }, es, 'es').team, null);
 });
 
-test('tokens count and tides state', () => {
-  assert.equal(hubLines(base, es, 'es').tokens?.text, '3 activos');
+test('tides state, and no lines for what moved to Cuenta', () => {
   assert.equal(hubLines({ ...base, tidesOn: false }, es, 'es').tides?.text, 'Apagadas');
+  const lines = hubLines(base, es, 'es');
+  assert.equal('tokens' in lines, false);
+  assert.equal('notifications' in lines, false);
+});
+
+test('Cuenta lines: email, language and theme, notifications and the token count', () => {
+  const input = {
+    email: 'ana@example.com',
+    locale: 'es' as const,
+    themeLabel: 'Sistema',
+    tokenCount: 3,
+  };
+  const lines = accountHubLines(input, es, 'es');
+  assert.equal(lines.profile?.text, 'ana@example.com');
+  assert.equal(lines.preferences?.text, 'Español · Sistema');
+  assert.equal(lines.notifications?.text, 'Menciones y respuestas');
+  assert.equal(lines.mcp?.text, '3 activos');
+  assert.equal(lines.plan?.text, 'Tu plan y los créditos de IA');
+  assert.equal(accountHubLines({ ...input, tokenCount: null }, es, 'es').mcp, null);
+  assert.equal(accountHubLines({ ...input, email: null }, es, 'es').profile, null);
+  assert.equal(
+    accountHubLines({ ...input, locale: 'en' }, en, 'en').preferences?.text,
+    'English · Sistema',
+  );
 });

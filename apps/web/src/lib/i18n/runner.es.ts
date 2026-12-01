@@ -17,7 +17,7 @@ export const runnerEs = {
   stepFfmpegBody: 'Para sacar los fotogramas de las tomas también hace falta ffmpeg (una vez):',
   stepConnectTitle: 'Conecta el Mac con tu Lightwake',
   stepConnectToken: 'Crea un token en',
-  stepConnectTokenLink: 'Ajustes › Tokens',
+  stepConnectTokenLink: 'Cuenta › Conexiones MCP',
   stepConnectTokenAfter: 'y cópialo. Luego ejecuta:',
   stepConnectHidden:
     'Te pide el token y no lo enseña mientras lo pegas. Se guarda solo en este Mac, en tu carpeta de ajustes, y se revoca cuando quieras desde el mismo sitio.',

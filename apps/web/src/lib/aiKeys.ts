@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Ajustes → Claves de IA (E90a-d): what each provider card shows. Pure, so every state of the
+// Ajustes → Integraciones (E90a-d): what each provider card shows. Pure, so every state of the
 // card (managed by the instance, not used, key saved, no key, a test running or failed) is
 // decided and tested here, and the island only paints it. ADR-024 (keys), ADR-033/ADR-040 (AI
 // behind the instance: LiteLLM gateway or Vertex).

@@ -120,6 +120,31 @@ async def test_instance_level_tables_are_the_known_ones(engines):
     } | {n for n in found if n.startswith("alembic")}
 
 
+async def test_owner_only_tables_are_closed_to_the_app_role(engines):
+    """`storage_purges` has no `workspace_id`: forced RLS with no policy, so the app role neither
+    reads nor writes it, whatever the blanket grant says."""
+    owner_engine, app_engine = engines
+    found = await _policies(owner_engine)
+    for table in rls.OWNER_ONLY_TABLES:
+        assert found[table]["enabled"] and found[table]["forced"], table
+        assert not found[table]["policies"], table
+    async with owner_engine.begin() as conn:
+        await conn.execute(
+            text("INSERT INTO storage_purges (purged_workspace_id) VALUES (gen_random_uuid())")
+        )
+    async with app_engine.connect() as conn:
+        assert (await conn.execute(text("SELECT count(*) FROM storage_purges"))).scalar_one() == 0
+        deleted = await conn.execute(text("DELETE FROM storage_purges"))
+        assert deleted.rowcount == 0
+    with pytest.raises(DBAPIError, match="row-level security"):
+        async with app_engine.begin() as conn:
+            await conn.execute(
+                text("INSERT INTO storage_purges (purged_workspace_id) VALUES (gen_random_uuid())")
+            )
+    async with owner_engine.begin() as conn:
+        await conn.execute(text("DELETE FROM storage_purges"))
+
+
 async def test_each_workspace_sees_only_its_own_rows_in_every_table(engines, both):
     owner_engine, app_engine = engines
     a, b, *_ = both

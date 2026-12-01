@@ -39,7 +39,7 @@ export const onboardingEn: typeof onboardingEs = {
       edit: { title: 'Edit', body: 'Animatic and conform in Resolve' },
     },
     mcpHint:
-      'Already working with Claude? Connect the MCP in Settings → Tokens and ask it «create the project for my short»: it will show up here.',
+      'Already working with Claude? Connect the MCP in Account → MCP connections and ask it «create the project for my short»: it will show up here.',
     failed: 'The project could not be created. Try again.',
   },
   gallery: {

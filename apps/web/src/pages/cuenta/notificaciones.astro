@@ -1,0 +1,32 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E78d · Cuenta → Notifications: per type, in the app and by email (DESIGN.md §6g). Personal: it
+// only changes what the signed-in person receives, so it lives in Cuenta, not in Ajustes.
+import NotificationSettings from '../../components/collab/NotificationSettings';
+import SettingsShell from '../../components/layout/SettingsShell.astro';
+import StateBox from '../../components/layout/StateBox.astro';
+import App from '../../layouts/App.astro';
+import { load } from '../../lib/server-api.ts';
+
+const { t, api } = Astro.locals;
+const c = t.collab;
+const { data: prefs, error } = await load(() => api.notificationPrefs());
+const { data: me } = await load(() => api.me());
+---
+
+<App
+  title={c.settings.title}
+  account
+  project={null}
+  crumbs={[{ label: t.account.breadcrumb, href: '/cuenta' }, { label: c.settings.title }]}
+>
+  <SettingsShell area="account" current="notifications" title={c.settings.title} description={c.settings.intro}>
+    {
+      error || !prefs ? (
+        <StateBox error={error} />
+      ) : (
+        <NotificationSettings client:only="react" copy={c} initial={prefs} emailEnabled={me?.email_enabled === true} />
+      )
+    }
+  </SettingsShell>
+</App>

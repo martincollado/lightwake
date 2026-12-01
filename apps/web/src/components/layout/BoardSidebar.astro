@@ -4,13 +4,14 @@
 // Renders NAV_GROUPS (board order: Referencias next to Sitios), the same config as the docked sidebar. Fold state lives on
 // <html data-board-sidebar="collapsed|expanded">, set before paint by an inline script in
 // Board.astro and persisted in localStorage `lightwake:board-sidebar`.
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react';
 import { devBypass } from '../../lib/config.ts';
 import { boardNavGroups, NAV_GROUPS, type NavKey } from '../../lib/nav.ts';
 import { buildNavSections, switchHref, visibleProjects } from '../../lib/navModel.ts';
 import { navLabel, shellCopy } from '../../lib/shell.ts';
 import Logo from '../brand/Logo.astro';
 import SignOutButton from '../islands/SignOutButton';
+import BoardSidebarGroup from './BoardSidebarGroup.astro';
 import { NAV_ICONS } from './navIcons.ts';
 import ProjectSwitcher from './ProjectSwitcher';
 
@@ -33,6 +34,8 @@ const groups = buildNavSections(
   ...group,
   items: group.items.map((item) => ({ ...item, Icon: NAV_ICONS[item.key] })),
 }));
+const mainGroups = groups.filter((g) => g.key !== 'bottom');
+const bottomGroups = groups.filter((g) => g.key === 'bottom');
 const metaOf = (kind: string, privacy: string) =>
   `${t.enums.kind[kind as 'video' | 'photo'] ?? kind} · ${t.enums.privacy[privacy as 'public' | 'private'] ?? privacy}`;
 const visible = visibleProjects((await Astro.locals.projectList()) ?? []);
@@ -76,41 +79,22 @@ const switcher = choices.map((p) => ({
     />
   </div>
 
-  <nav class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3">
-    {
-      groups.map((group) => (
-        <div
-          class:list={[
-            'bsb-group flex flex-col gap-0.5',
-            group.key === 'bottom' ? 'mt-auto' : '',
-          ]}
-        >
-          {group.labelled && <span class="bsb-group-label label-mono px-3 pt-3 pb-1 text-[0.625rem]">{group.label}</span>}
-          {group.items.map(({ key, label, href, Icon }) => {
-            const isActive = active === key;
-            return (
-              <a
-                href={href}
-                aria-current={isActive ? 'page' : undefined}
-                aria-label={label}
-                title={label}
-                data-board-panel={key === 'sites' || key === 'references' ? key : undefined}
-                class:list={[
-                  'bsb-item relative flex items-center gap-3 rounded-md px-3 py-2 text-sm whitespace-nowrap hover:bg-surface-2 hover:text-fg',
-                  isActive ? 'bg-surface-2 text-fg' : 'text-fg-muted',
-                ]}
-              >
-                {isActive && (
-                  <span class="bg-accent absolute top-2 bottom-2 left-0 w-0.5 rounded" />
-                )}
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
-                <span class="bsb-text">{label}</span>
-              </a>
-            );
-          })}
-        </div>
-      ))
-    }
+  <nav class="bsb-nav flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3">
+    {mainGroups.map((group) => <BoardSidebarGroup group={group} active={active} />)}
+  </nav>
+  {/* Pinned bottom section (E40a): stays put while the nav above scrolls on its own. */}
+  <div class="bsb-bottom border-border flex shrink-0 flex-col gap-0.5 border-t px-2 py-2">
+    {bottomGroups.map((group) => <BoardSidebarGroup group={group} active={active} />)}
+    {/* Cuenta (E97): the person's own settings, also reachable from the canvas. */}
+    <a
+      href="/cuenta"
+      aria-label={t.account.title}
+      title={t.account.title}
+      class="bsb-item text-fg-muted hover:bg-surface-2 hover:text-fg flex items-center gap-3 rounded-md px-3 py-2 text-sm whitespace-nowrap"
+    >
+      <UserRound className="size-4 shrink-0" aria-hidden="true" />
+      <span class="bsb-text">{t.account.title}</span>
+    </a>
     {
       !devBypass() && (
         <div class="bsb-signout">
@@ -118,7 +102,7 @@ const switcher = choices.map((p) => ({
         </div>
       )
     }
-  </nav>
+  </div>
 </aside>
 
 <style is:global>
@@ -147,7 +131,8 @@ const switcher = choices.map((p) => ({
     justify-content: center;
     padding-inline: 0;
   }
-  html[data-board-sidebar='collapsed'] .board-sidebar nav {
+  html[data-board-sidebar='collapsed'] .bsb-nav,
+  html[data-board-sidebar='collapsed'] .bsb-bottom {
     padding-inline: 8px;
   }
   html[data-board-sidebar='collapsed'] .bsb-project {

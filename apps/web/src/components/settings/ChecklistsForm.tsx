@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// E90g · Template lists: three cards, one row per line (grip, text, remove), "add a line", and
-// "apply to a project that already exists". Rows reorder by dragging the grip or with Alt+↑/↓.
+// E90g · Template lists: three cards, one row per line (grip, text, remove), "add a line"; then the
+// save actions, which only appear when there is something to save; then, apart, "apply the saved
+// template to a project that already exists". Rows reorder by dragging the grip or with Alt+↑/↓.
 // Only the owner edits; everybody else sees the lines read-only.
 import { Check, GripVertical, ListPlus, Plus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -12,13 +13,14 @@ import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
 import { Label, Select } from '../ui/input.tsx';
 import { Panel } from './Panel.tsx';
-import { Feedback, FormFooter, type Message, type SettingsCopy, useSave } from './shared.tsx';
+import { Feedback, type Message, type SettingsCopy, useSave } from './shared.tsx';
 
 type Key = 'before_leaving' | 'sounds' | 'permits';
 const KEYS: Key[] = ['before_leaving', 'sounds', 'permits'];
 
 function ListCard({
   title,
+  emptyHint,
   rows,
   canEdit,
   copy,
@@ -26,6 +28,7 @@ function ListCard({
   onChange,
 }: {
   title: string;
+  emptyHint: string;
   rows: string[];
   canEdit: boolean;
   copy: SettingsCopy;
@@ -47,6 +50,10 @@ function ListCard({
         <span className="text-fg-muted text-[0.8125rem]">{plural(locale, t.lines, count)}</span>
       }
     >
+      {rows.length === 0 ? (
+        // Say what goes here, so an empty list is not just "0 lines".
+        <p className="text-fg-muted text-[0.8125rem]">{emptyHint}</p>
+      ) : null}
       <ul className="flex flex-col gap-2">
         {rows.map((row, index) => (
           <li
@@ -131,7 +138,11 @@ function ListCard({
         <Button
           type="button"
           variant="outline"
-          className="mt-2 w-full justify-start text-fg-muted"
+          className={cn(
+            'w-full justify-start text-fg-muted',
+            rows.length > 0 && 'mt-2',
+            rows.length === 0 && 'mt-3',
+          )}
           onClick={() => {
             onChange([...rows, '']);
             focusRow(rows.length);
@@ -212,6 +223,7 @@ export default function ChecklistsForm({
           <ListCard
             key={key}
             title={titles[key]}
+            emptyHint={t.empty[key]}
             rows={rows[key]}
             canEdit={canEdit}
             copy={copy}
@@ -224,72 +236,94 @@ export default function ChecklistsForm({
         ))}
       </div>
 
-      <Panel>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
-          <div className="min-w-0 flex-1 basis-60">
-            <h3 className="font-display text-base font-medium">{t.applyTitle}</h3>
-            <p className="text-fg-muted mt-0.5 text-[0.8125rem]">{t.applyBody}</p>
-          </div>
-          {projects.length === 0 ? (
-            <p className="text-fg-muted text-sm">{t.noProjects}</p>
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <div className="mr-auto min-w-0">
+          {canEdit ? (
+            changed && !message ? (
+              <p className="text-fg-muted text-sm">{t.unsaved}</p>
+            ) : (
+              <Feedback message={message} />
+            )
           ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="min-w-52">
-                <Label htmlFor="tpl-project" className="sr-only">
-                  {t.project}
-                </Label>
-                <Select
-                  id="tpl-project"
-                  value={slug}
-                  onChange={(event) => setSlug(event.target.value)}
-                >
-                  {projects.map((project) => (
-                    <option key={project.slug} value={project.slug}>
-                      {project.title}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={slug === '' || applyBusy}
-                onClick={apply}
-              >
-                <ListPlus aria-hidden="true" />
-                {t.apply}
-              </Button>
-            </div>
+            <p className="text-fg-muted text-sm">{copy.settings.ownerOnly}</p>
           )}
         </div>
-        {applyMessage ? (
-          <div className="mt-3">
-            <Feedback message={applyMessage} />
-          </div>
+        {canEdit && changed ? (
+          // Nothing to save, nothing to discard: the actions only exist while there are changes.
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setRows({
+                  before_leaving: saved.before_leaving,
+                  sounds: saved.sounds,
+                  permits: saved.permits,
+                });
+                setMessage(null);
+              }}
+            >
+              {copy.common.discardChanges}
+            </Button>
+            <Button type="submit" disabled={busy}>
+              <Check aria-hidden="true" />
+              {busy ? copy.common.saving : t.save}
+            </Button>
+          </>
         ) : null}
-      </Panel>
+      </div>
 
-      <FormFooter canEdit={canEdit} message={message} ownerOnly={copy.settings.ownerOnly}>
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={!changed}
-          onClick={() => {
-            setRows({
-              before_leaving: saved.before_leaving,
-              sounds: saved.sounds,
-              permits: saved.permits,
-            });
-            setMessage(null);
-          }}
-        >
-          {copy.common.discardChanges}
-        </Button>
-        <Button type="submit" disabled={busy || !changed}>
-          <Check aria-hidden="true" />
-          {busy ? copy.common.saving : t.save}
-        </Button>
-      </FormFooter>
+      {/* Its own block, after the save action: it works on the SAVED template, not on the edits. */}
+      <div className="border-border border-t pt-6">
+        <Panel>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+            <div className="min-w-0 flex-1 basis-60">
+              <h3 className="font-display text-base font-medium">{t.applyTitle}</h3>
+              <p className="text-fg-muted mt-0.5 text-[0.8125rem]">{t.applyBody}</p>
+              <p className="text-fg-muted mt-0.5 text-[0.8125rem]">{t.applyHint}</p>
+            </div>
+            {projects.length === 0 ? (
+              <p className="text-fg-muted text-sm">{t.noProjects}</p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="min-w-52">
+                  <Label htmlFor="tpl-project" className="sr-only">
+                    {t.project}
+                  </Label>
+                  <Select
+                    id="tpl-project"
+                    value={slug}
+                    onChange={(event) => setSlug(event.target.value)}
+                  >
+                    {projects.map((project) => (
+                      <option key={project.slug} value={project.slug}>
+                        {project.title}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={slug === '' || applyBusy || changed}
+                  onClick={apply}
+                >
+                  <ListPlus aria-hidden="true" />
+                  {t.apply}
+                </Button>
+              </div>
+            )}
+          </div>
+          {changed && projects.length > 0 ? (
+            <p className="text-fg-muted mt-3 text-[0.8125rem]">{t.applyUnsaved}</p>
+          ) : null}
+          {applyMessage ? (
+            <div className="mt-3">
+              <Feedback message={applyMessage} />
+            </div>
+          ) : null}
+        </Panel>
+      </div>
     </form>
   );
 }

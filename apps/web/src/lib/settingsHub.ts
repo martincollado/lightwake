@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The one-line summary under each entry of the phone index of Ajustes (M90a): "3 listas",
-// "1 sin clave", "38,40 $ de 120 $". Built from data the page already loaded; what was not loaded
-// (null) simply has no line. Pure, so every rule is tested without a browser.
+// The one-line summary under each entry of the phone index of Ajustes and of Cuenta (M90a): "3
+// listas", "1 sin clave", "38,40 $ de 120 $". Built from data the page already loaded; what was not
+// loaded (null) simply has no line. Pure, so every rule is tested without a browser.
 import { type FormatLocale, formatMoney } from './format.ts';
-import { type Messages, plural } from './i18n/index.ts';
+import { LOCALE_NAMES, type Locale, type Messages, plural } from './i18n/index.ts';
 import { SUN_DEFAULTS, type SunLimits } from './settings.ts';
 import type { SettingsEntry } from './settingsNav.ts';
 
@@ -15,7 +15,6 @@ export interface HubInput {
   /** Providers without a key that this instance does not manage; null: not known to this role. */
   missingKeys: number | null;
   spend: { committed: number; cap: number | null } | null;
-  tokenCount: number | null;
   people: number | null;
   invitations: number | null;
 }
@@ -28,11 +27,10 @@ export interface HubLine {
 
 type Hub = Messages['settings']['hub'];
 
-export function hubLines(
-  input: HubInput,
-  t: Hub,
-  locale: FormatLocale,
-): Record<SettingsEntry, HubLine | null> {
+/** A phone index shows a line only for the entries of its own area. */
+export type HubLines = Partial<Record<SettingsEntry, HubLine | null>>;
+
+export function hubLines(input: HubInput, t: Hub, locale: FormatLocale): HubLines {
   const lists = Object.values(input.checklists).filter((lines) => lines.length > 0).length;
   const sunIsDefault = (Object.keys(SUN_DEFAULTS) as (keyof SunLimits)[]).every(
     (key) => input.sun[key] === SUN_DEFAULTS[key],
@@ -71,8 +69,25 @@ export function hubLines(
           ? { text: plural(locale, t.keysMissing, input.missingKeys), tone: 'warn' }
           : { text: t.keysAllSet },
     spend,
-    tokens: input.tokenCount === null ? null : { text: plural(locale, t.tokens, input.tokenCount) },
-    notifications: { text: t.notifications },
     team: people,
+  };
+}
+
+export interface AccountHubInput {
+  email: string | null;
+  locale: Locale;
+  /** The theme preference, as its label ("Sistema", "Oscuro"). */
+  themeLabel: string;
+  /** Not known (the list did not load): the entry has no line. */
+  tokenCount: number | null;
+}
+
+export function accountHubLines(input: AccountHubInput, t: Hub, locale: FormatLocale): HubLines {
+  return {
+    profile: input.email ? { text: input.email } : null,
+    preferences: { text: `${LOCALE_NAMES[input.locale]} · ${input.themeLabel}` },
+    notifications: { text: t.notifications },
+    mcp: input.tokenCount === null ? null : { text: plural(locale, t.tokens, input.tokenCount) },
+    plan: { text: t.plan },
   };
 }

@@ -1,76 +1,75 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Phone index of Ajustes (M90a): the nine entries in their three groups, each with a one-line
-// summary. On a wide container the tabs replace it, so this is hidden there.
+// Phone index of a settings area (M90a): its entries in their groups, each with a one-line summary.
+// The same list serves Ajustes and Cuenta. On a wide container the tabs replace it, so this is
+// hidden there.
 import {
   Bell,
   Bot,
   ChevronRight,
   CircleAlert,
+  CreditCard,
   KeyRound,
   ListChecks,
+  SlidersHorizontal,
   Sun,
   Terminal,
+  UserRound,
   Users,
   Wallet,
   Waves,
 } from 'lucide-react';
-import type { HubLine } from '../../lib/settingsHub.ts';
-import { entryHref, SETTINGS_GROUPS, type SettingsEntry } from '../../lib/settingsNav.ts';
+import { canSeePlan } from '../../lib/billing.ts';
+import { settingsArea } from '../../lib/settingsAreas.ts';
+import type { HubLines } from '../../lib/settingsHub.ts';
+import type { SettingsAreaId, SettingsEntry } from '../../lib/settingsNav.ts';
 
 interface Props {
-  lines: Record<SettingsEntry, HubLine | null>;
+  area: SettingsAreaId;
+  lines: HubLines;
 }
-const { lines } = Astro.props;
-const { t } = Astro.locals;
-const s = t.settings;
+const { area: areaId, lines } = Astro.props;
+const { t, me } = Astro.locals;
+const area = settingsArea(areaId, t, { plan: canSeePlan(me) });
 
-const label: Record<SettingsEntry, string> = {
-  checklists: s.nav.checklists,
-  sun: s.nav.sun,
-  tides: s.nav.tides,
-  assistant: s.nav.assistant,
-  keys: s.nav.keys,
-  spend: s.nav.spend,
-  tokens: s.nav.tokens,
-  notifications: t.collab.settings.title,
-  team: s.team.title,
-};
-const icon = {
+const icon: Record<SettingsEntry, typeof Sun> = {
   checklists: ListChecks,
   sun: Sun,
   tides: Waves,
   assistant: Bot,
   keys: KeyRound,
   spend: Wallet,
-  tokens: Terminal,
-  notifications: Bell,
   team: Users,
+  profile: UserRound,
+  preferences: SlidersHorizontal,
+  notifications: Bell,
+  mcp: Terminal,
+  plan: CreditCard,
 };
 ---
 
 <div class="@xl:hidden">
-  <h1 class="font-display text-2xl">{s.title}</h1>
-  <p class="text-fg-muted mt-2 text-sm">{s.intro}</p>
+  <h1 class="font-display text-2xl">{area.title}</h1>
+  <p class="text-fg-muted mt-2 text-sm">{area.intro}</p>
   {
-    SETTINGS_GROUPS.map((group) => (
+    area.groups.map((group) => (
       <section class="mt-5" aria-labelledby={`hub-${group.id}`}>
-        <h2 id={`hub-${group.id}`} class="text-fg-muted mb-2 font-sans text-[0.8125rem] font-medium">
-          {s.groups[group.id]}
+        <h2 id={`hub-${group.id}`} class="text-fg-muted mb-2 font-sans text-[0.8125rem] font-semibold">
+          {group.label}
         </h2>
         <ul class="border-border bg-surface divide-border divide-y overflow-hidden rounded-[var(--radius)] border">
           {group.entries.map((entry) => {
-            const Icon = icon[entry];
-            const line = lines[entry];
+            const Icon = icon[entry.id];
+            const line = lines[entry.id];
             return (
               <li>
                 <a
-                  href={entryHref(entry)}
+                  href={entry.href}
                   class="hover:bg-surface-2/60 focus-visible:ring-accent flex min-h-14 items-center gap-3.5 px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset"
                 >
                   <Icon className="text-fg size-5 shrink-0" aria-hidden="true" />
                   <span class="min-w-0 flex-1">
-                    <span class="block text-sm font-medium">{label[entry]}</span>
+                    <span class="block text-sm font-medium">{entry.label}</span>
                     {line && (
                       <span
                         class:list={[
