@@ -26,11 +26,15 @@ import { managedVia, missingKeys, type ProviderId } from '../../lib/aiKeys.ts';
 import { fmt } from '../../lib/i18n/index.ts';
 import { load } from '../../lib/server-api.ts';
 import { hubLines } from '../../lib/settingsHub.ts';
-import { movedSection, type SettingsEntry, sectionFrom } from '../../lib/settingsNav.ts';
+import { checkoutRedirect, movedSection, type SettingsEntry, sectionFrom } from '../../lib/settingsNav.ts';
 
 const { t, locale, api, me } = Astro.locals;
 const s = t.settings;
 const isOwner = me?.role === 'owner';
+
+// Stripe's return address is `/ajustes?checkout=…`: the result is shown on the plan page.
+const afterCheckout = checkoutRedirect(Astro.url.searchParams.get('checkout'));
+if (afterCheckout) return Astro.redirect(afterCheckout, 302);
 
 const requested = Astro.url.searchParams.get('s');
 // Before `sectionFrom`, which would quietly show the first section for a name it no longer knows.

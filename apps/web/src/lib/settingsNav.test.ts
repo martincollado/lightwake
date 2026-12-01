@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   areaOf,
+  checkoutRedirect,
   DEFAULT_SECTION,
   entryHref,
   groupOf,
@@ -24,7 +25,7 @@ test('Ajustes has two groups, Rodaje and IA y equipo, in the design order', () =
 
 test('Cuenta holds what is personal, and no entry belongs to both areas', () => {
   const account = SETTINGS_AREAS.account.groups.flatMap((g) => g.entries);
-  assert.deepEqual(account, ['profile', 'preferences', 'notifications', 'mcp']);
+  assert.deepEqual(account, ['profile', 'preferences', 'notifications', 'mcp', 'plan']);
   const all = Object.values(SETTINGS_AREAS).flatMap((a) => a.groups.flatMap((g) => g.entries));
   assert.equal(new Set(all).size, all.length);
   assert.equal(areaOf('mcp'), 'account');
@@ -52,6 +53,7 @@ test('entries map to their own page, to ?s= or to Cuenta', () => {
   assert.equal(entryHref('notifications'), '/cuenta/notificaciones');
   assert.equal(entryHref('mcp'), '/cuenta/mcp');
   assert.equal(entryHref('preferences'), '/cuenta/preferencias');
+  assert.equal(entryHref('plan'), '/cuenta/plan');
   // Bare /cuenta is the phone index, so the profile has its own `?s=`.
   assert.equal(entryHref('profile'), '/cuenta?s=perfil');
 });
@@ -60,4 +62,12 @@ test('groupOf finds the group of an entry', () => {
   assert.equal(groupOf('spend'), 'ai');
   assert.equal(groupOf('team'), 'ai');
   assert.equal(groupOf('mcp'), 'connect');
+});
+
+test('Stripe returns to /ajustes?checkout=…, which moves to the plan page before sectionFrom', () => {
+  assert.equal(checkoutRedirect('success'), '/cuenta/plan?checkout=success');
+  assert.equal(checkoutRedirect('cancelled'), '/cuenta/plan?checkout=cancelled');
+  assert.equal(checkoutRedirect('other'), null);
+  assert.equal(checkoutRedirect(null), null);
+  assert.equal(areaOf('plan'), 'account');
 });

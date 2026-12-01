@@ -33,3 +33,17 @@ test('Ajustes no longer lists notifications or tokens; Cuenta does', () => {
   assert.equal(ids('workspace').includes('mcp'), false);
   assert.deepEqual(ids('account'), ['profile', 'preferences', 'notifications', 'mcp']);
 });
+
+test('the plan entry is drawn only when the viewer may see it', () => {
+  const t = CATALOGUE.es;
+  const ids = (options?: { plan?: boolean }) =>
+    settingsArea('account', t, options).groups.flatMap((g) => g.entries.map((e) => e.id));
+  assert.equal(ids().includes('plan'), false);
+  assert.equal(ids({ plan: false }).includes('plan'), false);
+  assert.deepEqual(ids({ plan: true }), ['profile', 'preferences', 'notifications', 'mcp', 'plan']);
+  const plan = settingsArea('account', t, { plan: true })
+    .groups.flatMap((g) => g.entries)
+    .find((e) => e.id === 'plan');
+  assert.equal(plan?.href, '/cuenta/plan');
+  assert.equal(plan?.label, t.account.nav.plan);
+});

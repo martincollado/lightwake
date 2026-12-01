@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Navigation of the two settings areas (E90): Ajustes (the workspace: Rodaje · IA y equipo) and
-// Cuenta (what belongs to the person: profile, preferences, notifications, MCP tokens). Both are
+// Cuenta (what belongs to the person: profile, preferences, notifications, MCP tokens, and on Cloud
+// the owner's plan and billing). Both are
 // rendered by the same shell and phone index; this file only says which entries exist, how they
 // group and where they live. One section per URL, so links, reloads and the back button work
 // without scripts. Pure, so the grouping and the lookups are tested on their own.
@@ -13,7 +14,7 @@ export type WorkspaceEntry =
   | 'keys'
   | 'spend'
   | 'team';
-export type AccountEntry = 'profile' | 'preferences' | 'notifications' | 'mcp';
+export type AccountEntry = 'profile' | 'preferences' | 'notifications' | 'mcp' | 'plan';
 export type SettingsEntry = WorkspaceEntry | AccountEntry;
 
 export type SettingsAreaId = 'workspace' | 'account';
@@ -45,7 +46,7 @@ export const SETTINGS_AREAS: Record<SettingsAreaId, SettingsAreaDef> = {
     home: '/cuenta',
     groups: [
       { id: 'you', entries: ['profile', 'preferences', 'notifications'] },
-      { id: 'connect', entries: ['mcp'] },
+      { id: 'connect', entries: ['mcp', 'plan'] },
     ],
   },
 };
@@ -78,6 +79,16 @@ export function movedSection(value: string | null | undefined): string | null {
   return value === 'tokens' ? entryHref('mcp') : null;
 }
 
+/**
+ * Where Stripe sends people back to (`/ajustes?checkout=success|cancelled`, set in the Cloud
+ * configuration) lands on the plan page, which shows the result. Checked before `sectionFrom`.
+ */
+export function checkoutRedirect(value: string | null | undefined): string | null {
+  return value === 'success' || value === 'cancelled'
+    ? `${entryHref('plan')}?checkout=${value}`
+    : null;
+}
+
 export function entryHref(entry: SettingsEntry): string {
   switch (entry) {
     case 'team':
@@ -90,6 +101,8 @@ export function entryHref(entry: SettingsEntry): string {
       return '/cuenta/notificaciones';
     case 'mcp':
       return '/cuenta/mcp';
+    case 'plan':
+      return '/cuenta/plan';
     default:
       return `/ajustes?s=${entry}`;
   }
