@@ -120,6 +120,29 @@ async def test_the_cost_is_recorded_as_a_completed_generation_and_in_the_cap(
     assert "brief.organized" in actions
 
 
+async def test_the_brief_cost_is_reported_to_the_metering_once(scope, factory, owner, slug):
+    from lightwake_domain.extensions import get_extensions, reset_extensions
+    from lightwake_domain.testing_entitlements import RecordingMetering
+
+    reset_extensions()
+    try:
+        meter = get_extensions().metering = RecordingMetering()
+        await priced(scope, owner)
+        out = await organize(factory, owner, slug, agent(scripted(), provider="gemini"))
+        async with scope(owner) as s:
+            (gen,) = (await s.execute(select(Generation))).scalars().all()
+        (usage,) = meter.charges
+        assert usage.reference == f"generation:{gen.id}" and usage.kind == "assistant"
+        assert float(usage.estimated_cost) == out["cost"] and usage.settled is True
+        assert (usage.input_tokens, usage.output_tokens) == (
+            out["input_tokens"],
+            out["output_tokens"],
+        )
+        assert usage.origin.value == "workspace"  # RUNTIME serves no provider itself
+    finally:
+        reset_extensions()
+
+
 async def test_the_estimate_comes_before_and_matches_the_price(scope, owner, slug):
     await priced(scope, owner)
     async with scope(owner) as s:

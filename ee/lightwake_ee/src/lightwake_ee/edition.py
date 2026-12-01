@@ -49,4 +49,5 @@ class LicenseEntitlements(UnlimitedEntitlements):
     async def account_deletion_blockers(
         self, session: AsyncSession, user_id: str, owned_workspace_ids: Sequence[uuid.UUID]
     ) -> Sequence[DeletionBlocker]:
-        return ()  # a licence is the instance's: nobody pays per account
+        # a licence is the instance's: nobody pays per account. Not inherited by a subclass
+        return ()

@@ -73,7 +73,7 @@ class CommunityEntitlements(UnlimitedEntitlements):
     async def account_deletion_blockers(
         self, session: AsyncSession, user_id: str, owned_workspace_ids: Sequence[uuid.UUID]
     ) -> Sequence[DeletionBlocker]:
-        return ()  # nothing is billed
+        return ()  # nothing is billed. A subclass has to answer for itself (services.entitlements)
 
 
 class CommunityUsageMetering:

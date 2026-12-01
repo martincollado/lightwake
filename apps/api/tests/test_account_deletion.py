@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from lightwake_domain.enums import Role
 from lightwake_domain.extensions import get_extensions, reset_extensions
+from lightwake_domain.extensions.community import CommunityEntitlements
 from lightwake_domain.extensions.protocols import DeletionBlocker
 from lightwake_domain.persistence import rls
 from lightwake_domain.persistence.base import Base
@@ -34,6 +35,7 @@ from lightwake_domain.persistence.models import (
     Job,
     McpToken,
     Member,
+    Notification,
     Project,
     StoragePurge,
     Workspace,
@@ -181,6 +183,18 @@ async def _private_rows(db, ws, name: str) -> None:
             payload={"key": f"invitation:{invitation.id}", "token": "t"},
         )
     )
+    notification = Notification(workspace_id=ws, recipient=member.id, kind="mention", payload={})
+    db.add(notification)
+    await db.flush()
+    db.add(
+        Job(
+            workspace_id=ws,
+            kind="send_email",
+            status="done",
+            payload={"key": f"notification:{notification.id}"},
+            result={"status": "failed", "error": f"refused: {email}"},
+        )
+    )
     db.add(
         AuditEntry(
             workspace_id=ws,
@@ -291,9 +305,40 @@ async def test_a_workspace_of_one_goes_and_nothing_of_the_person_stays(client, d
         mentions=[ana_in_shared, ben_member],
     )
     hers = Comment(workspace_id=shared, thread_id=talk.id, author=ana_in_shared, body="I will")
-    db.add_all([naming, hers])
+    long_name = Comment(
+        workspace_id=shared,
+        thread_id=talk.id,
+        author=ben_member,
+        body=f"@[{'x' * 150}]({ana_in_shared}) too",
+        mentions=[ana_in_shared],
+    )
+    # names an import left as plain text, for people who were not members when it ran
+    imported_hers = Comment(
+        workspace_id=shared, thread_id=talk.id, body="old", author_name=" ANA ", mentions=[]
+    )
+    imported_other = Comment(
+        workspace_id=shared, thread_id=talk.id, body="old", author_name="Ana Other", mentions=[]
+    )
+    imported_talk = CommentThread(
+        workspace_id=shared,
+        project_id=project.id,
+        anchor_kind="canvas",
+        status="resolved",
+        created_by_name="Ana",
+        resolved_by_name="Somebody Else",
+    )
+    db.add_all([naming, hers, long_name, imported_hers, imported_other, imported_talk])
+    await db.flush()
+    told = Notification(
+        workspace_id=shared,
+        recipient=ben_member,
+        kind="mention",
+        payload={"comment_id": str(naming.id), "excerpt": "ask @Ana García and @Ben"},
+    )
+    db.add(told)
     await db.commit()
-    naming_id, hers_id = naming.id, hers.id
+    naming_id, hers_id, long_id, told_id = naming.id, hers.id, long_name.id, told.id
+    imported_ids = imported_hers.id, imported_other.id, imported_talk.id
 
     # a workspace she never was in, or left long ago, still has her address in its audit trail
     former = await _workspace(db, "Left long ago")
@@ -347,7 +392,8 @@ async def test_a_workspace_of_one_goes_and_nothing_of_the_person_stays(client, d
     assert await _count(db, Invitation, Invitation.email == "ana@example.org") == 0
     assert await _count(db, Invitation, Invitation.email == "ben@example.org") == 1
     assert {v for v in (await db.execute(select(AuthVerification.id))).scalars()} == {"v-ben"}
-    assert await _count(db, Job, Job.workspace_id == shared, Job.kind == "send_email") == 1
+    # Ben keeps his two queued mails (invitation and notification); hers are gone
+    assert await _count(db, Job, Job.workspace_id == shared, Job.kind == "send_email") == 2
 
     # no table holds her address any more (the audit trail stays, without it)
     for table in Base.metadata.sorted_tables:
@@ -373,6 +419,14 @@ async def test_a_workspace_of_one_goes_and_nothing_of_the_person_stays(client, d
     assert naming.mentions == [ben_member] and naming.author == ben_member
     hers = await db.get(Comment, hers_id)
     assert hers.body == "I will" and hers.author is None
+    assert (await db.get(Comment, long_id)).body == "@\u2014 too"
+    assert (await db.get(Notification, told_id)).payload["excerpt"] == "ask @\u2014 and @Ben"
+    imported_hers, imported_other, imported_talk = imported_ids
+    assert (await db.get(Comment, imported_hers)).author_name is None
+    assert (await db.get(Comment, imported_other)).author_name == "Ana Other"
+    imported_talk = await db.get(CommentThread, imported_talk)
+    assert imported_talk.created_by_name is None
+    assert imported_talk.resolved_by_name == "Somebody Else"
 
     # nobody else lost a row: only what was hers went from the shared workspace
     after_shared = await _rows_of_workspace(db, shared)
@@ -385,7 +439,8 @@ async def test_a_workspace_of_one_goes_and_nothing_of_the_person_stays(client, d
         "capture_receipts": 1,
         "mcp_tokens": 1,
         "invitations": 1,
-        "jobs": 1,
+        "notifications": 1,
+        "jobs": 2,
     }
 
 
@@ -426,14 +481,19 @@ async def test_the_edition_can_hold_a_deletion_back(client, db):
     paid = await _workspace(db, "Paid")
     shared = await _instance(db)
     ana = await _person(db, "ana", {paid: Role.OWNER, shared: Role.EDITOR}, active=paid)
+    both = await _workspace(db, "Co-owned")
+    db.add(Member(workspace_id=both, user_id="u-ana", email="ana@example.org", role=Role.OWNER))
+    await _person(db, "ben", {both: Role.OWNER})
     billing = _Billing()
     get_extensions().entitlements = billing
     r = await _delete(client, ana, "ana@example.org")
     assert r.status_code == 409, r.text
-    assert r.json()["blockers"] == [
-        {"code": "subscription_active", "workspace_id": str(paid), "workspace_name": "Paid"}
-    ]
-    assert billing.asked == [("u-ana", [paid])]  # only what she owns
+    assert {(b["code"], b["workspace_name"]) for b in r.json()["blockers"]} == {
+        ("subscription_active", "Paid"),
+        ("subscription_active", "Co-owned"),
+    }
+    # all she owns, the co-owned one she would only leave included; not where she only edits
+    assert [(who, set(owned)) for who, owned in billing.asked] == [("u-ana", {paid, both})]
     db.expire_all()
     assert await _count(db, AuthUser, AuthUser.id == "u-ana") == 1
 
@@ -442,6 +502,20 @@ async def test_an_edition_that_cannot_answer_blocks_the_deletion(client, db):
     ws = await _instance(db)
     ana = await _person(db, "ana", {ws: Role.EDITOR})
     get_extensions().entitlements = OldEntitlements()
+    r = await _delete(client, ana, "ana@example.org")
+    assert r.status_code == 409, r.text
+    assert [b["code"] for b in r.json()["blockers"]] == ["billing_unchecked"]
+
+
+async def test_an_answer_inherited_from_another_edition_does_not_count(client, db):
+    """A billing edition built on Community's class must not inherit its "nothing blocks"."""
+
+    class _Inherits(CommunityEntitlements):
+        pass
+
+    ws = await _instance(db)
+    ana = await _person(db, "ana", {ws: Role.EDITOR})
+    get_extensions().entitlements = _Inherits(get_extensions().edition)
     r = await _delete(client, ana, "ana@example.org")
     assert r.status_code == 409, r.text
     assert [b["code"] for b in r.json()["blockers"]] == ["billing_unchecked"]
@@ -493,30 +567,37 @@ async def test_a_role_cached_before_losing_ownership_changes_no_roles(client, db
     ).scalar_one() == "owner"
 
 
-async def test_the_audit_scan_does_not_hold_the_membership_lock(client, db, monkeypatch):
-    """The scan reads the whole table: it runs before the lock that every join waits for, and
-    not at all when the deletion is refused up front."""
+async def test_the_scans_do_not_hold_the_membership_lock(client, db, monkeypatch):
+    """They read whole tables or whole workspaces: they run before the lock that every join
+    waits for, and not at all when the deletion is refused up front."""
     from lightwake_domain.services import accounts
 
     order: list[str] = []
-    real_redact, real_lock = accounts._redact_audit, accounts.lock_memberships
 
-    async def redact(session, emails):
-        order.append("audit")
-        await real_redact(session, emails)
+    def spy(name: str, label: str) -> None:
+        real = getattr(accounts, name)
 
-    async def lock(session):
-        order.append("lock")
-        await real_lock(session)
+        async def wrapped(*args):
+            order.append(label)
+            return await real(*args)
 
-    monkeypatch.setattr(accounts, "_redact_audit", redact)
-    monkeypatch.setattr(accounts, "lock_memberships", lock)
+        monkeypatch.setattr(accounts, name, wrapped)
+
+    for name, label in [
+        ("_redact_audit", "audit"),
+        ("_scrub_workspace", "workspace"),
+        ("_delete_sign_in_links", "links"),
+        ("_delete_private_rows", "private"),
+        ("_find_invitations", "invitations"),
+        ("lock_memberships", "lock"),
+    ]:
+        spy(name, label)
     ws = await _instance(db)
     ana = await _person(db, "ana", {ws: Role.EDITOR})
     assert (await _delete(client, ana, "someone@example.org")).status_code == 422
     assert order == []
     assert (await _delete(client, ana, "ana@example.org")).status_code == 204
-    assert order == ["audit", "lock"]
+    assert order == ["audit", "workspace", "links", "private", "invitations", "lock"]
 
 
 async def test_a_refusal_under_the_lock_undoes_the_redaction(client, db):
@@ -529,19 +610,26 @@ async def test_a_refusal_under_the_lock_undoes_the_redaction(client, db):
 
     ws = await _instance(db)
     ana = await _person(db, "ana", {ws: Role.EDITOR})
-    db.add(
-        AuditEntry(
-            workspace_id=ws,
-            actor="web:x",
-            action="member.invited",
-            target="ana@example.org",
-            detail={},
-        )
+    await _private_rows(db, ws, "ana")
+    mine = (await db.execute(select(Member.id).where(Member.user_id == "u-ana"))).scalar_one()
+    project = Project(workspace_id=ws, slug="p", title="P")
+    db.add(project)
+    await db.flush()
+    talk = CommentThread(
+        workspace_id=ws, project_id=project.id, anchor_kind="canvas", status="open"
     )
+    db.add(talk)
+    await db.flush()
+    note = Comment(workspace_id=ws, thread_id=talk.id, body=f"@[Ana]({mine})", mentions=[mine])
+    db.add(note)
     await db.commit()
+    note_id = note.id
     billing = _LateBlock()
     get_extensions().entitlements = billing
     assert (await _delete(client, ana, "ana@example.org")).status_code == 409
     assert len(billing.asked) == 2
     db.expire_all()
     assert await _count(db, AuditEntry, AuditEntry.target == "ana@example.org") == 1
+    assert (await db.get(Comment, note_id)).body == f"@[Ana]({mine})"
+    assert await _count(db, AuthVerification) == 1
+    assert await _count(db, Job, Job.kind == "send_email") == 2
