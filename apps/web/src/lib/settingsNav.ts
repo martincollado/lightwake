@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Navigation of the two settings areas (E90): Ajustes (the workspace: Rodaje · IA y equipo) and
-// Cuenta (what belongs to the person: profile, preferences, notifications, MCP tokens). Both are
+// Cuenta (what belongs to the person: profile, preferences, notifications, MCP connections). Both are
 // rendered by the same shell and phone index; this file only says which entries exist, how they
 // group and where they live. One section per URL, so links, reloads and the back button work
 // without scripts. Pure, so the grouping and the lookups are tested on their own.
@@ -17,7 +17,7 @@ export type AccountEntry = 'profile' | 'preferences' | 'notifications' | 'mcp';
 export type SettingsEntry = WorkspaceEntry | AccountEntry;
 
 export type SettingsAreaId = 'workspace' | 'account';
-export type SettingsGroupId = 'shoot' | 'ai' | 'you' | 'connect';
+export type SettingsGroupId = 'shoot' | 'ai' | 'you';
 
 export interface SettingsGroup {
   id: SettingsGroupId;
@@ -43,10 +43,7 @@ export const SETTINGS_AREAS: Record<SettingsAreaId, SettingsAreaDef> = {
   account: {
     id: 'account',
     home: '/cuenta',
-    groups: [
-      { id: 'you', entries: ['profile', 'preferences', 'notifications'] },
-      { id: 'connect', entries: ['mcp'] },
-    ],
+    groups: [{ id: 'you', entries: ['profile', 'preferences', 'notifications', 'mcp'] }],
   },
 };
 

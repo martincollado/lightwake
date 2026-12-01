@@ -59,5 +59,5 @@ test('entries map to their own page, to ?s= or to Cuenta', () => {
 test('groupOf finds the group of an entry', () => {
   assert.equal(groupOf('spend'), 'ai');
   assert.equal(groupOf('team'), 'ai');
-  assert.equal(groupOf('mcp'), 'connect');
+  assert.equal(groupOf('mcp'), 'you');
 });

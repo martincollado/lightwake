@@ -18,7 +18,7 @@ export const runnerEn: typeof runnerEs = {
   stepFfmpegBody: 'To take stills from the takes you also need ffmpeg (once):',
   stepConnectTitle: 'Connect the Mac to your Lightwake',
   stepConnectToken: 'Create a token in',
-  stepConnectTokenLink: 'Account › MCP tokens',
+  stepConnectTokenLink: 'Account › MCP connections',
   stepConnectTokenAfter: 'and copy it. Then run:',
   stepConnectHidden:
     'It asks for the token and shows nothing while you paste it. It is saved only on this Mac, in your settings folder, and you can revoke it from the same place at any time.',
