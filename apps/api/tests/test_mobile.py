@@ -398,6 +398,63 @@ def test_an_editor_of_the_workspace_who_only_views_the_project_cannot_write_ther
     )
 
 
+def test_a_viewer_cannot_change_or_delete_what_exists(client):
+    p = _project(client, "Viewer edits")
+    _, ed = _app(client, project_id=p["id"], project_role="editor")
+    _, ro = _app(client, "viewer", project_id=p["id"], project_role="viewer")
+    note = client.post(_mobile(p["slug"], "/notes"), json={"text": "a"}, headers=ed).json()
+    sketch = client.post(_mobile(p["slug"], "/sketches"), json={}, headers=ed).json()
+    patch = client.patch(_mobile(p["slug"], f"/notes/{note['id']}"), json={"text": "b"}, headers=ro)
+    assert patch.status_code == 403
+    assert client.delete(_mobile(p["slug"], f"/notes/{note['id']}"), headers=ro).status_code == 403
+    put = client.put(_mobile(p["slug"], f"/sketches/{sketch['id']}"), json={"v": 1}, headers=ro)
+    assert put.status_code == 403
+    assert client.get(_mobile(p["slug"], "/notes"), headers=ro).json()[0]["text"] == "a"
+
+
+def test_proposal_ghosts_are_not_notes_or_sketches_and_other_keys_survive_a_patch(client):
+    p = _project(client, "Ghosts")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    note = client.post(_mobile(p["slug"], "/notes"), json={"text": "real"}, headers=tok).json()
+    sketch = client.post(_mobile(p["slug"], "/sketches"), json={}, headers=tok).json()
+    # another writer's key on the note survives a patch from the app
+    _sql(
+        'UPDATE canvas_nodes SET content = content || \'{"color": "amber"}\'::jsonb WHERE id = :i',
+        i=note["id"],
+    )
+    client.patch(_mobile(p["slug"], f"/notes/{note['id']}"), json={"text": "edited"}, headers=tok)
+    kept = _sql("SELECT content FROM canvas_nodes WHERE id = :i", i=note["id"])[0][0]
+    assert kept == {"text": "edited", "color": "amber"}
+    # a node that is only a proposal's ghost is neither listed nor reachable
+    _sql(
+        "INSERT INTO proposals(id, workspace_id, project_id, request, summary, changes, origin, context, criteria, status) "
+        "SELECT gen_random_uuid(), workspace_id, project_id, 'x', 's', '[]'::jsonb, 'canvas', '{}'::jsonb, '[]'::jsonb, 'pending' "
+        "FROM canvases WHERE project_id = :p LIMIT 1",
+        p=p["id"],
+    )
+    _sql(
+        "UPDATE canvas_nodes SET proposal_id = (SELECT id FROM proposals WHERE project_id = :p LIMIT 1) "
+        "WHERE id IN (:a, :b)",
+        p=p["id"],
+        a=note["id"],
+        b=sketch["id"],
+    )
+    assert client.get(_mobile(p["slug"], "/notes"), headers=tok).json() == []
+    assert client.get(_mobile(p["slug"], "/sketches"), headers=tok).json() == []
+    assert (
+        client.patch(
+            _mobile(p["slug"], f"/notes/{note['id']}"), json={"text": "z"}, headers=tok
+        ).status_code
+        == 404
+    )
+    assert (
+        client.put(
+            _mobile(p["slug"], f"/sketches/{sketch['id']}"), json={"v": 1}, headers=tok
+        ).status_code
+        == 404
+    )
+
+
 def test_shots_and_sites(client):
     p = _project(client, "Shots and sites", shots=3)
     _site(client, p["slug"], "Playa", "1.2")

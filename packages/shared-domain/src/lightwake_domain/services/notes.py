@@ -281,7 +281,13 @@ async def update_note(
         site if site_id is not _UNSET else None,
         asset if photo_asset_id is not _UNSET else None,
     )
-    node.content = _content(new_text, shot, site, asset)  # a new value: JSONB change tracking
+    # keep any other key a note carries (written by the web, the MCP or a proposal): only ours change
+    merged = {
+        k: v
+        for k, v in (node.content if isinstance(node.content, dict) else {}).items()
+        if k not in ("text", "shot", "site", "asset")
+    }
+    node.content = {**merged, **_content(new_text, shot, site, asset)}  # new value: JSONB tracking
     await session.flush()
     record(session, actor, "canvas.note_updated", project.slug, node=node_id)
     await live.emit(session, project.id, live.CANVAS, [node.id], actor)

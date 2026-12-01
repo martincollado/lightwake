@@ -31,6 +31,7 @@ LIMITS: dict[str, tuple[int, float]] = {
     "mobile_read": (120, 60.0),
     "mobile_write": (60, 60.0),
     "mobile_photo": (30, 60.0),
+    "mobile_image": (600, 60.0),  # a list of shots loads one image each, like the share page
 }
 
 _window = SlidingWindow(LIMITS)

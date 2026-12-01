@@ -107,13 +107,14 @@ async def mobile_actor(request: Request) -> Actor:
     actor = await _token_actor(request, token, mobile_only=True)
     route = request.scope.get("route")
     path = getattr(route, "path", "")
-    bucket = (
-        "mobile_photo"
-        if request.method == "POST" and path.endswith("/photos")
-        else "mobile_read"
-        if request.method == "GET"
-        else "mobile_write"
-    )
+    if request.method == "POST" and path.endswith("/photos"):
+        bucket = "mobile_photo"
+    elif request.method == "GET" and "/images/" in path:
+        bucket = "mobile_image"
+    elif request.method == "GET":
+        bucket = "mobile_read"
+    else:
+        bucket = "mobile_write"
     ratelimit.hit(bucket, f"{actor.workspace_id}:{actor.user_id}")
     return actor
 
