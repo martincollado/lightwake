@@ -279,6 +279,73 @@ describe("on a tablet (coarse pointer)", () => {
   });
 });
 
+describe("on a phone (narrow, coarse pointer)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const stubPhone = (narrow: boolean, coarse = true) =>
+    vi.stubGlobal(
+      "matchMedia",
+      (query: string) =>
+        ({
+          matches: query.includes("coarse") ? coarse : query.includes("max-width") ? narrow : false,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+
+  it("takes the whole screen: close, title and Export on top, the bar below, no Done in the bar", () => {
+    stubPhone(true);
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    const page = screen.getByTestId("sketch-phone");
+    expect(page.className).toContain("inset-0");
+    const bar = within(page).getByRole("toolbar", { name: "Drawing tools" });
+    expect(within(bar).queryByRole("button", { name: "Done" })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: "Export" })).toBeNull();
+    expect(within(page).getByRole("button", { name: "Done" })).toBeInTheDocument();
+    expect(within(page).getByRole("button", { name: /Export/ })).toBeInTheDocument();
+    expect(within(page).getByTestId("sketch-surface")).toBeInTheDocument();
+  });
+
+  it("opens Export as a bottom sheet", () => {
+    stubPhone(true);
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    fireEvent.click(
+      within(screen.getByTestId("sketch-phone")).getByRole("button", { name: /Export/ }),
+    );
+    expect(screen.getByRole("menu", { name: "Export sketch" }).className).toContain("rounded-t");
+  });
+
+  it("a narrow window with a mouse keeps the editor inside the node", () => {
+    stubPhone(true, false);
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    expect(screen.queryByTestId("sketch-phone")).toBeNull();
+    expect(screen.getByTestId("sketch-node")).toContainElement(
+      screen.getByTestId("sketch-surface"),
+    );
+  });
+
+  it("draws with a finger and ignores a second finger landing mid-stroke", () => {
+    stubPhone(true);
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    fireEvent.pointerDown(surface(), ptr("touch", 100, 100, { pointerId: 1 }));
+    fireEvent.pointerMove(surface(), ptr("touch", 200, 150, { pointerId: 1 }));
+    fireEvent.pointerDown(surface(), ptr("touch", 600, 600, { pointerId: 2 }));
+    fireEvent.pointerMove(surface(), ptr("touch", 620, 640, { pointerId: 2 }));
+    fireEvent.pointerUp(surface(), ptr("touch", 620, 640, { pointerId: 2, buttons: 0 }));
+    fireEvent.pointerMove(surface(), ptr("touch", 300, 200, { pointerId: 1 }));
+    fireEvent.pointerUp(surface(), ptr("touch", 300, 200, { pointerId: 1, buttons: 0 }));
+    expect(livePaths()).toHaveLength(2); // the first stroke survived, the second finger drew nothing
+  });
+
+  it("the surface takes no scroll or zoom, and the Draw button is on the card without selecting", () => {
+    stubPhone(true);
+    const onEdit = vi.fn();
+    render(<Harness save={vi.fn()} onEdit={onEdit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Draw" }));
+    expect(onEdit).toHaveBeenCalledWith("s1");
+    expect(screen.getByTestId("sketch-phone").style.touchAction).toBe("none");
+  });
+});
+
 describe("a very long stroke", () => {
   it("goes on in a new stroke at the point cap instead of stopping under the pen", async () => {
     const save = vi.fn().mockResolvedValue(undefined);

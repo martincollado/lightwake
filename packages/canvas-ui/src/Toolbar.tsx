@@ -26,7 +26,7 @@ export interface ToolbarProps {
   minimap: boolean;
   onTool: (tool: Tool) => void;
   onAddNote: () => void;
-  /** Draws a new sketch node; absent where drawing is not offered (phones, no save in the host). */
+  /** Draws a new sketch node; absent where drawing is not offered (no save in the host). */
   onAddSketch?: () => void;
   /** A sketch is being drawn on. */
   sketching?: boolean;

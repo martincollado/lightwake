@@ -57,8 +57,9 @@ After every write the canvas re-fetches with `getCanvas`, so the server stays th
   implementing `CanvasApi.saveSketch` (PUT of the whole drawing). Tablet first: pointer events with
   pressure, coalesced and predicted samples, the live stroke on its own path per animation frame,
   save debounced after the stroke ends and flushed on Done, Esc and unmount. With a pen around,
-  touch pans and zooms the canvas instead of drawing (palm rejection). Under 768 px sketches are
-  only shown. Esc leaves the editor and nothing else.
+  touch pans and zooms the canvas instead of drawing (palm rejection). On a phone (under 768 px with a
+  finger) the editor takes the whole screen (Pen M99a-c): header with close, title and Export (a bottom
+  sheet), the page, and a two-row bottom bar; a second finger is ignored while a stroke is drawn. Esc leaves the editor and nothing else.
 - **Ghost nodes**: `proposal != null` → dashed accent border, accent-soft fill, PROPOSAL label;
   not draggable/connectable/deletable until accepted.
 - **Edges** (DESIGN.md §6 "Aristas del lienzo"): custom `ShotEdge` (`edgeTypes.rj`), smooth bezier

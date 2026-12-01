@@ -67,7 +67,6 @@ import { ProposalPanel } from "./ProposalPanel";
 import { type Box, spotBeside, spotNear } from "./placement";
 import { REALITY_COLOR } from "./RealityBadge";
 import { emptySketch, type SketchContent } from "./sketch/model";
-import { useCanDrawWidth } from "./sketch/pen";
 import { Toolbar } from "./Toolbar";
 import type {
   CanvasNode,
@@ -704,9 +703,8 @@ function Inner(props: ProjectCanvasProps) {
   })();
 
   const compact = zoom < COMPACT_ZOOM;
-  // Sketches: drawn on tablets and desktops, only looked at on phones (the mobile web stays simple).
-  const wideEnough = useCanDrawWidth();
-  const canDrawSketch = !!api.saveSketch && wideEnough;
+  // Sketches are drawn wherever the host can save them: desktops, tablets and phones.
+  const canDrawSketch = !!api.saveSketch;
   const [editingSketch, setEditingSketch] = useState<string | null>(null);
   const editingSketchRef = useRef<string | null>(null);
   editingSketchRef.current = editingSketch;
