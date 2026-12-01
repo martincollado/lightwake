@@ -641,6 +641,9 @@ function TextField({
         onChange={(e) => onChange(e.target.value)}
         onBlur={onCommit}
         onKeyDown={(e) => {
+          // typing belongs to the box: the board's shortcuts (a, c, Delete...) never see it. Esc is
+          // handled by the editor's own capture listener.
+          if (e.key !== "Escape") e.stopPropagation();
           if (e.key === "Enter") {
             e.preventDefault();
             onCommit();
@@ -816,7 +819,14 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
   useEffect(() => {
     const el = svgRef.current;
     if (!el) return;
-    const stop = (e: Event) => e.stopPropagation();
+    // With the text tool the press must not move focus either: the board's node is focusable, and a
+    // default mousedown would hand it the focus right after the text box took it (blur = commit of an
+    // empty box = no box at all). React's own onMouseDown never runs here (this stops the event
+    // before the root), so the default is prevented in this listener.
+    const stop = (e: Event) => {
+      e.stopPropagation();
+      if (toolRef.current === "text") e.preventDefault();
+    };
     const onTouch = (e: Event) => {
       if (!penSeen() || live.current) e.stopPropagation();
     };
@@ -1062,7 +1072,6 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
         onPointerMove={onPointerMove}
         onPointerUp={(e) => finish(e, false)}
         onPointerCancel={(e) => finish(e, true)}
-        onMouseDown={tool === "text" ? (e) => e.preventDefault() : undefined}
         onContextMenu={(e) => e.preventDefault()}
         onDragStart={(e) => e.preventDefault()}
         style={
