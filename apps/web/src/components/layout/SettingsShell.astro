@@ -23,10 +23,20 @@ interface Props {
   title: string;
   /** Hide this content on a phone: the index list shows instead (the bare URL of the area). */
   phoneIndex?: boolean;
+  /** The content takes the height left, so a page can pin a block to the bottom (E97b). */
+  stretch?: boolean;
   /** Reserve the side column (the page fills the `aside` slot). Default: only if the slot is non-empty. */
   aside?: boolean;
 }
-const { area: areaId, current, description, title, phoneIndex = false, aside } = Astro.props;
+const {
+  area: areaId,
+  current,
+  description,
+  title,
+  phoneIndex = false,
+  stretch = false,
+  aside,
+} = Astro.props;
 const { t } = Astro.locals;
 const area = settingsArea(areaId, t);
 const hasAside = aside ?? Astro.slots.has('aside');
@@ -64,7 +74,13 @@ const hasAside = aside ?? Astro.slots.has('aside');
     </ul>
   </nav>
 
-  <div class:list={['mt-4 @xl:mt-5', phoneIndex && 'hidden @xl:block']}>
+  <div
+    class:list={[
+      'mt-4 @xl:mt-5',
+      stretch && 'flex-1 flex-col',
+      phoneIndex ? ['hidden', stretch ? '@xl:flex' : '@xl:block'] : stretch && 'flex',
+    ]}
+  >
     <a
       href={area.home}
       class="text-fg hover:text-fg-muted focus-visible:ring-accent -ml-1 mb-3 inline-flex items-center gap-1.5 rounded-md p-1 text-sm outline-none focus-visible:ring-2 @xl:hidden"
@@ -77,11 +93,12 @@ const hasAside = aside ?? Astro.slots.has('aside');
     {description && <p class="text-fg-muted mb-4 max-w-4xl text-sm">{description}</p>}
     <div
       class:list={[
-        'grid grid-cols-[minmax(0,1fr)] items-start gap-5',
+        'grid grid-cols-[minmax(0,1fr)] gap-5',
+        stretch ? 'flex-1 grid-rows-[minmax(0,1fr)] items-stretch' : 'items-start',
         hasAside && '@3xl:grid-cols-[minmax(0,1fr)_17.6rem]',
       ]}
     >
-      <div class="min-w-0"><slot /></div>
+      <div class:list={['min-w-0', stretch && 'flex flex-col']}><slot /></div>
       {hasAside && <aside class="flex min-w-0 flex-col gap-4"><slot name="aside" /></aside>}
     </div>
   </div>

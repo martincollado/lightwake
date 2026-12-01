@@ -16,8 +16,8 @@ export const accountEs = {
     body: 'Tu nombre y tu correo vienen de tu cuenta de Google. Aquí no se editan.',
     name: 'Nombre',
     email: 'Correo',
-    photo: 'Foto',
-    noPhoto: 'Sin foto: se muestran tus iniciales.',
+    roleInWorkspace: '{role} del espacio {workspace}',
+    fromGoogle: 'Vienen de tu cuenta de Google',
   },
   preferences: {
     title: 'Preferencias',

@@ -1,4 +1,5 @@
 ---
+import { Info, Lock } from 'lucide-react';
 import DeleteAccount from '../../components/islands/DeleteAccount';
 import SettingsHub from '../../components/layout/SettingsHub.astro';
 import SettingsShell from '../../components/layout/SettingsShell.astro';
@@ -7,9 +8,9 @@ import SettingsShell from '../../components/layout/SettingsShell.astro';
 // only) and deleting the account. On a phone the bare /cuenta is the index
 // list (SettingsHub); the profile itself is `?s=perfil`, as Ajustes does for its first section.
 import UserAvatar from '../../components/layout/UserAvatar';
-import { Panel } from '../../components/settings/Panel';
 import App from '../../layouts/App.astro';
 import { contactEmail } from '../../lib/config.ts';
+import { fmt } from '../../lib/i18n/index.ts';
 import { load } from '../../lib/server-api.ts';
 import { accountHubLines } from '../../lib/settingsHub.ts';
 import { toSessionUser } from '../../lib/user.ts';
@@ -17,6 +18,11 @@ import { toSessionUser } from '../../lib/user.ts';
 const { t, locale, themePref, api, user } = Astro.locals;
 const a = t.account;
 const person = user ? toSessionUser(user) : null;
+// «Propietario del espacio X»: unknown while the API is down, and then the line is left out.
+const { me } = Astro.locals;
+const roleLine = me
+  ? fmt(a.profile.roleInWorkspace, { role: t.enums.role[me.role], workspace: me.workspace.name })
+  : null;
 const bare = Astro.url.searchParams.get('s') === null;
 
 // The phone index also summarises the MCP tokens, so only the bare URL asks for them.
@@ -40,40 +46,56 @@ const contact = contactEmail();
 
 <App title={a.title} account project={null} crumbs={[{ label: a.breadcrumb, href: '/cuenta' }, { label: a.profile.title }]}>
   {hub && <SettingsHub area="account" lines={hub} />}
-  <SettingsShell area="account" current="profile" title={a.profile.title} description={a.profile.body} phoneIndex={bare}>
-    <Panel title={a.profile.title}>
+  <SettingsShell area="account" current="profile" title={a.profile.title} description={a.profile.body} phoneIndex={bare} stretch>
+    {/* E97b: one card across the page with who you are, read only. */}
+    <section aria-label={a.profile.title} class="bg-surface border-border @container flex flex-col gap-5 rounded-[var(--radius)] border p-6">
       {
         person ? (
-          <div class="flex flex-col gap-5">
-            <div class="flex items-center gap-4">
+          <>
+            <div class="flex items-center gap-5">
               <UserAvatar client:load user={person} size="lg" />
-              <p class="text-fg-muted text-[0.8125rem]">{person.image ? a.profile.photo : a.profile.noPhoto}</p>
+              <div class="flex min-w-0 flex-col gap-1">
+                <p class="font-display text-xl font-semibold break-words">{person.name}</p>
+                {roleLine && <p class="text-fg-muted text-[0.8125rem] break-words">{roleLine}</p>}
+              </div>
             </div>
-            <dl class="grid gap-4 text-sm">
-              <div>
-                <dt class="label-mono pb-1">{a.profile.name}</dt>
-                <dd class="break-words">{person.name}</dd>
-              </div>
-              <div>
-                <dt class="label-mono pb-1">{a.profile.email}</dt>
-                <dd class="break-all">{person.email}</dd>
-              </div>
+            <dl class="grid gap-5 @lg:grid-cols-2">
+              {
+                [
+                  { label: a.profile.name, value: person.name },
+                  { label: a.profile.email, value: person.email },
+                ].map((field) => (
+                  <div class="flex min-w-0 flex-col gap-2">
+                    <dt class="text-fg-muted text-[0.8125rem] font-medium">{field.label}</dt>
+                    <dd class="bg-surface-2 border-border flex min-h-10 items-center gap-2 rounded-[var(--radius-sm)] border px-3 py-2 text-sm">
+                      <span class="min-w-0 flex-1 break-all">{field.value}</span>
+                      <Lock className="text-fg-muted size-3.5 shrink-0" aria-hidden="true" />
+                    </dd>
+                  </div>
+                ))
+              }
             </dl>
-          </div>
+            <p class="text-fg-muted flex items-center gap-2 text-[0.8125rem]">
+              <Info className="size-3.5 shrink-0" aria-hidden="true" />
+              {a.profile.fromGoogle}
+            </p>
+          </>
         ) : (
           <p class="text-fg-muted text-sm">{t.states.unavailableBody}</p>
         )
       }
-    </Panel>
-    {/* E97b: a quiet block under the profile, set apart by one rule. */}
-    <section aria-labelledby="delete-account-title" class="border-border mt-10 flex flex-col items-start gap-2 border-t pt-5">
-      <h3 id="delete-account-title" class="text-sm font-semibold">{t.accountDeletion.title}</h3>
-      <p class="text-fg-muted text-[0.8125rem]">{t.accountDeletion.body}</p>
-      <DeleteAccount
-        client:only="react"
-        contact={contact}
-        copy={{ accountDeletion: t.accountDeletion, common: t.common, errors: t.errors }}
-      />
     </section>
+    {/* E97b: the quiet block at the very bottom, set apart by one rule. */}
+    <div class="mt-auto pt-10">
+      <section aria-labelledby="delete-account-title" class="border-border flex flex-col items-start gap-2 border-t pt-5">
+        <h3 id="delete-account-title" class="text-sm font-semibold">{t.accountDeletion.title}</h3>
+        <p class="text-fg-muted text-[0.8125rem]">{t.accountDeletion.body}</p>
+        <DeleteAccount
+          client:only="react"
+          contact={contact}
+          copy={{ accountDeletion: t.accountDeletion, common: t.common, errors: t.errors }}
+        />
+      </section>
+    </div>
   </SettingsShell>
 </App>

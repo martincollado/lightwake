@@ -15,8 +15,8 @@ export const accountEn: typeof accountEs = {
     body: 'Your name and email come from your Google account. They are not edited here.',
     name: 'Name',
     email: 'Email',
-    photo: 'Photo',
-    noPhoto: 'No photo: your initials are shown.',
+    roleInWorkspace: '{role} of the workspace {workspace}',
+    fromGoogle: 'They come from your Google account',
   },
   preferences: {
     title: 'Preferences',

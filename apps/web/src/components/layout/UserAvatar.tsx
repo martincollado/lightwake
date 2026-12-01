@@ -18,8 +18,10 @@ export default function UserAvatar({
     <span
       aria-hidden="true"
       className={cn(
-        'bg-surface-2 text-fg-muted label-mono flex aspect-square shrink-0 items-center justify-center overflow-hidden font-medium',
-        size === 'lg' ? 'size-[4.5rem] rounded-full text-xl' : 'size-8 rounded-md text-xs',
+        'bg-surface-2 flex aspect-square shrink-0 items-center justify-center overflow-hidden',
+        size === 'lg'
+          ? 'border-border text-fg font-display size-[4.5rem] rounded-full border text-[1.625rem] font-semibold'
+          : 'text-fg-muted label-mono size-8 rounded-md text-xs font-medium',
       )}
     >
       {user.image && !broken ? (
