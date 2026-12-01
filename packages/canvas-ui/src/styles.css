@@ -124,14 +124,20 @@
   box-shadow: var(--rj-peer-rings);
 }
 
-/* Hand-drawn sketch (DESIGN.md, "Colores fijos del boceto"): the paper and its four inks are the
-   light-theme values of the tokens surface-2, fg, destructive, info and warn, fixed in both themes
-   because a drawing is read on paper, not on the board. */
+/* Hand-drawn sketch (DESIGN.md, "Colores fijos del boceto"): four papers and five inks, fixed in
+   both themes because a drawing is read on paper, not on the board. The sketch stores token names;
+   sketch/model.ts (INK_HEX, PAPER_HEX) repeats these values for the exports, and a test compares them.
+   --sketch-ink-warn (amber) is no longer offered: it only keeps old strokes as they were drawn. */
 :root {
-  --sketch-paper: #f5f5f5;
-  --sketch-ink-fg: #0a0a0a;
-  --sketch-ink-destructive: #dd0000;
-  --sketch-ink-info: #186bc5;
+  --sketch-paper-paper: #f4f4f2;
+  --sketch-paper-ivory: #f1ebdd;
+  --sketch-paper-blue: #e4edf4;
+  --sketch-paper-grey: #e1e3e5;
+  --sketch-ink-fg: #1f2328;
+  --sketch-ink-destructive: #c2413a;
+  --sketch-ink-info: #2e7db5;
+  --sketch-ink-ok: #2e8556;
+  --sketch-ink-violet: #7a4fb5;
   --sketch-ink-warn: #874f00;
 }
 /* The drawing surface: nothing of iPadOS/Safari may take the stroke (scroll, zoom, selection,

@@ -47,8 +47,9 @@ from lightwake_domain.services.common import audit
 _BOOTSTRAP_LOCK = "lightwake:instance-bootstrap"
 
 
-async def _bootstrap_lock(session: AsyncSession) -> None:
-    """Serialises first-user and first-workspace decisions across concurrent transactions.
+async def lock_memberships(session: AsyncSession) -> None:
+    """Serialises first-user and first-workspace decisions across concurrent transactions, and
+    the ones about who is left in a workspace (demoting an owner, deleting an account).
 
     Transaction-scoped: released at commit/rollback, so the caller's transaction must commit the
     workspace and member it creates before the next waiter counts (the default in owner_scope).
@@ -71,7 +72,7 @@ async def instance_workspace(session: AsyncSession, name: str = "Workspace") -> 
     """
     ws = await _first_workspace(session)
     if ws is None:
-        await _bootstrap_lock(session)
+        await lock_memberships(session)
         ws = await _first_workspace(session)
         if ws is None:
             ws = await get_extensions().provisioning.create_workspace(session, None, name)
@@ -105,7 +106,7 @@ async def require_editor_seat(
     limit = await get_extensions().entitlements.editor_seat_limit(workspace_id)
     if limit is None:
         return
-    await _bootstrap_lock(session)
+    await lock_memberships(session)
     used = (
         await session.execute(
             select(func.count()).where(
@@ -299,7 +300,7 @@ async def _join(
     owner_email: str | None,
 ) -> Actor:
     """Adds the person to `ws` under the entry rules (first owner, invitation, allowed domain)."""
-    await _bootstrap_lock(session)
+    await lock_memberships(session)
     # another transaction may have created this member while we waited for the lock
     member = (
         await session.execute(
@@ -573,6 +574,12 @@ async def list_members(session: AsyncSession, actor: Actor) -> list[Member]:
 
 async def set_role(session: AsyncSession, actor: Actor, member_id: uuid.UUID, role: Role) -> Member:
     actor.admin()
+    # taken before reading: a co-owner deleting their account must not leave nobody in charge
+    await lock_memberships(session)
+    me = await _membership(session, actor.workspace_id, actor.user_id)
+    if me is None or me.role != Role.OWNER:
+        # the actor may be a cached (up to 15 s old) role: the row, read under the lock, decides
+        raise ForbiddenError("only an owner can change roles")
     member = await session.get(Member, member_id)
     if member is None or member.workspace_id != actor.workspace_id:
         raise NotFoundError("member not found")
@@ -738,7 +745,7 @@ async def create_workspace(
         raise ForbiddenError("not a member of this workspace")
     if me.role != Role.OWNER:  # the actor may be a cached (up to 15 s old) role: the row decides
         raise ForbiddenError("only an owner can create a workspace")
-    await _bootstrap_lock(session)
+    await lock_memberships(session)
     # the role the edition sees is the row's, not the (possibly cached) actor's
     creator = Actor(
         workspace_id=me.workspace_id, user_id=me.user_id, role=Role(me.role), via=actor.via

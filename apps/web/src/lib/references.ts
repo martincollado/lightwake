@@ -2,6 +2,13 @@
 // ADR-026 · Visual reference search: API types, a thin client over `api.raw`, and the pure helpers
 // the page uses (query from a shot, merged counts, which providers can be chosen).
 import type { Api } from './api.ts';
+import {
+  AUTHOR_PREFIX,
+  COLLECTION_PREFIX,
+  INSTAGRAM_TAG,
+  type InstagramInfo,
+  instagramOf,
+} from './instagram.ts';
 
 export type ProviderId = 'library' | 'wikimedia' | 'pexels' | 'unsplash';
 export const PROVIDER_IDS: ProviderId[] = ['library', 'wikimedia', 'pexels', 'unsplash'];
@@ -78,7 +85,12 @@ export interface LibraryReference {
   note: string | null;
   /** The licence name of the image, when the reference was saved from a search. */
   license?: string | null;
+  /** Set for an Instagram link: its post, author and collections. */
+  instagram?: InstagramInfo | null;
 }
+
+/** A library reference came from a search provider, from an Instagram link, or was uploaded. */
+export type LibrarySource = ProviderId | 'instagram';
 
 export interface SearchQuery {
   q: string;
@@ -109,6 +121,19 @@ export function referencesClient(api: Api) {
       if (query.color) params.set('color', query.color);
       return json<SearchPage>(`/v1/references/search?${params.toString()}`);
     },
+    /** Keeps an Instagram link (no contact with Instagram): the author is the one the person typed. */
+    saveInstagram: (body: {
+      url: string;
+      author?: string;
+      notes?: string;
+      project?: string;
+      shot?: string;
+      tags?: string[];
+    }) =>
+      json<{ reference: LibraryReference; created: boolean; has_screenshot: boolean }>(
+        '/v1/references/instagram',
+        { method: 'POST', body: JSON.stringify(body) },
+      ),
     save: (body: {
       provider: ProviderId;
       id: string;
@@ -257,7 +282,13 @@ function tagValue(tags: string[], prefix: string): string[] {
 
 /** True for the tags that carry structure (project, shot, provider) and not a person's words. */
 export function isSystemTag(tag: string): boolean {
-  return /^(project|shot):/.test(tag) || PROVIDER_IDS.includes(tag as ProviderId);
+  return (
+    /^(project|shot):/.test(tag) ||
+    tag === INSTAGRAM_TAG ||
+    tag.startsWith(AUTHOR_PREFIX) ||
+    tag.startsWith(COLLECTION_PREFIX) ||
+    PROVIDER_IDS.includes(tag as ProviderId)
+  );
 }
 
 /** The tags worth a chip: everything but `project:`, `shot:` and the provider names. */
@@ -336,7 +367,10 @@ export function sourceHost(source: string | null): string | null {
 }
 
 /** Where a library reference came from: its provider tag, else its source page, else the library. */
-export function sourceOf(ref: Pick<LibraryReference, 'tags' | 'source'>): ProviderId {
+export function sourceOf(
+  ref: Pick<LibraryReference, 'tags' | 'source' | 'instagram'>,
+): LibrarySource {
+  if (instagramOf(ref)) return 'instagram';
   const tagged = ref.tags.find((t) => t !== 'library' && PROVIDER_IDS.includes(t as ProviderId));
   if (tagged) return tagged as ProviderId;
   const host = sourceHost(ref.source);
@@ -347,7 +381,7 @@ export function sourceOf(ref: Pick<LibraryReference, 'tags' | 'source'>): Provid
 export type LibrarySort = 'recent' | 'oldest' | 'title';
 export interface LibraryFilter {
   text: string;
-  source: ProviderId | '';
+  source: LibrarySource | '';
   /** Project slug. */
   project: string;
   shot: string;
@@ -384,6 +418,7 @@ export function filterLibrary(
       r.title,
       r.note ?? '',
       sourceHost(r.source) ?? '',
+      instagramOf(r)?.author ?? '',
       projectOf(r.tags, projects)?.title ?? '',
       ...userTags(r.tags),
     ];
