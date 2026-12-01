@@ -20,8 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ConflictError, ForbiddenError, ValidationError
-from lightwake_domain.persistence.models import AuthUser, Invitation, Member, ScimToken, ScimUser
-from lightwake_domain.services import access, workspaces
+from lightwake_domain.persistence.models import Invitation, Member, ScimToken, ScimUser
+from lightwake_domain.services import workspaces
 from lightwake_domain.services.common import audit
 from lightwake_ee.scim import tokens
 from lightwake_ee.scim.errors import ScimError
@@ -146,28 +146,9 @@ async def _grant(session: AsyncSession, actor: Actor, row: ScimUser) -> None:
     ws = actor.workspace_id
     if await _member(session, ws, row.user_name) is not None:
         return  # already in (adopted): their role is theirs, SCIM does not touch it here
+    # Never joins anybody without their consent, even someone with a verified login on another
+    # workspace: everyone gets the invitation (the person accepts it, as in the app).
     role = Role(row.role)
-    login = (
-        await session.execute(select(AuthUser).where(func.lower(AuthUser.email) == row.user_name))
-    ).scalar_one_or_none()
-    if login is not None and login.emailVerified:
-        # the person already has a verified Lightwake login (they belong to another workspace of
-        # this instance): the IdP is the authority for this workspace, so they join directly. An
-        # address nobody verified gets the invitation instead, as `resolve_member` would demand
-        if role in workspaces.SEAT_ROLES:
-            await workspaces.require_editor_seat(session, ws)
-        member = Member(
-            workspace_id=ws,
-            user_id=login.id,
-            email=row.user_name,
-            name=row.display_name or login.name,
-            role=role,
-        )
-        session.add(member)
-        await session.flush()
-        audit(session, actor, "member.joined", row.user_name, role=role, via_scim="true")
-        await access.access_changed(session, ws, member.id, None)
-        return
     if await _open_invitations(session, ws, row.user_name):
         return
     inv, token = await workspaces.invite(session, actor, row.user_name, role)
@@ -269,9 +250,13 @@ async def update(
             or " ".join(p for p in (row.given_name, row.family_name) if p)
             or member.name
         )
-    if role is not None and role.value != row.role:
+    if (
+        role is not None
+        and role.value != row.role
+        and not (member is not None and member.role == Role.OWNER)  # SCIM never touches an owner
+    ):
         row.role = role.value
-        if member is not None and member.role != Role.OWNER and member.role != role:
+        if member is not None and member.role != role:
             try:
                 await workspaces.set_role(session, actor, member.id, role)
             except ConflictError as exc:

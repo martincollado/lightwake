@@ -213,7 +213,7 @@ async def test_create_without_login_sends_an_invitation(world: ScimWorld, auth) 
     assert got.status_code == 200 and got.json()["id"] == body["id"]
 
 
-async def test_create_for_a_person_who_already_has_a_login_joins_them(
+async def test_a_person_with_a_verified_login_still_gets_an_invitation(
     world: ScimWorld, auth
 ) -> None:
     from lightwake_domain.persistence.models import AuthUser
@@ -224,9 +224,12 @@ async def test_create_for_a_person_who_already_has_a_login_joins_them(
         f"{BASE}/Users", json=_user("bea@example.org", roles=[{"value": "client"}]), headers=auth
     )
     assert r.status_code == 201
-    member = await _member(world, "bea@example.org")
-    assert member is not None and member.role == "client" and member.user_id == "u-bea"
-    assert "member.joined" in await _actions(world)
+    assert await _member(world, "bea@example.org") is None  # no joining without consent
+    async with workspace_scope(world.app_factory, world.workspace_id) as s:
+        inv = (
+            await s.execute(select(Invitation).where(Invitation.email == "bea@example.org"))
+        ).scalar_one()
+    assert inv.role == "client"
 
 
 async def test_create_adopts_an_existing_member_and_keeps_their_role(
@@ -380,7 +383,15 @@ async def test_patch_active_false_removes_the_member_and_keeps_the_id(
         headers=auth,
     )
     assert r.json()["active"] is True and r.json()["id"] == made["id"]
-    assert await _member(world, "dina@example.org") is not None
+    assert await _member(world, "dina@example.org") is None  # back by invitation, with consent
+    async with workspace_scope(world.app_factory, world.workspace_id) as s:
+        assert (
+            await s.execute(
+                select(func.count())
+                .select_from(Invitation)
+                .where(Invitation.email == "dina@example.org")
+            )
+        ).scalar_one() == 1
 
 
 async def test_deprovisioning_revokes_a_pending_invitation(world: ScimWorld, auth) -> None:
@@ -714,3 +725,36 @@ async def test_two_concurrent_creates_of_one_user_are_409_not_500(world: ScimWor
         ]
     )
     assert sorted(r.status_code for r in results) == [201, 409]
+
+
+async def test_put_without_active_keeps_the_current_value(world: ScimWorld, auth) -> None:
+    made = (
+        await world.client.post(
+            f"{BASE}/Users", json=_user("keep@example.org", active=False), headers=auth
+        )
+    ).json()
+    r = await world.client.put(
+        f"{BASE}/Users/{made['id']}", json=_user("keep@example.org"), headers=auth
+    )
+    assert r.status_code == 200 and r.json()["active"] is False
+
+
+async def test_an_owner_role_is_not_overwritten_by_scim(world: ScimWorld, auth) -> None:
+    await add_member(world.owner_engine, world.workspace_id, "olga", Role.OWNER)
+    made = (
+        await world.client.post(f"{BASE}/Users", json=_user("olga@example.org"), headers=auth)
+    ).json()
+    r = await world.client.patch(
+        f"{BASE}/Users/{made['id']}",
+        json={
+            "schemas": [PATCH],
+            "Operations": [{"op": "replace", "path": "roles", "value": [{"value": "viewer"}]}],
+        },
+        headers=auth,
+    )
+    assert r.status_code == 200 and r.json()["roles"][0]["value"] == "owner"
+    async with workspace_scope(world.app_factory, world.workspace_id) as s:
+        stored = (
+            await s.execute(select(ScimUser.role).where(ScimUser.user_name == "olga@example.org"))
+        ).scalar_one()
+    assert stored == "viewer"  # the creation default; the ignored change was not written

@@ -13,6 +13,7 @@ import secrets
 import uuid
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.auth import Actor
@@ -68,19 +69,26 @@ async def create(
     ).scalar_one()
     if active >= MAX_ACTIVE:
         raise ValidationError(f"at most {MAX_ACTIVE} active SCIM tokens", limit=MAX_ACTIVE)
-    prefix = secrets.token_hex(4)
-    token = f"{TOKEN_PREFIX}{prefix}_{secrets.token_urlsafe(32)}"
-    salt = secrets.token_hex(16)
-    row = ScimToken(
-        workspace_id=actor.workspace_id,
-        name=name,
-        prefix=f"{TOKEN_PREFIX}{prefix}",
-        salt=salt,
-        token_hash=_digest(salt, token),
-        default_role=role.value,
-    )
-    session.add(row)
-    await session.flush()
+    for attempt in (1, 2):  # a public prefix is 32 random bits: retry once on a collision
+        prefix = secrets.token_hex(4)
+        token = f"{TOKEN_PREFIX}{prefix}_{secrets.token_urlsafe(32)}"
+        salt = secrets.token_hex(16)
+        row = ScimToken(
+            workspace_id=actor.workspace_id,
+            name=name,
+            prefix=f"{TOKEN_PREFIX}{prefix}",
+            salt=salt,
+            token_hash=_digest(salt, token),
+            default_role=role.value,
+        )
+        try:
+            async with session.begin_nested():
+                session.add(row)
+                await session.flush()
+            break
+        except IntegrityError:
+            if attempt == 2:
+                raise
     audit(session, actor, "scim_token.created", row.prefix, name=name)
     return row, token
 

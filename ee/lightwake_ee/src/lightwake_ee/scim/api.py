@@ -24,6 +24,7 @@ from lightwake_domain.errors import (
     ConflictError,
     DomainError,
     EntitlementDeniedError,
+    ForbiddenError,
     NotFoundError,
     ValidationError,
 )
@@ -44,7 +45,13 @@ SCHEMA_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:Schema"
 ENV_BASE_URL = "LIGHTWAKE_SCIM_BASE_URL"
 SCIM_PATH = "/v1/scim/v2"
 
-_STATUS = {NotFoundError: 404, ConflictError: 409, ValidationError: 400}
+_STATUS = {
+    NotFoundError: 404,
+    ForbiddenError: 403,
+    EntitlementDeniedError: 402,
+    ConflictError: 409,
+    ValidationError: 400,
+}
 
 
 class _ScimRoute(APIRoute):
@@ -227,7 +234,7 @@ def _from_put(body: dict[str, Any]) -> _Change:
     for key in ("userName", "externalId", "displayName", "name", "roles"):
         if key in body:
             change.set(key, body[key])
-    change.active = _bool(body["active"]) if "active" in body else True
+    change.active = _bool(body["active"]) if "active" in body else None  # absent: keep it
     if change.values.get("userName") is None:
         raise ScimError(400, "userName is required", "invalidValue")
     return change
