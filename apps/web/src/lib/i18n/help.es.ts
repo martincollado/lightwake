@@ -24,7 +24,7 @@ export const helpEs = {
   },
   search: {
     label: 'Buscar en la ayuda',
-    placeholder: 'Busca en la ayuda: boceto, captura, tope…',
+    placeholder: 'Busca en la ayuda: boceto, captura, límite de gasto…',
     shortcutHint: 'Pulsa / para buscar',
     clear: 'Borrar la búsqueda',
     results: { one: '{n} resultado para «{query}»', other: '{n} resultados para «{query}»' },
