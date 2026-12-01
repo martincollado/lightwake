@@ -154,6 +154,30 @@ test('toProposal keeps changes, marks paid ones and titles them', () => {
   assert.equal(proposal.changes[1]?.cost, 0.5);
 });
 
+test('a note linked or given a photo by the mobile app still shows its text', () => {
+  const view = toCanvasView({
+    canvas: { id: 'c1', name: 'Ideas', viewport: null },
+    nodes: [
+      {
+        id: 'n9',
+        kind: 'note',
+        x: 0,
+        y: 0,
+        content: { text: 'Hard light at noon', shot: 'abc', site: 'def', asset: 'ghi' },
+      },
+    ],
+    edges: [],
+  });
+  assert.equal(view.nodes[0]?.content, 'Hard light at noon');
+  const photoOnly = toCanvasView({
+    canvas: { id: 'c1', name: 'Ideas', viewport: null },
+    nodes: [{ id: 'n8', kind: 'note', x: 0, y: 0, content: { text: '', asset: 'ghi' } }],
+    edges: [],
+  });
+  // kept as an object, so the card can say it is a photo instead of showing nothing
+  assert.deepEqual(photoOnly.nodes[0]?.content, { text: '', asset: 'ghi' });
+});
+
 test('toNodeIn wraps free text as {text} and drops empty text', () => {
   const base = { kind: 'note', x: 1, y: 2, width: 220, height: 120, data: null } as const;
   assert.deepEqual(toNodeIn({ ...base, content: 'hi' }).content, { text: 'hi' });

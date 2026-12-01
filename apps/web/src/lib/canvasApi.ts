@@ -88,6 +88,11 @@ function readContent(kind: string, content: unknown, data: NodeData): NodeConten
   if (isObj(content)) {
     const keys = Object.keys(content);
     if (keys.length === 1 && typeof content.text === 'string') return content.text;
+    // A note the mobile app linked to a shot or a site, or gave a photo (ADR-049), keeps those ids
+    // next to its text: the canvas shows the text, as for any note.
+    // (a photo-only note keeps its object so the card can say it is a photo)
+    if (kind === 'note' && typeof content.text === 'string' && (content.text || !content.asset))
+      return content.text;
     return content;
   }
   if (typeof content === 'string') return content;

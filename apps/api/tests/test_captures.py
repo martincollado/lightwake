@@ -597,7 +597,10 @@ def test_a_person_lists_and_revokes_their_capture_permissions(client):
     _token(_uid(h), revoked=True)  # already revoked: gone from the list
     grants = client.get("/v1/capture-grants", headers=h).json()
     assert [g["client_name"] for g in grants] == ["clipper"]
-    assert set(grants[0]) == {"id", "client_id", "client_name", "granted_at", "last_used_at"}
+    assert set(grants[0]) == {
+        "id", "client_id", "client_name", "scope", "kind", "granted_at", "last_used_at",
+    }  # fmt: skip
+    assert grants[0]["kind"] == "capture"
     assert client.get("/v1/captures/targets", headers=_bearer(mine)).status_code == 200
     # someone else's grant is not found, not forbidden: its existence is not revealed
     other_id = client.get("/v1/capture-grants", headers=other).json()[0]["id"]

@@ -181,6 +181,10 @@ export function InfoNode({ data, selected }: RjNodeProps) {
 export function NoteView({ node, selected }: { node: CanvasNode; selected?: boolean }) {
   const { messages, onConvertNoteToShot } = useCanvasUi();
   const text = asText(node.content);
+  // a note the mobile app made with only a photo (ADR-049) has no text to show
+  const placeholder = str(asRecord(node.content).asset)
+    ? messages.node.photoNote
+    : messages.node.empty;
   return (
     <div
       data-testid="note-node"
@@ -199,7 +203,7 @@ export function NoteView({ node, selected }: { node: CanvasNode; selected?: bool
         </span>
       )}
       <p className="line-clamp-12 whitespace-pre-wrap text-[12px] leading-snug">
-        {text || messages.node.empty}
+        {text || placeholder}
       </p>
       {onConvertNoteToShot && !node.proposal && (
         <button

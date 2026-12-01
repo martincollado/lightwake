@@ -65,7 +65,10 @@ def consent_page(
     hidden = "".join(
         f'<input type="hidden" name="{escape(k)}" value="{escape(v)}">' for k, v in fields.items()
     )
-    items = "".join(f"<li>{escape(t(locale, 'scope.' + s))}</li>" for s in scopes)
+    # a scope's text may list several things, one per line (the app's lists exactly what it allows)
+    items = "".join(
+        f"<li>{escape(line)}</li>" for s in scopes for line in t(locale, "scope." + s).split("\n")
+    )
     body = (
         f"<h1>{escape(t(locale, 'consent.title'))}</h1>"
         f"<p><strong>{escape(t(locale, 'consent.intro', client=client_name))}</strong></p>"

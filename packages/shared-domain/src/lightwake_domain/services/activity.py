@@ -173,6 +173,7 @@ _RASTRO: dict[str, _Spec] = {
     "canvas.nodes_moved": _Spec("lienzo", (live.CANVAS,), False),
     # a sketch is saved a few times per drawing: it tells the other viewers but stays out of the feed
     "canvas.sketch_updated": _Spec("lienzo", (live.CANVAS,), False),
+    "canvas.note_updated": _Spec("lienzo", (live.CANVAS,), False),
     "canvas.node_removed": _Spec("lienzo", (live.CANVAS,)),
     "canvas.laid_out": _Spec("lienzo", (live.CANVAS,)),
     # proposals

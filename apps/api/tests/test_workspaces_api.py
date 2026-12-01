@@ -408,7 +408,9 @@ async def test_a_personal_token_stays_in_the_workspace_it_was_made_in(client, mu
     assert (await client.get("/v1/me", headers=cy)).json()["role"] == "editor"
 
 
-async def _capture_grant(uid: str, workspace_id: str) -> tuple[str, str]:
+async def _capture_grant(
+    uid: str, workspace_id: str, scope: str = mcp_oauth.CAPTURE
+) -> tuple[str, str]:
     from lightwake_domain.persistence.oauth_models import McpOAuthClient, McpOAuthGrant
 
     engine = create_async_engine(OWNER)
@@ -421,17 +423,21 @@ async def _capture_grant(uid: str, workspace_id: str) -> tuple[str, str]:
                 workspace_id=uuid.UUID(workspace_id),
                 client_id=c.id,
                 user_id=uid,
-                scope=mcp_oauth.CAPTURE,
+                scope=scope,
             )
             s.add(g)
             await s.flush()
             jwt = oauth_tokens.sign(
                 SECRET.encode(),
                 issuer=BASE,
-                audience=oauth_tokens.capture_audience(BASE),
+                audience=(
+                    oauth_tokens.mobile_audience(BASE)
+                    if scope == mcp_oauth.MOBILE
+                    else oauth_tokens.capture_audience(BASE)
+                ),
                 ttl=900,
                 user_id=uid,
-                scopes=[mcp_oauth.CAPTURE],
+                scopes=[scope],
                 grant_id=g.id,
                 client_id=str(c.id),
             )
@@ -468,6 +474,52 @@ async def test_a_capture_grant_stays_in_its_workspace_and_is_invisible_from_the_
     auth._cache.clear()
     r = await client.get("/v1/captures/targets", headers={"Authorization": f"Bearer {jwt}"})
     assert r.status_code == 401  # no longer a member of THAT workspace; the other one is no help
+
+
+async def test_a_mobile_grant_acts_in_its_workspace_with_the_role_the_person_has_there(
+    client, multi
+):
+    """ADR-049: the app's token belongs to one workspace and to the person's role in THAT one,
+    whatever the web session is doing in another."""
+    from lightwake_api import auth, capture_auth
+
+    one, two, _, first, second = await _owner_of_two(client, "mb1")
+    bob = await _login("mb1b", role="viewer")  # a viewer of the default workspace
+    await client.get("/v1/me", headers=bob)
+    await _invite_and_accept(client, two, bob, "mb1b", "editor")  # and an editor of the second
+    mine = (await client.post("/v1/projects", json={"title": "Mobile first"}, headers=one)).json()
+    theirs = (
+        await client.post("/v1/projects", json={"title": "Mobile second"}, headers=two)
+    ).json()
+    _, jwt = await _capture_grant("mb1b", first, mcp_oauth.MOBILE)
+    app = {"Authorization": f"Bearer {jwt}"}
+
+    # the web session of bob acts in the second workspace as an editor; the token in the first
+    assert (await client.get("/v1/me", headers=bob)).json()["workspace"]["id"] == second
+    listed = await client.get("/v1/mobile/projects", headers=app)
+    titles = [p["title"] for p in listed.json()]
+    assert "Mobile first" in titles and "Mobile second" not in titles, titles
+    spaces = (await client.get("/v1/mobile/workspaces", headers=app)).json()
+    assert {(w["id"], w["connected"], w["role"]) for w in spaces} == {
+        (first, True, "viewer"),
+        (second, False, "editor"),
+    }
+    # the second workspace's project does not exist for the first one's token, by slug or by id
+    for ref in (theirs["slug"], theirs["id"]):
+        r = await client.get(f"/v1/mobile/projects/{ref}/notes", headers=app)
+        assert r.status_code == 404, ref
+        r = await client.get(f"/v1/mobile/projects/{ref}/sketches", headers=app)
+        assert r.status_code == 404, ref
+    # and in the first one he is only a viewer (his role there, not his editor role in the other):
+    # he reads and never writes, even into the project the session could write to elsewhere
+    assert (await client.get(f"/v1/mobile/projects/{mine['slug']}/notes", headers=app)).json() == []
+    for ref in (mine["slug"], theirs["slug"]):
+        r = await client.post(f"/v1/mobile/projects/{ref}/notes", json={"text": "x"}, headers=app)
+        assert r.status_code == 403, ref
+    await _sql("DELETE FROM mcp_oauth_grants WHERE user_id = 'mb1b'")
+    capture_auth.drop_cached()
+    auth._cache.clear()
+    assert (await client.get("/v1/mobile/projects", headers=app)).status_code == 401
 
 
 async def test_only_a_fresh_owner_row_may_create_a_workspace(client, multi):
