@@ -107,6 +107,11 @@ const STATUS_TONES: Record<Exclude<StatusId, 'unknown'>, StatusTone> = {
   canceled: 'bad',
 };
 
+/** A live paid subscription: the service refuses a new checkout for it (changes go via the portal). */
+export function hasPaidSubscription(status: string | null | undefined): boolean {
+  return status === 'active' || status === 'trialing' || status === 'past_due';
+}
+
 const TIMED: ReadonlySet<StatusId> = new Set(['trial', 'courtesy', 'trialing']);
 
 /** Whole days from `now` to `endsAt`, rounded up so "1 hour left" reads as one day. */

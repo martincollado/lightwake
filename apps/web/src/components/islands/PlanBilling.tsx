@@ -23,6 +23,7 @@ import {
   formatCents,
   formatCount,
   formatGb,
+  hasPaidSubscription,
   meterView,
   type PlansPayload,
   percentOf,
@@ -179,7 +180,7 @@ export default function PlanBilling({
         <p className="text-sm">{t.error[kind]}</p>
         {kind === 'signin' ? (
           <a href="/entrar" className="text-fg text-sm underline underline-offset-4">
-            {copy.common.signOut}
+            {t.signIn}
           </a>
         ) : kind === 'owner' ? null : (
           <Button type="button" variant="outline" onClick={() => void loadUsage()}>
@@ -200,8 +201,11 @@ export default function PlanBilling({
         : plural(locale, t.status.daysLeft, status.daysLeft);
   const statusText = [t.status.label[status.id], days].filter(Boolean).join(' · ');
   const plan = plans?.plans.find((p) => p.id === usage.plan) ?? null;
+  const subscribed = hasPaidSubscription(usage.subscription_status);
+  // The service does not say whether a paid subscription is monthly or yearly, so a price is shown
+  // only while there is none.
   const price =
-    plan && plans && plan.price_monthly_cents !== null
+    !subscribed && plan && plans && plan.price_monthly_cents !== null
       ? fmt(t.plan.perMonth, {
           price: formatCents(locale, plan.price_monthly_cents, plans.currency),
         })
@@ -386,6 +390,7 @@ export default function PlanBilling({
         locale={locale}
         copy={copy}
         currentPlanId={usage.plan ?? null}
+        subscribed={subscribed}
       />
       <BuyCreditsDialog
         open={creditsOpen}

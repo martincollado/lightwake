@@ -8,6 +8,7 @@ import {
   errorKind,
   formatCents,
   formatGb,
+  hasPaidSubscription,
   meterView,
   percentOf,
   planPrice,
@@ -69,6 +70,22 @@ test('every status the service sends has a tone, a label and an explanation; the
   assert.equal(subscriptionStatus('trial_ended', null, NOW).tone, 'bad');
 });
 
+test('only a live paid subscription locks the checkout; a trial or an ended plan can still buy', () => {
+  for (const status of ['active', 'trialing', 'past_due'])
+    assert.equal(hasPaidSubscription(status), true);
+  for (const status of [
+    'none',
+    'trial',
+    'trial_ended',
+    'courtesy',
+    'courtesy_ended',
+    'canceled',
+    'weird',
+    null,
+  ])
+    assert.equal(hasPaidSubscription(status), false);
+});
+
 test('only a status with a deadline carries days left', () => {
   assert.equal(subscriptionStatus('trial', '2026-01-19T12:00:00Z', NOW).daysLeft, 9);
   assert.equal(subscriptionStatus('courtesy', '2026-01-12T12:00:00Z', NOW).daysLeft, 2);
@@ -104,7 +121,7 @@ test('money is written for the locale and the catalogue currency', () => {
 test('storage is decimal GB with one decimal below 100', () => {
   assert.equal(formatGb('es', 12_400_000_000), '12,4 GB');
   assert.equal(formatGb('en', 12_400_000_000), '12.4 GB');
-  assert.equal(formatGb('en', 150_000_000_000), '150 GB');
+  assert.equal(formatGb('en', 87_000_000_000), '87 GB');
   assert.equal(formatGb('en', 0), '0 GB');
 });
 

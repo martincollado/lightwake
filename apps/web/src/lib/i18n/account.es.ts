@@ -37,9 +37,10 @@ export const accountEs = {
       signin: 'Tu sesión ha caducado. Vuelve a entrar.',
       owner: 'Solo el dueño del espacio puede gestionar el plan.',
       conflict:
-        'No se pudo preparar el pago. Inténtalo de nuevo; si sigue igual, escribe a info@lightwake.app.',
+        'No se pudo preparar el pago. Si ya tienes una suscripción, cambia de plan desde «Gestionar pago y facturas»; si no, escribe a info@lightwake.app.',
       unavailable: 'La facturación no está disponible ahora mismo. Inténtalo más tarde.',
     },
+    signIn: 'Entrar de nuevo',
     returned: {
       success: 'Pago recibido. El plan se actualiza en unos segundos.',
       cancelled: 'Pago cancelado. No se ha cobrado nada.',
@@ -131,6 +132,8 @@ export const accountEs = {
       seats: { one: '{n} editor', other: '{n} editores' },
       projects: { one: '{n} proyecto activo', other: '{n} proyectos activos' },
       working: 'Abriendo el pago…',
+      subscribed:
+        'Ya tienes una suscripción. Para cambiar de plan usa «Gestionar pago y facturas».',
     },
     creditsDialog: {
       title: 'Comprar créditos',

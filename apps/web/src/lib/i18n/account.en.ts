@@ -36,9 +36,10 @@ export const accountEn: typeof accountEs = {
       signin: 'Your session has expired. Sign in again.',
       owner: 'Only the workspace owner can manage the plan.',
       conflict:
-        'The payment could not be prepared. Try again; if it keeps failing, write to info@lightwake.app.',
+        'The payment could not be prepared. If you already have a subscription, change plan from “Manage payment and invoices”; otherwise write to info@lightwake.app.',
       unavailable: 'Billing is not available right now. Try again later.',
     },
+    signIn: 'Sign in again',
     returned: {
       success: 'Payment received. The plan updates in a few seconds.',
       cancelled: 'Payment cancelled. Nothing was charged.',
@@ -129,6 +130,8 @@ export const accountEn: typeof accountEs = {
       seats: { one: '{n} editor', other: '{n} editors' },
       projects: { one: '{n} active project', other: '{n} active projects' },
       working: 'Opening the payment…',
+      subscribed:
+        'You already have a subscription. To change plan use “Manage payment and invoices”.',
     },
     creditsDialog: {
       title: 'Buy credits',

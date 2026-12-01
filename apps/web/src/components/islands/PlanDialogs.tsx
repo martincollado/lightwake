@@ -2,7 +2,7 @@
 // E97 · Plan dialogs: change plan (month or year, from the Cloud catalogue) and buy credits. Names,
 // prices and amounts are drawn only from the service's answer. Choosing one asks the service for a
 // Stripe Checkout address and goes there; a failure stays inside the dialog.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CloudError,
   type CloudPlan,
@@ -36,6 +36,14 @@ function useCheckout(copy: PlanCopy) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const messages = copy.account.billing.error;
+  // Coming back from Stripe with the back button restores this page as it was left: unlock it.
+  useEffect(() => {
+    const unlock = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(null);
+    };
+    window.addEventListener('pageshow', unlock);
+    return () => window.removeEventListener('pageshow', unlock);
+  }, []);
   async function go(id: string, start: () => Promise<string>) {
     setBusy(id);
     setError(null);
@@ -87,8 +95,9 @@ function TaxNote({
 
 export function ChangePlanDialog({
   currentPlanId,
+  subscribed,
   ...shared
-}: Shared & { currentPlanId: string | null }) {
+}: Shared & { currentPlanId: string | null; subscribed: boolean }) {
   const { open, onOpenChange, plans, workspaceId, locale, copy } = shared;
   const t = copy.account.billing.changeDialog;
   const [interval, setInterval] = useState<Interval>('month');
@@ -99,6 +108,11 @@ export function ChangePlanDialog({
         <DialogTitle>{t.title}</DialogTitle>
         <DialogDescription>{t.body}</DialogDescription>
         <Status {...shared} />
+        {plans && subscribed && (
+          <p className="border-border mt-4 rounded-md border p-3 text-[0.8125rem]">
+            {t.subscribed}
+          </p>
+        )}
         {plans && (
           <>
             <div role="radiogroup" aria-label={t.interval} className="mt-4 flex gap-2">
@@ -127,7 +141,8 @@ export function ChangePlanDialog({
                     plan={plan}
                     interval={interval}
                     currency={plans.currency}
-                    current={plan.id === currentPlanId}
+                    current={subscribed && plan.id === currentPlanId}
+                    locked={subscribed}
                     busy={busy}
                     locale={locale}
                     copy={copy}
@@ -156,6 +171,7 @@ function PlanRow({
   interval,
   currency,
   current,
+  locked,
   busy,
   locale,
   copy,
@@ -165,6 +181,7 @@ function PlanRow({
   interval: Interval;
   currency: string;
   current: boolean;
+  locked: boolean;
   busy: string | null;
   locale: Locale;
   copy: PlanCopy;
@@ -193,7 +210,7 @@ function PlanRow({
       <Button
         type="button"
         variant={current ? 'outline' : 'default'}
-        disabled={current || cents === null || busy !== null}
+        disabled={current || locked || cents === null || busy !== null}
         onClick={onChoose}
       >
         {working ? t.working : current ? t.current : t.choose}
