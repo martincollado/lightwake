@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.requests import HTTPConnection
 
+from lightwake_api import app_tokens
 from lightwake_domain.auth import Actor
 from lightwake_domain.db import owner_scope
 from lightwake_domain.errors import ForbiddenError
@@ -70,6 +71,14 @@ async def _actor_for_user_token(
     return actor
 
 
+def refuse_mobile_token(request: HTTPConnection, token: str) -> None:
+    """The native app's token reaches `/v1/mobile` and the captures and nothing else (ADR-049):
+    every route that resolves a person through here answers 403 to it, so a new route is closed to
+    the app by default. A capture token is not a session either and keeps answering 401 below."""
+    if app_tokens.looks_like_jwt(token) and app_tokens.is_mobile_token(request, token):
+        raise HTTPException(status_code=403, detail="this token only works for the Lightwake app")
+
+
 async def _ensure_dev_user(session: AsyncSession) -> None:
     uid, email, name = DEV_USER
     if await session.get(AuthUser, uid) is None:
@@ -117,6 +126,7 @@ async def session_user(
         raise HTTPException(status_code=401, detail="not authenticated")
     if mcp_tokens.looks_like_token(token):
         raise HTTPException(status_code=403, detail="this token only works for the runner")
+    refuse_mobile_token(request, token)
     async with owner_scope(owner_factory) as session:
         row = (
             await session.execute(select(AuthSession).where(AuthSession.token == token))
@@ -143,6 +153,7 @@ async def actor_for(
         if not isinstance(request, Request) or not runner_scope(request.method, request.url.path):
             raise HTTPException(status_code=403, detail="this token only works for the runner")
         return await _actor_for_user_token(owner_factory, token)
+    refuse_mobile_token(request, token)
 
     cached = _cache.get(token)
     if cached and cached[1] > time.monotonic():

@@ -35,6 +35,7 @@ from lightwake_api.routes import (
     integrations,
     locations,
     media,
+    mobile,
     montage,
     projects,
     reference_search,
@@ -202,3 +203,4 @@ app.include_router(collab.router)
 app.include_router(brief.router)
 app.include_router(captures.router)
 app.include_router(capture_grants.router)
+app.include_router(mobile.router)

@@ -17,6 +17,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "scope.lightwake:write": "Crear y editar proyectos, planos y lienzos",
         "scope.lightwake:admin": "Administrar el espacio (miembros y claves)",
         "scope.lightwake:capture": "Guardar páginas, imágenes y notas en tus referencias",
+        "scope.lightwake:mobile": (
+            "Ver tus espacios, proyectos, planos y sitios\n"
+            "Leer, crear, cambiar y borrar las notas del lienzo de tus proyectos (con fotos)\n"
+            "Leer, crear y guardar los bocetos de tus proyectos\n"
+            "Guardar páginas, imágenes y notas en tus referencias\n"
+            "Con tus mismos permisos en cada proyecto. No puede cambiar ajustes, miembros, "
+            "facturación ni exportaciones, ni usar la IA, ni borrar proyectos."
+        ),
         "error.title": "No se puede continuar",
         "error.invalid_client": "La aplicación no está registrada.",
         "error.invalid_redirect": "La dirección de retorno no coincide con la registrada.",
@@ -37,6 +45,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "scope.lightwake:write": "Create and edit projects, shots and canvases",
         "scope.lightwake:admin": "Administer the workspace (members and keys)",
         "scope.lightwake:capture": "Save pages, images and notes to your references",
+        "scope.lightwake:mobile": (
+            "See your workspaces, projects, shots and sites\n"
+            "Read, create, change and delete the canvas notes of your projects (with photos)\n"
+            "Read, create and save the sketches of your projects\n"
+            "Save pages, images and notes to your references\n"
+            "With your own permissions in each project. It cannot change settings, members, "
+            "billing or exports, use AI, or delete projects."
+        ),
         "error.title": "Cannot continue",
         "error.invalid_client": "The application is not registered.",
         "error.invalid_redirect": "The return address does not match the registered one.",

@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Settings screen data: the capture permissions the caller has granted to each client (clipper, app).
+"""Settings screen data: the app permissions the caller has granted to each client: the clipper
+(`lightwake:capture`) and the native app (`lightwake:mobile`, ADR-049), told apart by `kind`.
 
 Backend only for now: the screen is pending its design in Pen (ADR-044, open question 2). Signed-in
-sessions only: a capture token reaches none of this (`capture_auth` is for `/v1/captures`)."""
+sessions only: a capture or mobile token reaches none of this (`capture_auth` is for `/v1/captures`
+and `/v1/mobile`)."""
 
 from typing import Any
 import uuid
@@ -12,7 +14,7 @@ from fastapi import APIRouter, Request
 from lightwake_api import capture_auth
 from lightwake_api.deps import CurrentActor
 from lightwake_domain.db import owner_scope
-from lightwake_domain.services import capture_grants
+from lightwake_domain.services import capture_grants, mcp_oauth
 
 router = APIRouter(prefix="/v1/capture-grants", tags=["capture"])
 
@@ -22,6 +24,8 @@ def _out(g: capture_grants.CaptureGrant) -> dict[str, Any]:
         "id": str(g.id),
         "client_id": str(g.client_id),
         "client_name": g.client_name,
+        "scope": g.scope,
+        "kind": "mobile" if g.scope == mcp_oauth.MOBILE else "capture",
         "granted_at": g.granted_at.isoformat(),
         "last_used_at": g.last_used_at.isoformat() if g.last_used_at else None,
     }

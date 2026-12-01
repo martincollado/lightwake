@@ -2,8 +2,9 @@
 """Access tokens of the authorization server: short-lived HS256 JWTs (PyJWT).
 
 The MCP signs them (`/oauth/token`) and verifies them; the API verifies the ones issued for the
-capture endpoint (ADR-044). The audience tells them apart: a token for the MCP resource is useless
-at the API and the other way round, so a leaked capture token cannot drive the connector.
+capture endpoint (ADR-044) and for the native app (ADR-049). The audience tells them apart: a token
+for the MCP resource is useless at the API and the other way round, so a leaked capture or app
+token cannot drive the connector.
 """
 
 from dataclasses import dataclass
@@ -33,10 +34,15 @@ def capture_audience(public_url: str) -> str:
     return f"{public_url.rstrip('/')}/captures"
 
 
+def mobile_audience(public_url: str) -> str:
+    """The native app's routes (`/v1/mobile` and the captures it keeps using, ADR-049)."""
+    return f"{public_url.rstrip('/')}/mobile"
+
+
 @dataclass(frozen=True)
 class Profile:
     """Who the token is for, for the client's own screens (avatar, account card). Display data
-    only: the server never trusts it, and `verify` ignores it. Capture tokens carry it (ADR-044)."""
+    only: the server never trusts it, and `verify` ignores it. Capture and mobile tokens carry it (ADR-044, ADR-049)."""
 
     name: str | None
     email: str | None

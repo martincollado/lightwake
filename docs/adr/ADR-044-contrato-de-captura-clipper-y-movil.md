@@ -2,6 +2,7 @@
 
 - **Estado**: propuesto (28 nov 2026)
 - **Fecha**: 2026-11-28
+- **Ampliado por**: ADR-049 (la app nativa recibe `lightwake:mobile`, que incluye la captura; la extensión sigue con `lightwake:capture`)
 - **Relacionado**: ADR-026 (referencias), ADR-010 y ADR-028 (medios y derivadas), ADR-006 (MCP y OAuth 2.1), ADR-038 (roles y acceso por proyecto), ADR-005 (Better Auth)
 
 ## Contexto
