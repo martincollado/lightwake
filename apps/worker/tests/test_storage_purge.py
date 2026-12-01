@@ -28,18 +28,24 @@ async def test_files_go_after_the_grace_and_only_those(owner_factory, storage, o
     await _note(owner_factory, gone)
 
     # just deleted: a running upload may still be writing there
-    assert await maintenance.purge_deleted_storage(owner_factory, storage) == {}
+    assert await maintenance.purge_deleted_storage(owner_factory, storage) == ({}, False)
     assert await _pending(owner_factory) == [gone]
 
     later = datetime.now(UTC) + maintenance.PURGE_GRACE + timedelta(minutes=1)
-    assert await maintenance.purge_deleted_storage(owner_factory, storage, now=later) == {gone: 2}
+    assert await maintenance.purge_deleted_storage(owner_factory, storage, now=later) == (
+        {gone: 2},
+        False,
+    )
     assert await _pending(owner_factory) == [gone]  # not forgotten yet
     assert await storage.exists(kept)
 
     # a job claimed before the deletion stores a file after that pass: the later one takes it
     late, _ = await storage.put(gone, b"late render")
     settled = datetime.now(UTC) + maintenance.PURGE_SETTLE + timedelta(minutes=1)
-    assert await maintenance.purge_deleted_storage(owner_factory, storage, now=settled) == {gone: 1}
+    assert await maintenance.purge_deleted_storage(owner_factory, storage, now=settled) == (
+        {gone: 1},
+        False,
+    )
     assert not await storage.exists(late)
     assert await _pending(owner_factory) == []
     assert await storage.exists(kept)
@@ -50,7 +56,7 @@ async def test_the_files_of_a_workspace_that_exists_are_never_taken(owner_factor
     kept, _ = await storage.put(owner.workspace_id, b"mine")
     await _note(owner_factory, owner.workspace_id)
     later = datetime.now(UTC) + timedelta(days=1)
-    assert await maintenance.purge_deleted_storage(owner_factory, storage, now=later) == {}
+    assert await maintenance.purge_deleted_storage(owner_factory, storage, now=later) == ({}, False)
     assert await storage.exists(kept)
     assert await _pending(owner_factory) == [owner.workspace_id]
 
@@ -61,12 +67,33 @@ async def test_a_failure_is_retried_and_holds_nothing_else_back(owner_factory, s
     await _note(owner_factory, bad, good)
 
     class Flaky:
-        async def delete_workspace(self, workspace_id):
+        async def delete_workspace(self, workspace_id, limit=None):
             if workspace_id == bad:
                 raise OSError("bucket unreachable")
-            return await storage.delete_workspace(workspace_id)
+            return await storage.delete_workspace(workspace_id, limit)
 
     later = datetime.now(UTC) + maintenance.PURGE_SETTLE + timedelta(minutes=1)
     removed = await maintenance.purge_deleted_storage(owner_factory, Flaky(), now=later)
-    assert removed == {good: 1}
+    assert removed == ({good: 1}, False)
     assert await _pending(owner_factory) == [bad]
+
+
+async def test_a_pass_stops_at_its_cap_and_keeps_the_note(owner_factory, storage):
+    big, small = uuid.uuid4(), uuid.uuid4()
+    for n in range(5):
+        await storage.put(big, f"b{n}".encode())
+    await storage.put(small, b"s")
+    await _note(owner_factory, big)
+    await _note(owner_factory, small)  # noted later: it waits its turn
+    later = datetime.now(UTC) + maintenance.PURGE_SETTLE + timedelta(minutes=1)
+
+    async def one_pass():
+        return await maintenance.purge_deleted_storage(owner_factory, storage, now=later, batch=2)
+
+    assert await one_pass() == ({big: 2}, True)
+    assert await one_pass() == ({big: 2}, True)
+    assert sorted(await _pending(owner_factory)) == sorted([big, small])
+    assert await one_pass() == ({big: 1, small: 1}, True)  # the cap, used up on the last file
+    assert await _pending(owner_factory) == [small]
+    assert await one_pass() == ({small: 0}, False)
+    assert await _pending(owner_factory) == []

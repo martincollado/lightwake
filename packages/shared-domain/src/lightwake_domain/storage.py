@@ -45,9 +45,10 @@ class Storage(Protocol):
 
     async def exists(self, key: str) -> bool: ...
 
-    async def delete_workspace(self, workspace_id: uuid.UUID) -> int:
-        """Removes every object of a workspace (all its keys start with its id). Returns how many
-        went; calling it again, or for a workspace with no files, is not an error."""
+    async def delete_workspace(self, workspace_id: uuid.UUID, limit: int | None = None) -> int:
+        """Removes the objects of a workspace (all its keys start with its id), at most `limit`.
+        Returns how many went: `limit` of them means some may be left. Calling it again, or for a
+        workspace with no files, is not an error."""
         ...
 
 
@@ -102,12 +103,18 @@ class LocalStorage:
     async def exists(self, key: str) -> bool:
         return (self.root / key).exists()
 
-    async def delete_workspace(self, workspace_id: uuid.UUID) -> int:
+    async def delete_workspace(self, workspace_id: uuid.UUID, limit: int | None = None) -> int:
         folder = self.root / _workspace_prefix(workspace_id)
         if not folder.is_dir():
             return 0
-        removed = sum(1 for path in folder.rglob("*") if path.is_file())
-        shutil.rmtree(folder)
+        removed = 0
+        for path in folder.rglob("*"):
+            if limit is not None and removed >= limit:
+                return removed
+            if path.is_file():
+                path.unlink(missing_ok=True)
+                removed += 1
+        shutil.rmtree(folder)  # only empty folders are left
         return removed
 
 
@@ -190,11 +197,13 @@ class GCSStorage:
         with suppress(FileNotFoundError):
             await delete_async(self._store, _check_key(key))
 
-    async def delete_workspace(self, workspace_id: uuid.UUID) -> int:
+    async def delete_workspace(self, workspace_id: uuid.UUID, limit: int | None = None) -> int:
         removed = 0
         prefix = f"{_workspace_prefix(workspace_id)}/"
         async for page in list_objects(self._store, prefix):
             for meta in page:
+                if limit is not None and removed >= limit:
+                    return removed
                 with suppress(FileNotFoundError):
                     await delete_async(self._store, meta["path"])
                 removed += 1

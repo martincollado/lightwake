@@ -295,6 +295,19 @@ async def test_a_workspace_of_one_goes_and_nothing_of_the_person_stays(client, d
     await db.commit()
     naming_id, hers_id = naming.id, hers.id
 
+    # a workspace she never was in, or left long ago, still has her address in its audit trail
+    former = await _workspace(db, "Left long ago")
+    db.add(
+        AuditEntry(
+            workspace_id=former,
+            actor="web:u-someone",
+            action="member.removed",
+            target="ana@example.org",
+            detail={},
+        )
+    )
+    await db.commit()
+
     before_solo = await _rows_of_workspace(db, solo)
     filled = [t for t, n in before_solo.items() if n]
     assert len(filled) > 25, filled  # a thin seed would prove little about the cascade
@@ -478,3 +491,57 @@ async def test_a_role_cached_before_losing_ownership_changes_no_roles(client, db
     assert (
         await db.execute(select(Member.role).where(Member.user_id == "u-ben"))
     ).scalar_one() == "owner"
+
+
+async def test_the_audit_scan_does_not_hold_the_membership_lock(client, db, monkeypatch):
+    """The scan reads the whole table: it runs before the lock that every join waits for, and
+    not at all when the deletion is refused up front."""
+    from lightwake_domain.services import accounts
+
+    order: list[str] = []
+    real_redact, real_lock = accounts._redact_audit, accounts.lock_memberships
+
+    async def redact(session, emails):
+        order.append("audit")
+        await real_redact(session, emails)
+
+    async def lock(session):
+        order.append("lock")
+        await real_lock(session)
+
+    monkeypatch.setattr(accounts, "_redact_audit", redact)
+    monkeypatch.setattr(accounts, "lock_memberships", lock)
+    ws = await _instance(db)
+    ana = await _person(db, "ana", {ws: Role.EDITOR})
+    assert (await _delete(client, ana, "someone@example.org")).status_code == 422
+    assert order == []
+    assert (await _delete(client, ana, "ana@example.org")).status_code == 204
+    assert order == ["audit", "lock"]
+
+
+async def test_a_refusal_under_the_lock_undoes_the_redaction(client, db):
+    """Something may change between the first look and the lock: nothing must stay redacted."""
+
+    class _LateBlock(_Billing):
+        async def account_deletion_blockers(self, session, user_id, owned_workspace_ids):
+            self.asked.append((user_id, list(owned_workspace_ids)))
+            return [] if len(self.asked) == 1 else [DeletionBlocker("subscription_active")]
+
+    ws = await _instance(db)
+    ana = await _person(db, "ana", {ws: Role.EDITOR})
+    db.add(
+        AuditEntry(
+            workspace_id=ws,
+            actor="web:x",
+            action="member.invited",
+            target="ana@example.org",
+            detail={},
+        )
+    )
+    await db.commit()
+    billing = _LateBlock()
+    get_extensions().entitlements = billing
+    assert (await _delete(client, ana, "ana@example.org")).status_code == 409
+    assert len(billing.asked) == 2
+    db.expire_all()
+    assert await _count(db, AuditEntry, AuditEntry.target == "ana@example.org") == 1

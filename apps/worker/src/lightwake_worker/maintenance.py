@@ -31,6 +31,10 @@ PURGE_GRACE = timedelta(hours=1)
 #: a purge is only forgotten once it is this old: a job claimed before the workspace went may still
 #: store a file after a pass, so a later one takes it too (with a daily pass, the next day's)
 PURGE_SETTLE = timedelta(hours=24)
+#: objects one pass removes at most: the purge runs between jobs and must not hold them back
+PURGE_BATCH = 200
+#: how soon the next pass comes when one stopped at that cap
+PURGE_RESUME_S = 60
 
 
 async def purge_old_notifications(
@@ -59,27 +63,39 @@ async def purge_deleted_storage(
     storage: Storage,
     *,
     now: datetime | None = None,
-) -> dict[uuid.UUID, int]:
-    """workspace -> how many files were removed. The note stays until a pass made `PURGE_SETTLE`
-    after the deletion; a failure leaves it too, and holds no other back."""
+    batch: int = PURGE_BATCH,
+) -> tuple[dict[uuid.UUID, int], bool]:
+    """(workspace -> files removed, whether the cap stopped the pass with work left). At most
+    `batch` objects go per pass. A note stays until a pass that emptied the workspace and was made
+    `PURGE_SETTLE` after the deletion; a failure leaves it too, and holds no other back."""
     now = now or datetime.now(UTC)
     async with owner_scope(owner) as s:
         due = (
             await s.execute(
-                select(StoragePurge.purged_workspace_id, StoragePurge.requested_at).where(
-                    StoragePurge.requested_at <= now - PURGE_GRACE
-                )
+                select(StoragePurge.purged_workspace_id, StoragePurge.requested_at)
+                .where(StoragePurge.requested_at <= now - PURGE_GRACE)
+                .order_by(StoragePurge.requested_at)
             )
         ).all()
     removed: dict[uuid.UUID, int] = {}
+    left = batch
+    more = False
     for workspace_id, requested_at in due:
+        if left <= 0:
+            more = True
+            break
         try:
             async with owner_scope(owner) as s:
                 if await s.get(Workspace, workspace_id) is not None:
                     # a restored backup may bring the workspace back: its files are not ours to take
                     log.error("worker.purge_of_a_live_workspace", workspace_id=str(workspace_id))
                     continue
-            removed[workspace_id] = await storage.delete_workspace(workspace_id)
+            gone = await storage.delete_workspace(workspace_id, left)
+            removed[workspace_id] = gone
+            if gone >= left:  # the cap stopped it: files may be left, so the note stays
+                more = True
+                break
+            left -= gone
             if requested_at <= now - PURGE_SETTLE:
                 async with owner_scope(owner) as s:
                     await s.execute(
@@ -89,4 +105,4 @@ async def purge_deleted_storage(
             log.warning("worker.purge_failed", workspace_id=str(workspace_id), error=str(exc))
     if removed:
         log.info("worker.storage_purged", workspaces=len(removed), files=sum(removed.values()))
-    return removed
+    return removed, more

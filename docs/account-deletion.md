@@ -41,6 +41,11 @@ The database rows go in the request. The files of a deleted workspace are noted 
 (same transaction) and removed by the worker: it looks at start-up and then once a day, and leaves
 each one at least an hour so a running upload cannot write after the purge. A note is only dropped
 by a pass made a day or more after the deletion, which also takes what a job that was already
-running stored meanwhile. Object versioning or
+running stored meanwhile. A pass removes a bounded number of objects, so it does not hold jobs back;
+one that stops at that cap is followed by another a minute later.
+
+Invitations to the person's address and the address in audit logs are removed in **every**
+workspace of the instance, not only the ones they belong to: both also name people who left or were
+only invited. The audit scan runs before the lock that joins and role changes wait for. Object versioning or
 soft delete in the bucket, database backups and logs follow the operator's own retention: publish it
 in your privacy policy.

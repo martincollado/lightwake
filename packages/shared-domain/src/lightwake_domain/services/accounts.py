@@ -25,7 +25,7 @@ import re
 from typing import Any
 import uuid
 
-from sqlalchemy import Text, cast, delete, func, or_, select
+from sqlalchemy import Text, cast, delete, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
 
@@ -145,7 +145,11 @@ async def deletion_plan(session: AsyncSession, user_id: str, *, lock: bool = Fal
     mine = list(
         (
             await session.execute(
-                select(Member).where(Member.user_id == user_id).order_by(Member.created_at)
+                select(Member)
+                .where(Member.user_id == user_id)
+                .order_by(Member.created_at)
+                # asked twice by a deletion: the second time, under the lock, reads the rows anew
+                .execution_options(populate_existing=True)
             )
         ).scalars()
     )
@@ -202,20 +206,43 @@ async def deletion_plan(session: AsyncSession, user_id: str, *, lock: bool = Fal
     return plan
 
 
-async def delete_account(session: AsyncSession, user_id: str, confirm_email: str) -> DeletionPlan:
-    """Deletes the account in one transaction (the caller's): all of it or none. `confirm_email`
-    is what the person typed. Owner-role session; the caller drops its cached actors after the
-    commit. Raises `ConfirmationMismatchError` or `AccountDeletionBlockedError`."""
-    await lock_memberships(session)  # no join, demotion or new workspace while we decide
-    plan = await deletion_plan(session, user_id, lock=True)
+#: taken only by account deletions, so two of them never wait for each other's rows
+_DELETION_LOCK = "lightwake:account-deletion"
+
+
+def _addresses(plan: DeletionPlan) -> set[str]:
+    found = {plan.email.strip().lower()} | {m.email.strip().lower() for m in plan.memberships}
+    return found - {""}
+
+
+def _require_allowed(plan: DeletionPlan, confirm_email: str) -> None:
     if confirm_email.strip().lower() != plan.email.strip().lower():
         raise ConfirmationMismatchError("type the email address of your account to confirm")
     if plan.blockers:
         raise AccountDeletionBlockedError(
             "something has to be settled before this account can be deleted", plan.blocker_list()
         )
-    emails = {plan.email.strip().lower()} | {m.email.strip().lower() for m in plan.memberships}
-    emails.discard("")
+
+
+async def delete_account(session: AsyncSession, user_id: str, confirm_email: str) -> DeletionPlan:
+    """Deletes the account in one transaction (the caller's): all of it or none. `confirm_email`
+    is what the person typed. Owner-role session; the caller drops its cached actors after the
+    commit. Raises `ConfirmationMismatchError` or `AccountDeletionBlockedError`."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": _DELETION_LOCK}
+    )
+    # Asked first without the membership lock, so a wrong email or a blocker costs nothing more,
+    # and so the audit trail can be redacted BEFORE that lock: that reads the whole table, and
+    # the lock holds back every join and role change of the instance. Nothing else updates audit
+    # rows, so their row locks can wait for nobody. A refusal below rolls the redaction back too.
+    early = await deletion_plan(session, user_id)
+    _require_allowed(early, confirm_email)
+    await _redact_audit(session, _addresses(early))
+
+    await lock_memberships(session)  # no join, demotion or new workspace while we decide
+    plan = await deletion_plan(session, user_id, lock=True)
+    _require_allowed(plan, confirm_email)
+    emails = _addresses(plan)
 
     gone = {ref.id for ref in plan.deletes}
     for member in plan.memberships:
@@ -232,8 +259,6 @@ async def delete_account(session: AsyncSession, user_id: str, confirm_email: str
         session.add(StoragePurge(purged_workspace_id=ref.id))
         await session.execute(delete(Workspace).where(Workspace.id == ref.id))
     await session.flush()
-    # after the workspaces: what is left of the audit trail belongs to workspaces that stay
-    await _redact_audit(session, emails)
     # sessions, linked sign-ins, memberships, personal tokens and OAuth grants go by cascade
     await session.execute(delete(AuthUser).where(AuthUser.id == user_id))
     _log.info(
@@ -255,7 +280,9 @@ async def _delete_private_rows(session: AsyncSession, user_id: str) -> None:
 
 
 async def _delete_invitations(session: AsyncSession, emails: Collection[str]) -> None:
-    """Invitations addressed to them, accepted or not, and any mail of one still queued."""
+    """Invitations addressed to them, accepted or not, and any mail of one still queued. In
+    EVERY workspace on purpose: most are in ones they never joined, and each holds their address.
+    It stays under the membership lock: accepting one takes that lock and then writes the row."""
     ids = list(
         (
             await session.execute(
@@ -305,7 +332,10 @@ def _redacted(value: Any, patterns: list[re.Pattern[str]]) -> Any:
 
 
 async def _redact_audit(session: AsyncSession, emails: Collection[str]) -> None:
-    """The audit trail stays (it is the workspace's), without the address."""
+    """The audit trail stays (it is the workspace's), without the address. In EVERY workspace on
+    purpose: it also names people who left one, and people who were only invited to it, so the
+    current memberships do not say where the address is. It scans the table, which is why the
+    caller runs it before taking the membership lock."""
     patterns = [_address(e) for e in emails]
     mentioned = [
         cond
@@ -321,6 +351,7 @@ async def _redact_audit(session: AsyncSession, emails: Collection[str]) -> None:
         if entry.target is not None:
             entry.target = _redacted(entry.target, patterns)[:120]
         entry.detail = _redacted(entry.detail or {}, patterns)
+    await session.flush()
 
 
 async def _unname_mentions(

@@ -240,7 +240,9 @@ async def test_delete_workspace_removes_only_that_prefix(gcs: GCSStorage) -> Non
     gone, kept = uuid.uuid4(), uuid.uuid4()  # unique per run on a shared emulator
     mine = [(await gcs.put(gone, f"file {n}".encode(), ".txt"))[0] for n in range(3)]
     other, _ = await gcs.put(kept, b"file 0", ".txt")
-    assert await gcs.delete_workspace(gone) == 3
+    assert await gcs.delete_workspace(gone, 2) == 2  # a capped call leaves the rest
+    assert sum([await gcs.exists(k) for k in mine]) == 1
+    assert await gcs.delete_workspace(gone) == 1
     for key in mine:
         assert not await gcs.exists(key)
     assert await gcs.exists(other)
