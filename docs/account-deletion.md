@@ -15,22 +15,27 @@ grant, and there is no MCP tool. The logic is `lightwake_domain.services.account
 | …and it is the instance's first workspace while others exist | **refused** (`instance_workspace`): the instance API key and the first sign-in point at it; the operator settles it |
 
 The edition may add reasons (`Entitlements.account_deletion_blockers`, see
-[extension-points.md](extension-points.md)).
+[extension-points.md](extension-points.md)). It is asked about every workspace the person owns,
+co-owned ones included: where billing exists, one with a subscription that would charge again holds
+the deletion back even if the person would only leave it, since they may be who pays.
 
 ## What is deleted, and what stays
 
 - **Deleted:** the login and its sessions and linked sign-ins; memberships, with their team and
   project access, notifications and preferences; personal MCP tokens and OAuth grants; the person's
   chats with the assistant, private notes and capture receipts in every workspace; invitations sent
-  to their email and sign-in links waiting to be used.
+  to their email, queued or sent notification mail, and sign-in links waiting to be used.
 - **Stays, without their name:** what they made in workspaces that go on (projects, comments and the
   rest of the content). A comment keeps its text with no author; a mention of them in somebody
-  else's comment becomes `@—`.
+  else's comment becomes `@—`, also in the excerpt other people's notifications keep. A name that an
+  imported project left as plain text (the author of a thread or comment) is emptied in the
+  workspaces they leave when it is exactly one of their names; a namesake's would be emptied too.
 - **Stays, without their email:** the workspace's audit log. Its `actor` keeps the opaque internal
   id (`web:<user id>`), as do `generations.approved_by`, `proposals.created_by`,
   `client_shares.created_by` and `gear_models.accepted_by`; with the login gone, it names nobody.
 - **Not reached:** names or addresses that people typed into the content itself (a crew list, the
-  text of a comment, an exported file or an automatic snapshot of a project that goes on).
+  text of a comment, an exported file or an automatic snapshot of a project that goes on), and
+  imported author names written differently or kept in a workspace they are no longer in.
 
 `accounts.USER_COLUMNS` lists every column that refers to a person. A test reads the database model
 and fails when a new one is missing from the list.
@@ -46,6 +51,8 @@ one that stops at that cap is followed by another a minute later.
 
 Invitations to the person's address and the address in audit logs are removed in **every**
 workspace of the instance, not only the ones they belong to: both also name people who left or were
-only invited. The audit scan runs before the lock that joins and role changes wait for. Object versioning or
+only invited. Whatever looks through a whole table or workspace (the audit log, comments, imported
+names, sign-in links, the person's private rows, the search for invitations) runs before the lock that joins and role changes
+wait for; under it, rows are changed by id. Object versioning or
 soft delete in the bucket, database backups and logs follow the operator's own retention: publish it
 in your privacy policy.

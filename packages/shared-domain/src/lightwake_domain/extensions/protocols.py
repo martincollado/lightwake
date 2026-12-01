@@ -114,10 +114,13 @@ class Entitlements(Protocol):
         self, session: AsyncSession, user_id: str, owned_workspace_ids: Sequence[uuid.UUID]
     ) -> Sequence[DeletionBlocker]:
         """What the edition needs settled before `user_id` deletes their account: Cloud answers a
-        workspace they own whose subscription would keep billing. `session` is the OWNER-role one
-        of the deletion (no workspace scope: filter by id); read only. The one question that is
-        NOT answered "allowed" for a plugin that lacks it: the base then refuses the deletion
-        (`billing_unchecked`), because guessing could leave somebody paying for nothing."""
+        workspace they own whose subscription would keep billing. `owned_workspace_ids` is EVERY
+        workspace they own: those that would be deleted and also the co-owned ones they would only
+        leave, because the one leaving may be who pays and the base cannot know. `session` is the
+        OWNER-role one of the deletion (no workspace scope: filter by id); read only. The one
+        question that is NOT answered "allowed" for a plugin that lacks it: the base then refuses
+        the deletion (`billing_unchecked`), because guessing could leave somebody paying for
+        nothing. The class registered must define it itself: an inherited one does not count."""
         ...
 
     # -- ADR-046. An older plugin may lack these three: the base then treats the answer as

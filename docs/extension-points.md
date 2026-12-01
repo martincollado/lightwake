@@ -72,15 +72,19 @@ or `"(no plan lifts this)"`. The web only needs the code; the notice screens are
 
 `account_deletion_blockers(session, user_id, owned_workspace_ids) -> Sequence[DeletionBlocker]` is
 asked before an account is deleted ([account-deletion.md](account-deletion.md)), on the preview and
-again inside the deletion. `session` is the owner-role one (no workspace scope: filter by id), read
+again inside the deletion. `owned_workspace_ids` is **every** workspace the person owns, not only
+the ones that would be deleted: a co-owned one they would only leave is in it too, because the
+person leaving may be who pays for it. `session` is the owner-role one (no workspace scope: filter by id), read
 only. A `DeletionBlocker(code, workspace_id)` refuses the deletion (HTTP 409
 `account_deletion_blocked`); Cloud uses `subscription_active` for a workspace they own whose
 subscription would keep billing.
 
 **This one fails closed.** A plugin without the method gets `billing_unchecked` and nobody on that
 instance can delete their account until it answers: deleting is irreversible, and a subscription
-left behind would keep charging. An installed edition that replaces `entitlements` must add it
-before taking a base release that has account deletion (Community and `ee/` already answer "nothing").
+left behind would keep charging. **An inherited method does not count either**: the class that is
+registered must define it, so a billing edition built on `CommunityEntitlements` or
+`LicenseEntitlements` cannot take over their "nothing is billed" by accident. An installed edition
+that replaces `entitlements` must add it before taking a base release that has account deletion.
 
 ### UsageMetering (paid AI)
 

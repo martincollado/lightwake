@@ -9,7 +9,10 @@ from lightwake_domain.persistence.base import Base
 from lightwake_domain.services import accounts
 
 #: names that usually mean "a person"
-PERSON = re.compile(r"(^|_)(user|userId|email|actor|member|recipient|author|mentions)(_id)?$|_by$")
+PERSON = re.compile(
+    r"(^|_)(user|userId|email|actor|member|recipient|author|mentions)(_id)?$|_by$"
+    r"|(author|_by)_name$"  # a person's name kept as text
+)
 #: columns the pattern finds that are not about a person with an account
 NOT_AN_ACCOUNT = {
     "cine_sources.author",  # the author of a public book or page

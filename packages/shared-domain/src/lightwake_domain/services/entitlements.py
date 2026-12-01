@@ -13,7 +13,7 @@ Rules that hold for every check below:
 - An older plugin without one of the newer `Entitlements` methods is answered as unlimited /
   allowed, here and nowhere else, so extending the contract never breaks an installed edition.
   One exception, on purpose: `account_deletion_blockers` fails closed (deletion is irreversible
-  and a subscription left behind would keep billing).
+  and a subscription left behind would keep billing). Not even an inherited answer counts.
 - Usage is counted as the app role inside the caller's workspace scope (RLS), never by a plugin.
 """
 
@@ -126,12 +126,14 @@ async def account_deletion_blockers(
     session: AsyncSession, user_id: str, owned_workspace_ids: Sequence[uuid.UUID]
 ) -> list[DeletionBlocker]:
     """What the edition needs settled before this account goes. A plugin without the question is
-    NOT taken as "nothing": the deletion is refused (`billing_unchecked`)."""
-    ask = getattr(get_extensions().entitlements, "account_deletion_blockers", None)
-    if ask is None:
+    NOT taken as "nothing": the deletion is refused (`billing_unchecked`). Nor is one that only
+    inherits it: Community and `ee/` answer "nothing is billed", which a billing edition built on
+    them must not take over by accident, so the class registered has to define the method."""
+    asked = get_extensions().entitlements
+    if "account_deletion_blockers" not in vars(type(asked)):
         _log.error("account_deletion_hook_missing", edition=get_extensions().edition.name)
         return [DeletionBlocker("billing_unchecked")]
-    return list(await ask(session, user_id, owned_workspace_ids))
+    return list(await asked.account_deletion_blockers(session, user_id, owned_workspace_ids))
 
 
 # -- AI usage (the metering point) ---------------------------------------------------------------

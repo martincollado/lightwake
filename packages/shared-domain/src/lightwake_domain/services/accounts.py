@@ -25,7 +25,7 @@ import re
 from typing import Any
 import uuid
 
-from sqlalchemy import Text, cast, delete, func, or_, select, text
+from sqlalchemy import Text, and_, cast, delete, func, literal, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
 
@@ -44,13 +44,15 @@ from lightwake_domain.persistence.models import (
     CineNote,
     CineNoteChunk,
     Comment,
+    CommentThread,
     Invitation,
     Job,
     Member,
+    Notification,
     StoragePurge,
     Workspace,
 )
-from lightwake_domain.services import access, entitlements, mail_outbox
+from lightwake_domain.services import access, comments, entitlements, mail_outbox
 from lightwake_domain.services.workspaces import lock_memberships
 
 _log = structlog.get_logger("lightwake.accounts")
@@ -62,7 +64,7 @@ REDACTED = "[deleted account]"
 #: - `cascade`: a foreign key removes the row with the login or the membership;
 #: - `set_null`: a foreign key empties the column and the row stays;
 #: - `delete`: no foreign key, so this module deletes the rows;
-#: - `scrub`: a record that stays, from which the email address is removed here;
+#: - `scrub`: a record that stays, from which the address or name is removed here;
 #: - `keep`: an opaque id (`web:<user id>`) that names nobody once the login is gone.
 USER_COLUMNS: dict[str, str] = {
     # the login itself and what hangs from it
@@ -81,8 +83,11 @@ USER_COLUMNS: dict[str, str] = {
     "notifications.recipient": "cascade",
     "comments.author": "set_null",
     "comments.mentions": "scrub",
+    "comments.author_name": "scrub",
     "comment_threads.created_by": "set_null",
+    "comment_threads.created_by_name": "scrub",
     "comment_threads.resolved_by": "set_null",
+    "comment_threads.resolved_by_name": "scrub",
     "project_briefs.updated_by": "set_null",
     # private to the person, with no foreign key
     "assistant_threads.user_id": "delete",
@@ -98,8 +103,9 @@ USER_COLUMNS: dict[str, str] = {
     "gear_models.accepted_by": "keep",
 }
 
-#: a mention as comments store it, for one member id
-_LABEL = r"@\[[^\]\n]{{1,120}}\]\({id}\)"
+#: a mention as comments store it, for one member id. Wider than the mentions the app accepts
+#: (120): a body may hold a longer name, and a member's is up to 200
+_LABEL = r"@\[[^\]\n]+\]\({id}\)"
 
 
 @dataclass(frozen=True)
@@ -125,12 +131,18 @@ class Blocker:
 @dataclass
 class DeletionPlan:
     email: str
+    name: str = ""
     blockers: list[Blocker] = field(default_factory=list)
     #: workspaces that go with the account
     deletes: list[WorkspaceRef] = field(default_factory=list)
     #: workspaces the person only leaves
     leaves: list[WorkspaceRef] = field(default_factory=list)
     memberships: list[Member] = field(default_factory=list)
+
+    def staying(self) -> list[Member]:
+        """Their memberships in the workspaces that go on without them."""
+        left = {ref.id for ref in self.leaves}
+        return [m for m in self.memberships if m.workspace_id in left]
 
     def blocker_list(self) -> list[dict[str, str | None]]:
         return [b.as_dict() for b in self.blockers]
@@ -153,7 +165,7 @@ async def deletion_plan(session: AsyncSession, user_id: str, *, lock: bool = Fal
             )
         ).scalars()
     )
-    plan = DeletionPlan(email=user.email, memberships=mine)
+    plan = DeletionPlan(email=user.email, name=user.name, memberships=mine)
     ids = [m.workspace_id for m in mine]
     names: dict[uuid.UUID, str] = {}
     people: dict[uuid.UUID, list[tuple[str, str]]] = {}
@@ -232,28 +244,42 @@ async def delete_account(session: AsyncSession, user_id: str, confirm_email: str
         text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": _DELETION_LOCK}
     )
     # Asked first without the membership lock, so a wrong email or a blocker costs nothing more,
-    # and so the audit trail can be redacted BEFORE that lock: that reads the whole table, and
-    # the lock holds back every join and role change of the instance. Nothing else updates audit
-    # rows, so their row locks can wait for nobody. A refusal below rolls the redaction back too.
+    # and so whatever has to look through a whole table or a whole workspace happens BEFORE that
+    # lock, which holds back every join and role change of the instance. What is written here
+    # (audit rows, comments, notifications, queued mail, sign-in links, private rows) is not
+    # updated or deleted by anybody holding that lock, so nobody can wait for these rows while we wait for it. Invitations are
+    # (accepting one writes its row), so here they are only found. A refusal below rolls all of
+    # it back. A row made between this and the commit is not seen, as one made just after.
     early = await deletion_plan(session, user_id)
     _require_allowed(early, confirm_email)
-    await _redact_audit(session, _addresses(early))
+    seen_emails = _addresses(early)
+    await _redact_audit(session, seen_emails)
+    for member in early.staying():
+        await _scrub_workspace(session, member, _names(early, member))
+    await _delete_sign_in_links(session, seen_emails)
+    await _delete_private_rows(session, user_id)
+    invitations = await _find_invitations(session, seen_emails)
 
     await lock_memberships(session)  # no join, demotion or new workspace while we decide
     plan = await deletion_plan(session, user_id, lock=True)
     _require_allowed(plan, confirm_email)
-    emails = _addresses(plan)
+
+    # what changed while we waited for the lock (normally nothing)
+    searched = {m.id for m in early.staying()}
+    for member in plan.staying():
+        if member.id not in searched:
+            await _scrub_workspace(session, member, _names(plan, member))
+    if new_emails := _addresses(plan) - seen_emails:
+        await _redact_audit(session, new_emails)
+        await _delete_sign_in_links(session, new_emails)
+        invitations += await _find_invitations(session, new_emails)
 
     gone = {ref.id for ref in plan.deletes}
     for member in plan.memberships:
         # at commit: live sockets close and every API replica forgets its cached actors
         await access.access_changed(session, member.workspace_id, member.id, None)
-        if member.workspace_id not in gone:
-            await _unname_mentions(session, member.workspace_id, member.id)
 
-    await _delete_private_rows(session, user_id)
-    await _delete_invitations(session, emails)
-    await _delete_sign_in_links(session, emails)
+    await _delete_invitations(session, invitations)
 
     for ref in plan.deletes:
         session.add(StoragePurge(purged_workspace_id=ref.id))
@@ -279,26 +305,87 @@ async def _delete_private_rows(session: AsyncSession, user_id: str) -> None:
     await session.execute(delete(CaptureReceipt).where(CaptureReceipt.user_id == user_id))
 
 
-async def _delete_invitations(session: AsyncSession, emails: Collection[str]) -> None:
-    """Invitations addressed to them, accepted or not, and any mail of one still queued. In
-    EVERY workspace on purpose: most are in ones they never joined, and each holds their address.
-    It stays under the membership lock: accepting one takes that lock and then writes the row."""
-    ids = list(
-        (
-            await session.execute(
-                select(Invitation.id).where(func.lower(Invitation.email).in_(emails))
-            )
-        ).scalars()
+#: (invitation id, workspace id)
+_Invited = list[tuple[uuid.UUID, uuid.UUID]]
+
+
+async def _find_invitations(session: AsyncSession, emails: Collection[str]) -> _Invited:
+    """Invitations addressed to them, accepted or not. In EVERY workspace on purpose: most are in
+    ones they never joined, and each holds their address. Reads only: it scans the table."""
+    rows = await session.execute(
+        select(Invitation.id, Invitation.workspace_id).where(
+            func.lower(Invitation.email).in_(emails)
+        )
     )
-    if not ids:
+    return [(i, w) for i, w in rows.all()]
+
+
+async def _delete_invitations(session: AsyncSession, found: _Invited) -> None:
+    """Deletes them and any mail of one still queued, by id. Under the membership lock:
+    accepting one takes that lock and then writes the row."""
+    if not found:
         return
     await session.execute(
         delete(Job).where(
+            Job.workspace_id.in_({w for _, w in found}),
             Job.kind == mail_outbox.KIND,
-            Job.payload["key"].astext.in_([f"invitation:{i}" for i in ids]),
+            Job.payload["key"].astext.in_([f"invitation:{i}" for i, _ in found]),
         )
     )
-    await session.execute(delete(Invitation).where(Invitation.id.in_(ids)))
+    await session.execute(delete(Invitation).where(Invitation.id.in_([i for i, _ in found])))
+
+
+def _names(plan: DeletionPlan, member: Member) -> set[str]:
+    """What an export may have called them: their name here or on the account, or, for a member
+    without a name, the part of the address before the @ (`notifications.display_name`)."""
+    found = {plan.name, member.name or member.email.split("@", 1)[0]}
+    return {n.strip().lower() for n in found} - {""}
+
+
+async def _scrub_workspace(session: AsyncSession, member: Member, names: set[str]) -> None:
+    """Takes the person out of what stays in a workspace they leave. Before their membership
+    goes: it is found through the member id, which the cascade then empties."""
+    await _delete_notification_mail(session, member)
+    await _unname_mentions(session, member.workspace_id, member.id)
+    await _unname_imports(session, member, names)
+
+
+async def _delete_notification_mail(session: AsyncSession, member: Member) -> None:
+    """Mail of their notifications, queued or done (a refused one keeps the address in its
+    result). The notifications themselves go with the membership."""
+    keys = select(literal("notification:").concat(cast(Notification.id, Text))).where(
+        Notification.recipient == member.id
+    )
+    await session.execute(
+        delete(Job).where(
+            Job.workspace_id == member.workspace_id,
+            Job.kind == mail_outbox.KIND,
+            Job.payload["key"].astext.in_(keys),
+        )
+    )
+
+
+async def _unname_imports(session: AsyncSession, member: Member, names: set[str]) -> None:
+    """Names kept as text. An imported project writes them for whoever was not a member then,
+    with no id: one is theirs when it reads exactly as one of their names."""
+    for model, link, label in (
+        (Comment, Comment.author, Comment.author_name),
+        (CommentThread, CommentThread.created_by, CommentThread.created_by_name),
+        (CommentThread, CommentThread.resolved_by, CommentThread.resolved_by_name),
+    ):
+        await session.execute(
+            update(model)
+            .where(
+                model.workspace_id == member.workspace_id,
+                label.is_not(None),
+                or_(
+                    link == member.id,
+                    and_(link.is_(None), func.lower(func.btrim(label)).in_(names)),
+                ),
+            )
+            # keeps updated_at: nobody edited the comment
+            .values({label: None, model.updated_at: model.updated_at})
+        )
 
 
 async def _delete_sign_in_links(session: AsyncSession, emails: Collection[str]) -> None:
@@ -357,7 +444,8 @@ async def _redact_audit(session: AsyncSession, emails: Collection[str]) -> None:
 async def _unname_mentions(
     session: AsyncSession, workspace_id: uuid.UUID, member_id: uuid.UUID
 ) -> None:
-    """Other people's comments write a mention as `@[Name](member id)`: the name goes too."""
+    """Other people's comments write a mention as `@[Name](member id)`: the name goes too, and
+    from the excerpt that notifications of those comments keep."""
     label = re.compile(_LABEL.format(id=re.escape(str(member_id))), re.IGNORECASE)
     rows = await session.execute(
         select(Comment).where(
@@ -368,7 +456,19 @@ async def _unname_mentions(
             ),
         )
     )
+    changed: dict[str, str] = {}
     for comment in rows.scalars():
         comment.body = label.sub("@—", comment.body)
         comment.mentions = [m for m in (comment.mentions or []) if m != member_id]
+        changed[str(comment.id)] = comments.plain_text(comment.body)[:200]
+    if changed:
+        told = await session.execute(
+            select(Notification).where(
+                Notification.workspace_id == workspace_id,
+                Notification.payload["comment_id"].astext.in_(list(changed)),
+            )
+        )
+        for notification in told.scalars():
+            excerpt = changed[notification.payload["comment_id"]]
+            notification.payload = {**notification.payload, "excerpt": excerpt}
     await session.flush()
