@@ -5,4 +5,5 @@ tasks:
     desc: 'pytest of shared-domain (cwd is the repo root, where the pytest config lives)'
     dir: '{{.ROOT_DIR}}'
     cmds:
-      - uv run pytest packages/shared-domain -q
+      # -rs: the log names every skipped test, so the GCS ones (they delete by prefix) are seen to run
+      - uv run pytest packages/shared-domain -q -rs

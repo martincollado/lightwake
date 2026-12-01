@@ -125,8 +125,8 @@ async def test_one_workspace_only(engines, owner):
 
 
 async def _fill_seats(member_of, owner: Actor) -> None:
-    # the owner plus four editors: five seats
-    await member_of(owner, Role.OWNER, "boss")
+    # the owner who acts plus four editors: five seats
+    await member_of(owner, Role.OWNER, owner.user_id)
     for i in range(4):
         await member_of(owner, Role.EDITOR, f"ed{i}")
 

@@ -506,6 +506,28 @@ export interface ProviderKeyInfo {
   updated_at: string | null;
 }
 
+/** ADR-047 · `GET /v1/integrations`: one entry per registry integration, with this workspace's state. */
+export interface IntegrationInfo {
+  id: string;
+  category: 'ai_text' | 'image' | 'voice' | 'music' | 'references' | 'drones';
+  /** What it gives the workspace: `llm`, `image`, `tts`, `sfx`, `music`, `stock-references`, … */
+  capabilities: string[];
+  fields: { name: string; kind: 'secret' | 'text' | 'url'; required: boolean }[];
+  /** `instance`: the instance serves it (Vertex, LiteLLM) and there is no key to put. */
+  origin: 'workspace' | 'instance';
+  /** False while no real client exists: it is listed but cannot be switched on. */
+  available: boolean;
+  enabled: boolean;
+  configured: boolean;
+  active: boolean;
+  /** False when the instance-wide network switch silences it even if it is active. */
+  network_allowed: boolean;
+  config: Record<string, string>;
+  /** Owner only. */
+  last4: string | null;
+  updated_at: string | null;
+}
+
 export interface McpTokenInfo {
   id: string;
   name: string;

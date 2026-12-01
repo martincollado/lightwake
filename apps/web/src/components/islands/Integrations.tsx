@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// E90 · AI keys of the workspace (ADR-024, ADR-033/040). One card per provider, and every action
-// resolves in its own card, with no dialogs: test (the card says what happened), add or change
-// (the field opens in the card and stays open on an error), remove (confirmed in the card, saying
-// what stops working). What the instance manages (LiteLLM gateway or Vertex) has no key to put and
-// says so; a self-hoster with workspace keys sees the key flow for every provider. Stored
-// encrypted by the API, only the last four characters ever come back.
+// E96a · Integrations of the workspace (ADR-047). One card per integration of the registry, and
+// every action resolves in its own card, with no dialogs: the switch (owner only; off keeps the
+// key, idle), test (the card says what happened), add or change (the field opens in the card and
+// stays open on an error), remove (confirmed in the card, saying what stops working). What the
+// instance serves (LiteLLM gateway or Vertex) has no key to put and says so; an integration with
+// no client yet is listed as unavailable, with the reason. Stored encrypted by the API, only the
+// last four characters ever come back (and only to the owner).
 import {
   Activity,
   Check,
@@ -24,26 +25,26 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import {
-  groupProviders,
-  keyProblem,
-  managedVia,
-  missingKeys,
-  modeOf,
-  PROVIDERS,
-  type ProviderId,
-  primaryAddId,
-  type TestState,
-  testView,
-} from '../../lib/aiKeys.ts';
+import { keyProblem, managedVia, type TestState, testView } from '../../lib/aiKeys.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import type { FormatLocale } from '../../lib/format.ts';
 import { fmt, type Messages } from '../../lib/i18n/index.ts';
+import {
+  cardMode,
+  groupIntegrations,
+  groupIsInstance,
+  INTEGRATION_META,
+  missingKeyIds,
+  primaryAddId,
+  replaceIntegration,
+  switchable,
+} from '../../lib/integrations.ts';
 import type { BadgeTone } from '../../lib/statusBadge.ts';
-import type { AiBackend, ProviderKeyInfo } from '../../lib/types.ts';
+import type { AiBackend, IntegrationInfo } from '../../lib/types.ts';
 import { cn } from '../../lib/utils.ts';
 import { StatusBadge } from '../StatusBadge.tsx';
 import { Button } from '../ui/button.tsx';
+import { Switch } from '../ui/switch.tsx';
 
 /** `23 nov 2026`: the day the key was stored, no weekday. */
 function savedOn(locale: FormatLocale, iso: string): string {
@@ -54,7 +55,7 @@ function savedOn(locale: FormatLocale, iso: string): string {
   }).format(new Date(iso));
 }
 
-export type ProviderKeysCopy = Pick<Messages, 'settings' | 'common' | 'errors'>;
+export type IntegrationsCopy = Pick<Messages, 'settings' | 'common' | 'errors'>;
 
 const STRIP_TEXT: Record<BadgeTone, string> = {
   ok: 'text-ok',
@@ -90,44 +91,52 @@ function Strip({
   );
 }
 
-export default function ProviderKeys({
-  initialKeys,
-  configured,
+interface CardCopy {
+  name: string;
+  use: string;
+  missing: string;
+  effect: string;
+  notUsed?: string;
+}
+
+export default function Integrations({
+  initial,
   isOwner,
   networkEnabled,
   backend,
   locale,
   copy,
 }: {
-  /** Owner only: the keys with their ending; null for other members. */
-  initialKeys: ProviderKeyInfo[] | null;
-  /** Names of the providers with a key (every member). */
-  configured: string[];
+  /** `GET /v1/integrations`; the key ending in it is the owner's only. */
+  initial: IntegrationInfo[];
   isOwner: boolean;
   networkEnabled: boolean;
-  /** Where AI runs: managed by the instance (gateway or Vertex), or with workspace keys. */
+  /** How the instance serves AI (gateway or Vertex), for the text of the instance's cards. */
   backend: AiBackend | null;
   locale: FormatLocale;
-  copy: ProviderKeysCopy;
+  copy: IntegrationsCopy;
 }) {
   const t = copy.settings.keys;
-  const [keys, setKeys] = useState<ProviderKeyInfo[]>(initialKeys ?? []);
-  const [editing, setEditing] = useState<ProviderId | null>(null);
-  const [removing, setRemoving] = useState<ProviderId | null>(null);
+  const [list, setList] = useState<IntegrationInfo[]>(initial);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [value, setValue] = useState('');
   const [visible, setVisible] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tests, setTests] = useState<Partial<Record<ProviderId, TestState>>>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [tests, setTests] = useState<Record<string, TestState>>({});
 
-  const keyOf = (id: string) => keys.find((k) => k.provider === id) ?? null;
-  const has = (id: ProviderId) => (isOwner ? keyOf(id) !== null : configured.includes(id));
-  const nameOf = (id: ProviderId) => t.providers[id].name;
-  const groups = groupProviders(backend);
-  const missing = missingKeys(backend, has);
+  const copyOf = (id: string): CardCopy => {
+    const known = (t.providers as Record<string, CardCopy>)[id];
+    return known ?? { name: id, use: '', missing: '', effect: '' };
+  };
+  const groups = groupIntegrations(list);
+  const missing = missingKeyIds(list, backend);
   const primaryId = primaryAddId(missing, isOwner);
   const via = managedVia(backend);
+  const put = (next: IntegrationInfo) => setList((all) => replaceIntegration(all, next));
 
   const close = () => {
     setEditing(null);
@@ -136,18 +145,17 @@ export default function ProviderKeys({
     setError(null);
   };
 
-  async function save(id: ProviderId) {
+  async function save(id: string) {
     if (keyProblem(value)) {
       setError(t.tooShort);
       return;
     }
-    setBusy(true);
+    setBusy(id);
     setError(null);
     try {
-      const saved = await browserApi().setProviderKey(id, value.trim());
-      setKeys((list) => [...list.filter((k) => k.provider !== id), saved]);
+      put(await browserApi().setIntegrationCredential(id, value.trim()));
       close();
-      setNotice(fmt(t.savedOk, { provider: nameOf(id) }));
+      setNotice(fmt(t.savedOk, { provider: copyOf(id).name }));
       void test(id); // a fresh key is checked straight away
     } catch (cause) {
       const kind = cause instanceof ApiError ? cause.kind : 'unknown';
@@ -155,11 +163,11 @@ export default function ProviderKeys({
         kind === 'validation' ? t.tooShort : (copy.errors[kind] ?? copy.settings.saveFailed),
       );
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  async function test(id: ProviderId) {
+  async function test(id: string) {
     setTests((all) => ({ ...all, [id]: 'testing' }));
     try {
       const { result } = await browserApi().testProviderKey(id);
@@ -169,65 +177,95 @@ export default function ProviderKeys({
     }
   }
 
-  async function remove(id: ProviderId) {
-    setBusy(true);
+  async function remove(id: string) {
+    setBusy(id);
+    setProblem(null);
     try {
-      await browserApi().removeProviderKey(id);
-      setKeys((list) => list.filter((k) => k.provider !== id));
+      put(await browserApi().removeIntegrationCredential(id));
       setTests(({ [id]: _gone, ...rest }) => rest);
       setRemoving(null);
-      setNotice(fmt(t.removedOk, { provider: nameOf(id) }));
+      setNotice(fmt(t.removedOk, { provider: copyOf(id).name }));
     } catch (cause) {
       const kind = cause instanceof ApiError ? cause.kind : 'unknown';
-      setNotice(copy.errors[kind] ?? copy.settings.saveFailed);
+      setProblem(copy.errors[kind] ?? copy.settings.saveFailed);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  const openEditor = (id: ProviderId) => {
+  async function toggle(id: string, enabled: boolean) {
+    setBusy(id);
+    setNotice(null);
+    setProblem(null);
+    try {
+      put(await browserApi().setIntegrationEnabled(id, enabled));
+      if (!enabled) {
+        close();
+        setRemoving(null);
+      }
+      setNotice(fmt(enabled ? t.switchedOn : t.switchedOff, { provider: copyOf(id).name }));
+    } catch (cause) {
+      const kind = cause instanceof ApiError ? cause.kind : 'unknown';
+      setProblem(copy.errors[kind] ?? copy.settings.saveFailed);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const openEditor = (id: string) => {
     setRemoving(null);
     setNotice(null);
+    setProblem(null);
     setValue('');
     setError(null);
     setEditing(id);
   };
 
-  function card(id: ProviderId) {
-    const meta = PROVIDERS.find((p) => p.id === id);
-    const mode = modeOf(backend, id);
-    const info = mode === 'keyed' ? keyOf(id) : null;
-    const present = mode === 'keyed' && has(id);
-    const isEditing = editing === id;
-    const isRemoving = removing === id && info !== null;
+  function card(info: IntegrationInfo) {
+    const id = info.id;
+    const meta = INTEGRATION_META[id];
+    const mode = cardMode(info, backend);
+    const names = copyOf(id);
+    const isEditing = editing === id && (mode === 'needs_key' || mode === 'ready');
+    const isRemoving = removing === id && mode === 'ready';
+    const present = info.configured;
     const state = tests[id];
-    const view = state ? testView(state, mode === 'managed') : null;
-    const names = t.providers[id];
+    const view = state ? testView(state, mode === 'instance') : null;
     const testing = state === 'testing';
+    const paused = !info.network_allowed && (mode === 'instance' || mode === 'ready');
 
-    // Badge: the state of the key, replaced by what a test just found.
+    // Badge: the state of the card, replaced by what a test just found.
     let badge: { tone: BadgeTone; glyph?: 'pause'; text: string };
     if (isRemoving) badge = { tone: 'ok', text: isOwner ? t.badge.saved : t.badge.configured };
-    else if (view && !isEditing) badge = { tone: view.tone, text: t.badge[view.badge] };
-    else if (mode === 'managed')
-      badge = networkEnabled
-        ? { tone: 'info', text: t.badge.managed }
-        : { tone: 'neutral', glyph: 'pause', text: t.badge.paused };
+    else if (view && !isEditing && mode !== 'off')
+      badge = { tone: view.tone, text: t.badge[view.badge] };
+    else if (mode === 'instance')
+      badge = paused
+        ? { tone: 'neutral', glyph: 'pause', text: t.badge.paused }
+        : { tone: 'info', text: t.badge.managed };
     else if (mode === 'not_used') badge = { tone: 'neutral', text: t.badge.notUsed };
+    else if (mode === 'unavailable') badge = { tone: 'neutral', text: t.badge.unavailable };
+    else if (mode === 'off') badge = { tone: 'neutral', text: t.badge.off };
     else if (isEditing)
       badge = present
-        ? { tone: 'warn', glyph: undefined, text: t.badge.changing }
+        ? { tone: 'warn', text: t.badge.changing }
         : { tone: 'warn', text: t.badge.adding };
-    else if (present) badge = { tone: 'ok', text: isOwner ? t.badge.saved : t.badge.configured };
+    else if (paused) badge = { tone: 'neutral', glyph: 'pause', text: t.badge.paused };
+    else if (mode === 'ready')
+      badge = { tone: 'ok', text: isOwner ? t.badge.saved : t.badge.configured };
     else badge = { tone: 'warn', text: t.badge.none };
 
-    const description =
-      mode === 'not_used' && 'notUsed' in names ? (names.notUsed as string) : names.use;
+    const description = mode === 'not_used' && names.notUsed ? names.notUsed : names.use;
     const border = isRemoving || (isEditing && error) ? 'danger' : isEditing ? 'accent' : 'default';
+    const keptKey = present
+      ? info.last4
+        ? fmt(t.offKeptLast4, { last4: info.last4 })
+        : t.offKept
+      : '';
 
     // The footer's left text.
     let footText: ReactNode;
-    if (mode === 'managed') {
+    if (mode === 'instance') {
       const base =
         via === 'litellm'
           ? t.managedLitellm
@@ -235,25 +273,32 @@ export default function ProviderKeys({
               project: backend?.vertex?.project ?? '',
               location: backend?.vertex?.location ?? '',
             });
-      footText = networkEnabled ? base : `${base} · ${t.pausedSuffix}`;
+      footText = `${base} · ${paused ? t.pausedSuffix : t.alwaysOn}`;
     } else if (mode === 'not_used') footText = t.notUsedLine;
+    else if (mode === 'unavailable')
+      footText = (t.unavailable as Record<string, string>)[id] ?? t.unavailableGeneric;
+    else if (mode === 'off' && !present)
+      footText = isOwner ? fmt(t.offNoKey, { provider: names.name }) : t.offReader;
+    else if (mode === 'off')
+      footText = `${fmt(t.offLine, { provider: names.name })}${keptKey ? ` ${keptKey}` : ''}`;
     else if (isRemoving) footText = t.removeFoot;
-    else if (present && !isOwner) footText = t.readyLine;
-    else if (present && info)
+    else if (mode === 'ready' && paused) footText = t.pausedLine;
+    else if (mode === 'ready' && !isOwner) footText = t.readyLine;
+    else if (mode === 'ready' && info.last4)
       footText = testing
         ? fmt(t.testingLine, { last4: info.last4 })
         : info.updated_at
           ? fmt(t.savedLine, { last4: info.last4, date: savedOn(locale, info.updated_at) })
           : fmt(t.savedLineNoDate, { last4: info.last4 });
-    else if (!present && !isOwner) footText = fmt(t.askOwner, { provider: names.name });
+    else if (!isOwner) footText = fmt(t.askOwner, { provider: names.name });
     else footText = names.missing;
-    const mono = mode === 'managed' || (present && isOwner && !isRemoving);
+    const mono = mode === 'instance' || (mode === 'ready' && isOwner && !isRemoving && !paused);
 
     const testButton = (label: string) => (
       <Button variant="outline" disabled={testing} onClick={() => void test(id)}>
         {testing ? (
           <Loader className="animate-spin" aria-hidden="true" />
-        ) : mode === 'managed' ? (
+        ) : mode === 'instance' ? (
           state && view?.problem ? (
             <RefreshCw aria-hidden="true" />
           ) : (
@@ -268,20 +313,20 @@ export default function ProviderKeys({
 
     let actions: ReactNode = null;
     if (isOwner && !isEditing) {
-      if (mode === 'managed') actions = testButton(view?.problem ? t.probeAgain : t.probe);
-      else if (mode === 'keyed' && isRemoving)
+      if (mode === 'instance') actions = testButton(view?.problem ? t.probeAgain : t.probe);
+      else if (mode === 'ready' && isRemoving)
         actions = (
           <>
             <Button variant="ghost" onClick={() => setRemoving(null)}>
               {copy.common.cancel}
             </Button>
-            <Button variant="destructive" disabled={busy} onClick={() => void remove(id)}>
+            <Button variant="destructive" disabled={busy === id} onClick={() => void remove(id)}>
               <Trash2 aria-hidden="true" />
               {t.removeKey}
             </Button>
           </>
         );
-      else if (mode === 'keyed' && present)
+      else if (mode === 'ready')
         actions = (
           <>
             {testButton(t.test)}
@@ -303,7 +348,7 @@ export default function ProviderKeys({
             </Button>
           </>
         );
-      else if (mode === 'keyed')
+      else if (mode === 'needs_key')
         actions = (
           <Button variant={primaryId === id ? 'default' : 'outline'} onClick={() => openEditor(id)}>
             <Plus aria-hidden="true" />
@@ -313,13 +358,17 @@ export default function ProviderKeys({
     }
 
     const strip =
-      isRemoving && info ? (
+      isRemoving && info.last4 ? (
         <Strip tone="danger" role="alert">
           {fmt(t.confirmRemove, { last4: info.last4, effect: names.effect })}
         </Strip>
-      ) : view && view.message && !isEditing ? (
+      ) : view?.message && !isEditing && mode !== 'off' ? (
         <Strip tone={view.tone === 'busy' ? 'info' : view.tone}>{t[view.message]}</Strip>
       ) : null;
+
+    const showSwitch = isOwner && (switchable(mode) || mode === 'unavailable');
+    const capabilityNames = t.capabilities as Record<string, string>;
+    const dim = mode === 'off' || mode === 'unavailable' || mode === 'not_used';
 
     return (
       <li key={id} className="@container min-w-0">
@@ -335,7 +384,10 @@ export default function ProviderKeys({
           <div className="flex flex-wrap items-start gap-x-3.5 gap-y-3 p-5">
             <span
               aria-hidden="true"
-              className="bg-surface-2 font-display flex size-11 shrink-0 items-center justify-center rounded-lg text-lg font-medium"
+              className={cn(
+                'bg-surface-2 font-display flex size-11 shrink-0 items-center justify-center rounded-lg text-lg font-medium',
+                dim && 'text-fg-muted',
+              )}
             >
               {names.name.charAt(0)}
             </span>
@@ -350,10 +402,33 @@ export default function ProviderKeys({
                 </span>
               </h4>
               <p className="text-fg-muted mt-1 text-sm">{description}</p>
+              {info.capabilities.length > 0 ? (
+                <ul aria-label={t.capabilitiesLabel} className="mt-2 flex flex-wrap gap-1.5">
+                  {info.capabilities.map((capability) => (
+                    <li
+                      key={capability}
+                      className="data-mono border-border text-fg-muted rounded-sm border px-1.5 py-0.5 text-[0.6875rem] uppercase tracking-wide"
+                    >
+                      {capabilityNames[capability] ?? capability}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
-            <StatusBadge tone={badge.tone} glyph={badge.glyph} className="@max-lg:order-last">
-              {badge.text}
-            </StatusBadge>
+            <div className="flex items-center gap-3 @max-lg:order-last">
+              <StatusBadge tone={badge.tone} glyph={badge.glyph}>
+                {badge.text}
+              </StatusBadge>
+              {showSwitch ? (
+                <Switch
+                  checked={info.enabled}
+                  disabled={mode === 'unavailable' || busy === id}
+                  aria-label={fmt(t.switchLabel, { provider: names.name })}
+                  aria-describedby={isEditing ? undefined : `foot-${id}`}
+                  onCheckedChange={(next) => void toggle(id, next)}
+                />
+              ) : null}
+            </div>
           </div>
 
           {strip}
@@ -403,7 +478,7 @@ export default function ProviderKeys({
                     {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                   </Button>
                 </div>
-                <Button type="submit" disabled={busy || value.trim() === ''}>
+                <Button type="submit" disabled={busy === id || value.trim() === ''}>
                   <Check aria-hidden="true" />
                   {t.saveKey}
                 </Button>
@@ -425,6 +500,7 @@ export default function ProviderKeys({
           ) : (
             <div className="border-border flex flex-col gap-3 border-t px-5 py-3.5 @lg:flex-row @lg:items-center @lg:justify-between">
               <p
+                id={`foot-${id}`}
                 className={cn(
                   'text-fg-muted min-w-0 text-[0.8125rem] leading-snug',
                   mono && 'data-mono',
@@ -465,30 +541,33 @@ export default function ProviderKeys({
         </div>
       )}
 
-      {groups.instance.length > 0 ? (
-        <section aria-labelledby="keys-instance" className="flex flex-col gap-3">
+      {groups.map((group) => (
+        <section
+          key={group.id}
+          aria-labelledby={`group-${group.id}`}
+          className="flex flex-col gap-3"
+        >
           <div>
-            <h3 id="keys-instance" className="font-display text-base font-medium">
-              {t.groupInstance}
+            <h3
+              id={`group-${group.id}`}
+              className="data-mono text-fg-muted text-xs uppercase tracking-wide"
+            >
+              {t.groups[group.id]}
             </h3>
-            <p className="text-fg-muted text-[0.8125rem]">{t.groupInstanceHint}</p>
+            <p className="text-fg-muted mt-1 text-[0.8125rem]">
+              {groupIsInstance(group, backend) ? t.groupInstanceHint : t.groupKeyedHint}
+            </p>
           </div>
-          <ul className="flex flex-col gap-3">{groups.instance.map(card)}</ul>
+          <ul className="flex flex-col gap-3">{group.items.map(card)}</ul>
         </section>
-      ) : null}
+      ))}
 
-      {groups.keyed.length > 0 ? (
-        <section aria-labelledby="keys-keyed" className="flex flex-col gap-3">
-          <div>
-            <h3 id="keys-keyed" className="font-display text-base font-medium">
-              {groups.instance.length > 0 ? t.groupKeyed : t.groupKeyedAll}
-            </h3>
-            <p className="text-fg-muted text-[0.8125rem]">{t.groupKeyedHint}</p>
-          </div>
-          <ul className="flex flex-col gap-3">{groups.keyed.map(card)}</ul>
-        </section>
+      {problem ? (
+        <p role="alert" className="text-destructive flex items-center gap-2 text-sm">
+          <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+          {problem}
+        </p>
       ) : null}
-
       {notice ? (
         <p role="status" className="text-ok flex items-center gap-2 text-sm">
           <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
