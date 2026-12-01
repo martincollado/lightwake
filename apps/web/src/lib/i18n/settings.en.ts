@@ -23,6 +23,7 @@ export const settingsEn: typeof settingsEs = {
     spendNoCap: '{spent}, no cap',
     tokens: { one: '{n} active', other: '{n} active' },
     notifications: 'Mentions and replies',
+    plan: 'Your plan and AI credits',
     people: { one: '{n} person', other: '{n} people' },
     invitations: { one: '{n} invitation', other: '{n} invitations' },
   },

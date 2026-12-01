@@ -46,10 +46,16 @@ export function entryLabels(t: Messages): Record<SettingsEntry, string> {
     preferences: t.account.nav.preferences,
     notifications: t.collab.settings.title,
     mcp: t.settings.nav.tokens,
+    plan: t.account.nav.plan,
   };
 }
 
-export function settingsArea(id: SettingsAreaId, t: Messages): AreaView {
+export interface AreaOptions {
+  /** Show the plan and billing entry (Cloud edition, workspace owner: `canSeePlan`). */
+  plan?: boolean;
+}
+
+export function settingsArea(id: SettingsAreaId, t: Messages, options: AreaOptions = {}): AreaView {
   const def = SETTINGS_AREAS[id];
   const labels = entryLabels(t);
   const copy =
@@ -66,11 +72,13 @@ export function settingsArea(id: SettingsAreaId, t: Messages): AreaView {
     groups: def.groups.map((group) => ({
       id: group.id,
       label: copy.groups[group.id] ?? group.id,
-      entries: group.entries.map((entry) => ({
-        id: entry,
-        label: labels[entry],
-        href: entryHref(entry),
-      })),
+      entries: group.entries
+        .filter((entry) => entry !== 'plan' || options.plan)
+        .map((entry) => ({
+          id: entry,
+          label: labels[entry],
+          href: entryHref(entry),
+        })),
     })),
   };
 }

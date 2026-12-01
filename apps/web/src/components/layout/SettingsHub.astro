@@ -8,6 +8,7 @@ import {
   Bot,
   ChevronRight,
   CircleAlert,
+  CreditCard,
   KeyRound,
   ListChecks,
   SlidersHorizontal,
@@ -18,6 +19,7 @@ import {
   Wallet,
   Waves,
 } from 'lucide-react';
+import { canSeePlan } from '../../lib/billing.ts';
 import { settingsArea } from '../../lib/settingsAreas.ts';
 import type { HubLines } from '../../lib/settingsHub.ts';
 import type { SettingsAreaId, SettingsEntry } from '../../lib/settingsNav.ts';
@@ -27,8 +29,8 @@ interface Props {
   lines: HubLines;
 }
 const { area: areaId, lines } = Astro.props;
-const { t } = Astro.locals;
-const area = settingsArea(areaId, t);
+const { t, me } = Astro.locals;
+const area = settingsArea(areaId, t, { plan: canSeePlan(me) });
 
 const icon: Record<SettingsEntry, typeof Sun> = {
   checklists: ListChecks,
@@ -42,6 +44,7 @@ const icon: Record<SettingsEntry, typeof Sun> = {
   preferences: SlidersHorizontal,
   notifications: Bell,
   mcp: Terminal,
+  plan: CreditCard,
 };
 ---
 
@@ -51,7 +54,7 @@ const icon: Record<SettingsEntry, typeof Sun> = {
   {
     area.groups.map((group) => (
       <section class="mt-5" aria-labelledby={`hub-${group.id}`}>
-        <h2 id={`hub-${group.id}`} class="text-fg-muted mb-2 font-sans text-[0.8125rem] font-medium">
+        <h2 id={`hub-${group.id}`} class="text-fg-muted mb-2 font-sans text-[0.8125rem] font-semibold">
           {group.label}
         </h2>
         <ul class="border-border bg-surface divide-border divide-y overflow-hidden rounded-[var(--radius)] border">
