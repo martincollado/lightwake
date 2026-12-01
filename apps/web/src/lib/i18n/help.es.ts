@@ -291,7 +291,9 @@ export const helpEs = {
         'borrar-la-cuenta': {
           title: 'Borrar tu cuenta',
           body: [
-            'Todavía no se puede hacer desde la aplicación. Pídelo a quien administra tu instancia, desde el correo de tu cuenta (mira Contacto).',
+            'Se hace en Cuenta › Perfil, con «Borrar mi cuenta…». Antes ves qué se va a borrar y confirmas escribiendo tu correo. Se borra al momento y no se puede deshacer.',
+            'Los espacios en los que no hay nadie más se borran enteros, con sus proyectos y ficheros. En los compartidos, los proyectos y los comentarios se quedan para el resto, sin tu nombre.',
+            'Si algo lo impide, el diálogo dice qué. Por ejemplo, ser la única persona propietaria de un espacio con más gente (haz propietaria a otra en Ajustes › Equipo) o, en Lightwake Cloud, tener una suscripción que se renueva.',
           ],
         },
       },
