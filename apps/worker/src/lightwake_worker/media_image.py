@@ -46,13 +46,26 @@ class UnreadableImageError(ValueError):
     """The original cannot be decoded: it gets no renditions and is served as it is."""
 
 
-# ISO-BMFF `ftyp` major brands of HEIC/HEIF (what iPhones write). `avif` is left to libvips.
-_HEIF_BRANDS = (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1")
+# ISO-BMFF `ftyp` brands of HEVC-coded HEIF (what iPhones write). AVIF is left to libvips: the
+# generic `mif1`/`msf1` major brands count only when an HEVC brand is among the compatible ones,
+# because AVIF files also use them.
+_HEVC_BRANDS = (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis")
+_GENERIC_BRANDS = (b"mif1", b"msf1")
 MAX_HEIF_PIXELS = 150_000_000  # a 48 MP phone photo is a third of this; guards decode memory
 
 
 def is_heif(data: bytes) -> bool:
-    return data[4:8] == b"ftyp" and data[8:12] in _HEIF_BRANDS
+    if data[4:8] != b"ftyp":
+        return False
+    major = data[8:12]
+    if major in _HEVC_BRANDS:
+        return True
+    if major not in _GENERIC_BRANDS:
+        return False
+    box = int.from_bytes(data[0:4], "big")
+    compatible = data[16 : min(box, len(data))]
+    brands = {compatible[i : i + 4] for i in range(0, len(compatible) - 3, 4)}
+    return bool(brands & set(_HEVC_BRANDS))
 
 
 def heif_to_png(data: bytes) -> bytes:

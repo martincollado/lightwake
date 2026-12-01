@@ -184,3 +184,15 @@ def test_each_width_is_decoded_and_resized_once(monkeypatch):
         _profiles("img.avif.w320", "img.avif.w640", "img.webp.w320", "img.webp.w640"),
     )
     assert widths == [320, 640]  # one resize per width, widths in first-seen order
+
+
+def test_is_heif_tells_hevc_heif_from_avif():
+    def ftyp(major: bytes, *compatible: bytes) -> bytes:
+        body = major + b"\x00\x00\x00\x00" + b"".join(compatible)
+        return (8 + len(body)).to_bytes(4, "big") + b"ftyp" + body
+
+    assert media_image.is_heif(ftyp(b"heic", b"mif1", b"heic"))
+    assert media_image.is_heif(ftyp(b"mif1", b"mif1", b"heic"))
+    assert not media_image.is_heif(ftyp(b"mif1", b"mif1", b"avif"))
+    assert not media_image.is_heif(ftyp(b"avif", b"mif1", b"avif"))
+    assert not media_image.is_heif(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
