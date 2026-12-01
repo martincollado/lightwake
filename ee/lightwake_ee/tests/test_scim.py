@@ -758,3 +758,29 @@ async def test_an_owner_role_is_not_overwritten_by_scim(world: ScimWorld, auth) 
             await s.execute(select(ScimUser.role).where(ScimUser.user_name == "olga@example.org"))
         ).scalar_one()
     assert stored == "viewer"  # the creation default; the ignored change was not written
+
+
+async def test_a_cached_owner_who_is_no_longer_one_cannot_mint_a_token(
+    world: ScimWorld, licensed
+) -> None:
+    licensed()
+    await add_member(world.owner_engine, world.workspace_id, "demoted", Role.EDITOR)
+    # the (cached) actor still says owner; the membership row says editor
+    r = await world.client.post(
+        "/v1/scim/tokens", json={"name": "late"}, headers={"X-Actor": "demoted:owner"}
+    )
+    assert r.status_code == 403
+
+
+async def test_an_identity_provider_can_never_make_an_owner(world: ScimWorld) -> None:
+    from lightwake_domain.auth import Actor
+    from lightwake_domain.errors import ForbiddenError
+    from lightwake_domain.services import workspaces
+
+    actor = Actor(world.workspace_id, "scim_x", Role.OWNER, via="scim")
+    async with workspace_scope(world.app_factory, world.workspace_id) as s:
+        with pytest.raises(ForbiddenError):
+            await workspaces.invite(s, actor, "o@example.org", Role.OWNER)
+        member = (await s.execute(select(Member).limit(1))).scalar_one()
+        with pytest.raises(ForbiddenError):
+            await workspaces.set_role(s, actor, member.id, Role.OWNER)

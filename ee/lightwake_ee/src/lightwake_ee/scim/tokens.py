@@ -18,8 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import Role
-from lightwake_domain.errors import NotFoundError, ValidationError
-from lightwake_domain.persistence.models import ScimToken
+from lightwake_domain.errors import ForbiddenError, NotFoundError, ValidationError
+from lightwake_domain.persistence.models import Member, ScimToken
+from lightwake_domain.services import workspaces
 from lightwake_domain.services.common import audit
 
 TOKEN_PREFIX = "scim_"
@@ -56,6 +57,18 @@ async def create(
 ) -> tuple[ScimToken, str]:
     """Owner only. Returns the row and the clear token (shown once)."""
     actor.admin()
+    # the actor may be a cached role: a just-demoted owner must not mint a durable token, so the
+    # membership row, read under the lock `set_role` takes, decides
+    await workspaces.lock_memberships(session)
+    me = (
+        await session.execute(
+            select(Member)
+            .where(Member.workspace_id == actor.workspace_id, Member.user_id == actor.user_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if me is None or me.role != Role.OWNER:
+        raise ForbiddenError("only an owner can create a SCIM token")
     name = name.strip()
     if not 1 <= len(name) <= 80:
         raise ValidationError("name must be 1 to 80 characters")

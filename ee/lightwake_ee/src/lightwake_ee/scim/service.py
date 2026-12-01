@@ -74,7 +74,10 @@ def role_from_payload(payload: dict[str, Any], fallback: str) -> Role:
 async def _member(session: AsyncSession, ws: uuid.UUID, email: str) -> Member | None:
     return (
         await session.execute(
-            select(Member).where(Member.workspace_id == ws, func.lower(Member.email) == email)
+            select(Member)
+            .where(Member.workspace_id == ws, func.lower(Member.email) == email)
+            # read anew: a row loaded before the membership lock may have changed since
+            .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
 
@@ -176,6 +179,7 @@ async def _revoke_access(session: AsyncSession, actor: Actor, row: ScimUser) -> 
 
 async def create(session: AsyncSession, token: ScimToken, payload: dict[str, Any]) -> ScimUser:
     actor = scim_actor(token)
+    await workspaces.lock_memberships(session)  # before the new row can be flushed
     email = _email(payload.get("userName"))
     existing = (
         await session.execute(
@@ -243,20 +247,23 @@ async def update(
 ) -> ScimUser:
     """Applies a PUT or PATCH already flattened by the API layer (see `api._flatten`)."""
     actor = scim_actor(token)
+    # first of all: before any read or autoflush of `scim_users`, in the same order as
+    # `delete_account` (membership lock, then rows), so the two can never wait for each other
+    await workspaces.lock_memberships(session)
     if "userName" in values and _email(values["userName"]) != row.user_name:
         raise ScimError(400, "userName cannot be changed", "mutability")
     _apply_attributes(row, values)
     member = await _member(session, actor.workspace_id, row.user_name)
-    if member is not None and (row.display_name or row.given_name or row.family_name):
+    if member is not None and not member.name:  # a name the person already has is theirs
         member.name = (
-            row.display_name
-            or " ".join(p for p in (row.given_name, row.family_name) if p)
-            or member.name
+            row.display_name or " ".join(p for p in (row.given_name, row.family_name) if p) or None
         )
     if (
         role is not None
         and role.value != row.role
-        and not (member is not None and member.role == Role.OWNER)  # SCIM never touches an owner
+        and not (
+            member is not None and member.role == Role.OWNER
+        )  # an owner's role is not SCIM's to set (deprovisioning one is, see `_revoke_access`)
     ):
         row.role = role.value
         if member is not None and member.role != role:
@@ -289,6 +296,7 @@ async def update(
 
 async def delete_user(session: AsyncSession, token: ScimToken, row: ScimUser) -> None:
     actor = scim_actor(token)
+    await workspaces.lock_memberships(session)
     await _revoke_access(session, actor, row)
     audit(session, actor, "scim.user_deleted", row.user_name)
     await session.execute(delete(ScimUser).where(ScimUser.id == row.id))

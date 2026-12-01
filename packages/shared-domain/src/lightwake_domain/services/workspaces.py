@@ -384,6 +384,8 @@ async def invite(
     workspace with `role`, accepting can put the person in a team and/or on a project with
     `project_role` (default: editor, capped by `role` when they act). Owner only."""
     actor.admin()
+    if actor.via == "scim" and role == Role.OWNER:
+        raise ForbiddenError("an identity provider cannot make an owner")
     if role in SEAT_ROLES and not await _is_member_email(session, actor.workspace_id, email):
         await require_editor_seat(session, actor.workspace_id, count_invitations=True)
     team: Team | None = None
@@ -574,6 +576,8 @@ async def list_members(session: AsyncSession, actor: Actor) -> list[Member]:
 
 async def set_role(session: AsyncSession, actor: Actor, member_id: uuid.UUID, role: Role) -> Member:
     actor.admin()
+    if actor.via == "scim" and role == Role.OWNER:
+        raise ForbiddenError("an identity provider cannot make an owner")
     # taken before reading: a co-owner deleting their account must not leave nobody in charge
     await lock_memberships(session)
     me = await _membership(session, actor.workspace_id, actor.user_id)
