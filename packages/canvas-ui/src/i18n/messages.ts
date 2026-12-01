@@ -7,6 +7,7 @@ export interface Messages {
     proposal: string;
     essential: string;
     convertToShot: string;
+    photoNote: string;
     noFrame: string;
     noImage: string;
     openLink: string;

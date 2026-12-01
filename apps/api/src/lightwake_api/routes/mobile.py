@@ -19,7 +19,14 @@ from lightwake_domain.db import owner_scope
 from lightwake_domain.errors import TooLargeError
 from lightwake_domain.services import mobile, notes
 
-router = APIRouter(prefix="/v1/mobile", tags=["mobile"])
+#: Bodies are cut at the ASGI layer (413 before the form or JSON is parsed, and before the caller
+#: is resolved): small by default, a photo up to its limit plus framing, a sketch up to 2 MiB (the
+#: sketch's own limits, 20000 points, are well below).
+MAX_JSON_BYTES = 64 * 1024
+MAX_SKETCH_BYTES = 2 * 1024 * 1024
+MAX_PHOTO_BODY = mobile.MAX_PHOTO_BYTES + 256 * 1024
+
+router = APIRouter(prefix="/v1/mobile", tags=["mobile"], max_body_size=MAX_JSON_BYTES)
 
 # multipart framing on top of the photo
 _OVERHEAD = 256 * 1024
@@ -100,7 +107,7 @@ async def delete_note(ref: str, node_id: uuid.UUID, actor: MobileActor, db: Mobi
 # ── Photos of notes (and the shots' frames, to show them) ───────────────────
 
 
-@router.post("/projects/{ref}/photos", status_code=201)
+@router.post("/projects/{ref}/photos", status_code=201, max_body_size=MAX_PHOTO_BODY)
 async def upload_photo(
     ref: str,
     request: Request,
@@ -157,14 +164,14 @@ async def get_sketch(ref: str, node_id: uuid.UUID, actor: MobileActor, db: Mobil
     return await mobile.get_sketch(db, actor, ref, node_id)
 
 
-@router.post("/projects/{ref}/sketches", status_code=201)
+@router.post("/projects/{ref}/sketches", status_code=201, max_body_size=MAX_SKETCH_BYTES)
 async def create_sketch(
     ref: str, body: SketchCreate, actor: MobileActor, db: MobileDb
 ) -> dict[str, Any]:
     return await mobile.create_sketch(db, actor, ref, body.content)
 
 
-@router.put("/projects/{ref}/sketches/{node_id}")
+@router.put("/projects/{ref}/sketches/{node_id}", max_body_size=MAX_SKETCH_BYTES)
 async def save_sketch(
     ref: str, node_id: uuid.UUID, content: dict[str, Any], actor: MobileActor, db: MobileDb
 ) -> dict[str, Any]:

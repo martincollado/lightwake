@@ -27,7 +27,7 @@ from lightwake_domain.enums import Role
 from lightwake_domain.services import mcp_oauth
 
 _TTL = 15.0  # seconds a grant lookup is trusted (the cross-replica revocation window)
-_cache: dict[tuple[uuid.UUID, tuple[str, ...]], tuple[Actor, float]] = {}
+_cache: dict[tuple[str, uuid.UUID, tuple[str, ...]], tuple[Actor, float]] = {}
 
 
 looks_like_jwt = app_tokens.looks_like_jwt
@@ -53,7 +53,7 @@ async def _token_actor(request: Request, token: str, *, mobile_only: bool = Fals
         raise HTTPException(status_code=403, detail=f"this token lacks the {needed} scope")
     if kind == "mobile" and not _allowed_route(request):  # fail closed: the allowlist decides
         raise HTTPException(status_code=403, detail="this route is not open to the app")
-    key = (claims.grant_id, tuple(claims.scopes))
+    key = (kind, claims.grant_id, tuple(claims.scopes))
     hit = _cache.get(key)
     if hit and hit[1] > time.monotonic():
         return hit[0]

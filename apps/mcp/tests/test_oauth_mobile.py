@@ -233,3 +233,44 @@ async def test_the_server_metadata_lists_the_scope(http):
     # the MCP resource's own scopes stay the ladder
     resource = (await http.get("/.well-known/oauth-protected-resource")).json()
     assert MOBILE not in resource["scopes_supported"]
+
+
+async def _asks(http, session, redirect, scope=MOBILE):
+    client_id = await register(http, uris=[redirect])
+    _, challenge = pkce()
+    return await http.get(
+        "/oauth/authorize",
+        params=query(client_id, challenge, scope=scope, redirect=redirect),
+        cookies=cookies(session),
+    )
+
+
+@pytest.mark.parametrize(
+    "redirect",
+    [
+        "https://abcdefghijklmnopabcdefghijklmnop.chromiumapp.org/cb",
+        "https://evil.example/cb",
+        "http://127.0.0.1:8123/callback",
+        "http://localhost/cb",
+        "lightwake://oauth/other",
+        "lightwake://other/callback",
+        "lightwake://oauth/callback?x=1",
+    ],
+)
+async def test_mobile_is_only_issued_to_the_apps_own_return_address(http, make_user, redirect):
+    _, session = await make_user("owner")
+    r = await _asks(http, session, redirect)
+    assert r.status_code == 302
+    params = parse_qs(urlsplit(r.headers["location"]).query)
+    assert params["error"] == ["invalid_scope"], redirect
+    assert "code" not in params
+    # the same client still gets what its address allows (capture, the connector scopes)
+    ok = await _asks(http, session, redirect, scope="lightwake:read")
+    assert ok.status_code != 302 or "error" not in parse_qs(urlsplit(ok.headers["location"]).query)
+
+
+async def test_the_consent_screen_shows_where_the_browser_goes_back_to(http, make_user):
+    _, session = await make_user("editor")
+    page = await _asks(http, session, APP_REDIRECT)
+    assert page.status_code == 200
+    assert "lightwake://oauth" in page.text

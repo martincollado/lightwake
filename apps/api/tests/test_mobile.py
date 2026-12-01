@@ -309,10 +309,26 @@ def test_the_router_walker_every_other_route_refuses_a_mobile_token_with_403(cli
             assert "Lightwake app" in res.text, (method, r.path)
             checked += 1
     assert checked > 150  # the whole API, not a sample
-    # the live socket resolves the caller in its body: it must close as forbidden too
+    # websocket routes resolve the caller in their body: every one must close as forbidden too
     from lightwake_api.live.hub import CLOSE_FORBIDDEN
 
-    assert closes_with(client, "any", token) == CLOSE_FORBIDDEN
+    sockets = _websocket_paths(client)
+    assert sockets == {"/v1/projects/{ref}/live"}, "a new websocket route needs its walker case"
+    for path in sockets:
+        ref = path.split("/")[3]  # the project segment: any value, the caller is refused first
+        assert ref == "{ref}"
+        assert closes_with(client, "any", token) == CLOSE_FORBIDDEN
+
+
+def _websocket_paths(client) -> set[str]:
+    out = set()
+    for r in _flat(client.app.router.routes):
+        if getattr(r, "methods", None):
+            continue
+        route = getattr(r, "starlette_route", None) or r
+        if type(route).__name__.endswith("WebSocketRoute"):
+            out.add(route.path)
+    return out
 
 
 def test_a_mobile_token_does_not_pass_the_route_allowlist_on_the_captures_router_either(
@@ -815,6 +831,35 @@ def test_a_sketch_is_only_saved_through_its_own_project(client):
         ]
         == "Encuadre"
     )
+
+
+def test_oversized_bodies_are_cut_before_they_are_parsed(client):
+    p = _project(client, "Body limits")
+    h, tok = _app(client, project_id=p["id"], project_role="editor")
+    # a note is small: 70 KiB of JSON is refused (413), and before anyone is asked who calls
+    big_note = {"text": "x" * (70 * 1024)}
+    r = client.post(_mobile(p["slug"], "/notes"), json=big_note, headers=tok)
+    assert r.status_code == 413, r.text
+    assert client.post(_mobile(p["slug"], "/notes"), json=big_note).status_code == 413
+    # a sketch may be up to 2 MiB, no more
+    node = client.post(_mobile(p["slug"], "/sketches"), json={}, headers=tok).json()
+    huge = {"v": 1, "title": "t" * (3 * 1024 * 1024)}
+    r = client.put(_mobile(p["slug"], f"/sketches/{node['id']}"), json=huge, headers=tok)
+    assert r.status_code == 413, r.text
+    r = client.post(_mobile(p["slug"], "/sketches"), json={"content": huge}, headers=tok)
+    assert r.status_code == 413
+    # a photo may be 25 MiB; one past that and its framing is refused whole
+    over = PNG + b"0" * (26 * 1024 * 1024)
+    r = client.post(
+        _mobile(p["slug"], "/photos"), files={"file": ("a.png", over, "image/png")}, headers=tok
+    )
+    assert r.status_code == 413, r.status_code
+    # the limits do not touch a normal request
+    assert (
+        client.post(_mobile(p["slug"], "/notes"), json={"text": "ok"}, headers=tok).status_code
+        == 201
+    )
+    assert _photo(client, p["slug"], tok)["asset_id"]
 
 
 # ── Limits and permissions screen ───────────────────────────────────────────

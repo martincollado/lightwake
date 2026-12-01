@@ -63,6 +63,13 @@ _AUTHZ_FIELDS = (
 )
 
 
+def _origin(uri: str) -> str:
+    """Where the browser goes back to, as scheme and host: the consent screen shows it, so a client
+    cannot hide behind its name (`lightwake://oauth`, `https://abc.chromiumapp.org`)."""
+    parts = urlsplit(uri)
+    return f"{parts.scheme}://{parts.netloc}"
+
+
 def _json(data: dict[str, Any], status: int = 200) -> JSONResponse:
     return JSONResponse(data, status_code=status, headers=_NO_STORE)
 
@@ -254,6 +261,13 @@ def build_routes(
             except OAuthError as exc:
                 return fail(exc.error, exc.description)
 
+            if (
+                requested
+                and mcp_oauth.MOBILE in requested
+                and not mcp_oauth.mobile_redirect_ok(redirect_uri)
+            ):
+                return fail("invalid_scope", f"{mcp_oauth.MOBILE} is only for the Lightwake app")
+
             found = await session_user(db, request)
             if found is None:
                 query = urlencode({k: params[k] for k in _AUTHZ_FIELDS if k in params})
@@ -288,7 +302,7 @@ def build_routes(
                     locale,
                     action="/oauth/authorize",
                     client_name=client.client_name,
-                    redirect_host=urlsplit(redirect_uri).netloc or urlsplit(redirect_uri).scheme,
+                    redirect_host=_origin(redirect_uri),
                     email=user.email,
                     scopes=scopes,
                     fields={**{k: v for k, v in fields.items() if v}, "workspace_id": workspace},

@@ -58,6 +58,10 @@ ALL_SCOPES = (*SCOPES, CAPTURE, MOBILE)
 #: Scopes whose grants belong to a client app, not to the MCP connector (listed in the
 #: capture-permissions screen, signed for their own audience, carrying the profile claims).
 APP_SCOPES = (CAPTURE, MOBILE)
+#: The only return address `lightwake:mobile` is issued to: the app's own custom scheme. Registration
+#: is open, so without this any client (a web page on a loopback port, say) could ask a person for
+#: the app's wide permission under the app's name. Capture and the connector scopes are unchanged.
+MOBILE_REDIRECT_URI = "lightwake://oauth/callback"
 _LEVEL = {READ: 1, WRITE: 2, ADMIN: 3}
 _ROLE_LEVEL = {Role.OWNER: 3, Role.EDITOR: 2, Role.VIEWER: 1, Role.CLIENT: 0}
 
@@ -110,6 +114,12 @@ def allowed_scopes(role: Role | str) -> list[str]:
 def capture_allowed(role: Role | str) -> bool:
     """Editors and the owner may capture; viewers and clients read only."""
     return _ROLE_LEVEL[Role(role)] >= 2
+
+
+def mobile_redirect_ok(redirect_uri: str) -> bool:
+    """`lightwake:mobile` goes only to the app's exact custom-scheme address (no https, no
+    loopback, no other path or query)."""
+    return redirect_uri == MOBILE_REDIRECT_URI
 
 
 def mobile_allowed(role: Role | str) -> bool:

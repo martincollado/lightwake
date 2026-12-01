@@ -169,6 +169,13 @@ test('a note linked or given a photo by the mobile app still shows its text', ()
     edges: [],
   });
   assert.equal(view.nodes[0]?.content, 'Hard light at noon');
+  const photoOnly = toCanvasView({
+    canvas: { id: 'c1', name: 'Ideas', viewport: null },
+    nodes: [{ id: 'n8', kind: 'note', x: 0, y: 0, content: { text: '', asset: 'ghi' } }],
+    edges: [],
+  });
+  // kept as an object, so the card can say it is a photo instead of showing nothing
+  assert.deepEqual(photoOnly.nodes[0]?.content, { text: '', asset: 'ghi' });
 });
 
 test('toNodeIn wraps free text as {text} and drops empty text', () => {
