@@ -187,6 +187,18 @@ class AIUsage:
     origin: Origin
     provider: str
     kind: str
+    #: The cost is already incurred (an assistant turn is metered once the model has answered, so
+    #: `estimated_cost` is the real one). The metering must record it, not gate it: a refusal
+    #: cannot undo a spent turn, so the base logs it and keeps the answer. Cloud may take the
+    #: balance below zero and refuse the NEXT paid action instead.
+    settled: bool = False
+    #: Measured usage, for the metering's own ledger. All optional; a charge that is only an
+    #: estimate (an approval) leaves them empty.
+    model: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    #: Who asked, as `<via>:<user id>` (the same text as `generations.approved_by`).
+    actor: str | None = None
 
 
 @dataclass(frozen=True)
