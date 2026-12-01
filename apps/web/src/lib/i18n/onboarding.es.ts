@@ -37,7 +37,7 @@ export const onboardingEs = {
       edit: { title: 'Montaje', body: 'Animatic y conformado en Resolve' },
     },
     mcpHint:
-      '¿Ya trabajas con Claude? Conecta el MCP en Ajustes → Tokens y pídele «crea el proyecto de mi corto»: aparecerá aquí.',
+      '¿Ya trabajas con Claude? Conecta el MCP en Cuenta → Tokens del MCP y pídele «crea el proyecto de mi corto»: aparecerá aquí.',
     failed: 'No se pudo crear el proyecto. Inténtalo de nuevo.',
   },
   gallery: {

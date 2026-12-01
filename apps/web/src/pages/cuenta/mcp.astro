@@ -1,0 +1,36 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E20 · Cuenta → MCP tokens: the signed-in person's own tokens (they act with that person's role),
+// plus the address and command to connect Claude Code. Moved here from Ajustes (`?s=tokens`).
+import McpTokens, { McpConnectCard } from '../../components/islands/McpTokens';
+import SettingsShell from '../../components/layout/SettingsShell.astro';
+import StateBox from '../../components/layout/StateBox.astro';
+import App from '../../layouts/App.astro';
+import { mcpUrl } from '../../lib/config.ts';
+import { load } from '../../lib/server-api.ts';
+
+const { t, locale, api } = Astro.locals;
+const s = t.settings;
+const tokens = await load(() => api.mcpTokens());
+const copy = { settings: t.settings, common: t.common, errors: t.errors };
+---
+
+<App
+  title={s.tokens.title}
+  account
+  project={null}
+  crumbs={[{ label: t.account.breadcrumb, href: '/cuenta' }, { label: s.tokens.title }]}
+>
+  <SettingsShell area="account" current="mcp" title={s.nav.tokens} description={s.tokens.body} aside>
+    {
+      tokens.error || !tokens.data ? (
+        <StateBox error={tokens.error} />
+      ) : (
+        <McpTokens client:only="react" initial={tokens.data} locale={locale} mcpUrl={mcpUrl()} copy={copy} />
+      )
+    }
+    <Fragment slot="aside">
+      {tokens.data && <McpConnectCard client:only="react" mcpUrl={mcpUrl()} copy={copy} />}
+    </Fragment>
+  </SettingsShell>
+</App>

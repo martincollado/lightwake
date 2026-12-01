@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { accessEn } from './access.en.ts';
+import { accountEn } from './account.en.ts';
 import { audioGenEn } from './audioGen.en.ts';
 import { audioPlayEn } from './audioPlay.en.ts';
 import { batchEn } from './batch.en.ts';
@@ -653,7 +654,6 @@ export const en: Messages = {
     providerOff: 'Off',
     providersHelp: 'Providers are turned on with environment variables on the server.',
     soon: 'This tab arrives in phase 3.',
-    languageTitle: 'Language and theme of your account',
   },
   references: {
     title: 'References',
@@ -1950,6 +1950,7 @@ export const en: Messages = {
     generate: audioGenEn,
   },
   settings: settingsEn,
+  account: accountEn,
   legal: legalEn,
   gear: gearEn,
   batch: batchEn,

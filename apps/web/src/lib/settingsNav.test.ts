@@ -2,39 +2,62 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  areaOf,
   DEFAULT_SECTION,
   entryHref,
   groupOf,
+  movedSection,
   SECTION_ENTRIES,
-  SETTINGS_GROUPS,
+  SETTINGS_AREAS,
   sectionFrom,
 } from './settingsNav.ts';
 
-test('the three groups hold the nine entries once each, in the design order', () => {
+test('Ajustes has two groups, Rodaje and IA y equipo, in the design order', () => {
+  const { groups } = SETTINGS_AREAS.workspace;
   assert.deepEqual(
-    SETTINGS_GROUPS.map((g) => g.id),
-    ['shoot', 'ai', 'access'],
+    groups.map((g) => g.id),
+    ['shoot', 'ai'],
   );
-  const all = SETTINGS_GROUPS.flatMap((g) => g.entries);
-  assert.equal(all.length, 9);
-  assert.equal(new Set(all).size, 9);
-  assert.deepEqual(all.slice(0, 3), ['checklists', 'sun', 'tides']);
+  assert.deepEqual(groups[0]?.entries, ['checklists', 'sun', 'tides']);
+  assert.deepEqual(groups[1]?.entries, ['assistant', 'keys', 'spend', 'team']);
+});
+
+test('Cuenta holds what is personal, and no entry belongs to both areas', () => {
+  const account = SETTINGS_AREAS.account.groups.flatMap((g) => g.entries);
+  assert.deepEqual(account, ['profile', 'preferences', 'notifications', 'mcp']);
+  const all = Object.values(SETTINGS_AREAS).flatMap((a) => a.groups.flatMap((g) => g.entries));
+  assert.equal(new Set(all).size, all.length);
+  assert.equal(areaOf('mcp'), 'account');
+  assert.equal(areaOf('team'), 'workspace');
 });
 
 test('sectionFrom falls back to the first section for anything unknown', () => {
   assert.equal(sectionFrom('keys'), 'keys');
   assert.equal(sectionFrom('team'), DEFAULT_SECTION);
   assert.equal(sectionFrom(null), DEFAULT_SECTION);
+  // The tokens moved out: they are no longer a section of /ajustes.
+  assert.equal(sectionFrom('tokens'), DEFAULT_SECTION);
   for (const id of SECTION_ENTRIES) assert.equal(sectionFrom(id), id);
 });
 
-test('entries map to their own page or to ?s=', () => {
+test('the sections that moved to Cuenta are found before sectionFrom hides them', () => {
+  assert.equal(movedSection('tokens'), '/cuenta/mcp');
+  assert.equal(movedSection('keys'), null);
+  assert.equal(movedSection(null), null);
+});
+
+test('entries map to their own page, to ?s= or to Cuenta', () => {
   assert.equal(entryHref('keys'), '/ajustes?s=keys');
-  assert.equal(entryHref('notifications'), '/ajustes/notificaciones');
   assert.equal(entryHref('team'), '/ajustes/equipo');
+  assert.equal(entryHref('notifications'), '/cuenta/notificaciones');
+  assert.equal(entryHref('mcp'), '/cuenta/mcp');
+  assert.equal(entryHref('preferences'), '/cuenta/preferencias');
+  // Bare /cuenta is the phone index, so the profile has its own `?s=`.
+  assert.equal(entryHref('profile'), '/cuenta?s=perfil');
 });
 
 test('groupOf finds the group of an entry', () => {
   assert.equal(groupOf('spend'), 'ai');
-  assert.equal(groupOf('team'), 'access');
+  assert.equal(groupOf('team'), 'ai');
+  assert.equal(groupOf('mcp'), 'connect');
 });
