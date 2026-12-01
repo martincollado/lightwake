@@ -7,6 +7,7 @@ authorization server signs them. Database `lightwake_test_api_mobile`.
 """
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 import itertools
 import uuid
@@ -917,3 +918,149 @@ def test_the_permissions_screen_lists_the_app_with_its_kind_and_revokes_it(clien
         )
     ]
     assert MOBILE in scopes
+
+
+# ── Idempotency-Key on creates (ADR-049 §9) ─────────────────────────────────
+
+
+def _key(name: str = "k") -> dict[str, str]:
+    return {"Idempotency-Key": f"{name}-{uuid.uuid4().hex}"}
+
+
+def _count(table_sql: str, **params) -> int:
+    return _sql(table_sql, **params)[0][0]
+
+
+def test_a_retried_note_create_returns_the_first_answer_once(client):
+    p = _project(client, "Idem notes")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    key = _key()
+    first = client.post(_mobile(p["slug"], "/notes"), json={"text": "Una"}, headers={**tok, **key})
+    assert first.status_code == 201 and "idempotent-replayed" not in first.headers
+    again = client.post(_mobile(p["slug"], "/notes"), json={"text": "Una"}, headers={**tok, **key})
+    assert again.status_code == 201 and again.json() == first.json()
+    assert again.headers["Idempotent-Replayed"] == "true"
+    listed = client.get(_mobile(p["slug"], "/notes"), headers=tok).json()
+    assert [n["id"] for n in listed] == [first.json()["id"]]  # one note, not two
+    # the replay survives the note being deleted: it is the answer the app was given
+    client.delete(_mobile(p["slug"], f"/notes/{first.json()['id']}"), headers=tok)
+    gone = client.post(_mobile(p["slug"], "/notes"), json={"text": "Una"}, headers={**tok, **key})
+    assert gone.status_code == 201 and gone.json() == first.json()
+    assert client.get(_mobile(p["slug"], "/notes"), headers=tok).json() == []
+
+
+def test_the_same_key_with_another_body_or_kind_is_a_409(client):
+    p = _project(client, "Idem a")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    key = _key()
+    ok = client.post(_mobile(p["slug"], "/notes"), json={"text": "A"}, headers={**tok, **key})
+    assert ok.status_code == 201
+    other = client.post(_mobile(p["slug"], "/notes"), json={"text": "B"}, headers={**tok, **key})
+    assert other.status_code == 409, other.text
+    sketch = client.post(_mobile(p["slug"], "/sketches"), json={}, headers={**tok, **key})
+    assert sketch.status_code == 409  # one key is one request: not reusable for another kind
+    assert len(client.get(_mobile(p["slug"], "/notes"), headers=tok).json()) == 1
+    assert client.get(_mobile(p["slug"], "/sketches"), headers=tok).json() == []
+
+
+def test_the_same_key_for_another_project_is_a_409(client):
+    h = _editor(client)
+    p, q = _project(client, "Idem p", headers=h), _project(client, "Idem q", headers=h)
+    tok = _bearer(_token(_uid(h)))
+    key = _key()
+    first = client.post(_mobile(p["slug"], "/notes"), json={"text": "A"}, headers={**tok, **key})
+    assert first.status_code == 201, first.text
+    again = client.post(_mobile(q["slug"], "/notes"), json={"text": "A"}, headers={**tok, **key})
+    assert again.status_code == 409
+    assert client.get(_mobile(q["slug"], "/notes"), headers=tok).json() == []
+
+
+def test_keys_are_per_person_and_validated_and_optional(client):
+    p = _project(client, "Idem scope")
+    _, a = _app(client, project_id=p["id"], project_role="editor")
+    _, b = _app(client, project_id=p["id"], project_role="editor")
+    key = _key()
+    one = client.post(_mobile(p["slug"], "/notes"), json={"text": "x"}, headers={**a, **key})
+    two = client.post(_mobile(p["slug"], "/notes"), json={"text": "x"}, headers={**b, **key})
+    assert one.status_code == two.status_code == 201
+    assert one.json()["id"] != two.json()["id"]  # another person's key is another key
+    for bad in ("short", "x" * 129, "has space in it", "bad/key/chars!"):
+        r = client.post(
+            _mobile(p["slug"], "/notes"), json={"text": "x"}, headers={**a, "Idempotency-Key": bad}
+        )
+        assert r.status_code == 422, (bad, r.status_code)
+    # no key: as before, two requests are two notes
+    before = len(client.get(_mobile(p["slug"], "/notes"), headers=a).json())
+    for _ in range(2):
+        assert (
+            client.post(_mobile(p["slug"], "/notes"), json={"text": "y"}, headers=a).status_code
+            == 201
+        )
+    assert len(client.get(_mobile(p["slug"], "/notes"), headers=a).json()) == before + 2
+
+
+def test_a_failed_create_does_not_burn_the_key(client):
+    p = _project(client, "Idem fail")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    key = _key()
+    bad = client.post(
+        _mobile(p["slug"], "/notes"),
+        json={"text": "x", "shot_id": str(uuid.uuid4())},
+        headers={**tok, **key},
+    )
+    assert bad.status_code == 404
+    fine = client.post(_mobile(p["slug"], "/notes"), json={"text": "x"}, headers={**tok, **key})
+    assert (
+        fine.status_code == 201
+    )  # the key was free again (the claim rolled back with the request)
+
+
+def test_a_retried_sketch_create_returns_the_first_answer_once(client):
+    p = _project(client, "Idem sketch")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    key = _key()
+    first = client.post(_mobile(p["slug"], "/sketches"), json={}, headers={**tok, **key})
+    again = client.post(_mobile(p["slug"], "/sketches"), json={}, headers={**tok, **key})
+    assert first.status_code == again.status_code == 201
+    assert again.json() == first.json() and again.headers["Idempotent-Replayed"] == "true"
+    assert len(client.get(_mobile(p["slug"], "/sketches"), headers=tok).json()) == 1
+
+
+def test_a_retried_photo_upload_stores_one_asset(client):
+    p = _project(client, "Idem photo")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    key = _key()
+
+    def post(data):
+        return client.post(
+            _mobile(p["slug"], "/photos"),
+            files={"file": ("p.png", data, "application/octet-stream")},
+            headers={**tok, **key},
+        )
+
+    first, again = post(PNG), post(PNG)
+    assert first.status_code == again.status_code == 201
+    assert again.json() == first.json() and again.headers["Idempotent-Replayed"] == "true"
+    assert post(PNG + b"1").status_code == 409  # same key, other bytes
+
+
+def _race(client, url, headers, kw, n=8):
+    with ThreadPoolExecutor(n) as pool:
+        return list(pool.map(lambda _: client.post(url, headers=headers, **kw), range(n)))
+
+
+def test_concurrent_duplicates_create_exactly_one_thing(client):
+    p = _project(client, "Idem race")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    for path, kw in (
+        ("/notes", {"json": {"text": "carrera"}}),
+        ("/sketches", {"json": {}}),
+        ("/photos", {"files": {"file": ("p.png", PNG, "application/octet-stream")}}),
+    ):
+        rs = _race(client, _mobile(p["slug"], path), {**tok, **_key("race")}, kw)
+        assert {r.status_code for r in rs} == {201}, [r.text for r in rs]
+        assert all(r.json() == rs[0].json() for r in rs)  # everyone got the one answer
+        assert sum("idempotent-replayed" not in r.headers for r in rs) == 1  # one ran, 7 replayed
+    assert len(client.get(_mobile(p["slug"], "/notes"), headers=tok).json()) == 1
+    assert len(client.get(_mobile(p["slug"], "/sketches"), headers=tok).json()) == 1
+    assert _count("SELECT count(*) FROM capture_receipts WHERE response IS NOT NULL") >= 3

@@ -1385,12 +1385,16 @@ class ProjectBrief(IdMixin, TimestampMixin, WorkspaceMixin, Base):
 
 
 class CaptureReceipt(IdMixin, TimestampMixin, WorkspaceMixin, Base):
-    """What a capture (ADR-044) returned for an idempotency key, so a client that queued it offline
-    and retries gets the same answer instead of a second reference. One row per (person, key):
-    the unique constraint is what makes two concurrent retries safe. `request_hash` is the hash of
-    the whole payload (image included): the same key with another payload is a 409. A deleted
-    reference leaves `reference_id` null (the retry is told it is gone, never recreated). Rows
-    older than 30 days are pruned by the next capture."""
+    """What a create returned for an idempotency key, so a client that queued it offline and
+    retries gets the same answer instead of a second thing. One row per (person, scope, key): the
+    unique constraint is what makes two concurrent retries safe. `request_hash` is the hash of the
+    whole payload (image included; for the app's creates also the kind of create and the project):
+    the same key with another payload is a 409. Rows older than 30 days are pruned by the next
+    claim (`services.idempotency`).
+
+    The answer is kept in one of two ways: a capture (ADR-044) stores `reference_id` and `outcome`
+    (a deleted reference leaves `reference_id` null, the retry is told it is gone); the app's
+    creates (ADR-049 §9) store `status_code` and `response`, replayed verbatim."""
 
     __tablename__ = "capture_receipts"
     __table_args__ = (UniqueConstraint("workspace_id", "user_id", "idempotency_key"),)
@@ -1400,3 +1404,5 @@ class CaptureReceipt(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     reference_id: Mapped[uuid.UUID | None] = fk("references", nullable=True, ondelete="SET NULL")
     outcome: Mapped[str | None] = mapped_column(String(12))
     destination: Mapped[dict | None] = mapped_column(JSONB)
+    status_code: Mapped[int | None] = mapped_column(SmallInteger)
+    response: Mapped[dict | None] = mapped_column(JSONB)
