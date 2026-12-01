@@ -36,6 +36,10 @@ export interface CreditPack {
 export interface PlansPayload {
   currency: string;
   tax_included: boolean;
+  /** Tax rate to add for display when the catalogue is net: 0.21 or "0.21". */
+  display_tax_rate?: number | string | null;
+  /** Name of that tax as the service words it ("IVA"). */
+  display_tax_label?: string | null;
   plans: CloudPlan[];
   credit_packs: CreditPack[];
 }
@@ -70,6 +74,44 @@ export type Interval = 'month' | 'year';
 /** The price of a plan for an interval, or null when the plan has none for it. */
 export function planPrice(plan: CloudPlan, interval: Interval): number | null {
   return interval === 'year' ? plan.price_yearly_cents : plan.price_monthly_cents;
+}
+
+// --- Tax shown with the price ---------------------------------------------------------------
+
+export interface TaxView {
+  /** `as_is`: the catalogue already includes tax. `gross`: tax is added for display. `none`: net. */
+  mode: 'as_is' | 'gross' | 'none';
+  /** Rate to add, only in `gross` mode. */
+  rate: number | null;
+  /** The service's name for the tax, or null (the caller then uses its own default). */
+  label: string | null;
+}
+
+function parseRate(raw: unknown): number | null {
+  const value = typeof raw === 'string' ? (raw.trim() === '' ? Number.NaN : Number(raw)) : raw;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 1
+    ? value
+    : null;
+}
+
+/** How prices are shown: as they are when tax is included, grossed up when a display rate is sent. */
+export function taxView(
+  payload: Pick<PlansPayload, 'tax_included' | 'display_tax_rate' | 'display_tax_label'>,
+): TaxView {
+  const label = payload.display_tax_label?.trim() || null;
+  if (payload.tax_included) return { mode: 'as_is', rate: null, label };
+  const rate = parseRate(payload.display_tax_rate);
+  return rate === null ? { mode: 'none', rate: null, label } : { mode: 'gross', rate, label };
+}
+
+/** Net cents plus tax, rounded to the cent. Works in basis points so half-cents do not drift. */
+export function grossCents(netCents: number, rate: number): number {
+  return Math.round((netCents * (10_000 + Math.round(rate * 10_000))) / 10_000);
+}
+
+/** The cents to show for a catalogue price under the given tax view. */
+export function displayCents(netCents: number, tax: TaxView): number {
+  return tax.mode === 'gross' && tax.rate !== null ? grossCents(netCents, tax.rate) : netCents;
 }
 
 // --- Subscription status ------------------------------------------------------------------------
