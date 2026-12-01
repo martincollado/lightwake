@@ -9,7 +9,7 @@ export const accountEs = {
   intro: 'Lo tuyo: perfil, preferencias, avisos, conexiones y plan.',
   sections: 'Secciones de la cuenta',
   back: 'Volver a Cuenta',
-  groups: { you: 'Tú', connect: 'Conexiones' },
+  groups: { you: 'Lo tuyo' },
   nav: { profile: 'Perfil', preferences: 'Preferencias', plan: 'Plan y facturación' },
   profile: {
     title: 'Perfil',
@@ -22,10 +22,17 @@ export const accountEs = {
   preferences: {
     title: 'Preferencias',
     body: 'El idioma y el tema de la aplicación. Solo cambian lo que ves tú, en cualquier dispositivo.',
+    languageHint: 'El idioma de los menús y los textos de Lightwake.',
+    themeHint: 'Claro, oscuro o el que use tu sistema.',
+    themeSystem: 'Sistema',
+    projectNote:
+      'El idioma de los textos del proyecto (guion, guía de rodaje) se elige en cada proyecto.',
   },
   data: {
     title: 'Borrar tu cuenta',
-    body: 'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, escribe a info@lightwake.app desde el correo de tu cuenta y lo gestionamos.',
+    body: 'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, escribe a {email} desde el correo de tu cuenta y lo gestionamos.',
+    bodyNoContact:
+      'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, pídeselo a quien administra esta instancia desde el correo de tu cuenta.',
     link: 'Leer la política de privacidad',
   },
   billing: {
@@ -37,7 +44,7 @@ export const accountEs = {
       signin: 'Tu sesión ha caducado. Vuelve a entrar.',
       owner: 'Solo el dueño del espacio puede gestionar el plan.',
       conflict:
-        'No se pudo preparar el pago. Si ya tienes una suscripción, cambia de plan desde «Gestionar pago y facturas»; si no, escribe a info@lightwake.app.',
+        'No se pudo preparar el pago. Si ya tienes una suscripción, cambia de plan desde «Gestionar pago y facturas»; si no, inténtalo más tarde.',
       unavailable: 'La facturación no está disponible ahora mismo. Inténtalo más tarde.',
     },
     signIn: 'Entrar de nuevo',

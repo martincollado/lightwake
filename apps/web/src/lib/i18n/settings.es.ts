@@ -42,7 +42,8 @@ export const settingsEs = {
     assistant: 'Asistente',
     keys: 'Integraciones',
     spend: 'Gasto',
-    tokens: 'Tokens del MCP',
+    tokens: 'Conexiones MCP',
+    team: 'Equipo',
   },
   checklists: {
     title: 'Listas plantilla',
@@ -368,7 +369,7 @@ export const settingsEs = {
     bar: 'Gastado este mes',
   },
   tokens: {
-    title: 'Tokens del MCP',
+    title: 'Conexiones MCP',
     body: 'Para conectar Claude Code u otro agente con tu propio usuario. Un token actúa con tu rol, y lo puedes revocar cuando quieras.',
     name: 'Nombre',
     namePlaceholder: 'Claude Code en mi Mac',

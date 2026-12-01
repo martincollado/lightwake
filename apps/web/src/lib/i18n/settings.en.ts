@@ -42,7 +42,8 @@ export const settingsEn: typeof settingsEs = {
     assistant: 'Assistant',
     keys: 'Integrations',
     spend: 'Spend',
-    tokens: 'MCP tokens',
+    tokens: 'MCP connections',
+    team: 'Team',
   },
   checklists: {
     title: 'Template lists',
@@ -368,7 +369,7 @@ export const settingsEn: typeof settingsEs = {
     bar: 'Spent this month',
   },
   tokens: {
-    title: 'MCP tokens',
+    title: 'MCP connections',
     body: 'To connect Claude Code or another agent as yourself. A token acts with your role and you can revoke it any time.',
     name: 'Name',
     namePlaceholder: 'Claude Code on my Mac',

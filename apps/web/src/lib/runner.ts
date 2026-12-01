@@ -9,7 +9,7 @@ export const UV_INSTALL_SCRIPT = 'curl -LsSf https://astral.sh/uv/install.sh | s
 export const UV_INSTALL_BREW = 'brew install uv';
 export const FFMPEG_INSTALL_BREW = 'brew install ffmpeg';
 export const UV_DOCS_URL = 'https://docs.astral.sh/uv/getting-started/installation/';
-/** Where the runner token is created (Cuenta, section "Tokens del MCP"). */
+/** Where the runner token is created (Cuenta, section "Conexiones MCP"). */
 export const TOKENS_PATH = '/cuenta/mcp';
 
 /** What is shown until the page knows its own origin (the island runs in the browser). */

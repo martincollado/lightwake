@@ -41,7 +41,7 @@ export function entryLabels(t: Messages): Record<SettingsEntry, string> {
     assistant: t.settings.nav.assistant,
     keys: t.settings.nav.keys,
     spend: t.settings.nav.spend,
-    team: t.settings.team.title,
+    team: t.settings.nav.team,
     profile: t.account.nav.profile,
     preferences: t.account.nav.preferences,
     notifications: t.collab.settings.title,

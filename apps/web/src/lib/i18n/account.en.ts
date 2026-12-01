@@ -8,7 +8,7 @@ export const accountEn: typeof accountEs = {
   intro: 'What is yours: profile, preferences, alerts, connections and plan.',
   sections: 'Account sections',
   back: 'Back to Account',
-  groups: { you: 'You', connect: 'Connections' },
+  groups: { you: 'Yours' },
   nav: { profile: 'Profile', preferences: 'Preferences', plan: 'Plan and billing' },
   profile: {
     title: 'Profile',
@@ -21,10 +21,17 @@ export const accountEn: typeof accountEs = {
   preferences: {
     title: 'Preferences',
     body: 'The language and theme of the app. They only change what you see, on any device.',
+    languageHint: 'The language of the menus and texts of Lightwake.',
+    themeHint: 'Light, dark or whatever your system uses.',
+    themeSystem: 'System',
+    projectNote:
+      'The language of the project texts (script, shoot guide) is chosen in each project.',
   },
   data: {
     title: 'Delete your account',
-    body: 'Soon you will be able to delete your account from here. Until then, write to info@lightwake.app from your account email and we will handle it.',
+    body: 'Soon you will be able to delete your account from here. Until then, write to {email} from your account email and we will handle it.',
+    bodyNoContact:
+      'Soon you will be able to delete your account from here. Until then, ask whoever runs this instance, from your account email.',
     link: 'Read the privacy policy',
   },
   billing: {
@@ -36,7 +43,7 @@ export const accountEn: typeof accountEs = {
       signin: 'Your session has expired. Sign in again.',
       owner: 'Only the workspace owner can manage the plan.',
       conflict:
-        'The payment could not be prepared. If you already have a subscription, change plan from “Manage payment and invoices”; otherwise write to info@lightwake.app.',
+        'The payment could not be prepared. If you already have a subscription, change plan from “Manage payment and invoices”; otherwise try again later.',
       unavailable: 'Billing is not available right now. Try again later.',
     },
     signIn: 'Sign in again',

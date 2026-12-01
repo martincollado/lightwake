@@ -24,3 +24,6 @@ export const mcpUrl = (): string =>
   (env('PUBLIC_MCP_URL') ?? 'http://localhost:8101/mcp').replace(/\/+$/, '');
 
 export const instanceName = (): string | null => env('INSTANCE_NAME') ?? null;
+
+/** Where people write to the operator (e.g. to ask for their account to be deleted); none by default. */
+export const contactEmail = (): string | null => env('CONTACT_EMAIL') ?? null;
