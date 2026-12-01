@@ -83,7 +83,7 @@ from a directory you mount.
 | Variable | Used by | Description |
 | --- | --- | --- |
 | `LEGAL_DIR` | web | Absolute path of a directory with the documents, as seen by the web container. Empty or unset = no legal pages and no links (every `/legal/*` is a 404). Read on each request, so changing a file needs no restart. |
-| `CONTACT_EMAIL` | web | Address people write to about their account (for example to ask for it to be deleted), shown in Cuenta › Perfil. Unset = the page says to ask whoever runs the instance. |
+| `CONTACT_EMAIL` | web | Address people write to about their account, shown by the account deletion dialog (Account › Profile) when something stands in the way. Unset = no address is shown. |
 
 Files are `<LEGAL_DIR>/<doc>.<locale>.md`: `doc` in lowercase letters and digits with single
 hyphens (`terminos`, `privacidad`, `cookies`, `aviso-legal`) and `locale` `es` or `en`. The page

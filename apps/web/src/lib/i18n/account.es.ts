@@ -28,12 +28,6 @@ export const accountEs = {
     projectNote:
       'El idioma de los textos del proyecto (guion, guía de rodaje) se elige en cada proyecto.',
   },
-  data: {
-    title: 'Borrar tu cuenta',
-    body: 'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, escribe a {email} desde el correo de tu cuenta y lo gestionamos.',
-    bodyNoContact:
-      'Pronto podrás borrar tu cuenta desde aquí. Hasta entonces, pídeselo a quien administra esta instancia desde el correo de tu cuenta.',
-  },
   billing: {
     title: 'Plan y facturación',
     body: 'Tu plan de Lightwake Cloud, lo que usas y los créditos de IA. Solo lo ve el dueño del espacio.',

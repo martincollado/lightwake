@@ -27,12 +27,6 @@ export const accountEn: typeof accountEs = {
     projectNote:
       'The language of the project texts (script, shoot guide) is chosen in each project.',
   },
-  data: {
-    title: 'Delete your account',
-    body: 'Soon you will be able to delete your account from here. Until then, write to {email} from your account email and we will handle it.',
-    bodyNoContact:
-      'Soon you will be able to delete your account from here. Until then, ask whoever runs this instance, from your account email.',
-  },
   billing: {
     title: 'Plan and billing',
     body: 'Your Lightwake Cloud plan, what you use and the AI credits. Only the workspace owner sees this.',

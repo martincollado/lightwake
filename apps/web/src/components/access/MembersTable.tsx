@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E27 · People of the space: person, role, teams, sign-in method. The owner can change anyone
-// else's role (PATCH /v1/members/{id}); everyone else reads. A phone gets stacked rows.
+// else's role (PATCH /v1/members/{id}); everyone else reads. A phone gets stacked rows. Making
+// somebody an owner asks first: it is how a sole owner hands the space over before leaving.
 import { Crown } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
-import { fmt } from '../../lib/i18n/index.ts';
+import { fmt, type Messages } from '../../lib/i18n/index.ts';
 import type { Role } from '../../lib/types.ts';
 import { cn } from '../../lib/utils.ts';
+import { Button } from '../ui/button.tsx';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '../ui/dialog.tsx';
 import { Select } from '../ui/input.tsx';
 import { PersonAvatar } from './Avatar.tsx';
 import type { AccessCopy } from './TeamsPanel.tsx';
@@ -25,8 +34,8 @@ export interface PersonRow {
   note: string | null;
 }
 
-// The owner is not assignable; it is the first user of the instance.
-const ASSIGNABLE: Role[] = ['editor', 'viewer', 'client'];
+// An owner's row is not editable, so «owner» is a one-way choice from here: it asks first.
+const ASSIGNABLE: Role[] = ['editor', 'viewer', 'client', 'owner'];
 const COLS = '@xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)]';
 
 export default function MembersTable({
@@ -36,12 +45,14 @@ export default function MembersTable({
 }: {
   rows: PersonRow[];
   canEdit: boolean;
-  copy: AccessCopy;
+  copy: AccessCopy & Pick<Messages, 'accountDeletion'>;
 }) {
   const t = copy.access.teams;
   const [items, setItems] = useState(rows);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [promoting, setPromoting] = useState<PersonRow | null>(null);
+  const handOver = copy.accountDeletion.makeOwner;
 
   async function changeRole(row: PersonRow, role: Role) {
     if (!row.id) return;
@@ -118,7 +129,11 @@ export default function MembersTable({
                       aria-label={fmt(t.roleOf, { name: display })}
                       value={row.role}
                       disabled={busy === row.id}
-                      onChange={(event) => void changeRole(row, event.target.value as Role)}
+                      onChange={(event) => {
+                        const role = event.target.value as Role;
+                        if (role === 'owner') setPromoting(row);
+                        else void changeRole(row, role);
+                      }}
                     >
                       {ASSIGNABLE.map((value) => (
                         <option key={value} value={value}>
@@ -143,6 +158,29 @@ export default function MembersTable({
           })}
         </ul>
       </div>
+      <Dialog open={promoting !== null} onOpenChange={(next) => !next && setPromoting(null)}>
+        {promoting ? (
+          <DialogContent closeLabel={copy.common.close}>
+            <DialogTitle>
+              {fmt(handOver.title, { name: promoting.name ?? promoting.email })}
+            </DialogTitle>
+            <DialogDescription>{handOver.body}</DialogDescription>
+            <div className="mt-6 flex justify-end gap-2">
+              <DialogClose asChild>
+                <Button variant="ghost">{copy.common.cancel}</Button>
+              </DialogClose>
+              <Button
+                onClick={() => {
+                  setPromoting(null);
+                  void changeRole(promoting, 'owner');
+                }}
+              >
+                {handOver.confirm}
+              </Button>
+            </div>
+          </DialogContent>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

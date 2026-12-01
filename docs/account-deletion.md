@@ -1,7 +1,7 @@
 # Deleting your account
 
-A person deletes their own account. It is immediate and cannot be undone. The screen for it comes
-in a later change; this is the API: `GET /v1/me/deletion` (what would happen) and `DELETE /v1/me` with
+A person deletes their own account from the app (Account → Profile). It is immediate and cannot be
+undone. API: `GET /v1/me/deletion` (what would happen) and `DELETE /v1/me` with
 `{"confirm_email": "<their email>"}`. Both take a **web session only**: no personal token, no OAuth
 grant, and there is no MCP tool. The logic is `lightwake_domain.services.accounts`.
 

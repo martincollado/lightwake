@@ -2,6 +2,7 @@
 // API client. Server side it talks to API_URL forwarding the session cookie (or the dev bypass
 // token); in the browser, islands call the same-origin proxy under /api/v1.
 
+import type { DeletionPreview } from './accountDeletion.ts';
 import type { AudioTimeline, CuePatch, SegmentBody, SegmentPatch } from './audio.ts';
 import type { RunResponse } from './audioGenerate.ts';
 import type { BatchOut, BatchRunOut } from './batch.ts';
@@ -446,6 +447,10 @@ export function createApi(options: ApiOptions) {
     /** Settings, Assistant: the state of the traces and the thumbs of the last days. */
     assistantQuality: () => json<unknown>('/v1/assistant/quality'),
     members: () => json<Member[]>('/v1/members'),
+    // ── Deleting your own account (docs/account-deletion.md) ──
+    accountDeletion: () => json<DeletionPreview>('/v1/me/deletion'),
+    deleteAccount: (confirmEmail: string) =>
+      json<void>('/v1/me', send('DELETE', { confirm_email: confirmEmail })),
     invite: (invitation: {
       email: string;
       role: Role;

@@ -290,7 +290,9 @@ export const helpEn: typeof helpEs = {
         'borrar-la-cuenta': {
           title: 'Delete your account',
           body: [
-            'It cannot be done from the app yet. Ask whoever runs your instance, from your account’s email (see Contact).',
+            'Do it in Account › Profile, with “Delete my account…”. You first see what will be deleted and confirm by typing your email. It is deleted right away and cannot be undone.',
+            'Workspaces with nobody else in them are deleted entirely, with their projects and files. In shared ones, projects and comments stay for the others, without your name.',
+            'If something stands in the way, the dialog says what. For example, being the only owner of a workspace with other people in it (make someone else an owner in Settings › Team) or, on Lightwake Cloud, having a subscription that renews.',
           ],
         },
       },

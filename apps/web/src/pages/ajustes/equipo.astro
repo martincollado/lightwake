@@ -110,7 +110,12 @@ const chipBase =
           <StateBox body={t.team.noMembers} />
         ) : (
           <>
-            <MembersTable client:only="react" rows={rows} canEdit={isOwner} copy={accessCopy} />
+            <MembersTable
+              client:only="react"
+              rows={rows}
+              canEdit={isOwner}
+              copy={{ ...accessCopy, accountDeletion: t.accountDeletion }}
+            />
             <p class="text-fg-muted mt-4 text-xs">{t.team.rolesHelp}</p>
           </>
         ))

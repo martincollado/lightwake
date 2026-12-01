@@ -4,6 +4,7 @@
 
 import { accessEs } from './access.es.ts';
 import { accountEs } from './account.es.ts';
+import { accountDeletionEs } from './accountDeletion.es.ts';
 import { audioGenEs } from './audioGen.es.ts';
 import { audioPlayEs } from './audioPlay.es.ts';
 import { batchEs } from './batch.es.ts';
@@ -2026,6 +2027,7 @@ export const es = {
   live: liveEs,
   collab: collabEs,
   access: accessEs,
+  accountDeletion: accountDeletionEs,
   brief: briefEs,
   quality: qualityEs,
   deletes: deletesEs,
