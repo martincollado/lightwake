@@ -90,6 +90,30 @@ def drop_cached_actors() -> None:
     _cache.clear()
 
 
+async def session_user(
+    request: HTTPConnection, owner_factory: async_sessionmaker[AsyncSession], dev_bypass: bool
+) -> tuple[str, str]:
+    """(user id, session token) of a WEB session, and nothing else: no workspace is resolved, so
+    nobody joins anything on the way, and no personal token or API key gets in. Never cached.
+    For what concerns the person rather than a workspace (deleting the account)."""
+    token = token_from(request)
+    if dev_bypass and token in (None, "dev-bypass-token"):
+        async with owner_scope(owner_factory) as session:
+            await _ensure_dev_user(session)
+        return DEV_USER[0], "dev-bypass-token"
+    if not token:
+        raise HTTPException(status_code=401, detail="not authenticated")
+    if mcp_tokens.looks_like_token(token):
+        raise HTTPException(status_code=403, detail="this token only works for the runner")
+    async with owner_scope(owner_factory) as session:
+        row = (
+            await session.execute(select(AuthSession).where(AuthSession.token == token))
+        ).scalar_one_or_none()
+        if row is None or row.expiresAt <= datetime.now(UTC):
+            raise HTTPException(status_code=401, detail="invalid or expired session")
+        return row.userId, token
+
+
 async def actor_for(
     request: HTTPConnection,
     owner_factory: async_sessionmaker[AsyncSession],

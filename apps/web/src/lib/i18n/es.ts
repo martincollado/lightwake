@@ -3,6 +3,7 @@
 // so the English file does not compile if it is short a key. Templates use {name} placeholders.
 
 import { accessEs } from './access.es.ts';
+import { accountDeletionEs } from './accountDeletion.es.ts';
 import { audioGenEs } from './audioGen.es.ts';
 import { audioPlayEs } from './audioPlay.es.ts';
 import { batchEs } from './batch.es.ts';
@@ -1970,6 +1971,7 @@ export const es = {
   live: liveEs,
   collab: collabEs,
   access: accessEs,
+  accountDeletion: accountDeletionEs,
   brief: briefEs,
   quality: qualityEs,
   deletes: deletesEs,

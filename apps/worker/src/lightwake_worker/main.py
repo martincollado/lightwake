@@ -90,6 +90,10 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
                         await maintenance.purge_old_notifications(owner, app)
                     except Exception as exc:  # housekeeping must never stop the jobs
                         log.warning("worker.cleanup_failed", error=str(exc))
+                    try:
+                        await maintenance.purge_deleted_storage(owner, storage)
+                    except Exception as exc:
+                        log.warning("worker.cleanup_failed", error=str(exc))
                     last_cleanup = time.monotonic()
                 async with owner_scope(owner) as s:
                     requeued = await jobs.requeue_stale(

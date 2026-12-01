@@ -40,6 +40,8 @@ const name = instanceName();
 // it for the official button and One Tap. Same value as the server's GOOGLE_CLIENT_ID, never in git.
 const googleClientId = googleCredentials()?.clientId ?? null;
 const error = errorKey ? t.login.errors[errorKey] : null;
+// Where deleting an account lands: says so, once, to whoever has no session left.
+const deleted = Astro.url.searchParams.get('deleted') === '1';
 ---
 
 <Base title={t.common.appName}>
@@ -113,6 +115,14 @@ const error = errorKey ? t.login.errors[errorKey] : null;
           )
         }
 
+
+        {
+          deleted && !error && (
+            <p role="status" class="border-border rounded-md border p-[14px] text-[13px] leading-normal">
+              {t.accountDeletion.deletedNotice}
+            </p>
+          )
+        }
 
         {
           error && (

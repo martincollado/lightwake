@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { accessEn } from './access.en.ts';
+import { accountDeletionEn } from './accountDeletion.en.ts';
 import { audioGenEn } from './audioGen.en.ts';
 import { audioPlayEn } from './audioPlay.en.ts';
 import { batchEn } from './batch.en.ts';
@@ -1956,6 +1957,7 @@ export const en: Messages = {
   live: liveEn,
   collab: collabEn,
   access: accessEn,
+  accountDeletion: accountDeletionEn,
   brief: briefEn,
   quality: qualityEn,
   deletes: deletesEn,

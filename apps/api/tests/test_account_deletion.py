@@ -1,0 +1,434 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Deleting your own account (`DELETE /v1/me`, docs/account-deletion.md), on its own database.
+
+The deletion runs as the owner role, which row-level security does not stop, so these tests check
+the whole database: every table of a workspace that goes ends up empty for it, nothing of the
+person stays anywhere, and nobody else loses a row."""
+
+from datetime import UTC, datetime, timedelta
+import json
+import uuid
+
+import pytest
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+from lightwake_domain.enums import Role
+from lightwake_domain.extensions import get_extensions, reset_extensions
+from lightwake_domain.extensions.protocols import DeletionBlocker
+from lightwake_domain.persistence import rls
+from lightwake_domain.persistence.base import Base
+from lightwake_domain.persistence.models import (
+    AssistantMessage,
+    AssistantThread,
+    AuditEntry,
+    AuthAccount,
+    AuthSession,
+    AuthUser,
+    AuthVerification,
+    CaptureReceipt,
+    CineNote,
+    Comment,
+    CommentThread,
+    Invitation,
+    Job,
+    McpToken,
+    Member,
+    Project,
+    StoragePurge,
+    Workspace,
+)
+from lightwake_domain.testing import database_urls
+from lightwake_domain.testing_access import seed_rows
+from lightwake_domain.testing_entitlements import OldEntitlements
+
+from .conftest import ROOT, running_app
+
+OWNER, APP = database_urls("api", "account")
+EXAMPLE = json.loads((ROOT / "fixtures/example/planos.json").read_text())
+
+
+@pytest.fixture
+async def client(tmp_path):
+    reset_extensions()
+    async with running_app(OWNER, APP, tmp_path, legacy_access=False) as c:
+        # the instance's own workspace, owned by the development user
+        assert (await c.get("/v1/me")).status_code == 200
+        yield c
+    reset_extensions()
+
+
+@pytest.fixture
+async def db(client):
+    engine = create_async_engine(OWNER)
+    async with AsyncSession(engine, expire_on_commit=False) as session:
+        yield session
+    await engine.dispose()
+
+
+async def _instance(db) -> uuid.UUID:
+    stmt = select(Workspace.id).order_by(Workspace.created_at).limit(1)
+    return (await db.execute(stmt)).scalar_one()
+
+
+async def _workspace(db, name: str) -> uuid.UUID:
+    ws = Workspace(name=name)
+    db.add(ws)
+    await db.commit()
+    return ws.id
+
+
+async def _person(db, name: str, memberships: dict[uuid.UUID, Role], active=None) -> dict:
+    """A login with a web session, and its memberships. Returns the request headers."""
+    db.add(AuthUser(id=f"u-{name}", name=name, email=f"{name}@example.org", emailVerified=True))
+    await db.flush()
+    db.add(
+        AuthSession(
+            id=f"s-{name}",
+            token=f"tok-{name}",
+            userId=f"u-{name}",
+            expiresAt=datetime.now(UTC) + timedelta(days=1),
+            active_workspace_id=active or next(iter(memberships), None),
+        )
+    )
+    for ws, role in memberships.items():
+        db.add(
+            Member(
+                workspace_id=ws,
+                user_id=f"u-{name}",
+                email=f"{name}@example.org",
+                name=name,
+                role=role,
+            )
+        )
+    await db.commit()
+    return {"Authorization": f"Bearer tok-{name}"}
+
+
+async def _delete(client, headers, email: str):
+    return await client.request("DELETE", "/v1/me", headers=headers, json={"confirm_email": email})
+
+
+async def _count(db, model, *where) -> int:
+    return (await db.execute(select(func.count()).select_from(model).where(*where))).scalar_one()
+
+
+async def _rows_of_workspace(db, ws) -> dict[str, int]:
+    out = {}
+    for name in rls.workspace_tables():
+        table = Base.metadata.tables[name]
+        out[name] = (
+            await db.execute(
+                select(func.count()).select_from(table).where(table.c.workspace_id == ws)
+            )
+        ).scalar_one()
+    return out
+
+
+async def _private_rows(db, ws, name: str) -> None:
+    """What a person keeps for themselves in a workspace, plus what mentions them."""
+    uid, email = f"u-{name}", f"{name}@example.org"
+    member = (
+        await db.execute(select(Member).where(Member.workspace_id == ws, Member.user_id == uid))
+    ).scalar_one()
+    thread = AssistantThread(workspace_id=ws, specialist="director", user_id=uid)
+    db.add(thread)
+    await db.flush()
+    db.add(AssistantMessage(workspace_id=ws, thread_id=thread.id, role="user", content=name))
+    db.add(CineNote(workspace_id=ws, user_id=uid, title=name, body=name, language="en", topics=[]))
+    db.add(
+        CaptureReceipt(
+            workspace_id=ws,
+            user_id=uid,
+            idempotency_key=f"key-{name}",
+            request_hash="0" * 64,
+        )
+    )
+    db.add(
+        McpToken(
+            workspace_id=ws,
+            user_id=uid,
+            name=name,
+            prefix=f"p-{name}",
+            salt="s",
+            token_hash="h",
+        )
+    )
+    db.add(
+        AuthAccount(id=f"a-{name}", accountId=name, providerId="google", userId=uid, scope="openid")
+    )
+    db.add(
+        AuthVerification(
+            id=f"v-{name}",
+            identifier=f"link-{name}",
+            value=json.dumps({"email": email, "name": name}, separators=(",", ":")),
+            expiresAt=datetime.now(UTC) + timedelta(minutes=5),
+        )
+    )
+    invitation = Invitation(
+        workspace_id=ws,
+        email=email,
+        role=Role.EDITOR,
+        token_hash=uuid.uuid4().hex * 2,
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+    db.add(invitation)
+    await db.flush()
+    db.add(
+        Job(
+            workspace_id=ws,
+            kind="send_email",
+            payload={"key": f"invitation:{invitation.id}", "token": "t"},
+        )
+    )
+    db.add(
+        AuditEntry(
+            workspace_id=ws,
+            actor=f"web:{uid}",
+            action="member.invited",
+            target=email,
+            detail={"owner": email.upper()},
+        )
+    )
+    await db.commit()
+    return member.id
+
+
+async def test_the_confirmation_must_be_the_account_email(client, db):
+    ws = await _instance(db)
+    ana = await _person(db, "ana", {ws: Role.EDITOR})
+    r = await _delete(client, ana, "someone@example.org")
+    assert r.status_code == 422 and r.json()["code"] == "confirmation_mismatch", r.text
+    assert await _count(db, AuthUser, AuthUser.id == "u-ana") == 1
+    assert (await client.get("/v1/me", headers=ana)).status_code == 200
+    # case and spaces do not matter
+    assert (await _delete(client, ana, "  ANA@Example.org ")).status_code == 204
+
+
+async def test_only_a_web_session_deletes_an_account(client, db):
+    ws = await _instance(db)
+    await _person(db, "ana", {ws: Role.EDITOR})
+    r = await _delete(client, {"Authorization": "Bearer rdj_abc_def"}, "ana@example.org")
+    assert r.status_code == 403
+    r = await _delete(client, {"Authorization": "Bearer nonsense"}, "ana@example.org")
+    assert r.status_code == 401
+    assert await _count(db, AuthUser, AuthUser.id == "u-ana") == 1
+
+
+async def test_a_signed_in_person_without_a_workspace_can_still_leave(client, db):
+    nobody = await _person(db, "nobody", {})
+    preview = (await client.get("/v1/me/deletion", headers=nobody)).json()
+    assert preview == {"email": "nobody@example.org", "blockers": [], "deletes": [], "leaves": []}
+    assert (await _delete(client, nobody, "nobody@example.org")).status_code == 204
+    # nobody joined anything on the way
+    assert await _count(db, Member, Member.user_id == "u-nobody") == 0
+
+
+async def test_the_sole_owner_of_a_shared_workspace_must_hand_it_over_first(client, db):
+    team = await _workspace(db, "Shared crew")
+    ana = await _person(db, "ana", {team: Role.OWNER})
+    await _person(db, "ben", {team: Role.EDITOR})
+    preview = (await client.get("/v1/me/deletion", headers=ana)).json()
+    blocker = {
+        "code": "sole_owner",
+        "workspace_id": str(team),
+        "workspace_name": "Shared crew",
+    }
+    assert preview["blockers"] == [blocker] and preview["deletes"] == []
+
+    r = await _delete(client, ana, "ana@example.org")
+    assert r.status_code == 409, r.text
+    assert r.json()["code"] == "account_deletion_blocked" and r.json()["blockers"] == [blocker]
+    assert await _count(db, Member, Member.workspace_id == team) == 2
+    assert await _count(db, StoragePurge) == 0
+
+    # the way out: make the other person an owner (what the Team screen does)
+    ben_id = (await db.execute(select(Member.id).where(Member.user_id == "u-ben"))).scalar_one()
+    r = await client.patch(f"/v1/members/{ben_id}", headers=ana, json={"role": "owner"})
+    assert r.status_code == 200, r.text
+    assert (await _delete(client, ana, "ana@example.org")).status_code == 204
+    assert await _count(db, Member, Member.workspace_id == team) == 1
+    assert await _count(db, Workspace, Workspace.id == team) == 1
+    assert await _count(db, StoragePurge) == 0
+
+
+async def test_a_workspace_of_one_goes_and_nothing_of_the_person_stays(client, db, tmp_path):
+    from lightwake_api.main import app
+
+    shared = await _instance(db)
+    solo = await _workspace(db, "Ana alone")
+    ana = await _person(db, "ana", {solo: Role.OWNER, shared: Role.EDITOR}, active=solo)
+    await _person(db, "ben", {shared: Role.EDITOR})
+
+    # a workspace with one real row of every kind, files included
+    imported = await client.post("/v1/import/v0", headers=ana, json=EXAMPLE)
+    assert imported.status_code == 201, imported.text
+    slug = imported.json()["slug"]
+    pid = (
+        await db.execute(
+            select(Project.id).where(Project.workspace_id == solo, Project.slug == slug)
+        )
+    ).scalar_one()
+    await db.commit()
+    await seed_rows(OWNER, app.state.app_factory, app.state.storage, solo, slug, pid, "ana-solo")
+    ana_in_shared = await _private_rows(db, shared, "ana")
+    await _private_rows(db, shared, "ben")
+    ben_member = (await db.execute(select(Member.id).where(Member.user_id == "u-ben"))).scalar_one()
+    # somebody else's comment that names her, and one of hers, on a project of the shared space
+    project = Project(workspace_id=shared, slug="kept", title="Kept")
+    db.add(project)
+    await db.flush()
+    talk = CommentThread(
+        workspace_id=shared, project_id=project.id, anchor_kind="canvas", status="open"
+    )
+    db.add(talk)
+    await db.flush()
+    naming = Comment(
+        workspace_id=shared,
+        thread_id=talk.id,
+        author=ben_member,
+        body=f"ask @[Ana García]({ana_in_shared}) and @[Ben]({ben_member})",
+        mentions=[ana_in_shared, ben_member],
+    )
+    hers = Comment(workspace_id=shared, thread_id=talk.id, author=ana_in_shared, body="I will")
+    db.add_all([naming, hers])
+    await db.commit()
+    naming_id, hers_id = naming.id, hers.id
+
+    before_solo = await _rows_of_workspace(db, solo)
+    filled = [t for t, n in before_solo.items() if n]
+    assert len(filled) > 25, filled  # a thin seed would prove little about the cascade
+    before_shared = await _rows_of_workspace(db, shared)
+    await db.commit()
+
+    preview = (await client.get("/v1/me/deletion", headers=ana)).json()
+    assert [w["id"] for w in preview["deletes"]] == [str(solo)]
+    assert [w["id"] for w in preview["leaves"]] == [str(shared)]
+    assert (await client.get("/v1/me", headers=ana)).status_code == 200  # now cached
+
+    assert (await _delete(client, ana, "ana@example.org")).status_code == 204
+    assert (await client.get("/v1/me", headers=ana)).status_code == 401  # at once, cache and all
+    db.expire_all()
+
+    # the workspace of one: gone from every table, its files noted for the worker
+    assert await _count(db, Workspace, Workspace.id == solo) == 0
+    left = {t: n for t, n in (await _rows_of_workspace(db, solo)).items() if n}
+    assert left == {}
+    assert list((await db.execute(select(StoragePurge.purged_workspace_id))).scalars()) == [solo]
+
+    # the login and everything that was only hers, in the workspace that stays
+    for model, column in [
+        (AuthUser, AuthUser.id),
+        (AuthSession, AuthSession.userId),
+        (AuthAccount, AuthAccount.userId),
+        (Member, Member.user_id),
+        (AssistantThread, AssistantThread.user_id),
+        (CineNote, CineNote.user_id),
+        (CaptureReceipt, CaptureReceipt.user_id),
+        (McpToken, McpToken.user_id),
+    ]:
+        assert await _count(db, model, column == "u-ana") == 0, model.__tablename__
+        if model not in (AuthAccount,):
+            assert await _count(db, model, column == "u-ben") >= 1, model.__tablename__
+    assert await _count(db, AuthAccount, AuthAccount.userId == "u-ben") == 1
+    assert await _count(db, Invitation, Invitation.email == "ana@example.org") == 0
+    assert await _count(db, Invitation, Invitation.email == "ben@example.org") == 1
+    assert {v for v in (await db.execute(select(AuthVerification.id))).scalars()} == {"v-ben"}
+    assert await _count(db, Job, Job.workspace_id == shared, Job.kind == "send_email") == 1
+
+    # no table holds her address any more (the audit trail stays, without it)
+    for table in Base.metadata.sorted_tables:
+        found = (
+            await db.execute(
+                text(
+                    f'SELECT count(*) FROM "{table.name}" t '
+                    "WHERE strpos(lower(t::text), 'ana@example.org') > 0"
+                )
+            )
+        ).scalar_one()
+        assert found == 0, table.name
+    assert (
+        await _count(
+            db, AuditEntry, AuditEntry.workspace_id == shared, AuditEntry.actor == "web:u-ana"
+        )
+        >= 1
+    )
+
+    # comments stay, without her name
+    naming = await db.get(Comment, naming_id)
+    assert naming.body == f"ask @— and @[Ben]({ben_member})"
+    assert naming.mentions == [ben_member] and naming.author == ben_member
+    hers = await db.get(Comment, hers_id)
+    assert hers.body == "I will" and hers.author is None
+
+    # nobody else lost a row: only what was hers went from the shared workspace
+    after_shared = await _rows_of_workspace(db, shared)
+    lost = {t: before_shared[t] - n for t, n in after_shared.items() if before_shared[t] != n}
+    assert lost == {
+        "members": 1,
+        "assistant_threads": 1,
+        "assistant_messages": 1,
+        "cine_notes": 1,
+        "capture_receipts": 1,
+        "mcp_tokens": 1,
+        "invitations": 1,
+        "jobs": 1,
+    }
+
+
+async def test_the_instance_workspace_is_not_deleted_while_others_exist(client, db):
+    await _workspace(db, "Another company")
+    preview = (await client.get("/v1/me/deletion")).json()
+    assert [b["code"] for b in preview["blockers"]] == ["instance_workspace"]
+    r = await _delete(client, {}, "dev@localhost")
+    assert r.status_code == 409, r.text
+
+
+async def test_the_only_person_of_an_instance_takes_its_workspace_along(client, db):
+    ws = await _instance(db)
+    await db.commit()
+    assert (await _delete(client, {}, "dev@localhost")).status_code == 204
+    db.expire_all()
+    assert await _count(db, Workspace, Workspace.id == ws) == 0
+
+
+class _Billing:
+    """What Cloud answers: a subscription that would keep billing on a workspace they own."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, list[uuid.UUID]]] = []
+
+    async def editor_seat_limit(self, workspace_id):
+        return None
+
+    async def allows(self, workspace_id, feature):
+        return False
+
+    async def account_deletion_blockers(self, session, user_id, owned_workspace_ids):
+        self.asked.append((user_id, list(owned_workspace_ids)))
+        return [DeletionBlocker("subscription_active", w) for w in owned_workspace_ids]
+
+
+async def test_the_edition_can_hold_a_deletion_back(client, db):
+    paid = await _workspace(db, "Paid")
+    shared = await _instance(db)
+    ana = await _person(db, "ana", {paid: Role.OWNER, shared: Role.EDITOR}, active=paid)
+    billing = _Billing()
+    get_extensions().entitlements = billing
+    r = await _delete(client, ana, "ana@example.org")
+    assert r.status_code == 409, r.text
+    assert r.json()["blockers"] == [
+        {"code": "subscription_active", "workspace_id": str(paid), "workspace_name": "Paid"}
+    ]
+    assert billing.asked == [("u-ana", [paid])]  # only what she owns
+    db.expire_all()
+    assert await _count(db, AuthUser, AuthUser.id == "u-ana") == 1
+
+
+async def test_an_edition_that_cannot_answer_blocks_the_deletion(client, db):
+    ws = await _instance(db)
+    ana = await _person(db, "ana", {ws: Role.EDITOR})
+    get_extensions().entitlements = OldEntitlements()
+    r = await _delete(client, ana, "ana@example.org")
+    assert r.status_code == 409, r.text
+    assert [b["code"] for b in r.json()["blockers"]] == ["billing_unchecked"]

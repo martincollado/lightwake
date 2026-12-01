@@ -234,3 +234,28 @@ def test_storage_from_env(tmp_path) -> None:
 async def test_local_missing_key_is_not_found(tmp_path) -> None:
     with pytest.raises(NotFoundError):
         await LocalStorage(tmp_path).get(f"{WS_A}/00/{'0' * 64}")
+
+
+async def test_delete_workspace_removes_only_that_prefix(gcs: GCSStorage) -> None:
+    gone, kept = uuid.uuid4(), uuid.uuid4()  # unique per run on a shared emulator
+    mine = [(await gcs.put(gone, f"file {n}".encode(), ".txt"))[0] for n in range(3)]
+    other, _ = await gcs.put(kept, b"file 0", ".txt")
+    assert await gcs.delete_workspace(gone) == 3
+    for key in mine:
+        assert not await gcs.exists(key)
+    assert await gcs.exists(other)
+    assert await gcs.delete_workspace(gone) == 0  # idempotent
+    await gcs.delete(other)
+
+
+async def test_delete_workspace_takes_nothing_but_a_workspace_id(tmp_path) -> None:
+    local = LocalStorage(tmp_path)
+    ws, other = uuid.uuid4(), uuid.uuid4()
+    await local.put(ws, b"a")
+    key, _ = await local.put(other, b"a")
+    for bad in ("", str(ws), ".", None):
+        with pytest.raises(ValidationError):
+            await local.delete_workspace(bad)  # type: ignore[arg-type]
+    assert await local.delete_workspace(ws) == 1
+    assert await local.delete_workspace(ws) == 0
+    assert await local.exists(key)

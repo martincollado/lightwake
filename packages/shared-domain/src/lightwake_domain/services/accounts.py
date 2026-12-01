@@ -1,0 +1,342 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""A person deletes their own account (docs/account-deletion.md).
+
+Everything here runs as the OWNER role, which bypasses row-level security, because a person's data
+lives in several workspaces. So the rule of this module: **every statement is filtered by the
+person's user id, by their member ids, by their email addresses, or by the id of a workspace that
+goes with them**. Nothing is selected "for the current workspace": there is none.
+
+What happens to each workspace the person belongs to:
+
+- sole owner and other people in it: the deletion is refused (`sole_owner`) until somebody else
+  is made an owner or the others are removed;
+- sole owner and nobody else: the workspace goes with the account, everything in it included
+  (its files through `storage_purges`, which the worker empties);
+- anything else: they leave it. What they made there belongs to the workspace and stays, without
+  their name.
+
+`USER_COLUMNS` is the inventory of every column that says who a person is; a test reads the ORM
+metadata and fails when a new one is not in it.
+"""
+
+from collections.abc import Collection
+from dataclasses import dataclass, field
+import re
+from typing import Any
+import uuid
+
+from sqlalchemy import Text, cast, delete, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+import structlog
+
+from lightwake_domain.enums import Role
+from lightwake_domain.errors import (
+    AccountDeletionBlockedError,
+    ConfirmationMismatchError,
+    NotFoundError,
+)
+from lightwake_domain.persistence.models import (
+    AssistantThread,
+    AuditEntry,
+    AuthUser,
+    AuthVerification,
+    CaptureReceipt,
+    CineNote,
+    CineNoteChunk,
+    Comment,
+    Invitation,
+    Job,
+    Member,
+    StoragePurge,
+    Workspace,
+)
+from lightwake_domain.services import access, entitlements, mail_outbox
+from lightwake_domain.services.workspaces import lock_memberships
+
+_log = structlog.get_logger("lightwake.accounts")
+
+#: what takes the place of a deleted person's email where a record must stay
+REDACTED = "[deleted account]"
+
+#: How each column that points at a person is dealt with:
+#: - `cascade`: a foreign key removes (or empties) the row with the login or the membership;
+#: - `delete`: no foreign key, so this module deletes the rows;
+#: - `scrub`: a record that stays, from which the email address is removed here;
+#: - `keep`: an opaque id (`web:<user id>`) that names nobody once the login is gone.
+USER_COLUMNS: dict[str, str] = {
+    # the login itself and what hangs from it
+    "user.email": "delete",
+    "session.userId": "cascade",
+    "account.userId": "cascade",
+    "members.user_id": "cascade",
+    "members.email": "cascade",
+    "mcp_tokens.user_id": "cascade",
+    "mcp_oauth_grants.user_id": "cascade",
+    "mcp_oauth_codes.user_id": "cascade",
+    # hanging from the membership
+    "team_members.member_id": "cascade",
+    "project_members.member_id": "cascade",
+    "notification_prefs.member_id": "cascade",
+    "notifications.recipient": "cascade",
+    "comments.author": "cascade",  # SET NULL: the comment stays, without its author
+    "comments.mentions": "scrub",
+    "comment_threads.created_by": "cascade",
+    "comment_threads.resolved_by": "cascade",
+    "project_briefs.updated_by": "cascade",
+    # private to the person, with no foreign key
+    "assistant_threads.user_id": "delete",
+    "cine_notes.user_id": "delete",
+    "cine_note_chunks.user_id": "delete",
+    "capture_receipts.user_id": "delete",
+    "invitations.email": "delete",
+    # records of a workspace
+    "audit_log.actor": "keep",
+    "generations.approved_by": "keep",
+    "proposals.created_by": "keep",
+    "client_shares.created_by": "keep",
+    "gear_models.accepted_by": "keep",
+}
+
+#: a mention as comments store it, for one member id
+_LABEL = r"@\[[^\]\n]{{1,120}}\]\({id}\)"
+
+
+@dataclass(frozen=True)
+class WorkspaceRef:
+    id: uuid.UUID
+    name: str
+
+
+@dataclass(frozen=True)
+class Blocker:
+    code: str
+    workspace_id: uuid.UUID | None = None
+    workspace_name: str | None = None
+
+    def as_dict(self) -> dict[str, str | None]:
+        return {
+            "code": self.code,
+            "workspace_id": str(self.workspace_id) if self.workspace_id else None,
+            "workspace_name": self.workspace_name,
+        }
+
+
+@dataclass
+class DeletionPlan:
+    email: str
+    blockers: list[Blocker] = field(default_factory=list)
+    #: workspaces that go with the account
+    deletes: list[WorkspaceRef] = field(default_factory=list)
+    #: workspaces the person only leaves
+    leaves: list[WorkspaceRef] = field(default_factory=list)
+    memberships: list[Member] = field(default_factory=list)
+
+    def blocker_list(self) -> list[dict[str, str | None]]:
+        return [b.as_dict() for b in self.blockers]
+
+
+async def deletion_plan(session: AsyncSession, user_id: str, *, lock: bool = False) -> DeletionPlan:
+    """What deleting this account would do. With `lock` the memberships involved are held until
+    commit, so what is decided here is still true when it is done. Owner-role session."""
+    user = await session.get(AuthUser, user_id, with_for_update=lock)
+    if user is None:
+        raise NotFoundError("account not found")
+    mine = list(
+        (
+            await session.execute(
+                select(Member).where(Member.user_id == user_id).order_by(Member.created_at)
+            )
+        ).scalars()
+    )
+    plan = DeletionPlan(email=user.email, memberships=mine)
+    ids = [m.workspace_id for m in mine]
+    names: dict[uuid.UUID, str] = {}
+    people: dict[uuid.UUID, list[tuple[str, str]]] = {}
+    if ids:
+        names = dict(
+            (
+                await session.execute(
+                    select(Workspace.id, Workspace.name).where(Workspace.id.in_(ids))
+                )
+            ).all()
+        )
+        rows = select(Member.workspace_id, Member.user_id, Member.role).where(
+            Member.workspace_id.in_(ids)
+        )
+        if lock:
+            rows = rows.with_for_update()
+        for workspace_id, other, role in (await session.execute(rows)).all():
+            if other != user_id:
+                people.setdefault(workspace_id, []).append((other, role))
+
+    owned: list[uuid.UUID] = []
+    for member in mine:
+        ref = WorkspaceRef(member.workspace_id, names.get(member.workspace_id, ""))
+        others = people.get(member.workspace_id, [])
+        if member.role == Role.OWNER:
+            owned.append(ref.id)
+        if member.role != Role.OWNER or any(role == Role.OWNER for _, role in others):
+            plan.leaves.append(ref)
+        elif others:
+            plan.blockers.append(Blocker("sole_owner", ref.id, ref.name))
+        else:
+            plan.deletes.append(ref)
+
+    if plan.deletes:
+        # The instance's first workspace is where the instance API key, allowed domains and the
+        # first sign-in land (ADR-002). Deleting it while others exist would hand all of that to
+        # whichever workspace is next, which is somebody else's: the operator settles it by hand.
+        instance = (
+            await session.execute(
+                select(Workspace.id).order_by(Workspace.created_at, Workspace.id).limit(1)
+            )
+        ).scalar_one()
+        total = (await session.execute(select(func.count()).select_from(Workspace))).scalar_one()
+        for ref in plan.deletes:
+            if ref.id == instance and total > len(plan.deletes):
+                plan.blockers.append(Blocker("instance_workspace", ref.id, ref.name))
+
+    for found in await entitlements.account_deletion_blockers(session, user_id, owned):
+        plan.blockers.append(Blocker(found.code, found.workspace_id, names.get(found.workspace_id)))
+    return plan
+
+
+async def delete_account(session: AsyncSession, user_id: str, confirm_email: str) -> DeletionPlan:
+    """Deletes the account in one transaction (the caller's): all of it or none. `confirm_email`
+    is what the person typed. Owner-role session; the caller drops its cached actors after the
+    commit. Raises `ConfirmationMismatchError` or `AccountDeletionBlockedError`."""
+    await lock_memberships(session)  # no join, demotion or new workspace while we decide
+    plan = await deletion_plan(session, user_id, lock=True)
+    if confirm_email.strip().lower() != plan.email.strip().lower():
+        raise ConfirmationMismatchError("type the email address of your account to confirm")
+    if plan.blockers:
+        raise AccountDeletionBlockedError(
+            "something has to be settled before this account can be deleted", plan.blocker_list()
+        )
+    emails = {plan.email.strip().lower()} | {m.email.strip().lower() for m in plan.memberships}
+    emails.discard("")
+
+    gone = {ref.id for ref in plan.deletes}
+    for member in plan.memberships:
+        # at commit: live sockets close and every API replica forgets its cached actors
+        await access.access_changed(session, member.workspace_id, member.id, None)
+        if member.workspace_id not in gone:
+            await _unname_mentions(session, member.workspace_id, member.id)
+
+    await _delete_private_rows(session, user_id)
+    await _delete_invitations(session, emails)
+    await _delete_sign_in_links(session, emails)
+
+    for ref in plan.deletes:
+        session.add(StoragePurge(purged_workspace_id=ref.id))
+        await session.execute(delete(Workspace).where(Workspace.id == ref.id))
+    await session.flush()
+    # after the workspaces: what is left of the audit trail belongs to workspaces that stay
+    await _redact_audit(session, emails)
+    # sessions, linked sign-ins, memberships, personal tokens and OAuth grants go by cascade
+    await session.execute(delete(AuthUser).where(AuthUser.id == user_id))
+    _log.info(
+        "account.deleted",
+        user_id=user_id,
+        workspaces_deleted=[str(w) for w in gone],
+        workspaces_left=len(plan.leaves),
+    )
+    return plan
+
+
+async def _delete_private_rows(session: AsyncSession, user_id: str) -> None:
+    """What is the person's own in any workspace and has no foreign key to them. Their chats with
+    the assistant and their private notes go; messages and chunks follow by cascade."""
+    await session.execute(delete(AssistantThread).where(AssistantThread.user_id == user_id))
+    await session.execute(delete(CineNoteChunk).where(CineNoteChunk.user_id == user_id))
+    await session.execute(delete(CineNote).where(CineNote.user_id == user_id))
+    await session.execute(delete(CaptureReceipt).where(CaptureReceipt.user_id == user_id))
+
+
+async def _delete_invitations(session: AsyncSession, emails: Collection[str]) -> None:
+    """Invitations addressed to them, accepted or not, and any mail of one still queued."""
+    ids = list(
+        (
+            await session.execute(
+                select(Invitation.id).where(func.lower(Invitation.email).in_(emails))
+            )
+        ).scalars()
+    )
+    if not ids:
+        return
+    await session.execute(
+        delete(Job).where(
+            Job.kind == mail_outbox.KIND,
+            Job.payload["key"].astext.in_([f"invitation:{i}" for i in ids]),
+        )
+    )
+    await session.execute(delete(Invitation).where(Invitation.id.in_(ids)))
+
+
+async def _delete_sign_in_links(session: AsyncSession, emails: Collection[str]) -> None:
+    for email in emails:
+        await session.execute(
+            delete(AuthVerification).where(
+                or_(
+                    func.lower(AuthVerification.identifier) == email,
+                    # quoted: `a@x.org` must not match `ba@x.org`
+                    func.strpos(func.lower(AuthVerification.value), f'"{email}"') > 0,
+                )
+            )
+        )
+
+
+def _address(email: str) -> re.Pattern[str]:
+    """The address as a whole one: never as the tail or the head of somebody else's."""
+    return re.compile(rf"(?<![\w.+-]){re.escape(email)}(?![\w-]|\.\w)", re.IGNORECASE)
+
+
+def _redacted(value: Any, patterns: list[re.Pattern[str]]) -> Any:
+    if isinstance(value, str):
+        for pattern in patterns:
+            value = pattern.sub(REDACTED, value)
+        return value
+    if isinstance(value, list):
+        return [_redacted(v, patterns) for v in value]
+    if isinstance(value, dict):
+        return {k: _redacted(v, patterns) for k, v in value.items()}
+    return value
+
+
+async def _redact_audit(session: AsyncSession, emails: Collection[str]) -> None:
+    """The audit trail stays (it is the workspace's), without the address."""
+    patterns = [_address(e) for e in emails]
+    mentioned = [
+        cond
+        for email in emails
+        for cond in (
+            func.strpos(func.lower(func.coalesce(AuditEntry.target, "")), email) > 0,
+            func.strpos(func.lower(cast(AuditEntry.detail, Text)), email) > 0,
+        )
+    ]
+    if not mentioned:
+        return
+    for entry in (await session.execute(select(AuditEntry).where(or_(*mentioned)))).scalars():
+        if entry.target is not None:
+            entry.target = _redacted(entry.target, patterns)[:120]
+        entry.detail = _redacted(entry.detail or {}, patterns)
+
+
+async def _unname_mentions(
+    session: AsyncSession, workspace_id: uuid.UUID, member_id: uuid.UUID
+) -> None:
+    """Other people's comments write a mention as `@[Name](member id)`: the name goes too."""
+    label = re.compile(_LABEL.format(id=re.escape(str(member_id))), re.IGNORECASE)
+    rows = await session.execute(
+        select(Comment).where(
+            Comment.workspace_id == workspace_id,
+            or_(
+                Comment.mentions.contains([member_id]),
+                func.strpos(func.lower(Comment.body), str(member_id)) > 0,
+            ),
+        )
+    )
+    for comment in rows.scalars():
+        comment.body = label.sub("@—", comment.body)
+        comment.mentions = [m for m in (comment.mentions or []) if m != member_id]
+    await session.flush()
