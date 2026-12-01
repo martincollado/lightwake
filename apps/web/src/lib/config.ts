@@ -19,6 +19,12 @@ export const devBypass = (): boolean => env('DEV_AUTH_BYPASS') === 'true';
 export const authBaseUrl = (): string =>
   env('BETTER_AUTH_URL') ?? env('PUBLIC_SITE_URL') ?? 'http://localhost:4321';
 
+/**
+ * Host that serves the public landing instead of the studio (ADR-050), e.g. `lightwake.example.com`
+ * while the studio lives at `BETTER_AUTH_URL`. Empty (the default): there is no landing.
+ */
+export const landingHost = (): string | null => env('LANDING_HOST') ?? null;
+
 /** Public URL of the MCP server, shown in the "connect Claude Code" snippet. */
 export const mcpUrl = (): string =>
   (env('PUBLIC_MCP_URL') ?? 'http://localhost:8101/mcp').replace(/\/+$/, '');
