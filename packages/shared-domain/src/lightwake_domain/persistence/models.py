@@ -1022,6 +1022,19 @@ class TideCache(TimestampMixin, Base):
     payload: Mapped[dict] = mapped_column(JSONB)
 
 
+class StoragePurge(Base):
+    """The files of a deleted workspace that are still in object storage. INSTANCE-LEVEL: the
+    workspace row is gone, so there is no `workspace_id` to scope by (and a `jobs` row would have
+    gone with it by cascade). FORCE row level security with NO policy: only the owner role reads or
+    writes it. The worker removes every object under `<purged_workspace_id>/` and then the row."""
+
+    __tablename__ = "storage_purges"
+    purged_workspace_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 __all__ = [name for name in dir() if name[:1].isupper()]
 
 
