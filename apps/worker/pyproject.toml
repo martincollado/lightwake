@@ -16,6 +16,7 @@ dependencies = [
     "pyvips>=3.2,<4",
     "pyvips-binary>=8.18.7,<8.19",
     "ssimulacra2>=0.3,<0.4",
+    "pillow-heif>=1.4,<2",
 ]
 
 [tool.uv.sources]

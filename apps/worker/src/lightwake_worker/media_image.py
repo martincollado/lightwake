@@ -14,6 +14,7 @@ CPU-bound and synchronous: the job runs it in a thread.
 """
 
 from collections.abc import Callable, Sequence
+import io
 import os
 import shutil
 import subprocess
@@ -43,6 +44,39 @@ def ssimulacra2_score(ref_path: str, dist_path: str) -> float:
 
 class UnreadableImageError(ValueError):
     """The original cannot be decoded: it gets no renditions and is served as it is."""
+
+
+# ISO-BMFF `ftyp` major brands of HEIC/HEIF (what iPhones write). `avif` is left to libvips.
+_HEIF_BRANDS = (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1")
+MAX_HEIF_PIXELS = 150_000_000  # a 48 MP phone photo is a third of this; guards decode memory
+
+
+def is_heif(data: bytes) -> bool:
+    return data[4:8] == b"ftyp" and data[8:12] in _HEIF_BRANDS
+
+
+def heif_to_png(data: bytes) -> bytes:
+    """A HEIC/HEIF original as a lossless PNG for the rendition pipeline.
+
+    The libvips shipped in pyvips-binary has libheif without an HEVC decoder (measured: "Support
+    for this compression format has not been built in: HEVC"), so it reads AVIF but not an iPhone
+    HEIC. pillow-heif bundles libheif with libde265 (LGPL) and applies the rotation/mirroring of
+    the file, so the pixels come out upright. The ICC profile is kept (iPhones write Display P3).
+    The original in storage is never touched: this is only the decode step."""
+    import pillow_heif
+
+    try:
+        heif = pillow_heif.open_heif(io.BytesIO(data), convert_hdr_to_8bit=True)
+        if heif.size[0] * heif.size[1] > MAX_HEIF_PIXELS:
+            raise UnreadableImageError(f"image too large: {heif.size[0]}x{heif.size[1]}")
+        image = heif.to_pillow()
+        out = io.BytesIO()
+        image.save(out, "PNG", compress_level=1, icc_profile=image.info.get("icc_profile"))
+    except UnreadableImageError:
+        raise
+    except Exception as exc:  # pillow-heif raises ValueError/OSError/its own error types
+        raise UnreadableImageError(str(exc).splitlines()[0] if str(exc) else "heif") from exc
+    return out.getvalue()
 
 
 def search_quality(
@@ -134,6 +168,8 @@ def render(
     resized image instead of all of them. The Q hint of a (format, target) is the Q of the previous
     profile with that format and target, as it always was between widths."""
     profiles = [p for p in wanted if isinstance(p, derivatives.ImageProfile)]
+    if is_heif(data):
+        data = heif_to_png(data)
     import pyvips
 
     pyvips.cache_set_max(0)  # nothing kept between jobs: the worker's memory stays flat

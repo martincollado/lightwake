@@ -99,3 +99,26 @@ async def test_a_gear_photo_without_project_gets_real_w320_and_w640_renditions(
         derived = (await s.execute(select(Asset).where(Asset.origin == "derived"))).scalars().all()
         assert derived and all(a.project_id is None and a.kind == "gear_photo" for a in derived)
         assert await storage.get((await s.get(Asset, photo_id)).key) == original
+
+
+async def test_a_heic_capture_gets_real_renditions_and_keeps_its_original(
+    scope, owner, example_v0, owner_factory, app_factory, storage, make_http
+):
+    """ADR-044: a HEIC upload is stored intact and the worker derives AVIF/WebP from it."""
+    from pathlib import Path
+
+    heic = (Path(__file__).parent / "fixtures" / "sample.heic").read_bytes()
+    async with scope(owner) as s:
+        project = await exchange.import_v0(s, owner, example_v0)
+        original = await media.store_asset(
+            s, owner, storage, heic, kind=AssetKind.FRAME, mime="image/heic", project=project,
+            original_name="IMG_0001.HEIC",
+        )  # fmt: skip
+    await _drain(owner_factory, app_factory, storage, make_http)
+    async with scope(owner) as s:
+        job = (await s.execute(select(Job).where(Job.kind == "derive_asset"))).scalar_one()
+        assert job.status == "done", job.error
+        assert "skipped" not in (job.result or {})
+        names = {r.profile for r in (await s.execute(select(AssetDerivative))).scalars()}
+        assert {"img.avif.w320", "img.webp.w320"} <= names
+        assert await storage.get(original.key) == heic  # the original is never touched

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Image renditions with real codecs on a synthetic image (no project media in tests)."""
 
+from pathlib import Path
+
 import pyvips
 
 from lightwake_domain import derivatives
@@ -47,6 +49,33 @@ def test_renditions_meet_their_targets_and_never_upscale():
         assert decoded.width == width
         assert decoded.get("vips-loader").startswith("heif" if profile.fmt == "avif" else "webp")
         assert len(encoded) < len(data)
+
+
+HEIC = Path(__file__).parent / "fixtures" / "sample.heic"  # 320x240, HEVC (x265), brand `heic`
+
+
+def test_a_heic_original_gets_avif_and_webp_renditions():
+    """ADR-044 open question 3: iPhones write HEVC HEIC, which the libvips of pyvips-binary cannot
+    decode (its libheif has no HEVC decoder), so the worker decodes it with pillow-heif first."""
+    data = HEIC.read_bytes()
+    assert data[4:12] == b"ftypheic"
+    wanted = [derivatives.PROFILES_BY_NAME[n] for n in ("img.avif.w320", "img.webp.w320")]
+    out = media_image.render(data, wanted)
+    assert [p.name for p, *_ in out] == [p.name for p in wanted]
+    for profile, encoded, width, height, _metrics in out:
+        assert (width, height) == (320, 240)  # not upscaled, aspect kept
+        decoded = pyvips.Image.new_from_buffer(encoded, "")
+        assert decoded.get("vips-loader").startswith("heif" if profile.fmt == "avif" else "webp")
+        assert len(encoded) > 0
+
+
+def test_a_corrupt_heic_is_reported_unreadable_not_retried():
+    import pytest
+
+    data = HEIC.read_bytes()
+    for broken in (data[:80], data[:300]):  # headers only / truncated payload
+        with pytest.raises(media_image.UnreadableImageError):
+            media_image.render(broken, [derivatives.PROFILES_BY_NAME["img.avif.w320"]])
 
 
 def test_an_unreadable_original_is_reported_not_retried():
