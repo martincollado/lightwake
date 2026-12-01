@@ -5,15 +5,18 @@ import {
   canSeePlan,
   checkoutReturn,
   daysUntil,
+  displayCents,
   errorKind,
   formatCents,
   formatGb,
+  grossCents,
   hasPaidSubscription,
   meterView,
   percentOf,
   planPrice,
   safeRedirect,
   subscriptionStatus,
+  taxView,
 } from './billing.ts';
 import { CATALOGUE, LOCALES } from './i18n/index.ts';
 
@@ -168,4 +171,49 @@ test('the Stripe return value is success or cancelled, nothing else', () => {
   assert.equal(checkoutReturn('cancelled'), 'cancelled');
   assert.equal(checkoutReturn('canceled'), null);
   assert.equal(checkoutReturn(null), null);
+});
+
+// --- Tax shown with the price (fake values) ---------------------------------------------------
+
+test('tax already included in the catalogue: price as is, any display rate ignored', () => {
+  const view = taxView({ tax_included: true, display_tax_rate: 0.2, display_tax_label: ' IVA ' });
+  assert.deepEqual(view, { mode: 'as_is', rate: null, label: 'IVA' });
+  assert.equal(displayCents(1000, view), 1000);
+});
+
+test('net catalogue with a display rate: gross, from a number or a decimal string', () => {
+  const num = taxView({ tax_included: false, display_tax_rate: 0.2, display_tax_label: 'IVA' });
+  const str = taxView({ tax_included: false, display_tax_rate: '0.20', display_tax_label: 'IVA' });
+  assert.equal(num.mode, 'gross');
+  assert.equal(displayCents(1000, num), 1200);
+  assert.equal(displayCents(1000, str), 1200);
+  assert.equal(num.label, 'IVA');
+});
+
+test('gross is rounded to the cent, half-cents up, without float drift', () => {
+  assert.equal(grossCents(1050, 0.21), 1271); // 1270.5
+  assert.equal(grossCents(999, 0.21), 1209); // 1208.79
+  assert.equal(grossCents(333, 0.07), 356); // 356.31
+  assert.equal(grossCents(0, 0.21), 0);
+});
+
+test('no usable rate keeps the net price and the "without tax" wording', () => {
+  for (const rate of [undefined, null, '', 'abc', -0.1, 1.5, Number.NaN]) {
+    const view = taxView({ tax_included: false, display_tax_rate: rate });
+    assert.equal(view.mode, 'none');
+    assert.equal(displayCents(1000, view), 1000);
+  }
+  assert.equal(taxView({ tax_included: false }).label, null);
+});
+
+test('the tax copy exists in every locale with its placeholders', () => {
+  for (const locale of LOCALES) {
+    const b = CATALOGUE[locale].account.billing;
+    assert.match(b.plan.taxIncluded, /\{tax\}/);
+    assert.ok(b.plan.taxName.length > 0);
+    for (const dialog of [b.changeDialog, b.creditsDialog]) {
+      assert.match(dialog.taxIncluded, /\{tax\}/);
+      assert.ok(dialog.taxFinal.length > 0);
+    }
+  }
 });

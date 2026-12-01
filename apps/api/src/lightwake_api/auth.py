@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 import re
 import time
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.requests import HTTPConnection
@@ -88,6 +88,42 @@ def drop_cached_actors() -> None:
     changes (the live hub's `access.revoked` event, in every API process), so a reconnect or the
     next request re-reads the person from the database instead of waiting out the cache."""
     _cache.clear()
+
+
+def expire_session_cookies(request: Request, response: Response) -> None:
+    """Tells the browser to drop the sign-in cookies: Better Auth's session and its cached copy
+    (`session_data`, which it may split in numbered chunks), under both of their names."""
+    base = (COOKIE, SECURE_COOKIE, f"{COOKIE.split('.')[0]}.session_data")
+    names = {*base, f"__Secure-{base[2]}"}
+    names |= {n for n in request.cookies if n.startswith((*names,))}
+    for name in sorted(names):
+        response.delete_cookie(
+            name, path="/", httponly=True, samesite="lax", secure=name.startswith("__Secure-")
+        )
+
+
+async def session_user(
+    request: HTTPConnection, owner_factory: async_sessionmaker[AsyncSession], dev_bypass: bool
+) -> tuple[str, str]:
+    """(user id, session token) of a WEB session, and nothing else: no workspace is resolved, so
+    nobody joins anything on the way, and no personal token or API key gets in. Never cached.
+    For what concerns the person rather than a workspace (deleting the account)."""
+    token = token_from(request)
+    if dev_bypass and token in (None, "dev-bypass-token"):
+        async with owner_scope(owner_factory) as session:
+            await _ensure_dev_user(session)
+        return DEV_USER[0], "dev-bypass-token"
+    if not token:
+        raise HTTPException(status_code=401, detail="not authenticated")
+    if mcp_tokens.looks_like_token(token):
+        raise HTTPException(status_code=403, detail="this token only works for the runner")
+    async with owner_scope(owner_factory) as session:
+        row = (
+            await session.execute(select(AuthSession).where(AuthSession.token == token))
+        ).scalar_one_or_none()
+        if row is None or row.expiresAt <= datetime.now(UTC):
+            raise HTTPException(status_code=401, detail="invalid or expired session")
+        return row.userId, token
 
 
 async def actor_for(

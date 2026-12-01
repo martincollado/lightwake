@@ -40,6 +40,7 @@ DBS=(
   lightwake_test_api_admission
   lightwake_test_api_isolation
   lightwake_test_api_workspaces
+  lightwake_test_api_account
   lightwake_test_mcp
   lightwake_test_worker
 )
