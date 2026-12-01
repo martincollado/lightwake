@@ -9,7 +9,7 @@ export const accountEs = {
   intro: 'Lo tuyo: perfil, preferencias, avisos, conexiones y plan.',
   sections: 'Secciones de la cuenta',
   back: 'Volver a Cuenta',
-  groups: { you: 'Tú', connect: 'Conexiones' },
+  groups: { you: 'Lo tuyo' },
   nav: { profile: 'Perfil', preferences: 'Preferencias' },
   profile: {
     title: 'Perfil',
@@ -22,6 +22,11 @@ export const accountEs = {
   preferences: {
     title: 'Preferencias',
     body: 'El idioma y el tema de la aplicación. Solo cambian lo que ves tú, en cualquier dispositivo.',
+    languageHint: 'El idioma de los menús y los textos de Lightwake.',
+    themeHint: 'Claro, oscuro o el que use tu sistema.',
+    themeSystem: 'Sistema',
+    projectNote:
+      'El idioma de los textos del proyecto (guion, guía de rodaje) se elige en cada proyecto.',
   },
   data: {
     title: 'Borrar tu cuenta',

@@ -236,7 +236,7 @@ export default function ChecklistsForm({
         ))}
       </div>
 
-      <div className="flex min-h-11 flex-wrap items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="mr-auto min-w-0">
           {canEdit ? (
             changed && !message ? (
@@ -274,7 +274,7 @@ export default function ChecklistsForm({
       </div>
 
       {/* Its own block, after the save action: it works on the SAVED template, not on the edits. */}
-      <div className="border-border mt-1 border-t pt-6">
+      <div className="border-border border-t pt-6">
         <Panel>
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
             <div className="min-w-0 flex-1 basis-60">

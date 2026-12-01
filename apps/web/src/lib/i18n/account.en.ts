@@ -8,7 +8,7 @@ export const accountEn: typeof accountEs = {
   intro: 'What is yours: profile, preferences, alerts, connections and plan.',
   sections: 'Account sections',
   back: 'Back to Account',
-  groups: { you: 'You', connect: 'Connections' },
+  groups: { you: 'Yours' },
   nav: { profile: 'Profile', preferences: 'Preferences' },
   profile: {
     title: 'Profile',
@@ -21,6 +21,11 @@ export const accountEn: typeof accountEs = {
   preferences: {
     title: 'Preferences',
     body: 'The language and theme of the app. They only change what you see, on any device.',
+    languageHint: 'The language of the menus and texts of Lightwake.',
+    themeHint: 'Light, dark or whatever your system uses.',
+    themeSystem: 'System',
+    projectNote:
+      'The language of the project texts (script, shoot guide) is chosen in each project.',
   },
   data: {
     title: 'Delete your account',
