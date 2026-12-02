@@ -72,13 +72,14 @@ function boot(root: HTMLElement): void {
 
   // Jumps: near, a smooth scroll; far, a cut (a short fade) instead of flying through the journey.
   let cutting = false;
-  function jumpTo(k: number): void {
+  /** False when the jump is dropped because a cut is still running. */
+  function jumpTo(k: number): boolean {
     const y = anchors()[k] ?? 0;
+    if (cutting) return false;
     if (!world || !isFarJump(scrollS(), k)) {
       window.scrollTo({ top: y, behavior: world ? 'smooth' : 'auto' });
-      return;
+      return true;
     }
-    if (cutting) return;
     cutting = true;
     root.classList.add('cutting');
     setTimeout(() => {
@@ -89,6 +90,7 @@ function boot(root: HTMLElement): void {
         cutting = false;
       }, 60);
     }, 230);
+    return true;
   }
 
   root.addEventListener('click', (event) => {
@@ -97,7 +99,7 @@ function boot(root: HTMLElement): void {
     const k = Number(target.dataset.jump);
     if (!Number.isInteger(k) || k < 0 || k > last) return;
     event.preventDefault();
-    jumpTo(k);
+    if (!jumpTo(k)) return;
     history.replaceState(null, '', `#${ids[k]}`);
     if (target.classList.contains('lw-skip')) {
       const heading = document.getElementById(ids[k] ?? '')?.querySelector('h2');
@@ -202,6 +204,11 @@ function boot(root: HTMLElement): void {
       setStatic();
       return;
     }
+    // The preference or the window may have changed while the scene was loading.
+    if (!sceneAllowed()) {
+      setStatic();
+      return;
+    }
     root.classList.add('is-3d');
   }
 
@@ -223,7 +230,7 @@ function boot(root: HTMLElement): void {
   });
 }
 
-/** The waitlist form: sent as JSON, answered in place. Without this script it is a plain form post. */
+/** The waitlist form: sent as JSON, answered in place. */
 function wireWaitlist(root: HTMLElement): void {
   const form = root.querySelector<HTMLFormElement>('#lw-wait');
   const input = form?.querySelector<HTMLInputElement>('input[name="email"]');

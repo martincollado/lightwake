@@ -49,3 +49,32 @@ export const JOIN_STATUS: Record<JoinOutcome, number> = {
 
 export const isJoinOutcome = (value: unknown): value is JoinOutcome =>
   typeof value === 'string' && Object.hasOwn(JOIN_STATUS, value);
+
+/**
+ * The body of a request as text, or null when it is longer than `max` bytes. It stops reading at
+ * the limit, so a caller cannot make the server hold a body it will refuse anyway.
+ */
+export async function readCapped(request: Request, max: number): Promise<string | null> {
+  if (Number(request.headers.get('content-length') ?? 0) > max) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}

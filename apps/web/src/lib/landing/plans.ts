@@ -27,6 +27,8 @@ interface LandingPlan extends CloudPlan {
 interface LandingPayload extends PlansPayload {
   plans: LandingPlan[];
   trial?: { plan?: string | null; days?: number | null } | null;
+  /** True when the service takes waitlist sign-ups right now. Absent: it does not. */
+  waitlist?: boolean;
 }
 
 export interface PlanCard {
@@ -50,6 +52,8 @@ export interface PricingView {
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0;
 
+const limit = (value: unknown): boolean => value == null || isCount(value);
+
 function isPlan(value: unknown): value is LandingPlan {
   if (typeof value !== 'object' || value === null) return false;
   const plan = value as Record<string, unknown>;
@@ -57,7 +61,23 @@ function isPlan(value: unknown): value is LandingPlan {
     typeof plan.id === 'string' &&
     typeof plan.name === 'string' &&
     plan.name.trim() !== '' &&
-    (plan.price_monthly_cents == null || isCount(plan.price_monthly_cents))
+    limit(plan.price_monthly_cents) &&
+    limit(plan.price_yearly_cents) &&
+    // A plan billed only by the year has no monthly figure to show: it is left out, never drawn free.
+    !(
+      !plan.price_monthly_cents &&
+      isCount(plan.price_yearly_cents) &&
+      plan.price_yearly_cents > 0
+    ) &&
+    // The limits must be stated: a number, or null for "no limit". A missing one is not a promise.
+    'editor_seats' in plan &&
+    limit(plan.editor_seats) &&
+    'active_projects' in plan &&
+    limit(plan.active_projects) &&
+    'storage_gb' in plan &&
+    limit(plan.storage_gb) &&
+    (plan.features == null ||
+      (Array.isArray(plan.features) && plan.features.every((id) => typeof id === 'string')))
   );
 }
 
@@ -83,6 +103,11 @@ function storage(gb: number, locale: FormatLocale, t: Copy): string {
   return gb >= 1000 && gb % 1000 === 0
     ? fmt(t.storageTb, { n: formatCount(locale, gb / 1000) })
     : fmt(t.storageGb, { n: formatCount(locale, gb) });
+}
+
+/** Whether the catalogue says the service takes waitlist sign-ups. */
+export function waitlistOpen(raw: unknown): boolean {
+  return readCatalogue(raw)?.waitlist === true;
 }
 
 /** The pricing section, or null when the catalogue cannot be read (the section is then left out). */

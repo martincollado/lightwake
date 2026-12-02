@@ -11,6 +11,12 @@ const FRESH_MS = 5 * 60_000;
 const RETRY_MS = 30_000;
 
 let cached: { base: string; at: number; body: unknown | null } | null = null;
+let loading: { base: string; request: Promise<unknown | null> } | null = null;
+
+/** One line in the server log: the path and what went wrong, never a body or an address. */
+function warn(path: string, what: string | number): void {
+  console.warn(`[landing] plans service ${path}: ${what}`);
+}
 
 /** The public catalogue (`GET /cloud/plans`) as sent, or null. Kept a few minutes; a failure, less. */
 export async function fetchCatalogue(
@@ -23,23 +29,36 @@ export async function fetchCatalogue(
     const age = now() - cached.at;
     if (age < (cached.body === null ? RETRY_MS : FRESH_MS)) return cached.body;
   }
-  let body: unknown | null = null;
+  // One refresh at a time: requests that arrive meanwhile share it, so answers cannot cross.
+  if (loading && loading.base === base) return loading.request;
+  const request = (async () => {
+    let body: unknown | null = null;
+    try {
+      const response = await fetchFn(`${base}/cloud/plans`, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (response.ok) body = await response.json();
+      else warn('/cloud/plans', response.status);
+    } catch (error) {
+      warn('/cloud/plans', error instanceof Error ? error.name : 'unreachable');
+      body = null;
+    }
+    cached = { base, at: now(), body };
+    return body;
+  })();
+  loading = { base, request };
   try {
-    const response = await fetchFn(`${base}/cloud/plans`, {
-      headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (response.ok) body = await response.json();
-  } catch {
-    body = null;
+    return await request;
+  } finally {
+    if (loading?.request === request) loading = null;
   }
-  cached = { base, at: now(), body };
-  return body;
 }
 
 /** For tests. */
 export function forgetCatalogue(): void {
   cached = null;
+  loading = null;
 }
 
 async function post(
@@ -56,8 +75,10 @@ async function post(
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    if (response.status >= 500 || response.status === 404) warn(path, response.status);
     return response.status;
-  } catch {
+  } catch (error) {
+    warn(path, error instanceof Error ? error.name : 'unreachable');
     return 0;
   }
 }

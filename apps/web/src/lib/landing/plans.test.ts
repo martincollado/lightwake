@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getMessages } from '../i18n/index.ts';
-import { pricingView, readCatalogue } from './plans.ts';
+import { pricingView, readCatalogue, waitlistOpen } from './plans.ts';
 
 // An invented catalogue with the shape of `GET /cloud/plans`: no real plan or price.
 const catalogue = {
@@ -141,4 +141,34 @@ test('an answer that is not a catalogue draws no section', () => {
     readCatalogue({ currency: 'eur', plans: [{ id: 'x' }, catalogue.plans[0]] })?.plans.length,
     1,
   );
+});
+
+test('a plan billed only by the year is left out, never drawn as free', () => {
+  const yearly = { ...catalogue.plans[1], id: 'yearly', price_monthly_cents: null };
+  const view = pricingView({ ...catalogue, plans: [...catalogue.plans, yearly] }, es, 'es');
+  assert.equal(
+    view?.cards.some((card) => card.id === 'yearly'),
+    false,
+  );
+  assert.equal(view?.cards.length, catalogue.plans.length);
+});
+
+test('a plan that does not state its limits or has unreadable features is left out', () => {
+  const { storage_gb: _dropped, ...noStorage } = catalogue.plans[1] as Record<string, unknown>;
+  const badFeatures = { ...catalogue.plans[1], id: 'odd', features: 'mcp' };
+  const read = readCatalogue({
+    ...catalogue,
+    plans: [...catalogue.plans, { ...noStorage, id: 'vague' }, badFeatures],
+  });
+  assert.deepEqual(
+    read?.plans.map((plan) => plan.id),
+    catalogue.plans.map((plan) => plan.id),
+  );
+});
+
+test('the waitlist is open only when the catalogue says so', () => {
+  assert.equal(waitlistOpen(catalogue), false);
+  assert.equal(waitlistOpen({ ...catalogue, waitlist: true }), true);
+  assert.equal(waitlistOpen({ ...catalogue, waitlist: 'yes' }), false);
+  assert.equal(waitlistOpen(null), false);
 });

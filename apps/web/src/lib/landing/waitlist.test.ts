@@ -9,6 +9,7 @@ import {
   isJoinOutcome,
   JOIN_STATUS,
   joinOutcome,
+  readCapped,
 } from './waitlist.ts';
 
 test('an address is trimmed and has to look like one', () => {
@@ -150,5 +151,34 @@ test('the catalogue is kept a few minutes; a failure is retried sooner', async (
   clock += 31_000;
   await fetchCatalogue('http://cloud:8000', bad.fetchFn, now);
   assert.equal(bad.calls.length, 2);
+  forgetCatalogue();
+});
+
+test('a body over the limit is refused without being read whole', async () => {
+  const post = (body: string, headers: Record<string, string> = {}) =>
+    new Request('http://landing.test/lista-de-espera', { method: 'POST', body, headers });
+  assert.equal(
+    await readCapped(post('{"email":"ana@example.com"}'), 64),
+    '{"email":"ana@example.com"}',
+  );
+  assert.equal(await readCapped(post('x'.repeat(65)), 64), null);
+  assert.equal(await readCapped(post('x', { 'content-length': '9999' }), 64), null);
+  assert.equal(await readCapped(new Request('http://landing.test/', { method: 'POST' }), 64), '');
+});
+
+test('concurrent readers share one refresh of the catalogue', async () => {
+  forgetCatalogue();
+  let calls = 0;
+  const slow: typeof fetch = async () => {
+    calls += 1;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return Response.json({ n: calls });
+  };
+  const [a, b] = await Promise.all([
+    fetchCatalogue('http://cloud.test', slow),
+    fetchCatalogue('http://cloud.test', slow),
+  ]);
+  assert.equal(calls, 1);
+  assert.deepEqual(a, b);
   forgetCatalogue();
 });

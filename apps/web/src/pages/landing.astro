@@ -15,7 +15,7 @@ import { authBaseUrl, cloudUrl, landingOrigin, SOURCE_URL } from '../lib/config.
 import { fmt } from '../lib/i18n/index.ts';
 import { pad2 } from '../lib/landing/chapters.ts';
 import { fetchCatalogue } from '../lib/landing/cloud.ts';
-import { pricingView } from '../lib/landing/plans.ts';
+import { pricingView, waitlistOpen } from '../lib/landing/plans.ts';
 
 if (!Astro.locals.landing) return Astro.redirect('/');
 
@@ -25,9 +25,11 @@ const studio = authBaseUrl().replace(/\/+$/, '');
 const signInUrl = `${studio}/entrar`;
 
 const cloud = cloudUrl();
-const pricing = cloud ? pricingView(await fetchCatalogue(cloud), l.pricing, locale) : null;
-// The waitlist needs the service; it does not need the catalogue to have answered.
-const waitlist = cloud !== null;
+const catalogue = cloud ? await fetchCatalogue(cloud) : null;
+const pricing = pricingView(catalogue, l.pricing, locale);
+// The form is drawn only when the service says it takes sign-ups: a form that cannot work is worse
+// than none.
+const waitlist = waitlistOpen(catalogue);
 
 const how = [
   { id: 'guion', ...l.steps.script },
@@ -192,13 +194,22 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
                     </header>
                     <p class="lw-price">{plan.price}</p>
                     <p class="label-mono">{plan.period}</p>
-                    <a
-                      class:list={['lw-btn', plan.highlight ? 'lw-btn-primary' : 'lw-btn-ghost']}
-                      href="#empezar"
-                      data-jump="8"
-                    >
-                      {l.pricing.cta}
-                    </a>
+                    {waitlist ? (
+                      <a
+                        class:list={['lw-btn', plan.highlight ? 'lw-btn-primary' : 'lw-btn-ghost']}
+                        href="#empezar"
+                        data-jump="8"
+                      >
+                        {l.pricing.cta}
+                      </a>
+                    ) : (
+                      <a
+                        class:list={['lw-btn', plan.highlight ? 'lw-btn-primary' : 'lw-btn-ghost']}
+                        href={signInUrl}
+                      >
+                        {l.hero.ctaSignIn}
+                      </a>
+                    )}
                     <ul>{plan.lines.map((line) => <li>{line}</li>)}</ul>
                   </article>
                 ))}
