@@ -85,7 +85,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
     </div>
 
     <header class="lw-topbar">
-      <nav class="lw-nav" aria-label={l.nav.label}>
+      <nav class:list={['lw-nav', waitlist && 'lw-nav-full']} aria-label={l.nav.label}>
         <a class="lw-logo" href="#inicio" data-jump="0"><Logo class="h-7 w-auto" /></a>
         <span class="lw-links">
           <a href={`#${ids[1]}`} data-jump="1" data-until="5">{l.nav.how}</a>
@@ -113,7 +113,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
           waitlist ? (
             <>
               <a class="lw-btn lw-btn-ghost lw-nav-secondary" href={signInUrl}>{l.nav.signIn}</a>
-              <a class="lw-btn lw-btn-primary" href="#empezar" data-jump="8">{l.nav.waitlist}</a>
+              <a class="lw-btn lw-btn-primary lw-nav-waitlist" href="#empezar" data-jump="8">{l.nav.waitlist}</a>
             </>
           ) : (
             <a class="lw-btn lw-btn-primary" href={signInUrl}>{l.nav.signIn}</a>

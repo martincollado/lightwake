@@ -797,6 +797,40 @@
   padding-bottom: 4rem;
 }
 
+/* With both buttons the menu is tight on a small laptop: it closes up before anything is dropped. */
+@media (min-width: 64rem) and (max-width: 74.9375rem) {
+  .lw-nav-full .lw-logo {
+    margin-right: 0.75rem;
+  }
+  .lw-nav-full .lw-links {
+    gap: 1rem;
+    font-size: 0.875rem;
+  }
+  .lw-nav-full .lw-btn {
+    padding-inline: 0.75rem;
+  }
+}
+/* On a phone the waitlist button leaves no room for both languages: only the other one shows.
+   Below 22.5rem the button itself goes, since the first screen already carries the same action. */
+@media (max-width: 26rem) {
+  .lw-nav-full .lw-lang a[aria-current] {
+    display: none;
+  }
+  .lw-nav-full .lw-logo svg {
+    height: 1.125rem;
+  }
+}
+@media (max-width: 22.4375rem) {
+  .lw-nav-waitlist {
+    display: none;
+  }
+  .lw-nav-full .lw-lang a[aria-current] {
+    display: inline;
+  }
+  .lw-nav-full .lw-logo svg {
+    height: 1.375rem;
+  }
+}
 @media (max-width: 63.9375rem) {
   .landing {
     --lw-pad: 1.25rem;
@@ -818,6 +852,12 @@
   .lw-nav .lw-btn {
     padding: 0.5rem 0.75rem;
     font-size: 0.875rem;
+  }
+  .lw-nav {
+    gap: 0.5rem;
+  }
+  .lw-lang {
+    margin-right: 0;
   }
   .lw-hero-body {
     padding-bottom: 2.5rem;
