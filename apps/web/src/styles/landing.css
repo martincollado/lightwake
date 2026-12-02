@@ -342,24 +342,14 @@
 .lw-sound-on .lw-sound {
   color: var(--lw-ink);
 }
+/* Off: the same equalizer, still and in the label's colour, so it reads as an icon and not as dots.
+   On: accent colour (and it moves while something plays). */
 .lw-sound .lw-bars i {
-  height: 25%;
   background: currentcolor;
+  border-radius: 1px;
 }
 .lw-sound-on .lw-sound .lw-bars i {
   background: var(--accent);
-}
-.lw-sound-on .lw-sound .lw-bars i:nth-child(1) {
-  height: 42%;
-}
-.lw-sound-on .lw-sound .lw-bars i:nth-child(2) {
-  height: 100%;
-}
-.lw-sound-on .lw-sound .lw-bars i:nth-child(3) {
-  height: 67%;
-}
-.lw-sound-on .lw-sound .lw-bars i:nth-child(4) {
-  height: 83%;
 }
 .lw-sound-on .lw-sound-label {
   text-decoration: underline;
