@@ -9,7 +9,11 @@ import type { SceneCopy, World } from './world.ts';
 const root = document.getElementById('landing');
 if (root) boot(root);
 
+/** How long the scene may take to come up before the page goes back to its stills. */
+const START_TIMEOUT_MS = 8000;
+
 function boot(root: HTMLElement): void {
+  root.dataset.booted = '';
   const steps = [...root.querySelectorAll<HTMLElement>('.lw-step')];
   const ids = ['inicio', ...steps.map((step) => step.id)];
   const last = ids.length - 1;
@@ -156,8 +160,11 @@ function boot(root: HTMLElement): void {
   function setStatic(): void {
     world?.dispose();
     world = null;
+    // The two layouts differ in height: the chapter on screen stays the chapter on screen.
+    const chapter = Math.round(scrollS());
     root.classList.remove('is-3d', 'cutting', 'lw-pending');
     root.classList.add('no-3d');
+    window.scrollTo({ top: anchors()[chapter] ?? 0, behavior: 'auto' });
     shown = -1;
     paintNav(scrollS());
   }
@@ -170,7 +177,8 @@ function boot(root: HTMLElement): void {
     const tc = root.querySelector<HTMLElement>('#lw-tc');
     const scrim = root.querySelector<HTMLElement>('.lw-scrim');
     const after = root.querySelector<HTMLElement>('.lw-after');
-    if (!canvas || !ar || !hud || !lbTop || !lbBottom || !tc || !scrim || !after) return setStatic();
+    if (!canvas || !ar || !hud || !lbTop || !lbBottom || !tc || !scrim || !after)
+      return setStatic();
     let copy: SceneCopy;
     try {
       copy = JSON.parse(root.dataset.scene ?? '') as SceneCopy;
@@ -182,9 +190,15 @@ function boot(root: HTMLElement): void {
     const y = scrollS();
     root.classList.remove('no-3d');
     window.scrollTo({ top: anchors()[Math.round(y)] ?? 0, behavior: 'auto' });
+    // Nothing is behind the text while the scene loads, so it does not get to load for ever.
+    let gaveUp = false;
+    const patience = setTimeout(() => {
+      gaveUp = true;
+      setStatic();
+    }, START_TIMEOUT_MS);
     try {
       const { createWorld } = await import('./world.ts');
-      world = await createWorld(canvas, {
+      const made = await createWorld(canvas, {
         ar,
         hud,
         lbTop,
@@ -200,9 +214,16 @@ function boot(root: HTMLElement): void {
         },
         onSlow: setStatic,
       });
+      if (gaveUp) {
+        made.dispose();
+        return;
+      }
+      world = made;
     } catch {
-      setStatic();
+      if (!gaveUp) setStatic();
       return;
+    } finally {
+      clearTimeout(patience);
     }
     // The preference or the window may have changed while the scene was loading.
     if (!sceneAllowed()) {

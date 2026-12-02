@@ -86,6 +86,13 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
           var root = document.getElementById('landing');
           root.classList.add('lw-pending');
           root.classList.remove('no-3d');
+          // If the page script never runs, the stills come back by themselves.
+          setTimeout(function () {
+            if (root.dataset.booted === undefined) {
+              root.classList.remove('lw-pending');
+              root.classList.add('no-3d');
+            }
+          }, 6000);
         }
       })();
     </script>
