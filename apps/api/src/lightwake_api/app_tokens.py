@@ -37,6 +37,8 @@ MOBILE_ROUTES: frozenset[tuple[str, str]] = frozenset(
         # the app keeps using the captures contract (the mobile scope includes capture)
         ("GET", "/v1/captures/targets"),
         ("POST", "/v1/captures"),
+        ("GET", "/v1/captures/me"),
+        ("DELETE", "/v1/captures/{reference_id}"),
     }
 )
 

@@ -32,6 +32,20 @@ async def targets(actor: CaptureActor, db: CaptureDb, project: uuid.UUID | None 
     return await captures.targets(db, actor, project)
 
 
+@router.get("/me")
+async def me(actor: CaptureActor, db: CaptureDb) -> dict:
+    """The caller's display name, for the clipper's account button."""
+    _limit(actor, "capture_targets")
+    return await captures.whoami(db, actor)
+
+
+@router.delete("/{reference_id}", status_code=204)
+async def undo(reference_id: uuid.UUID, actor: CaptureActor, db: CaptureDb) -> None:
+    """Undo a capture the caller has just made (see `captures.undo`)."""
+    _limit(actor, "capture")
+    await captures.undo(db, actor, reference_id)
+
+
 @router.post("", status_code=201)
 async def capture(
     request: Request,
