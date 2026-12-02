@@ -286,6 +286,117 @@ describe("eraser and undo", () => {
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
   });
 
+  it("each tool stores its kind and width; the pen stores none", async () => {
+    const save = serverSave();
+    render(<Harness startEditing save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "Highlighter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Width: Thick" }));
+    penStroke([
+      [200, 300, 0.5],
+      [300, 300, 0.5],
+      [400, 300, 0.5],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Pen" }));
+    penStroke([
+      [200, 400, 0.5],
+      [300, 400, 0.5],
+    ]);
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const content = save.mock.calls[0]?.[1] as SketchContent;
+    expect(content.strokes[1]).toMatchObject({ t: "highlighter", w: 36 });
+    expect(content.strokes[2]).not.toHaveProperty("t");
+    expect(content.strokes[2]?.w).toBe(10);
+  });
+
+  it("a shape is dragged out as one closed stroke; the area eraser cuts strokes", async () => {
+    const save = serverSave();
+    render(<Harness startEditing save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Rectangle" }));
+    fireEvent.pointerDown(surface(), ptr("mouse", 500, 400));
+    fireEvent.pointerMove(surface(), ptr("mouse", 700, 600));
+    fireEvent.pointerUp(surface(), ptr("mouse", 700, 600, { buttons: 0 }));
+    expect(livePaths()).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Area eraser" }));
+    fireEvent.pointerDown(surface(), ptr("mouse", 600, 400));
+    fireEvent.pointerUp(surface(), ptr("mouse", 600, 400, { buttons: 0 }));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const content = save.mock.calls.at(-1)?.[1] as SketchContent;
+    const shapes = content.strokes.filter((s) => s.t === "shape");
+    // the rectangle, cut through its top side, is one open piece now
+    expect(shapes).toHaveLength(1);
+    const p = shapes[0]?.p ?? [];
+    expect(p.slice(0, 2)).not.toEqual(p.slice(-3, -1));
+  });
+
+  it("the lasso takes strokes, moves them and deletes them", async () => {
+    const save = serverSave();
+    render(<Harness startEditing save={save} />);
+    penStroke([
+      [600, 500, 0.5],
+      [700, 500, 0.5],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Lasso" }));
+    fireEvent.pointerDown(surface(), ptr("mouse", 550, 450));
+    for (const [x, y] of [
+      [750, 450],
+      [750, 550],
+      [550, 550],
+    ]) {
+      fireEvent.pointerMove(surface(), ptr("mouse", x as number, y as number));
+    }
+    fireEvent.pointerUp(surface(), ptr("mouse", 550, 550, { buttons: 0 }));
+    expect(screen.getByTestId("sketch-selection")).toBeInTheDocument();
+    fireEvent.pointerDown(surface(), ptr("mouse", 650, 500));
+    fireEvent.pointerMove(surface(), ptr("mouse", 650, 600));
+    fireEvent.pointerUp(surface(), ptr("mouse", 650, 600, { buttons: 0 }));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const moved = save.mock.calls.at(-1)?.[1] as SketchContent;
+    expect(moved.strokes.at(-1)?.p.slice(0, 2)).toEqual([600, 600]);
+    fireEvent.click(screen.getByRole("button", { name: "Delete selection" }));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    expect((save.mock.calls.at(-1)?.[1] as SketchContent).strokes).toHaveLength(1);
+  });
+
+  it("a save arriving mid-drag of the lasso never removes the other person's strokes", async () => {
+    const save = serverSave();
+    const { rerender } = render(<Harness startEditing save={save} />);
+    penStroke([
+      [600, 500, 0.5],
+      [700, 500, 0.5],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Lasso" }));
+    fireEvent.pointerDown(surface(), ptr("mouse", 550, 450));
+    for (const [x, y] of [
+      [750, 450],
+      [750, 550],
+      [550, 550],
+    ]) {
+      fireEvent.pointerMove(surface(), ptr("mouse", x as number, y as number));
+    }
+    fireEvent.pointerUp(surface(), ptr("mouse", 550, 550, { buttons: 0 }));
+    fireEvent.pointerDown(surface(), ptr("mouse", 650, 500));
+    fireEvent.pointerMove(surface(), ptr("mouse", 650, 550));
+    const theirs = { c: "destructive" as const, w: 6, p: [100, 600, 50, 200, 650, 50] };
+    rerender(
+      <Harness
+        startEditing
+        save={save}
+        node={sketchNode({ ...stored, strokes: [...stored.strokes, theirs] })}
+      />,
+    );
+    fireEvent.pointerMove(surface(), ptr("mouse", 650, 600));
+    fireEvent.pointerUp(surface(), ptr("mouse", 650, 600, { buttons: 0 }));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const [, sent, base] = save.mock.calls.at(-1) as [string, SketchContent, SketchContent];
+    const change = diffSketch(base, sent);
+    expect(change.remove_strokes).not.toContainEqual(theirs);
+    expect(sent.strokes).toContainEqual(theirs);
+  });
+
   it("the pen's own eraser (buttons 32) erases without changing tool", () => {
     render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
     fireEvent.pointerDown(surface(), ptr("pen", 250, 110, { buttons: 32 }));

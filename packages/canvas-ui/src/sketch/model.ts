@@ -120,11 +120,21 @@ export const MAX_TEXT_CHARS = 120;
 /** Where the baseline sits below the top of a text, as a fraction of its font size. */
 const TEXT_ASCENT = 0.8;
 
+/**
+ * What a stroke was drawn with. Absent is the pen (the default is never stored, so every stroke
+ * drawn before the tools existed is a pen stroke). A shape is an even line through its points and
+ * the only stroke whose ends meet on purpose. A tool this version does not know is kept as it came
+ * (it still counts in the stroke's value) and drawn as the pen.
+ */
+export const STROKE_TOOLS = ["pencil", "marker", "highlighter", "shape"] as const;
+export type StrokeTool = (typeof STROKE_TOOLS)[number];
+
 export interface Stroke {
   c: InkColor;
   w: number;
   /** x, y, pressure, x, y, pressure ... */
   p: number[];
+  t?: StrokeTool | (string & {});
 }
 
 /** One line of text: top-left corner in space units, size as shown (A-/A+), ink token. */
@@ -180,6 +190,7 @@ export function parseSketch(content: unknown): SketchContent | null {
       c: isInk(raw.c) ? raw.c : "fg",
       w: typeof raw.w === "number" ? clamp(Math.round(raw.w), 1, 40) : PEN_WIDTH,
       p: raw.p.slice(0, MAX_POINTS_PER_STROKE * 3) as number[],
+      ...(typeof raw.t === "string" && raw.t !== "" ? { t: raw.t } : {}),
     });
   }
   const h = typeof content.h === "number" ? content.h : DEFAULT_SPACE_HEIGHT;
@@ -392,7 +403,7 @@ function keyOf(item: Stroke | SketchText): string {
   if (k === undefined) {
     k =
       "p" in item
-        ? `s|${item.c}|${item.w}|${item.p.join(",")}`
+        ? `s|${item.c}|${item.w}|${item.p.join(",")}${item.t === undefined ? "" : `|${item.t}`}`
         : `t|${item.x}|${item.y}|${item.s}|${item.c}|${item.t}`;
     keyCache.set(item, k);
   }
@@ -550,6 +561,40 @@ export function undo(
 
 const average = (a: number, b: number) => (a + b) / 2;
 
+/**
+ * How each tool draws (perfect-freehand options). With a pen the width follows its pressure; a
+ * finger or a mouse stores the flat pressure and draws an even width. The marker, the highlighter
+ * and the shapes are even whatever the pressure; a shape is not smoothed, so corners stay corners.
+ */
+function freehandOptions(stroke: Stroke, flat: boolean) {
+  switch (stroke.t) {
+    case "pencil":
+      return { thinning: flat ? 0 : 0.75, smoothing: 0.35, streamline: 0.3 };
+    case "marker":
+      return { thinning: 0, smoothing: 0.6, streamline: 0.45 };
+    case "highlighter":
+      return { thinning: 0, smoothing: 0.6, streamline: 0.5 };
+    case "shape":
+      return { thinning: 0, smoothing: 0, streamline: 0 };
+    default:
+      return { thinning: flat ? 0 : 0.6, smoothing: 0.5, streamline: 0.4 };
+  }
+}
+
+/** How opaque a stroke is drawn: the highlighter lets the ink under it show, the pencil is soft. */
+export function strokeOpacity(stroke: Stroke): number {
+  if (stroke.t === "highlighter") return 0.35;
+  if (stroke.t === "pencil") return 0.85;
+  return 1;
+}
+
+/** The strokes in the order they are painted: highlighter first, so it sits under the ink. */
+export function inDrawOrder(strokes: readonly Stroke[]): Stroke[] {
+  const under = strokes.filter((s) => s.t === "highlighter");
+  if (under.length === 0) return strokes as Stroke[];
+  return [...under, ...strokes.filter((s) => s.t !== "highlighter")];
+}
+
 /** The outline of a stroke as an SVG path (perfect-freehand), in sketch-space units. */
 export function strokePath(stroke: Stroke, live = false): string {
   const pts: [number, number, number][] = [];
@@ -561,10 +606,8 @@ export function strokePath(stroke: Stroke, live = false): string {
   }
   const outline = getStroke(pts, {
     size: stroke.w,
-    thinning: flat ? 0.5 : 0.6,
-    smoothing: 0.5,
-    streamline: 0.4,
-    simulatePressure: flat,
+    ...freehandOptions(stroke, flat),
+    simulatePressure: false,
     last: !live,
   });
   if (outline.length === 0) return "";

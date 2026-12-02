@@ -784,6 +784,28 @@ def test_sketches_are_created_listed_and_saved_last_write_wins(client):
     }
 
 
+def test_a_whole_save_from_an_older_app_keeps_the_stroke_tools(client):
+    p = _project(client, "Tools")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    marker = {"c": "info", "w": 12, "p": [10, 10, 50, 200, 10, 50], "t": "highlighter"}
+    node = client.post(
+        _mobile(p["slug"], "/sketches"),
+        json={"content": {**DRAWING, "strokes": [marker]}},
+        headers=tok,
+    ).json()
+    assert node["content"]["strokes"] == [marker]
+    # an app that does not know `t` loaded the stroke without it and saves the whole drawing
+    plain = {k: v for k, v in marker.items() if k != "t"}
+    pen = {"c": "fg", "w": 4, "p": [5, 5, 50, 9, 9, 50]}
+    r = client.put(
+        _mobile(p["slug"], f"/sketches/{node['id']}"),
+        json={**DRAWING, "strokes": [plain, pen]},
+        headers=tok,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["content"]["strokes"] == [marker, pen]
+
+
 def test_invalid_sketches_are_refused_by_the_one_gate(client):
     p = _project(client, "Bad sketches")
     _, tok = _app(client, project_id=p["id"], project_role="editor")

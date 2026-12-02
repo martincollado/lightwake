@@ -134,7 +134,7 @@ export const helpEn: typeof helpEs = {
           title: 'Draw a hand sketch on the canvas',
           body: [
             'In the toolbar, “New sketch” creates a node and opens drawing mode: pen, eraser, undo and four inks (black, red, blue and amber). “Done” or Esc leaves the mode; it saves by itself.',
-            'It is built for tablets: the Apple Pencil gives pressure, and with a pencil in sight a finger moves the canvas instead of drawing. On screens under 768 px sketches are view-only. A sketch holds up to 400 strokes.',
+            'It is built for tablets: the Apple Pencil gives pressure to the pen and the pencil (a finger draws an even width), and with a pencil in sight a finger moves the canvas instead of drawing. On screens under 768 px sketches are view-only. Besides the pen there are a pencil, a marker, a highlighter that goes under the ink, an eraser by stroke or by area, a lasso to move, recolour or delete, and shapes (line, arrow, rectangle, ellipse), the only strokes that close. A sketch holds up to 400 strokes.',
           ],
         },
         'pedir-al-lienzo': {
