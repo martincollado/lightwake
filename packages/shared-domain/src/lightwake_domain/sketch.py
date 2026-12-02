@@ -129,6 +129,82 @@ def validate_sketch_content(content: Any) -> dict[str, Any]:
     return out
 
 
+class SketchChange(BaseModel):
+    """What one editor changed since the drawing it last got from the server.
+
+    Strokes never change once drawn and a text is replaced whole, so an item is known by its value:
+    `add_*` are items to have, `remove_*` items to drop (every equal copy). Title, paper and height
+    are sent only when changed, and the last one sent wins. Applied to what is stored NOW, two
+    people drawing at once both keep their strokes; an eraser only takes what its person saw.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    add_strokes: list[Stroke] = Field(default_factory=list, max_length=MAX_STROKES)
+    remove_strokes: list[Stroke] = Field(default_factory=list, max_length=MAX_STROKES)
+    add_texts: list[Text] = Field(default_factory=list, max_length=MAX_TEXTS)
+    remove_texts: list[Text] = Field(default_factory=list, max_length=MAX_TEXTS)
+    title: Annotated[str, Field(max_length=MAX_TITLE)] | None = None
+    paper: PaperName | None = None
+    h: int | None = Field(default=None, ge=MIN_HEIGHT, le=MAX_HEIGHT)
+
+
+def parse_sketch_change(change: Any) -> SketchChange:
+    """The change an editor sent, or a `ValidationError` naming what is wrong."""
+    if not isinstance(change, dict):
+        raise ValidationError("a sketch change needs an object", kind="sketch")
+    try:
+        return SketchChange.model_validate(change)
+    except PydanticValidationError as exc:
+        first = exc.errors()[0]
+        where = ".".join(str(x) for x in first["loc"])
+        raise ValidationError(
+            f"invalid sketch change: {where}: {first['msg']}", kind="sketch"
+        ) from exc
+
+
+def _key(item: dict[str, Any]) -> tuple[Any, ...]:
+    return tuple((k, tuple(v) if isinstance(v, list) else v) for k, v in sorted(item.items()))
+
+
+def _merge_items(
+    stored: list[dict[str, Any]], add: list[dict[str, Any]], remove: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    gone = {_key(i) for i in remove}
+    kept = [i for i in stored if _key(i) not in gone]
+    have = {_key(i) for i in kept}
+    for item in add:
+        k = _key(item)
+        if k not in have:  # a retried save adds nothing twice
+            kept.append(item)
+            have.add(k)
+    return kept
+
+
+def merge_sketch(stored: Any, change: SketchChange) -> dict[str, Any]:
+    """`change` applied to the stored content (anything unreadable counts as an empty page). The
+    result goes through `validate_sketch_content`, so the limits hold for the merged drawing too."""
+    try:
+        base = validate_sketch_content(stored) if stored is not None else None
+    except ValidationError:
+        base = None
+    current = SketchContent.model_validate(base or {"v": SKETCH_VERSION}).model_dump(mode="json")
+    dump = lambda items: [i.model_dump(mode="json") for i in items]  # noqa: E731
+    current["strokes"] = _merge_items(
+        current["strokes"], dump(change.add_strokes), dump(change.remove_strokes)
+    )
+    current["texts"] = _merge_items(
+        current["texts"], dump(change.add_texts), dump(change.remove_texts)
+    )
+    if change.title is not None:
+        current["title"] = change.title
+    if change.paper is not None:
+        current["paper"] = change.paper
+    if change.h is not None:
+        current["h"] = change.h
+    return validate_sketch_content(current)
+
+
 def sketch_summary(content: Any) -> tuple[str, int]:
     """Title and stroke count of stored content, tolerant of anything (for exports and labels)."""
     if not isinstance(content, dict):

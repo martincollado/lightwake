@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { SketchContent } from "./sketch/model";
+import type { SketchChange, SketchContent } from "./sketch/model";
 import type {
   AskContext,
   CanvasView,
@@ -36,6 +36,11 @@ export interface CanvasApi {
    * other viewers). Optional: without it the canvas shows sketches but does not offer to draw.
    */
   saveSketch?(id: string, content: SketchContent): Promise<void>;
+  /**
+   * Merges what one editor changed into the drawing as stored now and returns the stored drawing
+   * (the server keeps what others drew meanwhile). Preferred over `saveSketch` when present.
+   */
+  mergeSketch?(id: string, change: SketchChange): Promise<unknown>;
   /** The server arranges the board (one engine for API, MCP and web). `ids`: the nodes of mode=selection. */
   layout(mode: LayoutMode, ids?: string[]): Promise<void>;
   ask(request: string, context: AskContext): Promise<Proposal>;

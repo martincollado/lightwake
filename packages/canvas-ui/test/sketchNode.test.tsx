@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CanvasUiContext, type CanvasUiContextValue } from "../src/context";
 import { defaultMessages } from "../src/i18n";
 import { SAVE_DEBOUNCE_MS, SketchBody } from "../src/nodes/SketchNode";
-import type { SketchContent } from "../src/sketch/model";
+import { applyChange, diffSketch, type SketchContent } from "../src/sketch/model";
 import { forgetPen } from "../src/sketch/pen";
 import type { CanvasNode } from "../src/types";
 
@@ -33,7 +33,8 @@ const sketchNode = (content: unknown = stored): CanvasNode => ({
 
 interface HarnessProps {
   node?: CanvasNode;
-  save?: (id: string, c: SketchContent) => Promise<void>;
+  /** Resolving to nothing means the server stored exactly what was sent. */
+  save?: (id: string, c: SketchContent, base: SketchContent) => Promise<SketchContent | void>;
   canDraw?: boolean;
   startEditing?: boolean;
   selected?: boolean;
@@ -60,7 +61,7 @@ function Harness({
       onEdit?.(id);
       setEditing(id);
     },
-    onSaveSketch: save,
+    onSaveSketch: save ? async (id, c, base) => (await save(id, c, base)) ?? c : undefined,
     canDrawSketch: canDraw,
   };
   return (
@@ -69,6 +70,13 @@ function Harness({
     </CanvasUiContext.Provider>
   );
 }
+
+/** Saves the way the server does: the change since `base`, applied to `base` (edits go last). */
+const serverSave = () =>
+  vi.fn(async (_id: string, c: SketchContent, base: SketchContent) => ({
+    ...applyChange(base, diffSketch(base, c)),
+    title: c.title.trim(),
+  }));
 
 let rectSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -159,6 +167,61 @@ describe("drawing", () => {
     const drawn = content.strokes[1] as SketchContent["strokes"][number];
     expect(drawn.c).toBe("fg");
     expect(drawn.p).toEqual([200, 300, 20, 260, 320, 80, 330, 350, 90]);
+  });
+
+  it("sends what changed since the stored drawing and shows the strokes the server merged in", async () => {
+    const theirs = { c: "destructive" as const, w: 6, p: [600, 600, 50, 700, 650, 50] };
+    const save = vi.fn(async (_id: string, c: SketchContent, base: SketchContent) => {
+      expect(base).toEqual(stored); // measured from what the board had
+      return { ...c, strokes: [stored.strokes[0], theirs, ...c.strokes.slice(1)] } as SketchContent;
+    });
+    render(<Harness startEditing save={save} />);
+    penStroke([
+      [200, 300, 0.5],
+      [260, 320, 0.5],
+    ]);
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(livePaths()).toHaveLength(3); // stored, theirs and mine
+  });
+
+  it("someone else's save joins the open page and undo leaves it alone", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<Harness startEditing save={save} />);
+    penStroke([
+      [200, 300, 0.5],
+      [260, 320, 0.5],
+    ]);
+    const theirs = { c: "destructive" as const, w: 6, p: [600, 600, 50, 700, 650, 50] };
+    rerender(
+      <Harness
+        startEditing
+        save={save}
+        node={sketchNode({ ...stored, strokes: [...stored.strokes, theirs] })}
+      />,
+    );
+    expect(livePaths()).toHaveLength(3); // stored, theirs and mine (not saved yet)
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(livePaths()).toHaveLength(2); // mine went, theirs stayed
+  });
+
+  it("undo never jams on a step that changes nothing (two identical dots)", () => {
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    penStroke([[500, 500, 0.5]]);
+    penStroke([[500, 500, 0.5]]);
+    expect(livePaths()).toHaveLength(3);
+    const undoButton = screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement;
+    fireEvent.click(undoButton);
+    expect(livePaths()).toHaveLength(1); // only the stored stroke
+    expect(undoButton.disabled).toBe(true);
+  });
+
+  it("the title being typed keeps its trailing space when the server answers trimmed", async () => {
+    render(<Harness startEditing save={serverSave()} />);
+    const title = screen.getByRole("textbox", { name: "Sketch title" });
+    fireEvent.change(title, { target: { value: "Pier " } });
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    expect(title).toHaveValue("Pier ");
   });
 
   it("uses the coalesced samples of a fast stroke", async () => {
@@ -513,6 +576,29 @@ describe("text", () => {
     expect((await savedOf(save)).texts).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect((await savedOf(save)).texts[0]?.t).toBe("new");
+  });
+
+  it("a save that reorders the texts while another box is open never edits the wrong text", async () => {
+    const save = serverSave();
+    const two = {
+      ...stored,
+      texts: [
+        { x: 300, y: 381, s: 16, c: "fg", t: "first" },
+        { x: 300, y: 581, s: 16, c: "fg", t: "second" },
+      ],
+    } as SketchContent;
+    render(<Harness node={sketchNode(two)} startEditing save={save} />);
+    pickText();
+    clickAt(310, 390);
+    fireEvent.change(field(), { target: { value: "first 2" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    clickAt(310, 590); // opens "second" before the save lands
+    expect(field()).toHaveValue("second");
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS)); // stored order: second, first 2
+    fireEvent.change(field(), { target: { value: "second 2" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    const out = await savedOf(save);
+    expect(out.texts.map((t) => t.t).sort()).toEqual(["first 2", "second 2"]);
   });
 
   it("an empty box that is never typed in leaves nothing behind, and Esc ends the box only", async () => {

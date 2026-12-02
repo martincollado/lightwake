@@ -38,6 +38,7 @@ import {
   emptyHistory,
   emptySketch,
   eraseAt,
+  extendLast,
   type History,
   INK_COLORS,
   type InkColor,
@@ -54,9 +55,11 @@ import {
   parseSketch,
   pressureOf,
   pushPoint,
+  rebase,
   remember,
+  reuse,
   type SketchContent,
-  type Snapshot,
+  type SketchText,
   SPACE_WIDTH,
   setText,
   snapshotOf,
@@ -514,7 +517,10 @@ function SketchCard({
 interface EditorProps {
   node: CanvasNode;
   initial: SketchContent;
-  onSave: (nodeId: string, content: SketchContent) => Promise<void>;
+  /** The drawing as the board has it now (it changes when someone else saves). */
+  stored: SketchContent;
+  /** Saves `content` (what changed since `base`) and gives back the drawing as stored now. */
+  onSave: (nodeId: string, content: SketchContent, base: SketchContent) => Promise<SketchContent>;
   /** The drawing is saved and the editor can go. */
   onClose: (content: SketchContent) => void;
 }
@@ -538,6 +544,8 @@ function spaceOf(svg: SVGSVGElement, e: { clientX: number; clientY: number }, h:
 /** The text being typed: `index` is null for a new one that is not in the drawing yet. */
 interface TextEdit {
   index: number | null;
+  /** The text being edited as it was when the box opened (found again by identity at commit). */
+  orig?: SketchText;
   x: number;
   y: number;
   s: number;
@@ -654,11 +662,13 @@ function TextField({
   );
 }
 
-function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
+function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
   const { messages } = useCanvasUi();
   const m = messages.sketch;
   const [content, setContent] = useState(initial);
   const contentRef = useRef(initial);
+  /** The drawing as the server last had it: what this editor's changes are measured from. */
+  const baseRef = useRef(initial);
   const [history, setHistory] = useState<History>(emptyHistory);
   const historyRef = useRef(history);
   const [tool, setTool] = useState<Tool>("pen");
@@ -700,8 +710,20 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
       const snapshot = contentRef.current;
       setStatus("saving");
       try {
-        await onSaveRef.current(node.id, snapshot);
-        if (contentRef.current === snapshot) dirty.current = false;
+        const merged = await onSaveRef.current(node.id, snapshot, baseRef.current);
+        baseRef.current = merged;
+        // Others' strokes come in; what was drawn here during the save is kept on top.
+        const now = contentRef.current;
+        let next = now === snapshot ? reuse(merged, now) : rebase(now, snapshot, merged);
+        // the server trims the title; the field keeps what is being typed ("Pier " before "2")
+        if (next.title !== now.title && next.title === now.title.trim()) {
+          next = { ...next, title: now.title };
+        }
+        if (now === snapshot) dirty.current = false;
+        if (next !== now) {
+          contentRef.current = next;
+          setContent(next);
+        }
         setStatus("saved");
         return true;
       } catch {
@@ -718,14 +740,20 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
     timer.current = setTimeout(() => void flush(), SAVE_DEBOUNCE_MS);
   }, [flush]);
 
-  /** Every change to the drawing goes through here. `keepUndo` records the strokes before it. */
+  /**
+   * Every change to the drawing goes through here. `undoable` records it as an undo step; `extend`
+   * makes it part of the last step (an eraser drag).
+   */
   const apply = useCallback(
-    (next: SketchContent, opts: { undoable?: boolean; before?: Snapshot } = {}) => {
+    (next: SketchContent, opts: { undoable?: boolean; extend?: boolean } = {}) => {
       if (opts.undoable) {
-        historyRef.current = remember(
-          historyRef.current,
-          opts.before ?? snapshotOf(contentRef.current),
-        );
+        historyRef.current = remember(historyRef.current, {
+          before: snapshotOf(contentRef.current),
+          after: snapshotOf(next),
+        });
+        setHistory(historyRef.current);
+      } else if (opts.extend) {
+        historyRef.current = extendLast(historyRef.current, snapshotOf(next));
         setHistory(historyRef.current);
       }
       contentRef.current = next;
@@ -734,6 +762,22 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
     },
     [scheduleSave],
   );
+
+  // Someone else saved: their strokes join the page under the pen, and what was drawn here and not
+  // saved yet stays on top. Not while a text is being edited (its index must not move under it); the
+  // next save brings the rest.
+  const seenStored = useRef(stored);
+  useEffect(() => {
+    if (stored === seenStored.current || textEditRef.current?.index != null) return;
+    seenStored.current = stored;
+    const now = contentRef.current;
+    const next = rebase(now, baseRef.current, stored);
+    baseRef.current = stored;
+    if (next !== now) {
+      contentRef.current = next;
+      setContent(next);
+    }
+  }, [stored]);
 
   const changeEdit = (e: TextEdit | null) => {
     textEditRef.current = e;
@@ -757,9 +801,20 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
       }
       return;
     }
-    const old = before.texts[e.index];
-    if (!old || (old.t === e.value && old.s === e.s)) return;
-    apply(setText(before, e.index, { ...old, s: e.s, t: e.value }), { undoable: true });
+    // A save may have reordered the texts while the box was open (an edit is stored as remove +
+    // add): the text is found again by identity, never by its old position.
+    const index = e.orig ? before.texts.indexOf(e.orig) : e.index;
+    const old = before.texts[index];
+    if (!old) {
+      // it was erased elsewhere meanwhile: what was typed becomes a new text
+      if (e.value.trim() !== "" && e.orig?.t !== e.value) {
+        const next = addText(before, { x: e.x, y: e.y, s: e.s, c: e.c, t: e.value });
+        if (next) apply(next, { undoable: true });
+      }
+      return;
+    }
+    if (old.t === e.value && old.s === e.s) return;
+    apply(setText(before, index, { ...old, s: e.s, t: e.value }), { undoable: true });
   }, [apply]);
 
   const phone = usePhoneEditor();
@@ -863,7 +918,7 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
     const before = contentRef.current;
     const next = eraseAt(before, x, y);
     if (next === before) return;
-    apply(next, { undoable: !l.erased, before: l.erased ? undefined : snapshotOf(before) });
+    apply(next, l.erased ? { extend: true } : { undoable: true });
     l.erased = true;
     setFull(false);
   };
@@ -901,7 +956,7 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
       const old = hit >= 0 ? contentRef.current.texts[hit] : undefined;
       changeEdit(
         old
-          ? { index: hit, x: old.x, y: old.y, s: old.s, c: old.c, value: old.t }
+          ? { index: hit, orig: old, x: old.x, y: old.y, s: old.s, c: old.c, value: old.t }
           : {
               index: null,
               x: at.x,
@@ -1014,10 +1069,15 @@ function SketchEditor({ node, initial, onSave, onClose }: EditorProps) {
 
   const onUndo = () => {
     commitText();
-    const r = undo(historyRef.current, contentRef.current);
-    if (r.content === contentRef.current) return;
+    // A step whose change is already gone (someone else erased that stroke) is used up silently:
+    // the next one that changes something is undone, and the history never jams.
+    let r = undo(historyRef.current, contentRef.current);
+    while (r.content === contentRef.current && r.history.past.length > 0) {
+      r = undo(r.history, contentRef.current);
+    }
     historyRef.current = r.history;
     setHistory(r.history);
+    if (r.content === contentRef.current) return;
     contentRef.current = r.content;
     setContent(r.content);
     setFull(false);
@@ -1203,6 +1263,7 @@ export function SketchBody({ node, selected }: { node: CanvasNode; selected?: bo
           key={node.id}
           node={node}
           initial={shown}
+          stored={stored}
           onSave={onSaveSketch}
           onClose={(content) => {
             setSaved(content);

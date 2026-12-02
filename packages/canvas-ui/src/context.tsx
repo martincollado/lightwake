@@ -21,8 +21,15 @@ export interface CanvasUiContextValue {
   /** The sketch node being drawn on (one at a time), or null. */
   editingSketch?: string | null;
   onEditSketch?: (nodeId: string | null) => void;
-  /** Saves the whole drawing of a sketch node. Absent: sketches are shown, never edited. */
-  onSaveSketch?: (nodeId: string, content: SketchContent) => Promise<void>;
+  /**
+   * Saves a drawing (what changed since `base`) and gives back the drawing as stored now.
+   * Absent: sketches are shown, never edited.
+   */
+  onSaveSketch?: (
+    nodeId: string,
+    content: SketchContent,
+    base: SketchContent,
+  ) => Promise<SketchContent>;
   /** False without `onSaveSketch` (the host cannot save a drawing). */
   canDrawSketch?: boolean;
 }

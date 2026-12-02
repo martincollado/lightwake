@@ -299,7 +299,7 @@ export function eraseAt(content: SketchContent, x: number, y: number): SketchCon
     : { ...content, strokes: kept, texts };
 }
 
-/** What an undo step gives back: the strokes and the texts (the paper and the title are not undone). */
+/** The strokes and the texts of a drawing at one moment (the paper and the title are not undone). */
 export interface Snapshot {
   strokes: Stroke[];
   texts: SketchText[];
@@ -309,13 +309,167 @@ export const snapshotOf = (content: SketchContent): Snapshot => ({
   texts: content.texts,
 });
 
-/** Undo stack of snapshots (immutable). */
+/**
+ * What one editor changed, as the server merges it (PATCH .../sketch, `lightwake_domain.sketch.
+ * SketchChange`). Strokes never change once drawn and a text is replaced whole, so an item is known
+ * by its value: `add_*` are items to have, `remove_*` items to drop. Title, paper and height travel
+ * only when changed.
+ */
+export interface SketchChange {
+  add_strokes: Stroke[];
+  remove_strokes: Stroke[];
+  add_texts: SketchText[];
+  remove_texts: SketchText[];
+  title?: string;
+  paper?: PaperName;
+  h?: number;
+}
+
+const keyCache = new WeakMap<object, string>();
+/** The value of a stroke or a text as one string (strokes and texts are immutable: cached). */
+function keyOf(item: Stroke | SketchText): string {
+  let k = keyCache.get(item);
+  if (k === undefined) {
+    k =
+      "p" in item
+        ? `s|${item.c}|${item.w}|${item.p.join(",")}`
+        : `t|${item.x}|${item.y}|${item.s}|${item.c}|${item.t}`;
+    keyCache.set(item, k);
+  }
+  return k;
+}
+
+function diffItems<T extends Stroke | SketchText>(
+  base: readonly T[],
+  next: readonly T[],
+): { add: T[]; remove: T[] } {
+  const was = new Set(base.map(keyOf));
+  const now = new Set(next.map(keyOf));
+  return {
+    add: next.filter((i) => !was.has(keyOf(i))),
+    remove: base.filter((i) => !now.has(keyOf(i))),
+  };
+}
+
+/** What changed from `base` to `next`. */
+export function diffSketch(
+  base: Pick<SketchContent, "strokes" | "texts"> & Partial<SketchContent>,
+  next: Pick<SketchContent, "strokes" | "texts"> & Partial<SketchContent>,
+): SketchChange {
+  const s = diffItems(base.strokes, next.strokes);
+  const t = diffItems(base.texts, next.texts);
+  const change: SketchChange = {
+    add_strokes: s.add,
+    remove_strokes: s.remove,
+    add_texts: t.add,
+    remove_texts: t.remove,
+  };
+  if (next.title !== undefined && next.title !== base.title) change.title = next.title;
+  if (next.paper !== undefined && next.paper !== base.paper) change.paper = next.paper;
+  if (next.h !== undefined && next.h !== base.h) change.h = next.h;
+  return change;
+}
+
+export const isEmptyChange = (c: SketchChange): boolean =>
+  c.add_strokes.length + c.remove_strokes.length + c.add_texts.length + c.remove_texts.length ===
+    0 &&
+  c.title === undefined &&
+  c.paper === undefined &&
+  c.h === undefined;
+
+function applyItems<T extends Stroke | SketchText>(
+  items: T[],
+  add: readonly T[],
+  remove: readonly T[],
+): T[] {
+  if (add.length === 0 && remove.length === 0) return items;
+  const gone = new Set(remove.map(keyOf));
+  const kept = items.filter((i) => !gone.has(keyOf(i)));
+  const have = new Set(kept.map(keyOf));
+  for (const i of add) {
+    const k = keyOf(i);
+    if (!have.has(k)) {
+      kept.push(i);
+      have.add(k);
+    }
+  }
+  return kept.length === items.length && kept.every((i, n) => i === items[n]) ? items : kept;
+}
+
+/** `change` applied to `content`, the way the server merges it. Same object back when nothing changes. */
+export function applyChange(content: SketchContent, change: SketchChange): SketchContent {
+  const strokes = applyItems(content.strokes, change.add_strokes, change.remove_strokes);
+  const texts = applyItems(content.texts, change.add_texts, change.remove_texts);
+  const title = change.title ?? content.title;
+  const paper = change.paper ?? content.paper;
+  const h = change.h ?? content.h;
+  if (
+    strokes === content.strokes &&
+    texts === content.texts &&
+    title === content.title &&
+    paper === content.paper &&
+    h === content.h
+  ) {
+    return content;
+  }
+  return { ...content, strokes, texts, title, paper, h };
+}
+
+/**
+ * What this editor shows once `remote` (the drawing as stored now, others' work included) is known:
+ * what changed here since `base` replayed over it. Items equal to one shown already keep that object,
+ * so their outline is not drawn again.
+ */
+export function rebase(
+  local: SketchContent,
+  base: SketchContent,
+  remote: SketchContent,
+): SketchContent {
+  const out = applyChange(remote, diffSketch(base, local));
+  return reuse(out, local);
+}
+
+/** `content` with every stroke and text equal to one in `pool` replaced by the pool's object. */
+export function reuse(content: SketchContent, pool: SketchContent): SketchContent {
+  const strokes = new Map(pool.strokes.map((s) => [keyOf(s), s]));
+  const texts = new Map(pool.texts.map((t) => [keyOf(t), t]));
+  const s2 = content.strokes.map((s) => strokes.get(keyOf(s)) ?? s);
+  const t2 = content.texts.map((t) => texts.get(keyOf(t)) ?? t);
+  const same = (a: readonly unknown[], b: readonly unknown[]) =>
+    a.length === b.length && a.every((x, i) => x === b[i]);
+  const result = {
+    ...content,
+    strokes: same(s2, pool.strokes) ? pool.strokes : s2,
+    texts: same(t2, pool.texts) ? pool.texts : t2,
+  };
+  return same(
+    [result.strokes, result.texts, result.title, result.paper, result.h],
+    [pool.strokes, pool.texts, pool.title, pool.paper, pool.h],
+  )
+    ? pool
+    : result;
+}
+
+/**
+ * One undo step: the strokes and texts before and after it. Undoing takes back only that step's own
+ * change (what it added goes, what it erased comes back), so strokes others drew meanwhile stay.
+ */
+export interface UndoStep {
+  before: Snapshot;
+  after: Snapshot;
+}
 export interface History {
-  past: Snapshot[];
+  past: UndoStep[];
 }
 export const emptyHistory = (): History => ({ past: [] });
-export function remember(history: History, snapshot: Snapshot): History {
-  return { past: [...history.past, snapshot].slice(-MAX_UNDO) };
+export function remember(history: History, step: UndoStep): History {
+  return { past: [...history.past, step].slice(-MAX_UNDO) };
+}
+/** The last step now ends at `after` (an eraser drag is one step however many strokes it takes). */
+export function extendLast(history: History, after: Snapshot): History {
+  const last = history.past[history.past.length - 1];
+  if (!last) return history;
+  return { past: [...history.past.slice(0, -1), { before: last.before, after }] };
 }
 export function undo(
   history: History,
@@ -323,9 +477,10 @@ export function undo(
 ): { history: History; content: SketchContent } {
   const last = history.past[history.past.length - 1];
   if (!last) return { history, content };
+  const back = diffSketch(last.after, last.before);
   return {
     history: { past: history.past.slice(0, -1) },
-    content: { ...content, strokes: last.strokes, texts: last.texts },
+    content: applyChange(content, back),
   };
 }
 

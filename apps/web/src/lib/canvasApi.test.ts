@@ -222,6 +222,12 @@ test('the CanvasApi talks to the project routes through the proxy', async () => 
   const proposal = await api.ask('more', { kind: 'board' });
   await api.acceptProposal(proposal.id, [0]);
   await api.discardProposal('p9');
+  await api.mergeSketch?.('n1', {
+    add_strokes: [{ c: 'fg', w: 6, p: [1, 1, 50] }],
+    remove_strokes: [],
+    add_texts: [],
+    remove_texts: [],
+  });
 
   const seen = calls.map((c) => `${c.method} ${c.url}`);
   assert.deepEqual(seen, [
@@ -234,8 +240,10 @@ test('the CanvasApi talks to the project routes through the proxy', async () => 
     'POST /api/v1/projects/my-slug/ask',
     'POST /api/v1/projects/my-slug/proposals/p9/accept',
     'POST /api/v1/projects/my-slug/proposals/p9/discard',
+    'PATCH /api/v1/projects/my-slug/canvas/nodes/n1/sketch',
   ]);
   assert.equal(JSON.parse(calls[4]?.body ?? '{}').v, 1);
+  assert.equal(JSON.parse(calls[9]?.body ?? '{}').add_strokes.length, 1);
   assert.deepEqual(JSON.parse(calls[5]?.body ?? '{}'), { mode: 'sites', ids: ['n1'] });
   assert.deepEqual(JSON.parse(calls[6]?.body ?? '{}'), {
     request: 'more',

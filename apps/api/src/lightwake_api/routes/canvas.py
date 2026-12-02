@@ -70,6 +70,17 @@ async def set_sketch(
     return {"id": str(node.id), "content": node.content}
 
 
+@router.patch("/canvas/nodes/{node_id}/sketch")
+async def merge_sketch(
+    ref: str, node_id: uuid.UUID, change: dict, actor: CurrentActor, db: Db
+) -> dict:
+    """Merges what one editor changed into the drawing as stored now (strokes and texts added or
+    removed; title, paper and height when sent) and returns the merged drawing."""
+    await get_project(db, actor, ref, Role.EDITOR)
+    node = await canvas.merge_sketch_change(db, actor, node_id, change)
+    return {"id": str(node.id), "content": node.content}
+
+
 @router.delete("/canvas/nodes/{node_id}", status_code=204)
 async def remove(ref: str, node_id: uuid.UUID, actor: CurrentActor, db: Db) -> None:
     await get_project(db, actor, ref, Role.EDITOR)
