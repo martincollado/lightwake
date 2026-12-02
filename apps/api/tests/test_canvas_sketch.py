@@ -78,3 +78,17 @@ async def test_two_editors_merge_instead_of_overwriting(client):
     assert stored["content"] == b.json()["content"]
     bad = await client.patch(url, json={"add_strokes": [{"c": "#fff", "p": [1, 1, 1]}]})
     assert bad.status_code == 422
+
+
+async def test_parallel_merges_keep_every_stroke(client):
+    import asyncio
+
+    slug, node = await _sketch_node(client, "Sketch parallel")
+    url = f"/v1/projects/{slug}/canvas/nodes/{node}/sketch"
+    results = await asyncio.gather(
+        *(client.patch(url, json={"add_strokes": [_line(10 + 20 * i)]}) for i in range(8))
+    )
+    assert all(r.status_code == 200 for r in results), [r.text for r in results]
+    view = (await client.get(f"/v1/projects/{slug}/canvas")).json()
+    [stored] = [n for n in view["nodes"] if n["id"] == node]
+    assert len(stored["content"]["strokes"]) == 8  # the row lock lets no merge read a stale drawing
