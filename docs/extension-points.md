@@ -247,6 +247,16 @@ workspaces one account holds; Community: only owners). To adapt an external impl
 4. Subclasses or wrappers of `SingleWorkspaceProvisioning` (as `ee/` does: it passes its own
    `Edition`) need no change beyond the signature if they override the method.
 
+### Answering ahead of time: `can_create_workspace`
+
+`GET /v1/me` tells the web whether to offer «Crear espacio» (`can_create_workspace`). The base asks
+the provisioning's optional `async can_create_workspace(session, actor) -> bool` when it has one,
+else compares the instance cap `limit` (Community) with the workspaces that exist, else assumes yes.
+An edition whose rule is per person (Cloud: how many workspaces the account's plan lets one owner
+hold) should implement it with the same count `create_workspace` uses, or the switcher offers a
+creation that the `POST` then refuses with 409. It is optional: implementations without it keep
+working.
+
 Community also reads the optional `MAX_WORKSPACES` (a whole number of 1 or more, read when the registry
 is built, on first use; a bad value makes that first call fail, loudly). It can only lower the edition's limit, so on
 Community (limit 1) it changes nothing, and on an edition without a limit it caps the instance.

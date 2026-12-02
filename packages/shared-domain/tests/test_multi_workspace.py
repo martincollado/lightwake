@@ -109,6 +109,34 @@ async def test_can_create_workspace_follows_role_and_the_instance_cap(engines, m
         assert await workspaces.can_create_workspace(s, ana) is False
 
 
+async def test_can_create_workspace_asks_a_provisioning_that_decides_per_person(engines, member_of):
+    """A per-person rule (Cloud's plan) has no instance `limit`: the provisioning answers through
+    its optional `can_create_workspace`, so the web never offers what the `POST` would refuse."""
+    from lightwake_domain.extensions import get_extensions
+    from lightwake_domain.extensions.community import SingleWorkspaceProvisioning
+
+    ana = await _owner_of_first(engines)
+    editor = await member_of(ana, Role.EDITOR, "ed")
+    asked: list[Actor] = []
+
+    class PerPerson(SingleWorkspaceProvisioning):
+        answer = False
+
+        async def can_create_workspace(self, session, actor):
+            asked.append(actor)
+            return self.answer
+
+    prov = PerPerson(_Unlimited())
+    assert prov.limit is None  # without the hook the base would assume yes
+    get_extensions().provisioning = prov
+    async with AsyncSession(engines[0]) as s:
+        assert await workspaces.can_create_workspace(s, ana) is False
+        PerPerson.answer = True
+        assert await workspaces.can_create_workspace(s, ana) is True
+        assert await workspaces.can_create_workspace(s, editor) is False  # role first, not asked
+    assert [a.user_id for a in asked] == ["ana", "ana"]
+
+
 async def test_only_an_owner_creates_workspaces(engines, multi, member_of):
     ana = await _owner_of_first(engines)
     editor = await member_of(ana, Role.EDITOR, "ed")

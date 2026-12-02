@@ -191,7 +191,13 @@ class WorkspaceProvisioning(Protocol):
         Raises `ForbiddenError` when the actor may not create workspaces and
         `WorkspaceLimitError` when the edition (or the account) may not hold another. The caller
         holds the instance bootstrap lock. Changed in ADR-046's contract (breaking for external
-        implementations): before, the method received only `session` and `name`."""
+        implementations): before, the method received only `session` and `name`.
+
+        Optional companion, not part of this protocol (an implementation without it still
+        satisfies it): `async def can_create_workspace(session, actor: Actor) -> bool`, the same
+        decision answered ahead of time without creating anything, so the web offers «Crear
+        espacio» only when the `POST` would succeed. Implement it when the rule is per person
+        (Cloud's plan); without it the base reads the instance cap `limit`, if any."""
         ...
 
 
