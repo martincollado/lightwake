@@ -16,6 +16,7 @@ export function toErrorCode(error: unknown): ErrorCode {
       if (error.code === 'unsupported_image') return 'unsupported_image';
       return 'invalid';
     }
+    if (error.code === 'undo_expired') return 'undo_expired';
     if (error.status === 401) return 'not_connected';
     if (error.status === 403) return 'forbidden';
     if (error.status === 404) return 'target_missing';
