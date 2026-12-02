@@ -851,9 +851,13 @@ export async function createWorld(
       projected.copy(item.anchor).project(camera);
       const x = ((projected.x + 1) / 2) * width;
       const y = ((1 - projected.y) / 2) * height;
-      // Never under the menu, never off the sides.
+      // Never under the menu (a label stands above its point, so it needs its own height clear),
+      // and gone once its point leaves the sides.
       const visible =
-        projected.z < 1 && Math.abs(projected.x) < 1.05 && projected.y > -1.05 && y > 118;
+        projected.z < 1 &&
+        Math.abs(projected.x) < 0.98 &&
+        projected.y > -1.05 &&
+        y > (item.flat ? 118 : 148);
       const o = visible ? opacity[name] : 0;
       item.el.style.opacity = o.toFixed(3);
       if (o > 0.001) {

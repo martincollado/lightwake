@@ -170,12 +170,12 @@ function boot(root: HTMLElement): void {
     const tc = root.querySelector<HTMLElement>('#lw-tc');
     const scrim = root.querySelector<HTMLElement>('.lw-scrim');
     const after = root.querySelector<HTMLElement>('.lw-after');
-    if (!canvas || !ar || !hud || !lbTop || !lbBottom || !tc || !scrim || !after) return;
+    if (!canvas || !ar || !hud || !lbTop || !lbBottom || !tc || !scrim || !after) return setStatic();
     let copy: SceneCopy;
     try {
       copy = JSON.parse(root.dataset.scene ?? '') as SceneCopy;
     } catch {
-      return;
+      return setStatic();
     }
     // The layout of the journey (tall steps, no stills) has to be in place before the scene reads
     // the scroll, so the switch happens first and is undone if the scene cannot start.
@@ -222,7 +222,8 @@ function boot(root: HTMLElement): void {
   if (k > 0) window.scrollTo({ top: anchors()[k] ?? 0, behavior: 'auto' });
   paintNav(scrollS());
   if (!sceneAllowed()) {
-    root.classList.remove('lw-pending');
+    // The page may have taken the layout of the journey before the first paint: back to stills.
+    if (root.classList.contains('lw-pending')) setStatic();
     return;
   }
   // Nothing is behind the text until the scene is up, so it starts at once.
