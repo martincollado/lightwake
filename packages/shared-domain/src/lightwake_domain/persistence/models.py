@@ -244,6 +244,11 @@ class WorkspaceIntegration(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     # NULL: the owner made no choice yet (a stored key then counts as on, see the registry default)
     enabled: Mapped[bool | None] = mapped_column(Boolean)
     config: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    # The last connection test of the stored credential (or of the instance's identity): its result
+    # code, the provider's HTTP status and when. NULL: never tested since the key was stored.
+    last_test_result: Mapped[str | None] = mapped_column(String(40))
+    last_test_status: Mapped[int | None] = mapped_column(Integer)
+    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ScimToken(IdMixin, WorkspaceMixin, Base):
