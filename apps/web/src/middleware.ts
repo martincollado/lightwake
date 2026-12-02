@@ -161,11 +161,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   locals.landing = landing.kind === 'landing';
   if (locals.landing) {
     // No session ever lives on the landing host: a cookie left from when the studio was served
-    // here is dropped, and a path with no public page of its own belongs to the studio.
+    // here is dropped. `landingDecision` has already sent every other path to the studio.
     for (const name of STALE_SESSION_COOKIES)
       if (cookies.get(name)) cookies.delete(name, { path: '/' });
-    if (!isPublic(url.pathname))
-      return context.redirect(`${authBaseUrl().replace(/\/+$/, '')}${url.pathname}${url.search}`);
   }
   // An invitation link carries a token: kept in a cookie until the person has signed in and joined.
   const fromPath = /^\/invitacion\/([^/]+)/.exec(url.pathname)?.[1];
@@ -191,6 +189,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     workspaces ??= locals.api.workspaces().catch(() => null);
     return workspaces;
   };
+
+  // Everything the landing host serves is public and anonymous: no session is read there.
+  if (locals.landing) return next();
 
   const path = url.pathname;
   if (isPublic(path) && path !== '/entrar') {

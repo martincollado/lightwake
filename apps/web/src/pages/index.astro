@@ -14,6 +14,9 @@ import { fmt, plural } from '../lib/i18n/index.ts';
 import { enumLabel, errorLabels } from '../lib/i18n/labels.ts';
 import { load } from '../lib/server-api.ts';
 
+// On the landing host (ADR-050) the root is the public landing, not the projects list.
+if (Astro.locals.landing) return Astro.rewrite('/landing');
+
 const { t, api, me, locale } = Astro.locals;
 const filter = Astro.url.searchParams.get('f');
 const { data, error } = await load(() => api.projects());

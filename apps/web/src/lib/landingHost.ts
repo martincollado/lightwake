@@ -11,6 +11,8 @@ const LANDING_PREFIXES = [
   '/healthz',
   '/_astro',
   '/landing',
+  // The example shot the scene shows inside its frame.
+  '/ejemplo/1.1.jpg',
   '/favicon',
   '/favicon.ico',
   '/favicon.svg',

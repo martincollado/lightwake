@@ -7,9 +7,12 @@ interface Props {
   title: string;
   /** Optional `<meta name="description">`, for pages that should read well in search results. */
   description?: string;
+  /** A page drawn in one theme whatever the reader's preference (the landing, DESIGN.md §2). */
+  theme?: 'dark' | 'light';
 }
-const { title, description } = Astro.props;
-const { locale, themePref } = Astro.locals;
+const { title, description, theme } = Astro.props;
+const { locale } = Astro.locals;
+const themePref = theme ?? Astro.locals.themePref;
 ---
 
 <!doctype html>
@@ -24,6 +27,7 @@ const { locale, themePref } = Astro.locals;
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <slot name="head" />
     <!-- Resolves "system" before first paint so there is no flash. -->
     <script is:inline>
       (function () {
