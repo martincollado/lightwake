@@ -45,6 +45,7 @@ import {
   cachedStrokePath,
   clampTextSize,
   DEFAULT_TEXT_SIZE,
+  ERASER_RADIUS,
   emptyHistory,
   emptySketch,
   eraseAt,
@@ -844,7 +845,7 @@ interface Live {
   t?: StrokeTool;
   pts: number[];
   erased: boolean;
-  /** Where a shape started; for a move, the last point it moved to. */
+  /** Where a shape started; for a move or the eraser, the last point it reached. */
   x0: number;
   y0: number;
 }
@@ -1215,19 +1216,31 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
     if (!frame.current) frame.current = requestAnimationFrame(paint);
   }, [paint]);
 
-  const erase = (l: Live, x: number, y: number) => {
+  const eraseOne = (l: Live, x: number, y: number): boolean => {
     const before = contentRef.current;
     const next = l.area ? eraseAreaAt(before, x, y) : eraseAt(before, x, y);
     if (next === null) {
       setFull(true);
-      return;
+      return false;
     }
-    if (next === before) return;
+    if (next === before) return true;
     // erasing renumbers the strokes: a selection would point at the wrong ones
     setSelection(emptySelection());
     apply(next, l.erased ? { extend: true } : { undoable: true });
     l.erased = true;
     setFull(false);
+    return true;
+  };
+
+  /** Erases from the last point to this one: a fast swipe leaves gaps wider than the eraser. */
+  const erase = (l: Live, x: number, y: number) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(x - l.x0, y - l.y0) / ERASER_RADIUS));
+    for (let i = 1; i <= steps; i++) {
+      const ok = eraseOne(l, l.x0 + ((x - l.x0) * i) / steps, l.y0 + ((y - l.y0) * i) / steps);
+      if (!ok) break;
+    }
+    l.x0 = x;
+    l.y0 = y;
   };
 
   /** The live stroke becomes part of the drawing (one undo step). False when the sketch is full. */

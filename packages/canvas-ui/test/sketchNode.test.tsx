@@ -332,6 +332,28 @@ describe("eraser and undo", () => {
     expect(p.slice(0, 2)).not.toEqual(p.slice(-3, -1));
   });
 
+  it("a fast eraser swipe still catches a line it jumps over between two samples", async () => {
+    const save = serverSave();
+    render(<Harness startEditing save={save} />);
+    penStroke([
+      [200, 500, 0.5],
+      [500, 500, 0.5],
+      [800, 500, 0.5],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Area eraser" }));
+    // one move from well above the line to well below it: no sample lands near the line
+    fireEvent.pointerDown(surface(), ptr("mouse", 500, 300));
+    fireEvent.pointerMove(surface(), ptr("mouse", 500, 700));
+    fireEvent.pointerUp(surface(), ptr("mouse", 500, 700, { buttons: 0 }));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const content = save.mock.calls.at(-1)?.[1] as SketchContent;
+    // the line is cut in two where the swipe crossed it
+    const pieces = content.strokes.filter((s) => s.p[1] === 500);
+    expect(pieces).toHaveLength(2);
+  });
+
   it("the lasso takes strokes, moves them and deletes them", async () => {
     const save = serverSave();
     render(<Harness startEditing save={save} />);
