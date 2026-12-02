@@ -95,9 +95,12 @@ export default defineBackground(() => {
   browser.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     const url = changeInfo.url ?? tab.url;
     if (!url || completing.has(tabId)) return;
-    if (!(await auth.watches(tabId, url))) return;
+    // Claimed before the first await: Chrome reports the redirect twice in a row (the URL change
+    // and the load), and checking after `watches` let both events through, so the single-use code
+    // was exchanged twice and the server revoked the grant it had just issued.
     completing.add(tabId);
     try {
+      if (!(await auth.watches(tabId, url))) return;
       const result = await auth.complete(tabId, url);
       await announce(result);
     } finally {
@@ -191,6 +194,10 @@ export default defineBackground(() => {
           image: imageDataUrl ? dataUrlToBlob(imageDataUrl) : null,
         });
       }
+      case 'me':
+        return api.me();
+      case 'undo':
+        return api.undo(req.referenceId);
       case 'take-pending': {
         const pending = await session.get<Pending>(KEYS.pending);
         await session.remove(KEYS.pending);

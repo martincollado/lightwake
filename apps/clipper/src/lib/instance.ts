@@ -34,7 +34,12 @@ export function instanceHost(origin: string): string {
   }
 }
 
-/** The match pattern that `permissions.request` takes for an origin. */
+/**
+ * The match pattern that `permissions.request` takes for an origin. Without the port: a match
+ * pattern with no port covers every port, and Firefox refuses a pattern with one (`http://
+ * localhost:8790/*` is "not declared in the manifest", which only lists port-less patterns).
+ */
 export function originPattern(origin: string): string {
-  return `${new URL(origin).origin}/*`;
+  const url = new URL(origin);
+  return `${url.protocol}//${url.hostname}/*`;
 }
