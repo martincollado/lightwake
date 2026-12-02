@@ -171,6 +171,22 @@ export const settingsEs = {
     },
   },
   keys: {
+    // M96a-e: the shorter texts of the phone (cards under 32rem).
+    phoneBody:
+      'Enciende lo que vayas a usar, pon su clave y prueba la conexión. Apagada no llama a nadie.',
+    phone: {
+      fieldHint: 'Pégala desde {site}. «Probar conexión» se activa al pegarla; se guarda cifrada.',
+      instance: 'solo lectura',
+      notUsed: 'esta instancia usa Gemini',
+      offNoKey: 'sin clave',
+      offKey: 'clave ····{last4} guardada',
+      rejectedStatus: 'Clave rechazada ({status})',
+      rejectedBody: '{provider} no la acepta. Cópiala entera desde {site} y prueba otra vez.',
+      noAnswerKept: 'La clave sigue guardada. Prueba otra vez en unos minutos.',
+      fieldTesting: 'Una consulta gratuita: lee la cuenta, no genera nada.',
+      probe: 'Probar',
+      change: 'Cambiar',
+    },
     noneOn:
       'Ninguna integración encendida todavía. Lo que pone tu instancia ya funciona; el resto, enciéndelo cuando lo vayas a usar.',
     instanceLine: 'Solo lectura · sin clave que poner · {via}',
@@ -347,6 +363,7 @@ export const settingsEs = {
       anthropic: {
         name: 'Anthropic',
         use: 'Asistente: el Director y los especialistas',
+        short: 'Claude como modelo del asistente',
         missing: 'Sin clave el asistente no responde.',
         notUsed: 'Claude no se usa en esta instancia: el asistente trabaja con Gemini.',
         effect: 'El asistente dejará de responder hasta que pongas otra.',
@@ -354,30 +371,35 @@ export const settingsEs = {
       gemini: {
         name: 'Google Gemini',
         use: 'El asistente, las viñetas y las versiones de imagen.',
+        short: 'Asistente, textos, viñetas y música',
         missing: 'Sin clave no se generan viñetas.',
         effect: 'Las viñetas no se podrán generar hasta que pongas otra.',
       },
       elevenlabs: {
         name: 'ElevenLabs',
         use: 'Voz, música y efectos de sonido.',
+        short: 'Voz en off, música y efectos',
         missing: 'Sin clave no hay voz, música ni efectos.',
         effect: 'La voz, la música y los efectos no se podrán generar hasta que pongas otra.',
       },
       pexels: {
         name: 'Pexels',
         use: 'Buscar referencias visuales.',
+        short: 'Buscar referencias',
         missing: 'Pide una clave gratuita en pexels.com y pégala aquí.',
         effect: 'La búsqueda de referencias dejará de mirar en Pexels.',
       },
       unsplash: {
         name: 'Unsplash',
         use: 'Buscar referencias visuales.',
+        short: 'Buscar referencias',
         missing: 'Pide una clave gratuita en unsplash.com y pégala aquí.',
         effect: 'La búsqueda de referencias dejará de mirar en Unsplash.',
       },
       aerset: {
         name: 'Aerset',
         use: 'Zonas, requisitos, espacio aéreo y meteo para las coordenadas y la fecha del sitio y del plano, con su fuente y su fecha.',
+        short: 'Normativa de dron por sitio y fecha',
         missing: 'Necesita una cuenta de Aerset: pega aquí el token que te da Aerset.',
         effect: 'La normativa de dron dejará de salir en la ficha del sitio y en el plan del día.',
       },
