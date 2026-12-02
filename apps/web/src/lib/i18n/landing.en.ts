@@ -79,6 +79,17 @@ export const landingEn: typeof landingEs = {
       body: 'The guide of the day on your phone and the animatic ready for DaVinci Resolve.',
     },
   },
+  sound: {
+    label: 'Sound',
+    turnOn: 'Turn sound on',
+    turnOff: 'Turn sound off',
+    mix: 'Mix of shot 1.1',
+    now: 'Playing now · Shot 1.1',
+    tracks: { voice: 'Voice', music: 'Music', ambience: 'Ambience' },
+    note: 'The music dips under the voice · Real harbour ambience',
+    listen: 'Listen to shot 1.1',
+    stop: 'Stop',
+  },
   claude: {
     kicker: 'Claude and MCP · AI comes in through the door',
     title: 'Claude thinks. Lightwake keeps it and shows it.',

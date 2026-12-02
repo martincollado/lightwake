@@ -11,11 +11,18 @@ import '../styles/landing.css';
 import Logo from '../components/brand/Logo.astro';
 import LegalLinks from '../components/layout/LegalLinks.astro';
 import Base from '../layouts/Base.astro';
-import { authBaseUrl, cloudUrl, landingOrigin, SOURCE_URL } from '../lib/config.ts';
+import {
+  authBaseUrl,
+  cloudUrl,
+  landingAudioUrl,
+  landingOrigin,
+  SOURCE_URL,
+} from '../lib/config.ts';
 import { fmt, LOCALES } from '../lib/i18n/index.ts';
 import { pad2 } from '../lib/landing/chapters.ts';
 import { fetchCatalogue } from '../lib/landing/cloud.ts';
 import { pricingView, waitlistOpen } from '../lib/landing/plans.ts';
+import { clock, LANES, MIX, mixUrl } from '../lib/landing/sound.ts';
 
 if (!Astro.locals.landing) return Astro.redirect('/');
 
@@ -31,6 +38,8 @@ const pricing = pricingView(catalogue, l.pricing, locale);
 // The form is drawn only when the service says it takes sign-ups: a form that cannot work is worse
 // than none.
 const waitlist = waitlistOpen(catalogue);
+// The sound is a file kept outside the repository: an instance that serves none has no sound.
+const audio = mixUrl(landingAudioUrl(), locale);
 
 const how = [
   { id: 'guion', ...l.steps.script },
@@ -124,6 +133,21 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
           <a href="#claude" data-jump="6">{l.nav.claude}</a>
           <a href={`#${seventh}`} data-jump="7">{pricing ? l.nav.pricing : l.nav.openSource}</a>
         </span>
+        {
+          audio && (
+            <button
+              class="lw-sound label-mono"
+              id="lw-sound"
+              type="button"
+              aria-label={l.sound.turnOn}
+              data-turn-on={l.sound.turnOn}
+              data-turn-off={l.sound.turnOff}
+            >
+              <span class="lw-bars" aria-hidden="true"><i /><i /><i /><i /></span>
+              <span class="lw-sound-label">{l.sound.label}</span>
+            </button>
+          )
+        }
         <span class="lw-lang label-mono" role="group" aria-label={l.nav.language}>
           {
             LOCALES.map((code) => (
@@ -200,6 +224,41 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
               <p class="label-mono">{fmt(l.howKicker, { n: pad2(index + 1), total: pad2(how.length) })}</p>
               <h2>{step.title}</h2>
               <p>{step.body}</p>
+              {
+                step.id === 'sonido' && audio && (
+                  <div class="lw-mix" id="lw-mix" role="group" aria-label={l.sound.mix} data-audio={audio}>
+                    <p class="lw-mix-head label-mono">
+                      <span>{l.sound.now}</span>
+                      <span id="lw-mix-time">{clock(0)} / {clock(MIX.duration)}</span>
+                    </p>
+                    <button
+                      class="lw-listen"
+                      id="lw-listen"
+                      type="button"
+                      data-listen={l.sound.listen}
+                      data-stop={l.sound.stop}
+                    >
+                      <span class="lw-bars" aria-hidden="true"><i /><i /><i /><i /></span>
+                      <span class="lw-listen-label">{l.sound.listen}</span>
+                      <span class="label-mono">{clock(MIX.duration)}</span>
+                    </button>
+                    {
+                      LANES.map((lane) => (
+                        <p class="lw-lane label-mono">
+                          <span>{l.sound.tracks[lane.track]}</span>
+                          <span class={`lw-lane-bar lw-lane-${lane.track}`} aria-hidden="true">
+                            {lane.clips.map((clip) => (
+                              <i class:list={[clip.low && 'low']} style={`left:${clip.left}%;width:${clip.width}%`} />
+                            ))}
+                            <b />
+                          </span>
+                        </p>
+                      ))
+                    }
+                    <p class="lw-mix-note label-mono">{l.sound.note}</p>
+                  </div>
+                )
+              }
             </div>
           </section>
         ))
