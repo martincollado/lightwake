@@ -655,3 +655,138 @@ async def _second_grant(uid: str, client_id: str) -> None:
             )
     finally:
         await engine.dispose()
+
+
+# ── Undo, who am I, a page with its preview image (the clipper, issue 55) ───
+
+
+def test_the_clipper_undoes_a_capture_it_just_made(client):
+    h = _editor(client)
+    token = _token(_uid(h))
+    key = f"clip-{uuid.uuid4()}"
+    made = _post(
+        client, _bearer(token), key=key, url="https://example.org/undo-me", client="extension"
+    )
+    assert made.status_code == 201
+    ref_id = made.json()["reference"]["id"]
+    assert client.delete(f"/v1/captures/{ref_id}", headers=_bearer(token)).status_code == 204
+    assert all(r["id"] != ref_id for r in _refs(client))
+    # the receipt no longer points anywhere: a second undo finds nothing, a retry is told it is gone
+    assert client.delete(f"/v1/captures/{ref_id}", headers=_bearer(token)).status_code == 404
+    again = _post(
+        client, _bearer(token), key=key, url="https://example.org/undo-me", client="extension"
+    )
+    assert again.status_code == 410
+    # saving it again with a fresh key makes a new reference
+    fresh = _post(
+        client,
+        _bearer(token),
+        key=f"clip-{uuid.uuid4()}",
+        url="https://example.org/undo-me",
+        client="extension",
+    )
+    assert fresh.status_code == 201
+
+
+def test_undo_reaches_only_what_that_person_created_with_a_capture(client):
+    h = _editor(client)
+    token = _token(_uid(h))
+    # a reference the owner captured, and one made without a key: neither has a receipt of this person
+    theirs = _post(client, key=f"own-{uuid.uuid4()}", url=f"https://example.org/theirs-{next(_n)}")
+    assert (
+        client.delete(
+            f"/v1/captures/{theirs.json()['reference']['id']}", headers=_bearer(token)
+        ).status_code
+        == 404
+    )
+    nokey = _post(
+        client, _bearer(token), url=f"https://example.org/nokey-{next(_n)}", client="extension"
+    )
+    assert (
+        client.delete(
+            f"/v1/captures/{nokey.json()['reference']['id']}", headers=_bearer(token)
+        ).status_code
+        == 404
+    )
+    # a capture that only found an existing reference cannot remove it
+    url = f"https://example.org/was-there-{next(_n)}"
+    _post(client, _bearer(token), key=f"k-{uuid.uuid4()}", url=url, client="extension")
+    found = _post(client, _bearer(token), key=f"k-{uuid.uuid4()}", url=url, client="extension")
+    assert found.json()["outcome"] == "existing"
+    r = client.delete(f"/v1/captures/{found.json()['reference']['id']}", headers=_bearer(token))
+    assert r.status_code == 204  # the receipt of the FIRST capture is this person's own creation
+    # ... but only the creating capture counts: a fresh existing hit by someone else does not
+    other = _token(_uid(_editor(client)))
+    url2 = f"https://example.org/shared-{next(_n)}"
+    first = _post(client, _bearer(token), key=f"k-{uuid.uuid4()}", url=url2, client="extension")
+    hit = _post(client, _bearer(other), key=f"k-{uuid.uuid4()}", url=url2, client="extension")
+    assert hit.json()["outcome"] == "existing"
+    assert (
+        client.delete(
+            f"/v1/captures/{first.json()['reference']['id']}", headers=_bearer(other)
+        ).status_code
+        == 404
+    )
+
+
+def test_undo_has_a_time_limit(client):
+    h = _editor(client)
+    token = _token(_uid(h))
+    key = f"late-{uuid.uuid4()}"
+    made = _post(
+        client, _bearer(token), key=key, text=f"late thought {next(_n)}", client="extension"
+    )
+    _sql(
+        "UPDATE capture_receipts SET created_at = now() - interval '31 minutes' WHERE idempotency_key = :k",
+        k=key,
+    )
+    r = client.delete(f"/v1/captures/{made.json()['reference']['id']}", headers=_bearer(token))
+    assert r.status_code == 409 and r.json()["code"] == "conflict"
+
+
+def test_who_am_i_gives_the_name_only(client):
+    h = _editor(client)
+    uid = _uid(h)
+    _sql("UPDATE members SET name = 'Martina Quiroga' WHERE user_id = :u", u=uid)
+    r = client.get("/v1/captures/me", headers=_bearer(_token(uid)))
+    assert r.status_code == 200 and r.json() == {"name": "Martina Quiroga"}
+    _sql("UPDATE members SET name = NULL WHERE user_id = :u", u=uid)
+    capture_auth.drop_cached()
+    assert client.get("/v1/captures/me", headers=_bearer(_token(uid))).json() == {"name": None}
+
+
+def test_a_page_with_its_preview_image_is_one_reference_per_page(client):
+    og = PNG + uuid.uuid4().bytes  # a site's generic preview image: the same bytes on every page
+    a = _post(
+        client,
+        url="https://example.org/og-a",
+        title="A",
+        files={"file": ("og.png", og, "image/png")},
+    )
+    b = _post(
+        client,
+        url="https://example.org/og-b",
+        title="B",
+        files={"file": ("og.png", og, "image/png")},
+    )
+    assert a.status_code == 201 and b.status_code == 201, b.text
+    assert a.json()["reference"]["id"] != b.json()["reference"]["id"]
+    assert b.json()["reference"]["mime"] == "image/png"
+    same = _post(
+        client, url="https://example.org/og-a", files={"file": ("og.png", og, "image/png")}
+    )
+    assert same.json()["outcome"] == "existing"
+    assert same.json()["reference"]["id"] == a.json()["reference"]["id"]
+
+
+def test_a_new_quote_on_a_page_already_saved_is_added_to_its_note(client):
+    url = f"https://example.org/quoted-{next(_n)}"
+    first = _post(client, url=url, note="first look")
+    again = _post(client, url=url, selection="The lighthouse turns on at dusk.")
+    assert again.json()["outcome"] == "existing"
+    note = again.json()["reference"]["note"]
+    assert note.startswith("first look") and "> The lighthouse turns on at dusk." in note
+    # the same quote twice is not repeated
+    third = _post(client, url=url, selection="The lighthouse turns on at dusk.")
+    assert third.json()["reference"]["note"] == note
+    assert first.json()["reference"]["id"] == third.json()["reference"]["id"]

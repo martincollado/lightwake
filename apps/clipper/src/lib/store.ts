@@ -66,6 +66,8 @@ export const INBOX: Destination = {
 export interface Settings {
   instance: string;
   lastDestination: Destination;
+  /** The connected person's name, for the account button's initials (shown before `me` answers). */
+  accountName?: string | null;
 }
 
 /** A sign-in in progress, kept in `storage.session`: the worker may be killed under it. */

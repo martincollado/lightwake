@@ -40,5 +40,8 @@ describe('normalizeInstance', () => {
     expect(instanceHost('https://lightwake.app')).toBe('lightwake.app');
     expect(originPattern('https://lightwake.app')).toBe('https://lightwake.app/*');
     expect(originPattern('https://abc.chromiumapp.org/cb')).toBe('https://abc.chromiumapp.org/*');
+    // no port: Firefox only grants patterns the manifest declares, and those have none
+    expect(originPattern('http://localhost:8790')).toBe('http://localhost/*');
+    expect(originPattern('https://studio.example.org:8443')).toBe('https://studio.example.org/*');
   });
 });

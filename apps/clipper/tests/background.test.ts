@@ -21,6 +21,8 @@ interface Seen {
 const seen: Seen[] = [];
 let tokens = 0;
 let captureStatus = 201;
+let undoStatus = 204;
+let meStatus = 200;
 
 function instance(url: string, init?: RequestInit): Response {
   seen.push({ url, init });
@@ -41,6 +43,17 @@ function instance(url: string, init?: RequestInit): Response {
       projects: [{ id: 'p1', slug: 'faro', title: 'Faro', kind: 'video' }],
       shots: [],
     });
+  }
+  if (path === `${INSTANCE}/api/v1/captures/me`) {
+    return meStatus === 200
+      ? json({ name: 'Martina Quiroga' })
+      : json({ detail: 'Not Found' }, meStatus);
+  }
+  if (path === `${INSTANCE}/api/v1/captures/r1` && init?.method === 'DELETE') {
+    if (undoStatus === 204) return new Response(null, { status: 204 });
+    if (undoStatus === 404) return json({ code: 'not_found' }, 404);
+    if (undoStatus === 4040) return json({ detail: 'Not Found' }, 404); // an older instance
+    return json({ code: 'conflict' }, undoStatus);
   }
   if (path === `${INSTANCE}/api/v1/captures`) {
     return json(
@@ -82,6 +95,8 @@ beforeEach(async () => {
   seen.length = 0;
   tokens = 0;
   captureStatus = 201;
+  undoStatus = 204;
+  meStatus = 200;
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => instance(url, init));
   // APIs the fake browser does not implement
   const b = fakeBrowser as unknown as Fake;
@@ -176,6 +191,60 @@ describe('background worker', () => {
     const form = post?.init?.body as FormData;
     expect(form.get('note')).toBe('for the lighthouse');
     expect((form.get('file') as File).type).toBe('image/png');
+  });
+
+  it('exchanges the code once when the browser reports the redirect twice', async () => {
+    await fakeBrowser.storage.session.set({
+      connectIntent: { instance: INSTANCE, at: Date.now() },
+    });
+    await ask<null>({ type: 'connect', instance: INSTANCE });
+    const tab = (await fakeBrowser.tabs.query({})).find((t) =>
+      t.url?.startsWith(META.authorization_endpoint),
+    );
+    const state = new URL(tab?.url as string).searchParams.get('state');
+    const redirected = `${REDIRECT}?code=the-code&state=${state}&iss=${encodeURIComponent(INSTANCE)}`;
+    await fakeBrowser.tabs.update(tab?.id as number, { url: redirected });
+    const fire = (
+      fakeBrowser.tabs.onUpdated as unknown as { trigger: (...a: unknown[]) => Promise<void> }
+    ).trigger;
+    // Chrome: once for the URL change, once for the load, back to back; an event for the old
+    // URL just before must not hold the tab
+    fire(tab?.id, { status: 'loading' }, tab);
+    fire(tab?.id, { url: redirected }, { ...tab, url: redirected });
+    fire(tab?.id, { status: 'loading' }, { ...tab, url: redirected });
+    await flush();
+    expect(seen.filter((x) => x.url === META.token_endpoint)).toHaveLength(1);
+    const status = await ask<Status>({ type: 'status' });
+    expect(status).toMatchObject({ ok: true, data: { connected: true, authResult: { ok: true } } });
+  });
+
+  it('gives the name for the initials, and none from an older instance', async () => {
+    await connectThroughTab();
+    expect(await ask({ type: 'me' })).toMatchObject({
+      ok: true,
+      data: { name: 'Martina Quiroga' },
+    });
+    meStatus = 404;
+    expect(await ask({ type: 'me' })).toMatchObject({ ok: true, data: { name: null } });
+  });
+
+  it('undoes a capture with a DELETE, and says when it is too late', async () => {
+    await connectThroughTab();
+    expect(await ask({ type: 'undo', referenceId: 'r1' })).toMatchObject({ ok: true });
+    const del = seen.find((x) => x.init?.method === 'DELETE');
+    expect(del?.url).toBe(`${INSTANCE}/api/v1/captures/r1`);
+    expect((del?.init?.headers as Record<string, string> | undefined)?.Authorization).toBe(
+      'Bearer access-1',
+    );
+    undoStatus = 404; // already gone: nothing left to undo
+    expect(await ask({ type: 'undo', referenceId: 'r1' })).toMatchObject({ ok: true });
+    undoStatus = 4040; // no such route: nothing was undone, and the popup must say so
+    expect(await ask({ type: 'undo', referenceId: 'r1' })).toMatchObject({ ok: false });
+    undoStatus = 409;
+    expect(await ask({ type: 'undo', referenceId: 'r1' })).toMatchObject({
+      ok: false,
+      error: 'undo_expired',
+    });
   });
 
   it('reports a forbidden role as a code the popup can show', async () => {

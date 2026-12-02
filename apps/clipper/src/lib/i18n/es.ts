@@ -46,6 +46,8 @@ export const es = {
     rerouted: 'El destino ya no existía y se ha guardado en la bandeja.',
     open: 'Abrir en Lightwake',
     close: 'Cerrar',
+    undo: 'Deshacer',
+    undoing: 'Deshaciendo…',
   },
   connect: {
     title: 'Conecta con tu Lightwake',
@@ -60,6 +62,7 @@ export const es = {
   },
   account: {
     menu: 'Cuenta',
+    menuOf: 'Cuenta de {name}',
     connectedTo: 'Conectado a {host}',
     disconnect: 'Desconectar',
   },
@@ -77,6 +80,7 @@ export const es = {
     invalid: 'Lightwake no ha aceptado lo que se iba a guardar.',
     conflict: 'Este envío chocó con otro distinto. Vuelve a pulsar Guardar.',
     gone: 'La referencia se borró después de guardarla.',
+    undo_expired: 'Ya no se puede deshacer. Quítala desde Referencias.',
     server: 'Lightwake falló al guardar. Inténtalo de nuevo.',
     unreachable: 'No se llega a esa dirección.',
     not_lightwake: 'Esa dirección no responde como un Lightwake compatible.',

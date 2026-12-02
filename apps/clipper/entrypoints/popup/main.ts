@@ -18,13 +18,14 @@ import {
   type TargetShot,
 } from '../../src/lib/api';
 import { localStore, sessionStore } from '../../src/lib/area';
-import { DEFAULT_INSTANCE } from '../../src/lib/config';
+import { DEFAULT_INSTANCE, LIMITS } from '../../src/lib/config';
 import { oauthErrorCode } from '../../src/lib/errors';
 import { detectLocale, fmt, getMessages, shortcutLabel } from '../../src/lib/i18n';
 import { blobToDataUrl, ImageError, loadImage } from '../../src/lib/image';
+import { initials } from '../../src/lib/initials';
 import { instanceHost, normalizeInstance, originPattern } from '../../src/lib/instance';
 import type { ErrorCode, Status } from '../../src/lib/messages';
-import { type PageInfo, readPage } from '../../src/lib/pageInfo';
+import { type PageInfo, readImageInPage, readPage } from '../../src/lib/pageInfo';
 import { visibleProjects } from '../../src/lib/picker';
 import { type Destination, INBOX, KEYS, type Pending, type Settings } from '../../src/lib/store';
 import { h, icon } from './dom';
@@ -60,6 +61,10 @@ interface State {
   saving: boolean;
   idempotency: { key: string; fingerprint: string } | null;
   result: CaptureResult | null;
+  undoing: boolean;
+  /** The page's preview image (og:image), uploaded with the link when it can be read. */
+  pageImage: Blob | null;
+  accountName: string | null;
   menuOpen: boolean;
   editingInstance: boolean;
   connecting: boolean;
@@ -83,6 +88,9 @@ const state: State = {
   saving: false,
   idempotency: null,
   result: null,
+  undoing: false,
+  pageImage: null,
+  accountName: null,
   menuOpen: false,
   editingInstance: false,
   connecting: false,
@@ -166,7 +174,10 @@ async function init(): Promise<void> {
     return;
   }
   state.view = 'form';
+  state.accountName = settings?.accountName ?? null;
+  void loadAccount();
   await readTab();
+  pageImageLoad = loadPageImage(state.info.image);
   if (pending?.kind === 'image') {
     state.mode = 'image';
     void useContextImage(pending.srcUrl);
@@ -175,6 +186,52 @@ async function init(): Promise<void> {
     state.info.selection = pending.selection ?? state.info.selection;
   }
   render();
+}
+
+/** The name behind the initials; kept in the settings so the next window shows it at once. */
+async function loadAccount(): Promise<void> {
+  try {
+    const me = await send({ type: 'me' });
+    state.accountName = me.name;
+    await saveSettings({ accountName: me.name });
+    render();
+  } catch {
+    // Not worth an error: the button falls back to the person icon.
+  }
+}
+
+/** How long Save waits for the page's preview image before saving the link alone. */
+const PAGE_IMAGE_WAIT_MS = 4000;
+
+/** Resolves once the page's preview image is read (or known unreadable): Save waits for it. */
+let pageImageLoad: Promise<void> = Promise.resolve();
+
+/**
+ * The page's own preview image, uploaded with the link (ADR-044: the server never fetches it).
+ * First from the extension, which works when the image host allows it (CORS) or the person granted
+ * that host; then from inside the page, which works for an image on the site's own origin. When
+ * neither can read it the page is saved as a link, as before: no prompt, no error.
+ */
+async function loadPageImage(src: string | null): Promise<void> {
+  if (!src || !isHttp(src)) return;
+  try {
+    state.pageImage = await loadImage(src);
+    return;
+  } catch {
+    // try from the page
+  }
+  if (state.tab.id === null) return;
+  try {
+    const [injected] = await browser.scripting.executeScript({
+      target: { tabId: state.tab.id },
+      func: readImageInPage,
+      args: [src, LIMITS.imageBytes],
+    });
+    const dataUrl = injected?.result as string | null | undefined;
+    if (dataUrl) state.pageImage = await loadImage(dataUrl);
+  } catch {
+    state.pageImage = null;
+  }
 }
 
 async function readTab(): Promise<void> {
@@ -230,7 +287,7 @@ async function takeScreenshot(): Promise<void> {
 
 /** Asks for the image host's permission (a click is the gesture it needs), then reads it again. */
 async function allowImageHost(src: string): Promise<void> {
-  const pattern = `${new URL(src).origin}/*`;
+  const pattern = originPattern(src);
   const granted = await browser.permissions.request({ origins: [pattern] });
   if (granted) await useContextImage(src);
 }
@@ -251,7 +308,12 @@ function currentPayload() {
     title: withUrl.title || null,
     note: withUrl.note || null,
     selection: state.mode === 'selection' ? state.info.selection : null,
-    image: state.mode === 'image' ? (state.image?.blob ?? null) : null,
+    image:
+      state.mode === 'image'
+        ? (state.image?.blob ?? null)
+        : state.mode === 'page'
+          ? state.pageImage
+          : null,
     projectId: state.destination.projectId,
     shotId: state.destination.shotId,
   };
@@ -266,6 +328,16 @@ function canSave(): boolean {
 
 async function save(): Promise<void> {
   if (!canSave()) return;
+  state.saving = true;
+  render();
+  // The preview image is part of the payload (and of its idempotency fingerprint): decide first,
+  // but never wait long on another site's server: past the limit the page goes as a link.
+  if (state.mode === 'page') {
+    await Promise.race([
+      pageImageLoad,
+      new Promise((resolve) => setTimeout(resolve, PAGE_IMAGE_WAIT_MS)),
+    ]);
+  }
   const payload = currentPayload();
   const fingerprint = payloadFingerprint(payload);
   // One key per distinct payload: pressing Save again after a network error repeats it safely.
@@ -296,6 +368,27 @@ async function save(): Promise<void> {
     setError(error);
   } finally {
     state.saving = false;
+  }
+  render();
+}
+
+/** «Deshacer»: takes the capture back and returns to the form, to save it again elsewhere. */
+async function undo(): Promise<void> {
+  const r = state.result;
+  if (r?.outcome !== 'created' || state.undoing) return;
+  state.undoing = true;
+  state.error = null;
+  render();
+  try {
+    await send({ type: 'undo', referenceId: r.reference.id });
+    state.result = null;
+    // the old key now answers 410 (its reference is gone): saving again is a new capture
+    state.idempotency = null;
+    state.view = 'form';
+  } catch (error) {
+    setError(error);
+  } finally {
+    state.undoing = false;
   }
   render();
 }
@@ -353,6 +446,8 @@ async function disconnect(): Promise<void> {
     authResult: null,
   };
   state.menuOpen = false;
+  state.accountName = null;
+  await saveSettings({ accountName: null });
   state.view = 'connect';
   render();
 }
@@ -371,14 +466,18 @@ function header(): HTMLElement {
           {
             class: 'avatar',
             type: 'button',
-            'aria-label': m.account.menu,
+            'aria-label': state.accountName
+              ? fmt(m.account.menuOf, { name: state.accountName })
+              : m.account.menu,
             'aria-expanded': String(state.menuOpen),
             onclick: () => {
               state.menuOpen = !state.menuOpen;
               render();
             },
           },
-          icon(ICONS.user),
+          state.accountName
+            ? initials(state.accountName, locale) || icon(ICONS.user)
+            : icon(ICONS.user),
         )
       : null,
   );
@@ -610,12 +709,24 @@ function savedView(): HTMLElement {
         icon(ICONS.open),
         m.saved.open,
       ),
-      h(
-        'button',
-        { class: 'btn btn-quiet', type: 'button', onclick: () => window.close() },
-        m.saved.close,
-      ),
+      r?.outcome === 'created'
+        ? h(
+            'button',
+            {
+              class: 'btn btn-quiet',
+              type: 'button',
+              disabled: state.undoing,
+              onclick: () => void undo(),
+            },
+            state.undoing ? m.saved.undoing : m.saved.undo,
+          )
+        : h(
+            'button',
+            { class: 'btn btn-quiet', type: 'button', onclick: () => window.close() },
+            m.saved.close,
+          ),
     ),
+    errorBanner(),
   );
 }
 
