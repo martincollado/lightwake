@@ -103,20 +103,24 @@ export function wireSound(root: HTMLElement): Sound {
     fade = requestAnimationFrame(step);
   }
 
-  /** From the top. False when the browser refuses to play without a gesture. */
-  async function play(fadeIn: boolean): Promise<boolean> {
+  /**
+   * From the top, at full volume or silent and ready to fade in. `refused`: the browser will not
+   * play without a gesture. `dropped`: it was stopped, or the file failed, before it started.
+   */
+  async function play(silentStart: boolean): Promise<'playing' | 'refused' | 'dropped'> {
     const el = player();
     cancelAnimationFrame(fade);
     leaving = false;
     el.currentTime = 0;
-    el.volume = fadeIn ? 0 : 1;
+    el.volume = silentStart ? 0 : 1;
     try {
       await el.play();
-    } catch {
-      return false;
+    } catch (error) {
+      return error instanceof DOMException && error.name === 'NotAllowedError'
+        ? 'refused'
+        : 'dropped';
     }
-    if (fadeIn) ramp(1, FADE_IN_MS);
-    return true;
+    return 'playing';
   }
   function stop(fadeOut: boolean): void {
     const el = audio;
@@ -147,10 +151,16 @@ export function wireSound(root: HTMLElement): Sound {
       }
       return;
     }
-    if (!(await play(true))) {
+    const started = await play(true);
+    if (started === 'refused') {
       on = false;
       paintState();
+      return;
     }
+    if (started !== 'playing') return;
+    // The file may have taken a while: the person may have left the chapter or switched off.
+    if (!scene || !on || chapter !== SOUND_CHAPTER) return stop(false);
+    ramp(1, FADE_IN_MS);
   }
 
   toggle.addEventListener('click', () => {
