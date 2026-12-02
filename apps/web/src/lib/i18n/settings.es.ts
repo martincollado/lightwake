@@ -234,10 +234,8 @@ export const settingsEs = {
     offKeptLast4: 'La clave ····{last4} se queda guardada.',
     offKept: 'La clave se queda guardada.',
     pausedLine: 'La red está apagada en esta instancia: no se hace ninguna llamada.',
-    unavailable: {
-      aerset:
-        'Se podrá encender cuando Aerset abra su conexión para terceros. Solo enviará coordenadas y fecha.',
-    },
+    // Per-integration reason while one is not available yet; none today (Aerset opened in lightwake-private-history#49).
+    unavailable: {},
     unavailableGeneric: 'Todavía no se puede encender: la conexión aún no existe.',
     badge: {
       off: 'Apagada',

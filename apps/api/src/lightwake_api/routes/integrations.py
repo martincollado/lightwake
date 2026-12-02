@@ -44,12 +44,14 @@ def _managed(settings: Settings) -> frozenset[str]:
     return settings.managed_providers
 
 
-def _networks(settings: Settings) -> frozenset[Network]:
+def networks(settings: Settings) -> frozenset[Network]:
     on = set()
     if settings.ai_network_enabled:
         on.add(Network.AI)
     if settings.references_network_enabled:
         on.add(Network.REFERENCES)
+    if settings.drones_network_enabled:
+        on.add(Network.DRONES)
     return frozenset(on)
 
 
@@ -68,7 +70,7 @@ def _out(s: svc.IntegrationState, settings: Settings) -> dict[str, Any]:
         "configured": s.configured,
         "active": s.active,
         # the instance-wide switch can still silence an active integration; the screen says so
-        "network_allowed": network is Network.NONE or network in _networks(settings),
+        "network_allowed": network is Network.NONE or network in networks(settings),
         "config": s.config,
         "last4": s.last4,
         "updated_at": s.updated_at.isoformat() if s.updated_at else None,
@@ -94,7 +96,7 @@ async def list_integrations(actor: CurrentActor, db: Db, settings: AppSettings) 
 async def list_capabilities(actor: CurrentActor, db: Db, settings: AppSettings) -> dict:
     """What this workspace can do right now (active integrations, instance network switches on)."""
     caps = await svc.active_capabilities(
-        db, actor, managed=_managed(settings), networks=_networks(settings)
+        db, actor, managed=_managed(settings), networks=networks(settings)
     )
     return {"capabilities": sorted(caps)}
 

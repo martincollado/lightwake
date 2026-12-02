@@ -233,10 +233,8 @@ export const settingsEn: typeof settingsEs = {
     offKeptLast4: 'The key ····{last4} stays stored.',
     offKept: 'The key stays stored.',
     pausedLine: 'The network is off on this instance: no call is made.',
-    unavailable: {
-      aerset:
-        'It can be switched on once Aerset opens its connection for third parties. It will only send coordinates and a date.',
-    },
+    // Per-integration reason while one is not available yet; none today (Aerset opened in lightwake-private-history#49).
+    unavailable: {},
     unavailableGeneric: 'It cannot be switched on yet: the connection does not exist yet.',
     badge: {
       off: 'Off',

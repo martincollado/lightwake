@@ -319,6 +319,67 @@ export interface WeatherBlock {
   shots: WeatherShot[];
 }
 
+/** Aerset's drone briefing of a place (ADR-047): advice with its sources, never a permission. */
+export type DroneBriefingStatus =
+  | 'ok'
+  | 'not_enabled'
+  | 'no_coordinates'
+  | 'past_date'
+  | 'out_of_range'
+  | 'not_consulted'
+  | 'key_rejected'
+  | 'quota_exhausted'
+  | 'rate_limited'
+  | 'unavailable';
+
+export interface DroneRequirement {
+  code: string | null;
+  title: string;
+  authority: string | null;
+  lead_time_days: number | null;
+  deadline: string | null;
+  late: boolean;
+  source_url: string | null;
+}
+
+export interface DroneSection {
+  available: boolean;
+  reason: string | null;
+}
+
+export interface DroneBriefingView {
+  date: string | null;
+  checked_at: string | null;
+  height_m: number | null;
+  environment: string | null;
+  environment_assumed: boolean;
+  sections: Record<'requirements' | 'airspace' | 'weather' | 'aerodromes', DroneSection>;
+  requirements: DroneRequirement[] | null;
+  zones: string[] | null;
+  airspace: {
+    notams: number | null;
+    frequencies: { service: string | null; value: string | null; name: string | null }[];
+    viewer_url: string | null;
+  } | null;
+  weather: { worst: string | null; concerns: string[] } | null;
+  aerodrome: { name: string | null; distance_km: number | null } | null;
+  sources: string[];
+  disclaimer: string | null;
+  viewer_url: string | null;
+  quota: { used: number | null; limit: number | null };
+}
+
+export interface DroneBriefing {
+  status: DroneBriefingStatus;
+  location: string | null;
+  date: string | null;
+  date_is_today_default: boolean;
+  can_refresh: boolean;
+  stale: boolean;
+  fetched_at: string | null;
+  briefing: DroneBriefingView | null;
+}
+
 export interface ProjectWeather {
   project: string;
   status: 'ok' | 'no_dates';

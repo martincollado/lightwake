@@ -4,9 +4,12 @@ proposal operations. Every model is a script: no network, no spend."""
 
 import asyncio
 from dataclasses import replace
+from datetime import datetime
 from decimal import Decimal
 import json
+from pathlib import Path
 import uuid
+from zoneinfo import ZoneInfo
 
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
@@ -37,12 +40,15 @@ from lightwake_domain.persistence.models import (
     Workspace,
 )
 from lightwake_domain.schemas import ChangeIn, LocationIn, PermitIn, ShotIn
+from lightwake_domain.services import integrations as integrations_svc
 from lightwake_domain.services import projects, proposals
+from lightwake_domain.services.drone_briefing import DroneSource
 from lightwake_domain.services.tides import TideSource
 
 from .test_assistant_service import Scripted, model_for, set_settings
 
 RUNTIME = Runtime(network_enabled=True)
+ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture
@@ -110,7 +116,7 @@ async def test_a_viewer_can_read_through_every_tool_but_cannot_apply(
         await projects.upsert_locations(s, owner, project, [LocationIn(name="Faro")])
     for name in tools.REGISTRY:
         a = args.get(name, {})
-        if name in ("sun_window", "tides", "weather"):
+        if name in ("sun_window", "tides", "weather", "drone_briefing"):
             a = {"site": "Faro"}
         res = await runner(name, a)
         assert res.text.startswith("<<<UNTRUSTED-DATA tool:"), name
@@ -190,7 +196,7 @@ async def test_reality_tools_answer_check_and_never_a_figure(factory, scope, own
     )
     for runtime in (RUNTIME, offline, wired):
         runner, _ = make_runner(factory, owner, project, runtime=runtime)
-        for name in ("tides", "weather"):
+        for name in ("tides", "weather", "drone_briefing"):
             res = await runner(name, {"site": "Con coords"})
             payload = json.loads(res.text.split("\n")[1])
             assert payload["status"] == "check", (name, payload)
@@ -206,6 +212,44 @@ async def test_reality_tools_answer_check_and_never_a_figure(factory, scope, own
         ]
     )
     assert sun["status"] == "ok" and sun["sunrise"] and "hourly" not in sun
+
+
+async def test_the_drone_briefing_carries_its_sources_and_disclaimer(
+    factory, scope, owner, project
+):
+    raw = json.loads((ROOT / "fixtures/aerset/briefing_santander.json").read_text())
+    calls: list[HttpRequest] = []
+
+    async def aerset(request: HttpRequest) -> HttpResponse:
+        calls.append(request)
+        return HttpResponse.of_json(raw)
+
+    secret = "instance-secret-for-tests"
+    async with scope(owner) as s:
+        await projects.upsert_locations(
+            s, owner, project, [LocationIn(name="Plaza", lat=43.4693, lon=-3.7659)]
+        )
+        await integrations_svc.set_credential(
+            s, owner, "aerset", "aek_" + "t" * 43, secrets_key=secret
+        )
+        await integrations_svc.set_enabled(s, owner, "aerset", True)
+    wired = Runtime(
+        network_enabled=True,
+        drone_source=lambda: DroneSource(
+            transport=aerset, network_enabled=True, secrets_key=secret
+        ),
+    )
+    runner, _ = make_runner(factory, owner, project, runtime=wired)
+    res = await runner(
+        "drone_briefing",
+        {"site": "Plaza", "date": datetime.now(ZoneInfo("Europe/Madrid")).date().isoformat()},
+    )
+    payload = json.loads(res.text.split("\n")[1])
+    assert payload["status"] == "ok", payload
+    assert payload["disclaimer"] and payload["sources"] and payload["checked_at"]
+    assert payload["assumed"]["environment_assumed"] is True and payload["requirements"]
+    assert res.trace["summary"] == "Consultó la normativa de dron (Aerset) de «Plaza»"
+    assert len(calls) == 1 and "Plaza" not in calls[0].url
 
 
 async def test_a_result_is_fenced_and_cannot_close_its_own_fence(factory, scope, owner, project):

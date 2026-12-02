@@ -47,6 +47,7 @@ import type {
 import type { TemplateEntry, TemplateOptionsBody } from './templates.ts';
 import type {
   CoordinatesPatch,
+  DroneBriefing,
   IntegrationInfo,
   IntegrationTestResult,
   Invitation,
@@ -366,6 +367,17 @@ export function createApi(options: ApiOptions) {
     locationTides: (ref: string, key: string, date?: string) =>
       json<LocationTides>(
         `/v1/projects/${seg(ref)}/locations/${seg(key)}/tides${date ? `?date=${seg(date)}` : ''}`,
+      ),
+    /** Aerset's drone briefing of a place (stored answer, or asked when an editor opens it). */
+    locationDroneBriefing: (ref: string, key: string, date?: string) =>
+      json<DroneBriefing>(
+        `/v1/projects/${seg(ref)}/locations/${seg(key)}/drone-briefing${date ? `?date=${seg(date)}` : ''}`,
+      ),
+    /** Asks Aerset again (one briefing of the studio's allowance). */
+    refreshDroneBriefing: (ref: string, key: string, date?: string) =>
+      json<DroneBriefing>(
+        `/v1/projects/${seg(ref)}/locations/${seg(key)}/drone-briefing/refresh${date ? `?date=${seg(date)}` : ''}`,
+        send('POST'),
       ),
     /** Sends exactly name, lat and lon: the service keeps every other field as it is. */
     putCoordinates: (ref: string, items: CoordinatesPatch[]) =>

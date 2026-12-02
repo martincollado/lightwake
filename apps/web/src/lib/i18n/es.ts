@@ -11,6 +11,7 @@ import { batchEs } from './batch.es.ts';
 import { briefEs } from './brief.es.ts';
 import { collabEs } from './collab.es.ts';
 import { deletesEs } from './deletes.es.ts';
+import { droneBriefingEs } from './droneBriefing.es.ts';
 import { gearEs } from './gear.es.ts';
 import { helpEs } from './help.es.ts';
 import { landingEs } from './landing.es.ts';
@@ -2036,6 +2037,7 @@ export const es = {
   onboarding: onboardingEs,
   sitesEdit: sitesEditEs,
   siteTides: siteTidesEs,
+  droneBriefing: droneBriefingEs,
   shotSites: shotSitesEs,
   scouting: scoutingEs,
   studio: studioEs,

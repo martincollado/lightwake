@@ -20,6 +20,7 @@ data:
   WEATHER_NETWORK_ENABLED: "false"
   TIDES_NETWORK_ENABLED: "false"
   GEAR_PHOTO_NETWORK_ENABLED: "false"
+  DRONES_NETWORK_ENABLED: "false"
   WEB_ORIGIN: https://lightwake.example.com
   BETTER_AUTH_URL: https://lightwake.example.com
   API_URL: http://api:8000

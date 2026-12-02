@@ -38,6 +38,7 @@ from lightwake_domain.errors import DomainError, NotFoundError, ValidationError
 from lightwake_domain.services import audio as audio_svc
 from lightwake_domain.services import canvas as canvas_svc
 from lightwake_domain.services import day_plan as day_plan_svc
+from lightwake_domain.services import drone_briefing as drone_svc
 from lightwake_domain.services import gear as gear_svc
 from lightwake_domain.services import locations as locations_svc
 from lightwake_domain.services import media as media_svc
@@ -97,6 +98,13 @@ class ToolContext:
         if not self.runtime.network_enabled or make is None:
             return None
         src = self.sources.setdefault("weather", make())
+        return src if src.network_enabled else None
+
+    def drone_source(self) -> drone_svc.DroneSource | None:
+        make = self.runtime.drone_source
+        if make is None:
+            return None
+        src = self.sources.setdefault("drone", make())
         return src if src.network_enabled else None
 
 
@@ -451,6 +459,44 @@ async def weather(ctx: ToolContext, args: dict[str, Any]) -> ToolData:
     return ToolData(payload, "tool.weather", {"name": site["name"]})
 
 
+async def drone_briefing(ctx: ToolContext, args: dict[str, Any]) -> ToolData:
+    """Aerset's drone briefing of a location (ADR-047): advice with its sources, never a permit."""
+    site = _site(await _sites(ctx), _text(args, "site"))
+    source = ctx.drone_source()
+    if source is None:
+        return _check("drone_briefing", ctx, site["name"], reason="not_enabled")
+    out = await drone_svc.location_briefing(
+        ctx.session, ctx.actor, ctx.ref, uuid.UUID(site["id"]), source, on=_date(args)
+    )
+    b = out.get("briefing")
+    if out.get("status") != "ok" or not b:
+        # the reason says WHY (switched off, no coordinates, key refused, allowance spent): without
+        # it the model would make one up. None of them carries a figure.
+        return _check("drone_briefing", ctx, site["name"], reason=out.get("status"))
+    payload = {
+        "status": "ok",
+        "location": site["name"],
+        "date": out["date"],
+        "checked_at": b.get("checked_at"),
+        "stale": out["stale"],
+        "assumed": {
+            "height_m": b.get("height_m"),
+            "environment": b.get("environment"),
+            "environment_assumed": b.get("environment_assumed"),
+        },
+        "sections": b.get("sections"),
+        "requirements": b.get("requirements"),
+        "uas_zones": b.get("zones"),
+        "notams_that_day": (b.get("airspace") or {}).get("notams"),
+        "frequencies": (b.get("airspace") or {}).get("frequencies"),
+        "weather_concerns": (b.get("weather") or {}).get("concerns"),
+        "nearest_aerodrome": b.get("aerodrome"),
+        "sources": b.get("sources"),
+        "disclaimer": b.get("disclaimer"),
+    }
+    return ToolData(payload, "tool.drone_briefing", {"name": site["name"]})
+
+
 async def list_permits(ctx: ToolContext, args: dict[str, Any]) -> ToolData:
     doc = await _doc(ctx)
     used: dict[str, list[str]] = {}
@@ -772,6 +818,21 @@ REGISTRY: Final[dict[str, ReadTool]] = {
             "weather source; otherwise 'check': tell the user to check it, never a figure.",
             {"site": {"type": "string"}, "date": {"type": "string"}},
             weather,
+            ("site",),
+        ),
+        ReadTool(
+            "drone_briefing",
+            "Aerset's drone briefing of a location on a date: the permits Spanish regulation asks "
+            "for (authority, deadline, whether it is already late), UAS zones, NOTAMs that day, "
+            "frequencies and weather concerns, each with its source. Advice, never a permission: "
+            "quote the sources and the disclaimer, never say the flight is allowed. Only when the "
+            "workspace has the Aerset integration on; otherwise 'check'. It assumes 120 m and an "
+            "urban environment.",
+            {
+                "site": {"type": "string"},
+                "date": {"type": "string", "description": "YYYY-MM-DD; default next shoot day."},
+            },
+            drone_briefing,
             ("site",),
         ),
         ReadTool(

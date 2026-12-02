@@ -26,15 +26,17 @@ def _by_id(states):
     return {s.id: s for s in states}
 
 
-def test_registry_is_declarative_and_aerset_is_declared_off():
+def test_registry_is_declarative_and_aerset_needs_the_owners_switch():
     assert {"elevenlabs", "gemini", "anthropic", "pexels", "unsplash", "aerset"} <= set(
         reg.REGISTRY
     )
     assert [i.id for i in reg.providers_of("tts")] == ["elevenlabs"]
     aerset = reg.REGISTRY["aerset"]
-    assert aerset.capabilities == {"drone-regulations"} and aerset.category is Category.DRONES
-    assert not aerset.available and not aerset.on_by_default
-    assert "drone-regulations" in reg.all_capabilities()
+    assert aerset.capabilities == {"drones.briefing"} and aerset.category is Category.DRONES
+    assert aerset.available and not aerset.on_by_default
+    assert aerset.network is Network.DRONES  # its own instance switch, never NONE
+    assert not aerset.config_fields  # the base URL is instance config, never a workspace field
+    assert "drones.briefing" in reg.all_capabilities()
     assert set(pk.PROVIDERS) == {i.id for i in reg.REGISTRY.values() if i.secret_field}
 
 
@@ -99,15 +101,44 @@ async def test_instance_served_gemini_needs_no_key_and_extends_capabilities(scop
         assert "music" not in await svc.active_capabilities(s, owner)
 
 
-async def test_aerset_cannot_be_switched_on_yet_and_stays_off(scope, owner):
+async def test_aerset_stays_off_with_a_key_until_the_owner_switches_it_on(scope, owner):
     async with scope(owner) as s:
-        with pytest.raises(ConflictError):
-            await svc.set_enabled(s, owner, "aerset", True)
         await svc.set_credential(s, owner, "aerset", "aek_abcdefghij", secrets_key=SECRET)
         a = _by_id(await svc.list_integrations(s, owner))["aerset"]
-        assert a.configured and not a.enabled and not a.active and not a.available
-        assert "drone-regulations" not in await svc.active_capabilities(s, owner)
-        await svc.set_enabled(s, owner, "aerset", False)  # off is always allowed
+        assert a.configured and not a.enabled and not a.active and a.available
+        assert "drones.briefing" not in await svc.active_capabilities(s, owner)
+        on = await svc.set_enabled(s, owner, "aerset", True)
+        assert on.active
+        assert "drones.briefing" in await svc.active_capabilities(s, owner)
+        # the instance switch silences it
+        assert "drones.briefing" not in await svc.active_capabilities(
+            s, owner, networks={Network.AI, Network.REFERENCES}
+        )
+        assert "drones.briefing" in await svc.active_capabilities(
+            s, owner, networks={Network.DRONES}
+        )
+        await svc.set_enabled(s, owner, "aerset", False)
+        assert "drones.briefing" not in await svc.active_capabilities(s, owner)
+
+
+async def test_an_unavailable_integration_cannot_be_switched_on(scope, owner):
+    custom = {
+        "later": Integration(
+            "later",
+            Category.DRONES,
+            frozenset({"later.thing"}),
+            (CredentialField("api_key", FieldKind.SECRET),),
+            Network.NONE,
+            available=False,
+            on_by_default=False,
+        )
+    }
+    async with scope(owner) as s:
+        with pytest.raises(ConflictError):
+            await svc.set_enabled(s, owner, "later", True, registry=custom)
+        await svc.set_enabled(s, owner, "later", False, registry=custom)  # off is always allowed
+        st = _by_id(await svc.list_integrations(s, owner, registry=custom))["later"]
+        assert not st.available and not st.active
 
 
 async def test_only_the_owner_changes_things_and_members_never_see_the_key_ending(
@@ -139,7 +170,7 @@ async def test_non_secret_config_is_validated_and_never_flips_the_switch(scope, 
         "demo": Integration(
             "demo",
             Category.DRONES,
-            frozenset({"drone-regulations"}),
+            frozenset({"drones.briefing"}),
             (
                 CredentialField("token", FieldKind.SECRET),
                 CredentialField("base_url", FieldKind.URL, required=True),

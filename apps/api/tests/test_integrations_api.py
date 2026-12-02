@@ -28,8 +28,8 @@ async def test_catalogue_lists_every_integration_with_its_fields_and_capabilitie
     assert el["fields"] == [{"name": "api_key", "kind": "secret", "required": True}]
     assert el["origin"] == "workspace" and not el["active"] and el["network_allowed"] is False
     aerset = rows["aerset"]
-    assert aerset["capabilities"] == ["drone-regulations"]
-    assert not aerset["available"] and not aerset["enabled"] and not aerset["active"]
+    assert aerset["capabilities"] == ["drones.briefing"]
+    assert aerset["available"] and not aerset["enabled"] and not aerset["active"]
     assert (await client.get("/v1/integrations/nope")).status_code == 404
 
 
@@ -94,13 +94,19 @@ async def test_capabilities_follow_switches_and_the_instance_network(client, vie
     await client.delete("/v1/integrations/pexels/credential")
 
 
-async def test_aerset_is_declared_off_and_cannot_be_switched_on(client):
-    r = await client.put("/v1/integrations/aerset/state", json={"enabled": True})
-    assert r.status_code == 409
+async def test_aerset_is_off_until_switched_on_and_the_instance_switch_silences_it(client):
     a = (await client.get("/v1/integrations/aerset")).json()
     assert not a["enabled"] and not a["active"]
+    r = await client.put("/v1/integrations/aerset/credential", json={"secret": "aek_" + "x" * 43})
+    assert r.status_code == 200 and not r.json()["active"]  # a key alone does not switch it on
+    r = await client.put("/v1/integrations/aerset/state", json={"enabled": True})
+    assert r.status_code == 200 and r.json()["active"]
+    # DRONES_NETWORK_ENABLED is off in the tests: nothing can leave the instance
+    assert r.json()["network_allowed"] is False
     caps = (await client.get("/v1/integrations/capabilities")).json()["capabilities"]
-    assert "drone-regulations" not in caps
+    assert "drones.briefing" not in caps
+    await client.put("/v1/integrations/aerset/state", json={"enabled": False})
+    await client.delete("/v1/integrations/aerset/credential")
 
 
 async def test_unknown_integration_and_config_validation(client):
@@ -232,5 +238,42 @@ async def test_network_off_tries_nothing_and_keeps_the_last_outcome(client, fake
     assert pasted.json()["result"] == "network_off" and not pasted.json()["saved"]
 
 
-async def test_aerset_cannot_be_tested(client):
-    assert (await client.post("/v1/integrations/aerset/test")).status_code == 409
+async def test_an_aerset_key_is_proven_without_spending_the_allowance(client):
+    """Aerset refuses a past date after checking the key and before counting the allowance, so the
+    test asks for 2000-01-01: 422 with that code proves the key, 401 refuses it (ADR-047, lightwake-private-history#49)."""
+    from lightwake_api.main import app
+    from lightwake_api.providers import get_transport
+    from lightwake_domain.ai.transport import HttpRequest, HttpResponse
+
+    seen: list[HttpRequest] = []
+    answer: dict = {"status": 401, "body": b'{"code":"api_key.invalid"}'}
+
+    async def fake(request: HttpRequest) -> HttpResponse:
+        seen.append(request)
+        return HttpResponse(status=answer["status"], body=answer["body"])
+
+    settings = app.state.settings
+    app.dependency_overrides[get_transport] = lambda: fake
+    try:
+        await client.delete("/v1/integrations/aerset/credential")
+        settings.drones_network_enabled = False
+        off = await client.post("/v1/integrations/aerset/test", json={"secret": "aek_off_000001"})
+        assert off.json()["result"] == "network_off" and not seen
+        settings.drones_network_enabled = True
+        bad = await client.post("/v1/integrations/aerset/test", json={"secret": "aek_bad_000002"})
+        assert bad.json()["result"] == "invalid" and bad.json()["saved"] is False
+        req = seen[-1]
+        assert req.url.startswith(settings.aerset_base_url.rstrip("/") + "/v1/drones/briefing?")
+        assert "date=2000-01-01" in req.url and "aek_" not in req.url
+        assert req.headers["Authorization"] == "Bearer aek_bad_000002"
+        answer.update(status=422, body=b'{"code":"briefing.date_out_of_range"}')
+        ok = await client.post("/v1/integrations/aerset/test", json={"secret": "aek_good_000003"})
+        assert ok.json()["result"] == "ok" and ok.json()["saved"] is True
+        # any other 422 (or a 200, which would mean a briefing was spent) proves nothing
+        answer.update(status=422, body=b'{"code":"something.else"}')
+        other = await client.post("/v1/integrations/aerset/test")
+        assert other.json()["result"] == "unreachable"
+    finally:
+        settings.drones_network_enabled = False
+        app.dependency_overrides.pop(get_transport, None)
+        await client.delete("/v1/integrations/aerset/credential")

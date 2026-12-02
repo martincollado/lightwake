@@ -6,12 +6,13 @@ Nothing here runs unless `AI_NETWORK_ENABLED` is on and the workspace stored a k
 """
 
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_api.settings import Settings
+from lightwake_domain import drone_briefing
 from lightwake_domain.ai.agents import AgentAssistant, claude_choice, gemini_choice
 from lightwake_domain.ai.assistant import AssistantProvider, FakeAssistant
 from lightwake_domain.ai.endpoints import GeminiEndpoint, VertexConfig, gemini_endpoint
@@ -98,7 +99,41 @@ def network_allowed(settings: Settings, provider: str) -> bool:
     """The instance-wide switch that gates this provider's outgoing calls."""
     if provider in AI_PROVIDERS:
         return settings.ai_network_enabled
+    if provider == "aerset":
+        return settings.drones_network_enabled
     return settings.references_network_enabled
+
+
+#: Aerset's answer to a valid key asking for a date it never answers. It comes after the key is
+#: checked and before the studio's allowance is counted, so it proves the key for free.
+AERSET_KEY_PROOF: Final = b"briefing.date_out_of_range"
+
+
+def aerset_check_request(base_url: str, api_key: str) -> HttpRequest:
+    """Aerset has no free "who am I" for its `aek_` keys and every briefing spends one of the
+    studio's allowance (ADR-047). A date in the past is refused with 422 after the key is checked
+    and before anything is counted: 422 with that code means the key opens the briefing, 401/403
+    means it does not. Only the instance's base URL, never a workspace's."""
+    return HttpRequest(
+        "GET",
+        f"{base_url.rstrip('/')}{drone_briefing.PATH}?lat=0&lon=0&date=2000-01-01",
+        {"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
+        timeout_s=15,
+    )
+
+
+async def check_aerset_key(
+    base_url: str, api_key: str, transport: Transport
+) -> tuple[KeyCheck, int | None]:
+    try:
+        r = await transport(aerset_check_request(base_url, api_key))
+    except ProviderError:
+        return "unreachable", None
+    if r.status == 422 and AERSET_KEY_PROOF in r.body:
+        return "ok", r.status
+    if r.status in (401, 403):
+        return "invalid", r.status
+    return "unreachable", r.status
 
 
 async def connection_check(
@@ -111,9 +146,11 @@ async def connection_check(
     if not network_allowed(settings, provider):
         return "network_off", None
     if api_key is None:
-        if settings.vertex is None:
+        if settings.vertex is None or provider == "aerset":
             raise ValidationError("nothing to test: no key and no instance identity")
         return await check_vertex(settings.vertex, settings.gemini_model_assistant, transport)
+    if provider == "aerset":
+        return await check_aerset_key(settings.aerset_base_url, api_key, transport)
     return await check_key(provider, api_key, transport)
 
 
