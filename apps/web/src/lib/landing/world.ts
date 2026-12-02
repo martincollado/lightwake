@@ -992,6 +992,11 @@ export async function createWorld(
   });
   sizeWatch.observe(canvas);
 
+  // A label measured before its font arrived is narrower than the one on screen.
+  void document.fonts?.ready.then(() => {
+    for (const name of TAG_KEYS) tags[name].half = 0;
+  });
+
   resize();
   s = scrollS();
   target = s;
