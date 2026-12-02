@@ -47,9 +47,13 @@ export const landingOrigin = (): string | null => {
 
 /**
  * Where the browser fetches the landing's sound from (a finished mix per language, kept outside
- * the repository), e.g. `https://media.example.com/landing`. Unset: the landing has no sound.
+ * the repository), e.g. `https://media.example.com/landing`, or a path on the landing's own host.
+ * Unset: the landing has no sound.
  */
 export const landingAudioUrl = (): string | null => env('LANDING_AUDIO_URL') ?? null;
+
+/** `LANDING_AUDIO_VOICE=false`: the mix served has no voice yet, so the landing draws no voice track. */
+export const landingAudioVoice = (): boolean => env('LANDING_AUDIO_VOICE') !== 'false';
 
 /** Public address of the source code, linked from the landing. */
 export const SOURCE_URL = 'https://github.com/martincollado/lightwake';

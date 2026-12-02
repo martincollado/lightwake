@@ -15,6 +15,7 @@ import {
   authBaseUrl,
   cloudUrl,
   landingAudioUrl,
+  landingAudioVoice,
   landingOrigin,
   SOURCE_URL,
 } from '../lib/config.ts';
@@ -22,7 +23,7 @@ import { fmt, LOCALES } from '../lib/i18n/index.ts';
 import { pad2 } from '../lib/landing/chapters.ts';
 import { fetchCatalogue } from '../lib/landing/cloud.ts';
 import { pricingView, waitlistOpen } from '../lib/landing/plans.ts';
-import { clock, LANES, MIX, mixUrl } from '../lib/landing/sound.ts';
+import { clock, lanes, MIX, mixUrl } from '../lib/landing/sound.ts';
 
 if (!Astro.locals.landing) return Astro.redirect('/');
 
@@ -40,6 +41,7 @@ const pricing = pricingView(catalogue, l.pricing, locale);
 const waitlist = waitlistOpen(catalogue);
 // The sound is a file kept outside the repository: an instance that serves none has no sound.
 const audio = mixUrl(landingAudioUrl(), locale);
+const voiced = landingAudioVoice();
 
 const how = [
   { id: 'guion', ...l.steps.script },
@@ -243,7 +245,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
                       <span class="label-mono">{clock(MIX.duration)}</span>
                     </button>
                     {
-                      LANES.map((lane) => (
+                      lanes(voiced).map((lane) => (
                         <p class="lw-lane label-mono">
                           <span>{l.sound.tracks[lane.track]}</span>
                           <span class={`lw-lane-bar lw-lane-${lane.track}`} aria-hidden="true">
@@ -255,7 +257,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
                         </p>
                       ))
                     }
-                    <p class="lw-mix-note label-mono">{l.sound.note}</p>
+                    <p class="lw-mix-note label-mono">{voiced ? l.sound.note : l.sound.noteBed}</p>
                   </div>
                 )
               }

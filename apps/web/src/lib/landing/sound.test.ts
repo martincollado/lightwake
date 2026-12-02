@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { clock, fadeAt, headAt, LANES, MIX, mixFile, mixUrl } from './sound.ts';
+import { clock, fadeAt, headAt, lanes, MIX, mixFile, mixUrl } from './sound.ts';
+
+const LANES = lanes(true);
 
 describe('the lanes of the mix', () => {
   it('draws the voice, the music in three parts and the ambience throughout', () => {
@@ -38,6 +40,15 @@ describe('the lanes of the mix', () => {
   });
 });
 
+describe('a mix without a voice', () => {
+  it('draws no voice lane and one music clip', () => {
+    assert.deepEqual(lanes(false), [
+      { track: 'music', clips: [{ left: 0, width: 100 }] },
+      { track: 'ambience', clips: [{ left: 0, width: 100 }] },
+    ]);
+  });
+});
+
 describe('clock', () => {
   it('writes seconds as m:ss', () => {
     assert.equal(clock(0), '0:00');
@@ -68,6 +79,10 @@ describe('mixUrl', () => {
       'https://media.example.com/landing/plano-1-1.es',
     );
     assert.equal(mixUrl(' http://localhost:9000/a ', 'en'), 'http://localhost:9000/a/plano-1-1.en');
+  });
+  it('takes a path on the same host', () => {
+    assert.equal(mixUrl('/landing/audio/', 'es'), '/landing/audio/plano-1-1.es');
+    assert.equal(mixUrl('//evil.example.com/a', 'es'), null);
   });
   it('is nothing without an http(s) address', () => {
     assert.equal(mixUrl(null, 'es'), null);
