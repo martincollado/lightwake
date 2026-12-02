@@ -11,7 +11,10 @@ with no copy of this file in it):
 
 Only addresses under a reserved test domain (RFC 2606/6761: .test, .invalid, .example) are
 accepted, so this can never mint a link for a real person. It touches nobody else's workspace: the
-test login is a member of its own workspace only. Owner database role, as on sign-in.
+test login is a member of its own workspace only, and `link` refuses if it is in one with anybody
+else. Owner database role, as on sign-in; `create` writes the rows itself, on purpose, so the test
+workspace does not count against or wait on the sign-up flow. One operator at a time: it is a
+staging tool, not a concurrent service.
 """
 
 import asyncio
@@ -22,6 +25,7 @@ import string
 import sys
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_api.settings import get_settings
 from lightwake_domain.db import make_engine, make_sessionmaker, owner_scope
@@ -41,13 +45,13 @@ def _check(email: str) -> str:
     return email
 
 
-async def _user(session, email: str) -> AuthUser | None:
+async def _user(session: AsyncSession, email: str) -> AuthUser | None:
     return (
         await session.execute(select(AuthUser).where(AuthUser.email == email))
     ).scalar_one_or_none()
 
 
-async def create(session, email: str) -> str:
+async def create(session: AsyncSession, email: str) -> str:
     user = await _user(session, email)
     if user is None:
         user = AuthUser(
@@ -77,9 +81,21 @@ async def create(session, email: str) -> str:
     return f"exists {email} (workspace {member.workspace_id})"
 
 
-async def link(session, email: str) -> str:
-    if await _user(session, email) is None:
+async def link(session: AsyncSession, email: str) -> str:
+    user = await _user(session, email)
+    if user is None:
         sys.exit(f"no login {email}: run create first")
+    # Only ever a login into its own workspace: if anyone added it to a shared one, mint nothing.
+    mine = select(Member.workspace_id).where(Member.user_id == user.id)
+    shared = (
+        await session.execute(
+            select(Member.workspace_id)
+            .where(Member.workspace_id.in_(mine), Member.user_id != user.id)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if shared is not None:
+        sys.exit(f"refused: {email} belongs to workspace {shared} with other people")
     token = "".join(secrets.choice(string.ascii_letters) for _ in range(32))
     session.add(
         AuthVerification(
@@ -92,7 +108,7 @@ async def link(session, email: str) -> str:
     return token
 
 
-async def delete(session, email: str) -> str:
+async def delete(session: AsyncSession, email: str) -> str:
     user = await _user(session, email)
     if user is None:
         return f"no login {email}: nothing to delete"

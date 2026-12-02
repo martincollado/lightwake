@@ -21,7 +21,9 @@ HOST="${STG_HOST:?set STG_HOST (scripts/release.env.example)}"
 EMAIL="${STG_TEST_EMAIL:?set STG_TEST_EMAIL (scripts/release.env.example)}"
 LINK_FILE="${LINK_FILE:-${TMPDIR:-/tmp}/lightwake-stg-login.url}"
 action="${1:?usage: $0 create|link|delete}"
-case "$NS" in *stg*|*staging*) ;; *) echo "refused: $NS does not look like a staging namespace" >&2; exit 2 ;; esac
+# Staging by name, both ends: the namespace ends in -stg/-staging and the host is a stg./staging. one.
+case "$NS" in stg|staging|*-stg|*-staging) ;; *) echo "refused: $NS is not a staging namespace" >&2; exit 2 ;; esac
+case "$HOST" in stg.*|staging.*|*.stg.*|*.staging.*) ;; *) echo "refused: $HOST is not a staging host" >&2; exit 2 ;; esac
 
 pod="$(kubectl --context "$KUBE_CONTEXT" -n "$NS" get pods -l app.kubernetes.io/name=api \
   --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')"
@@ -30,9 +32,12 @@ run() { kubectl --context "$KUBE_CONTEXT" -n "$NS" exec -i "$pod" -- python - "$
 case "$action" in
   create|delete) run "$action" "$EMAIL" ;;
   link)
+    set +x  # the token must not reach a trace
     token="$(run link "$EMAIL")"
     umask 077
-    printf 'https://%s/api/auth/magic-link/verify?token=%s&callbackURL=/\n' "$HOST" "$token" > "$LINK_FILE"
+    # A fresh file of ours: never follow a symlink or reuse someone else's (looser) file.
+    rm -f -- "$LINK_FILE"
+    (set -C; printf 'https://%s/api/auth/magic-link/verify?token=%s&callbackURL=/\n' "$HOST" "$token" > "$LINK_FILE")
     echo "one-time link written to $LINK_FILE (5 minutes, single use)" ;;
   *) echo "usage: $0 create|link|delete" >&2; exit 2 ;;
 esac
