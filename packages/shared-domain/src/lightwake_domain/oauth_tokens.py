@@ -48,6 +48,7 @@ class Profile:
     email: str | None
     space_id: uuid.UUID
     space_name: str
+    picture: str | None = None
 
     def claims(self) -> dict[str, object]:
         out: dict[str, object] = {"space": {"id": str(self.space_id), "name": self.space_name}}
@@ -55,7 +56,21 @@ class Profile:
             out["name"] = self.name
         if self.email:
             out["email"] = self.email
+        if picture := profile_picture(self.picture):
+            out["picture"] = picture
         return out
+
+
+MAX_PICTURE_CHARS = 512
+
+
+def profile_picture(url: str | None) -> str | None:
+    """The account photo (Better Auth's `user.image`, Google's for a Google sign-in) as the OIDC
+    `picture` claim. Only a short https URL: a data URL or a long one would bloat every token."""
+    url = (url or "").strip()
+    if not url.startswith("https://") or len(url) > MAX_PICTURE_CHARS:
+        return None
+    return url
 
 
 def sign(

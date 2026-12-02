@@ -6,6 +6,7 @@ that includes capture, its own audience, the roles that may hold it, and revocat
 import base64
 import json
 from urllib.parse import parse_qs, urlsplit
+import uuid
 
 import pytest
 
@@ -274,3 +275,18 @@ async def test_the_consent_screen_shows_where_the_browser_goes_back_to(http, mak
     page = await _asks(http, session, APP_REDIRECT)
     assert page.status_code == 200
     assert "lightwake://oauth" in page.text
+
+
+def test_the_app_token_carries_the_account_photo_when_it_is_a_short_https_url():
+    # build 6: the avatar never showed the Google photo, because no token carried it
+    def claims(picture):
+        return oauth_tokens.Profile(
+            name="Ana", email="a@example.test", space_id=uuid.uuid4(), space_name="S",
+            picture=picture,
+        ).claims()  # fmt: skip
+
+    photo = "https://lh3.googleusercontent.com/a/abc=s96-c"
+    assert claims(photo)["picture"] == photo
+    for refused in (None, "", "http://example.test/a.png", "data:image/png;base64,AAAA",
+                    "https://example.test/" + "a" * 600):  # fmt: skip
+        assert "picture" not in claims(refused)

@@ -300,8 +300,9 @@ async def member_for_user(
 async def capture_profile(
     session: AsyncSession, actor: Actor, scopes: list[str]
 ) -> oauth_tokens.Profile | None:
-    """Name, email and space of the person, for an app token's claims (the app draws its avatar and
-    account card from them). None unless the grant is capture-only or mobile-only (ADR-044/049)."""
+    """Name, email, photo and space of the person, for an app token's claims (the app draws its
+    avatar and account card from them). None unless the grant is capture-only or mobile-only
+    (ADR-044/049)."""
     if scopes not in ([CAPTURE], [MOBILE]):
         return None
     user = await session.get(AuthUser, actor.user_id)
@@ -309,7 +310,11 @@ async def capture_profile(
     if user is None or space is None:
         return None
     return oauth_tokens.Profile(
-        name=user.name or None, email=user.email or None, space_id=space.id, space_name=space.name
+        name=user.name or None,
+        email=user.email or None,
+        space_id=space.id,
+        space_name=space.name,
+        picture=user.image,
     )
 
 
