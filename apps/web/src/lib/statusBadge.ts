@@ -12,7 +12,13 @@ export type BadgeGlyph =
   | 'circle-x'
   | 'circle-minus'
   | 'pause'
-  | 'loader';
+  | 'loader'
+  | 'server'
+  | 'circle-dashed'
+  | 'power-off'
+  | 'hourglass'
+  | 'wifi-off'
+  | 'circle-slash';
 
 interface ToneStyle {
   /** Border and text colour, from the DESIGN.md state tokens. */

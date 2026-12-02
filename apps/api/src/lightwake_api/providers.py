@@ -94,6 +94,29 @@ async def check_key(
     return "unreachable", r.status
 
 
+def network_allowed(settings: Settings, provider: str) -> bool:
+    """The instance-wide switch that gates this provider's outgoing calls."""
+    if provider in AI_PROVIDERS:
+        return settings.ai_network_enabled
+    return settings.references_network_enabled
+
+
+async def connection_check(
+    settings: Settings, provider: str, api_key: str | None, transport: Transport
+) -> tuple[str, int | None]:
+    """One free read-only call that proves the credential (or, with `api_key=None` on a managed
+    instance, the app's own identity on Vertex or the gateway) is accepted. `network_off` when the
+    instance switch is off: then nothing leaves. Shared by the old keys route and the integrations
+    route, so both answer with the same codes."""
+    if not network_allowed(settings, provider):
+        return "network_off", None
+    if api_key is None:
+        if settings.vertex is None:
+            raise ValidationError("nothing to test: no key and no instance identity")
+        return await check_vertex(settings.vertex, settings.gemini_model_assistant, transport)
+    return await check_key(provider, api_key, transport)
+
+
 VERTEX_ERRORS = {
     401: "vertex_permission",  # LiteLLM: virtual key missing or refused
     403: "vertex_permission",  # permission; or LiteLLM: model not allowed for the virtual key

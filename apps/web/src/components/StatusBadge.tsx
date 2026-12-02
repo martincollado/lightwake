@@ -4,11 +4,17 @@
 import {
   CircleAlert,
   CircleCheck,
+  CircleDashed,
   CircleMinus,
+  CircleSlash,
   CircleX,
+  Hourglass,
   Loader,
   Pause,
+  PowerOff,
+  Server,
   ShieldCheck,
+  WifiOff,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { type BadgeGlyph, type BadgeTone, badgeStyle } from '../lib/statusBadge.ts';
@@ -22,6 +28,12 @@ const GLYPHS: Record<BadgeGlyph, typeof CircleCheck> = {
   'circle-minus': CircleMinus,
   pause: Pause,
   loader: Loader,
+  server: Server,
+  'circle-dashed': CircleDashed,
+  'power-off': PowerOff,
+  hourglass: Hourglass,
+  'wifi-off': WifiOff,
+  'circle-slash': CircleSlash,
 };
 
 export function StatusBadge({
