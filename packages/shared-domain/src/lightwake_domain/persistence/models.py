@@ -288,6 +288,26 @@ class ScimUser(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     role: Mapped[str] = mapped_column(String(16), default="viewer", server_default="viewer")
 
 
+class DroneBriefing(IdMixin, TimestampMixin, WorkspaceMixin, Base):
+    """The last answer of Aerset's drone briefing for a point and a day (ADR-047), per workspace.
+
+    Per workspace, never instance-level like `weather_cache`: each answer was paid for by ONE
+    studio's Aerset allowance with its own key, so another workspace must not read it. It holds
+    only the view Lightwake shows (`drone_briefing.view`), keyed by the coordinates rounded to
+    four decimals and the date: no project, location name or person. A stored answer is shown as
+    current for `drone_briefing.FRESH_HOURS`; nothing refreshes it in the background, because a
+    background refresh would spend the allowance with nobody looking.
+    """
+
+    __tablename__ = "drone_briefings"
+    __table_args__ = (UniqueConstraint("workspace_id", "lat_e4", "lon_e4", "on_date"),)
+    lat_e4: Mapped[int] = mapped_column(Integer)
+    lon_e4: Mapped[int] = mapped_column(Integer)
+    on_date: Mapped[date] = mapped_column(Date)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict] = mapped_column(JSONB)
+
+
 class McpToken(IdMixin, WorkspaceMixin, Base):
     """A per-user API token for the MCP server. Only a salted hash is kept; the clear token is
     shown once at creation. `prefix` is the public selector (also what the UI lists)."""
