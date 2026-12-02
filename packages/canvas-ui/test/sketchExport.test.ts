@@ -3,7 +3,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { exportName, type PaintContext, paintSketch, sketchSvg } from "../src/sketch/export";
-import { addText, emptySketch, INK_HEX, PAPER_HEX, type SketchContent } from "../src/sketch/model";
+import {
+  addText,
+  emptySketch,
+  INK_HEX,
+  PALETTES,
+  PAPER_HEX,
+  type SketchContent,
+} from "../src/sketch/model";
 
 const drawn = (): SketchContent => {
   const base: SketchContent = {
@@ -73,6 +80,32 @@ describe("canvas painting", () => {
     expect(text).toContain(INK_HEX.ok);
     expect(text).toContain("italic 32px");
     expect(calls.at(-1)).toBe("restore");
+  });
+
+  it("paints with the colours of the style the sketch is shown in", () => {
+    const calls: string[] = [];
+    const ctx = {
+      fillStyle: "",
+      font: "",
+      textBaseline: "",
+      save: () => {},
+      restore: () => {},
+      scale: () => {},
+      fillRect: () => calls.push(`rect:${ctx.fillStyle}`),
+      fill: () => calls.push(`fill:${ctx.fillStyle}`),
+      fillText: () => calls.push(`text:${ctx.fillStyle}`),
+    };
+    class P {
+      constructor(public d: string) {}
+    }
+    const slate = PALETTES.slate;
+    paintSketch(ctx as unknown as PaintContext, drawn(), 2, P as unknown as typeof Path2D, "slate");
+    expect(calls[0]).toBe(`rect:${slate.paper.ivory}`);
+    expect(calls).toContain(`fill:${slate.ink.destructive}`);
+    // the SVG has no paper but keeps the style's inks
+    const svg = sketchSvg(drawn(), { paper: false, style: "notebook" });
+    expect(svg).toContain(`fill="${PALETTES.notebook.ink.destructive}"`);
+    expect(svg).not.toContain("<rect");
   });
 });
 

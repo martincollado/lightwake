@@ -40,6 +40,10 @@ MAX_TEXT_SIZE = 48
 InkColor = Literal["fg", "destructive", "info", "ok", "violet", "warn"]
 # Paper tokens (DESIGN.md): the default is `paper`.
 PaperName = Literal["paper", "ivory", "blue", "grey"]
+# The set of colours the tokens paint with (DESIGN.md, "Estilos del boceto"): classic (the first
+# palette), notebook (deeper inks on lighter paper) and slate (dark paper, light inks). Absent means
+# "follow the theme" (notebook in light, slate in dark) and is not stored.
+SketchStyle = Literal["classic", "notebook", "slate"]
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -95,6 +99,7 @@ class SketchContent(BaseModel):
     # Added later under the same version: an old sketch has neither, and old readers ignore them.
     paper: PaperName = "paper"
     texts: list[Text] = Field(default_factory=list, max_length=MAX_TEXTS)
+    style: SketchStyle | None = None
 
     @field_validator("title")
     @classmethod
@@ -126,6 +131,8 @@ def validate_sketch_content(content: Any) -> dict[str, Any]:
         del out["paper"]
     if not out["texts"]:
         del out["texts"]
+    if out["style"] is None:
+        del out["style"]
     return out
 
 
@@ -134,7 +141,7 @@ class SketchChange(BaseModel):
 
     Strokes never change once drawn and a text is replaced whole, so an item is known by its value:
     `add_*` are items to have, `remove_*` items to drop (every equal copy). Title, paper and height
-    are sent only when changed, and the last one sent wins. Applied to what is stored NOW, two
+    and style are sent only when changed, and the last one sent wins. Applied to what is stored NOW, two
     people drawing at once both keep their strokes; an eraser only takes what its person saw.
     """
 
@@ -146,6 +153,7 @@ class SketchChange(BaseModel):
     remove_texts: list[Text] = Field(default_factory=list, max_length=MAX_TEXTS)
     title: Annotated[str, Field(max_length=MAX_TITLE)] | None = None
     paper: PaperName | None = None
+    style: SketchStyle | None = None
     h: int | None = Field(default=None, ge=MIN_HEIGHT, le=MAX_HEIGHT)
 
 
@@ -200,6 +208,8 @@ def merge_sketch(stored: Any, change: SketchChange) -> dict[str, Any]:
         current["title"] = change.title
     if change.paper is not None:
         current["paper"] = change.paper
+    if change.style is not None:
+        current["style"] = change.style
     if change.h is not None:
         current["h"] = change.h
     return validate_sketch_content(current)

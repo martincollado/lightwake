@@ -75,8 +75,11 @@ No cambian con el tema, porque representan cosas del mundo:
 | Fondo del modo cabina (estudio de voz, propuesta) | `#000000` |
 | Texto sobre imagen o sobre una pista | `#FAFAFA` |
 | Fotograma de respaldo (imagen ausente o rota), en claro y en oscuro | `#0A0A0A`, rótulo `#FAFAFA` al 50 % |
-| Papel del boceto (cuatro, a elegir; el primero es el de siempre) | Papel `#F4F4F2`, Marfil `#F1EBDD`, Azul plano `#E4EDF4`, Gris claro `#E1E3E5`. El boceto guarda el NOMBRE (`paper`, `ivory`, `blue`, `grey`), nunca el hexadecimal |
-| Tintas del boceto (cinco) | Negro `#1F2328`, Rojo `#C2413A`, Azul `#2E7DB5`, Verde `#2E8556`, Violeta `#7A4FB5`. Cada tinta se lee sobre los cuatro papeles. El trazo y el texto guardan el NOMBRE (`fg`, `destructive`, `info`, `ok`, `violet`), nunca el hexadecimal; cambiar de tinta solo afecta a lo nuevo. El ámbar ya no se ofrece: los trazos antiguos con `warn` siguen pintándose como se dibujaron (`#874F00`) |
+| Estilos del boceto (tres, Pen E99e/E99f; elección del dueño 2026-12-02: «las 3 con un selector de estilos») | Los mismos nombres de papel y tinta pintados con otro juego de colores. El boceto guarda `style` (`classic`, `notebook`, `slate`) solo cuando alguien lo elige en el menú Papel; sin `style` sigue al tema del lienzo: **Tinta de cuaderno** en claro y **Pizarra de rodaje** en oscuro. Cambiar de estilo recolorea todo el boceto y no toca ningún trazo. El PNG lleva el papel del estilo; el SVG va sin papel, con las tintas del estilo |
+| Clásico (`classic`) | Papel `#F4F4F2`, Marfil `#F1EBDD`, Azul plano `#E4EDF4`, Gris claro `#E1E3E5`. Negro `#1F2328`, Rojo `#C2413A`, Azul `#2E7DB5`, Verde `#2E8556`, Violeta `#7A4FB5` (azul y verde bajan a 3,5:1 en los papeles más oscuros) |
+| Tinta de cuaderno (`notebook`) | Blanco `#FAFAF8`, Marfil `#F3EEE2`, Azul plano `#E8F0F7`, Gris claro `#E6E7E9`. Negro `#111418`, Rojo `#C8102E`, Azul `#1A5FB4`, Verde `#17773F`, Violeta `#5B2FB0` (todas ≥ 4,5:1 en los cuatro papeles) |
+| Pizarra de rodaje (`slate`) | Pizarra `#1B1D21`, Grafito `#23262B`, Noche `#14213A`, Sepia `#2A2622`. Tiza `#F2F2F0`, Rojo `#FF6B5E`, Azul `#5DB4FF`, Verde `#4CD08A`, Violeta `#B99CFF` y **Ámbar** `#F5B83D`, que solo se ofrece aquí (sobre papel oscuro se lee ámbar, no marrón) |
+| Nombres guardados | Papel: `paper`, `ivory`, `blue`, `grey`. Tinta: `fg`, `destructive`, `info`, `ok`, `violet`, `warn`. Nunca el hexadecimal; cambiar de tinta solo afecta a lo nuevo. Fuera de Pizarra, los trazos antiguos con `warn` se pintan como se dibujaron (`#874F00`) |
 
 Los colores de los marcadores son los de Resolve: azul para las partes, amarillo para los momentos, rojo para el silencio y morado para el título.
 

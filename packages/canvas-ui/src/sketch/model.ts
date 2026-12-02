@@ -36,23 +36,78 @@ export type PaperName = (typeof PAPERS)[number];
 export const DEFAULT_PAPER: PaperName = "paper";
 
 /**
- * Token name to colour, for the places a CSS variable cannot reach (the exported SVG and PNG).
- * Kept equal to the `--sketch-*` variables of styles.css (a test compares them).
+ * The three styles (Pen E99e/E99f): the same tokens painted with another set of colours. A sketch
+ * stores the style only once someone picks one; until then it follows the theme of the board
+ * (notebook in light, slate in dark). Changing it recolours the sketch and never touches a stroke.
  */
-export const INK_HEX: Record<InkColor, string> = {
-  fg: "#1f2328",
-  destructive: "#c2413a",
-  info: "#2e7db5",
-  ok: "#2e8556",
-  violet: "#7a4fb5",
-  warn: "#874f00",
+export const SKETCH_STYLES = ["classic", "notebook", "slate"] as const;
+export type SketchStyle = (typeof SKETCH_STYLES)[number];
+
+export interface Palette {
+  paper: Record<PaperName, string>;
+  ink: Record<InkColor, string>;
+  /** The inks the toolbar offers in this style (slate brings amber back: on dark paper it reads amber). */
+  inks: readonly InkColor[];
+}
+
+export const PALETTES: Record<SketchStyle, Palette> = {
+  classic: {
+    paper: { paper: "#f4f4f2", ivory: "#f1ebdd", blue: "#e4edf4", grey: "#e1e3e5" },
+    ink: {
+      fg: "#1f2328",
+      destructive: "#c2413a",
+      info: "#2e7db5",
+      ok: "#2e8556",
+      violet: "#7a4fb5",
+      warn: "#874f00",
+    },
+    inks: INK_COLORS,
+  },
+  notebook: {
+    paper: { paper: "#fafaf8", ivory: "#f3eee2", blue: "#e8f0f7", grey: "#e6e7e9" },
+    ink: {
+      fg: "#111418",
+      destructive: "#c8102e",
+      info: "#1a5fb4",
+      ok: "#17773f",
+      violet: "#5b2fb0",
+      warn: "#874f00",
+    },
+    inks: INK_COLORS,
+  },
+  slate: {
+    paper: { paper: "#1b1d21", ivory: "#23262b", blue: "#14213a", grey: "#2a2622" },
+    ink: {
+      fg: "#f2f2f0",
+      destructive: "#ff6b5e",
+      info: "#5db4ff",
+      ok: "#4cd08a",
+      violet: "#b99cff",
+      warn: "#f5b83d",
+    },
+    inks: [...INK_COLORS, "warn"],
+  },
 };
-export const PAPER_HEX: Record<PaperName, string> = {
-  paper: "#f4f4f2",
-  ivory: "#f1ebdd",
-  blue: "#e4edf4",
-  grey: "#e1e3e5",
-};
+
+/** The style a sketch is painted with: its own, else the one that fits the board's theme. */
+export const styleFor = (style: SketchStyle | undefined, theme: "light" | "dark"): SketchStyle =>
+  style ?? (theme === "light" ? "notebook" : "slate");
+
+/** The `--sketch-*` CSS variables of a style, set inline on whatever shows a sketch. */
+export function paletteVars(style: SketchStyle): Record<string, string> {
+  const p = PALETTES[style];
+  const vars: Record<string, string> = {};
+  for (const [k, v] of Object.entries(p.paper)) vars[`--sketch-paper-${k}`] = v;
+  for (const [k, v] of Object.entries(p.ink)) vars[`--sketch-ink-${k}`] = v;
+  return vars;
+}
+
+/**
+ * Token name to colour of the classic style, for the places a CSS variable cannot reach. Kept equal
+ * to the `--sketch-*` fallbacks of styles.css (a test compares them).
+ */
+export const INK_HEX: Record<InkColor, string> = PALETTES.classic.ink;
+export const PAPER_HEX: Record<PaperName, string> = PALETTES.classic.paper;
 
 /** Text: the size is the number the person sees (A-/A+); one unit is TEXT_SCALE space units. */
 export const TEXT_SCALE = 2;
@@ -92,6 +147,8 @@ export interface SketchContent {
   strokes: Stroke[];
   paper: PaperName;
   texts: SketchText[];
+  /** Absent: the sketch follows the theme (see `styleFor`). */
+  style?: SketchStyle;
 }
 
 export function emptySketch(h = DEFAULT_SPACE_HEIGHT): SketchContent {
@@ -102,6 +159,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 const isInk = (v: unknown): v is InkColor => ALL_INKS.includes(v as string);
 const isPaper = (v: unknown): v is PaperName => PAPERS.includes(v as PaperName);
+const isStyle = (v: unknown): v is SketchStyle => SKETCH_STYLES.includes(v as SketchStyle);
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 /**
@@ -145,6 +203,7 @@ export function parseSketch(content: unknown): SketchContent | null {
     strokes,
     paper: isPaper(content.paper) ? content.paper : DEFAULT_PAPER,
     texts,
+    ...(isStyle(content.style) ? { style: content.style } : {}),
   };
 }
 
@@ -322,6 +381,7 @@ export interface SketchChange {
   remove_texts: SketchText[];
   title?: string;
   paper?: PaperName;
+  style?: SketchStyle;
   h?: number;
 }
 
@@ -366,6 +426,7 @@ export function diffSketch(
   };
   if (next.title !== undefined && next.title !== base.title) change.title = next.title;
   if (next.paper !== undefined && next.paper !== base.paper) change.paper = next.paper;
+  if (next.style !== undefined && next.style !== base.style) change.style = next.style;
   if (next.h !== undefined && next.h !== base.h) change.h = next.h;
   return change;
 }
@@ -375,6 +436,7 @@ export const isEmptyChange = (c: SketchChange): boolean =>
     0 &&
   c.title === undefined &&
   c.paper === undefined &&
+  c.style === undefined &&
   c.h === undefined;
 
 function applyItems<T extends Stroke | SketchText>(
@@ -402,17 +464,19 @@ export function applyChange(content: SketchContent, change: SketchChange): Sketc
   const texts = applyItems(content.texts, change.add_texts, change.remove_texts);
   const title = change.title ?? content.title;
   const paper = change.paper ?? content.paper;
+  const style = change.style ?? content.style;
   const h = change.h ?? content.h;
   if (
     strokes === content.strokes &&
     texts === content.texts &&
     title === content.title &&
     paper === content.paper &&
+    style === content.style &&
     h === content.h
   ) {
     return content;
   }
-  return { ...content, strokes, texts, title, paper, h };
+  return { ...content, strokes, texts, title, paper, h, ...(style ? { style } : {}) };
 }
 
 /**
@@ -443,8 +507,8 @@ export function reuse(content: SketchContent, pool: SketchContent): SketchConten
     texts: same(t2, pool.texts) ? pool.texts : t2,
   };
   return same(
-    [result.strokes, result.texts, result.title, result.paper, result.h],
-    [pool.strokes, pool.texts, pool.title, pool.paper, pool.h],
+    [result.strokes, result.texts, result.title, result.paper, result.style, result.h],
+    [pool.strokes, pool.texts, pool.title, pool.paper, pool.style, pool.h],
   )
     ? pool
     : result;

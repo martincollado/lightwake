@@ -136,6 +136,19 @@ def test_a_text_edit_is_a_remove_and_an_add_and_paper_wins_last():
     assert "texts" not in merge_sketch(out, parse_sketch_change({"remove_texts": [edited]}))
 
 
+def test_the_style_is_stored_only_when_chosen_and_merges_last_wins():
+    assert "style" not in validate_sketch_content(_sketch())
+    slate = validate_sketch_content(_sketch(style="slate"))
+    assert slate["style"] == "slate"
+    with pytest.raises(ValidationError):
+        validate_sketch_content(_sketch(style="neon"))
+    out = merge_sketch(slate, parse_sketch_change({"style": "notebook"}))
+    assert out["style"] == "notebook"
+    assert (
+        merge_sketch(out, parse_sketch_change({"add_strokes": [_line(9)]}))["style"] == "notebook"
+    )
+
+
 def test_the_merged_drawing_keeps_the_limits_and_odd_rows_count_as_empty():
     full = validate_sketch_content(_sketch([_line(i % 700) for i in range(MAX_STROKES)]))
     with pytest.raises(ValidationError):

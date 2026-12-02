@@ -617,7 +617,7 @@ describe("text", () => {
 describe("paper and ink", () => {
   it("offers five inks (no amber) and a paper menu with four papers; the choice is stored as a token", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
-    render(<Harness startEditing save={save} />);
+    render(<Harness startEditing save={save} node={sketchNode({ ...stored, style: "classic" })} />);
     const inks = within(screen.getByRole("group", { name: "Ink colour" }));
     expect(inks.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
       "Black",
@@ -635,6 +635,47 @@ describe("paper and ink", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
     expect((save.mock.calls.at(-1)?.[1] as SketchContent).paper).toBe("ivory");
+  });
+
+  it("with no style of its own a sketch follows the theme: slate in dark, notebook in light", () => {
+    const { unmount } = render(<Harness startEditing save={vi.fn()} />);
+    expect(surface().parentElement?.dataset.sketchStyle).toBe("slate");
+    const inks = within(screen.getByRole("group", { name: "Ink colour" }));
+    expect(inks.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Chalk",
+      "Red",
+      "Blue",
+      "Green",
+      "Violet",
+      "Amber",
+    ]);
+    unmount();
+    document.documentElement.dataset.theme = "light";
+    try {
+      render(<Harness startEditing save={vi.fn()} />);
+      expect(surface().parentElement?.dataset.sketchStyle).toBe("notebook");
+    } finally {
+      delete document.documentElement.dataset.theme;
+    }
+  });
+
+  it("the style picker stores the style and recolours without touching a stroke", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<Harness startEditing save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "Paper" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("button", { name: "Film slate" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(dialog.getByRole("button", { name: "Graphite" })).toBeInTheDocument(); // slate papers
+    fireEvent.click(dialog.getByRole("button", { name: "Notebook ink" }));
+    expect(surface().parentElement?.dataset.sketchStyle).toBe("notebook");
+    expect(dialog.getByRole("button", { name: "White" })).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const out = save.mock.calls.at(-1)?.[1] as SketchContent;
+    expect(out.style).toBe("notebook");
+    expect(out.strokes).toEqual(stored.strokes);
   });
 
   it("changing the ink only colours the strokes drawn afterwards", async () => {

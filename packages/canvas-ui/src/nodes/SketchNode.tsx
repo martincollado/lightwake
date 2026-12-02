@@ -40,7 +40,6 @@ import {
   eraseAt,
   extendLast,
   type History,
-  INK_COLORS,
   type InkColor,
   inkVar,
   MAX_POINTS_PER_STROKE,
@@ -48,9 +47,11 @@ import {
   MAX_TEXT_SIZE,
   MAX_TITLE,
   MIN_TEXT_SIZE,
+  PALETTES,
   PAPERS,
   type PaperName,
   PEN_WIDTH,
+  paletteVars,
   paperVar,
   parseSketch,
   pressureOf,
@@ -58,12 +59,15 @@ import {
   rebase,
   remember,
   reuse,
+  SKETCH_STYLES,
   type SketchContent,
+  type SketchStyle,
   type SketchText,
   SPACE_WIDTH,
   setText,
   snapshotOf,
   strokePath,
+  styleFor,
   TEXT_SCALE,
   TEXT_SIZE_STEP,
   textAt,
@@ -72,7 +76,13 @@ import {
   toSpace,
   undo,
 } from "../sketch/model";
-import { markPenSeen, penSeen, useCoarsePointer, usePhoneEditor } from "../sketch/pen";
+import {
+  markPenSeen,
+  penSeen,
+  useCoarsePointer,
+  useHostTheme,
+  usePhoneEditor,
+} from "../sketch/pen";
 import type { CanvasNode } from "../types";
 import { Handles, MonoLabel, NodeShell, type RjNodeProps } from "./shell";
 
@@ -138,10 +148,23 @@ function toolButtonClass(active: boolean) {
 
 type Menu = "paper" | "export" | null;
 
+type SketchMessages = ReturnType<typeof useCanvasUi>["messages"]["sketch"];
+/** An ink's name in a style (slate calls its light ink chalk; amber only lives there). */
+const inkName = (m: SketchMessages, style: SketchStyle, c: InkColor) =>
+  c === "warn" ? m.warn : style === "slate" && c === "fg" ? m.chalk : m[c];
+/** A paper's name in a style. */
+const paperName = (m: SketchMessages, style: SketchStyle, p: PaperName) =>
+  style === "classic" ? m.papers[p] : m.stylePapers[style][p];
+
+/** The colour variables of the style a sketch is shown in, for an element's inline style. */
+const varsOf = (style: SketchStyle) => paletteVars(style) as CSSProperties;
+
 interface ToolsProps {
   tool: Tool;
   color: InkColor;
   paper: PaperName;
+  /** The style the sketch is shown in (its own or the theme's). */
+  sketchStyle: SketchStyle;
   menu: Menu;
   canUndo: boolean;
   status: SaveState;
@@ -151,6 +174,7 @@ interface ToolsProps {
   onTool: (t: Tool) => void;
   onColor: (c: InkColor) => void;
   onPaper: (p: PaperName) => void;
+  onStyle: (s: SketchStyle) => void;
   onMenu: (m: Menu) => void;
   onExport: (kind: "png" | "svg") => void;
   onUndo: () => void;
@@ -168,12 +192,12 @@ function InkButtons({ p, big }: { p: ToolsProps; big?: boolean }) {
   const inking = p.tool !== "eraser";
   return (
     <>
-      {INK_COLORS.map((c) => (
+      {PALETTES[p.sketchStyle].inks.map((c) => (
         <button
           key={c}
           type="button"
-          aria-label={m[c]}
-          title={m[c]}
+          aria-label={inkName(m, p.sketchStyle, c)}
+          title={inkName(m, p.sketchStyle, c)}
           aria-pressed={inking && p.color === c}
           className={toolButtonClass(inking && p.color === c)}
           onClick={() => {
@@ -240,6 +264,7 @@ function SketchTools(p: ToolsProps) {
       aria-label={m.tools}
       data-testid="sketch-tools"
       data-sketch-menu=""
+      style={varsOf(p.sketchStyle)}
       className={`nodrag nopan nowheel pointer-events-auto flex items-center gap-0.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--fg)] shadow-[0_10px_30px_rgba(0,0,0,0.4)] ${
         p.phone
           ? "w-full flex-none flex-wrap rounded-b-none border-x-0 border-b-0 !px-3 !pt-2 !pb-[max(0.75rem,env(safe-area-inset-bottom))]"
@@ -312,6 +337,39 @@ function SketchTools(p: ToolsProps) {
         {p.menu === "paper" && (
           <div role="dialog" aria-label={m.paper} className={`${POPOVER} left-0 ${side}`}>
             <div className="mb-2 font-[family-name:var(--font-mono)] text-[10px] tracking-[1.5px] text-[var(--fg-muted)] uppercase">
+              {m.style}
+            </div>
+            <fieldset aria-label={m.style} className="m-0 mb-3 grid grid-cols-3 gap-2 border-0 p-0">
+              {SKETCH_STYLES.map((st) => {
+                const pal = PALETTES[st];
+                const on = p.sketchStyle === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => p.onStyle(st)}
+                    className="flex flex-col items-start gap-1 border-0 bg-transparent p-0 text-left text-[0.6875rem] leading-tight text-[var(--fg-muted)]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{ background: pal.paper.paper }}
+                      className={`flex h-10 w-full items-end gap-1 rounded-[var(--radius-sm)] border p-1.5 pointer-coarse:h-12 ${on ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--control-border)]"}`}
+                    >
+                      {(["fg", "destructive", "info"] as const).map((c) => (
+                        <span
+                          key={c}
+                          style={{ background: pal.ink[c] }}
+                          className="h-1 flex-1 rounded-full"
+                        />
+                      ))}
+                    </span>
+                    <span className={on ? "font-medium text-[var(--fg)]" : ""}>{m.styles[st]}</span>
+                  </button>
+                );
+              })}
+            </fieldset>
+            <div className="mb-2 font-[family-name:var(--font-mono)] text-[10px] tracking-[1.5px] text-[var(--fg-muted)] uppercase">
               {m.paper}
             </div>
             <div className="grid grid-cols-4 gap-2">
@@ -319,31 +377,31 @@ function SketchTools(p: ToolsProps) {
                 <button
                   key={name}
                   type="button"
-                  aria-label={m.papers[name]}
+                  aria-label={paperName(m, p.sketchStyle, name)}
                   aria-pressed={p.paper === name}
                   onClick={() => p.onPaper(name)}
                   className="flex flex-col items-center gap-1 border-0 bg-transparent p-0 text-[0.6875rem] text-[var(--fg-muted)]"
                 >
                   <span
                     style={{ background: paperVar(name) }}
-                    className={`flex h-10 w-full items-center justify-center rounded-[var(--radius-sm)] border text-[#1f2328] ${p.paper === name ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--control-border)]"}`}
+                    className={`flex h-10 w-full items-center justify-center rounded-[var(--radius-sm)] border text-[var(--sketch-ink-fg)] ${p.paper === name ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--control-border)]"}`}
                   >
                     {p.paper === name && <Check aria-hidden="true" size={14} />}
                   </span>
                   <span className={p.paper === name ? "font-medium text-[var(--fg)]" : ""}>
-                    {m.papers[name]}
+                    {paperName(m, p.sketchStyle, name)}
                   </span>
                 </button>
               ))}
             </div>
             <div className="mt-3 border-t border-[var(--border)] pt-2 font-[family-name:var(--font-mono)] text-[10px] tracking-[1.5px] text-[var(--fg-muted)] uppercase">
-              {m.inkHeading.replace("{name}", m[p.color === "warn" ? "fg" : p.color])}
+              {m.inkHeading.replace("{name}", inkName(m, p.sketchStyle, p.color))}
             </div>
             <div className="mt-1 flex justify-between">
               <InkButtons p={p} big />
             </div>
             <p className="m-0 mt-2 text-[0.6875rem] leading-snug text-[var(--fg-muted)]">
-              {m.inkNote}
+              {m.inkNote} {m.styleNote}
             </p>
           </div>
         )}
@@ -420,7 +478,11 @@ function SketchTools(p: ToolsProps) {
   const sheet =
     coarse && p.menu === "export" && typeof document !== "undefined"
       ? createPortal(
-          <div data-sketch-menu="" className="fixed inset-0 z-[80] flex items-end">
+          <div
+            data-sketch-menu=""
+            style={varsOf(p.sketchStyle)}
+            className="fixed inset-0 z-[80] flex items-end"
+          >
             <div
               aria-hidden="true"
               className="absolute inset-0 bg-black/60"
@@ -470,11 +532,14 @@ function SketchCard({
   const canDraw = canDrawSketch && !node.proposal;
   // with a finger there is no hover or double-click habit: the way in is always on the card
   const coarse = useCoarsePointer();
+  const theme = useHostTheme();
+  const style = styleFor(sketch.style, theme);
   return (
     <NodeShell
       proposal={node.proposal}
       selected={selected}
       testId="sketch-node"
+      style={varsOf(style)}
       className="flex h-full w-full flex-col overflow-hidden"
     >
       <Header title={<PaperLabel text={sketch.title} />}>
@@ -492,6 +557,7 @@ function SketchCard({
       <div
         role="img"
         aria-label={sketch.title || m.node}
+        data-sketch-style={style}
         onDoubleClick={canDraw ? () => onEditSketch?.(node.id) : undefined}
         style={{ background: paperVar(sketch.paper) }}
         className="relative min-h-0 flex-1"
@@ -818,6 +884,8 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
   }, [apply]);
 
   const phone = usePhoneEditor();
+  const theme = useHostTheme();
+  const sketchStyle = styleFor(content.style, theme);
   const exit = useCallback(async () => {
     live.current = null;
     commitText();
@@ -1060,8 +1128,8 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
     setExportFailed(false);
     const name = exportName(m.node, contentRef.current.title);
     try {
-      if (kind === "svg") downloadSvg(contentRef.current, name);
-      else await downloadPng(contentRef.current, name);
+      if (kind === "svg") downloadSvg(contentRef.current, name, sketchStyle);
+      else await downloadPng(contentRef.current, name, sketchStyle);
     } catch {
       setExportFailed(true);
     }
@@ -1089,6 +1157,7 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
       tool={tool}
       color={color}
       paper={content.paper}
+      sketchStyle={sketchStyle}
       menu={menu}
       canUndo={history.past.length > 0}
       status={status}
@@ -1104,6 +1173,11 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
         apply({ ...contentRef.current, paper: p });
         setMenu(null);
       }}
+      onStyle={(st) => {
+        // only the colours change: every stroke and text keeps its token
+        apply({ ...contentRef.current, style: st });
+        if (!PALETTES[st].inks.includes(colorRef.current)) setColor("fg");
+      }}
       onMenu={(next) => {
         commitText();
         setExportFailed(false);
@@ -1118,6 +1192,7 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
   const surface = (
     <div
       style={{ background: paperVar(content.paper) }}
+      data-sketch-style={sketchStyle}
       className={`relative min-h-0 flex-1 overflow-hidden ${phone ? "rounded-[var(--radius)]" : "rounded-b-[var(--radius)]"}`}
     >
       <svg
@@ -1168,7 +1243,7 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
             aria-label={m.node}
             data-testid="sketch-phone"
             data-sketch-menu=""
-            style={{ touchAction: "none" }}
+            style={{ touchAction: "none", ...varsOf(sketchStyle) }}
             className="fixed inset-0 z-[65] flex h-dvh flex-col bg-[var(--bg)] text-[var(--fg)]"
           >
             <div className="flex flex-none items-center gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
@@ -1221,6 +1296,7 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
       proposal={null}
       selected
       testId="sketch-node"
+      style={varsOf(sketchStyle)}
       className="relative flex h-full w-full flex-col !overflow-visible ring-2 ring-[var(--accent)]"
     >
       {tools}
