@@ -106,18 +106,30 @@ def test_keys_mode_is_unchanged():
 
 
 def test_prices_by_date_and_unknown_models_cost_the_most():
+    """Regional prices (the gateway calls Vertex at `eu`): 10 % over the global table."""
     intro = gemini_models.price_for("gemini-3.8-flash", date(2026, 12, 31))
     later = gemini_models.price_for("gemini-3.8-flash", date(2027, 1, 1))
     assert (intro.input, intro.output, intro.cached) == (
-        Decimal("0.75"),
-        Decimal("3.75"),
-        Decimal("0.0375"),
+        Decimal("0.825"),
+        Decimal("4.125"),
+        Decimal("0.04125"),
     )
-    assert (later.input, later.output) == (Decimal("1.50"), Decimal("7.50"))
-    assert gemini_models.price_for("gemini-4-neon").output == Decimal("15.00")
+    assert (later.input, later.output) == (Decimal("1.65"), Decimal("8.25"))
+    assert gemini_models.price_for("gemini-4-neon").output == Decimal("16.50")
     dearest = gemini_models.price_for("gemini-9-unknown")
     assert dearest == gemini_models.price_for("gemini-4-argon")
-    assert gemini_models.tokens_cost("gemini-4-neon", 1_000_000, 1_000_000) == Decimal("18.00")
+    assert gemini_models.tokens_cost("gemini-4-neon", 1_000_000, 1_000_000) == Decimal("19.80")
+
+
+def test_argon_is_estimated_at_the_regional_rate_google_bills_not_below():
+    """The gateway's Vertex calls go to the `eu` multi-region, billed 10 % above the global SKU:
+    Argon is USD 4.40 / 22.00 per 1M input / output tokens there. An estimate at the global 4 / 20
+    came out below the bill, and the cap and the Cloud credits are charged on the estimate."""
+    p = gemini_models.price_for("gemini-4-argon")
+    assert (p.input, p.output, p.cached) == (Decimal("4.40"), Decimal("22.00"), Decimal("0.22"))
+    # an assistant turn of two rounds: about 10k input and 840 output tokens
+    cost = gemini_models.tokens_cost("gemini-4-argon", 10_414, 838)
+    assert cost >= Decimal("0.0642")
 
 
 def test_the_gateway_choice_is_openai_format_with_prefixed_models():
