@@ -171,6 +171,23 @@ export const settingsEn: typeof settingsEs = {
     },
   },
   keys: {
+    // M96a-e: the shorter texts of the phone (cards under 32rem).
+    phoneBody:
+      'Switch on what you will use, add its key and test the connection. Switched off, it calls no one.',
+    phone: {
+      fieldHint:
+        'Paste it from {site}. «Test connection» turns on when you paste it; it is stored encrypted.',
+      instance: 'read only',
+      notUsed: 'this instance uses Gemini',
+      offNoKey: 'no key',
+      offKey: 'key ····{last4} stored',
+      rejectedStatus: 'Key rejected ({status})',
+      rejectedBody: '{provider} does not accept it. Copy all of it from {site} and test again.',
+      noAnswerKept: 'The key is still stored. Test again in a few minutes.',
+      fieldTesting: 'One free request: it reads the account and generates nothing.',
+      probe: 'Test',
+      change: 'Change',
+    },
     noneOn:
       'No integration switched on yet. What your instance provides already works; switch on the rest when you need it.',
     instanceLine: 'Read only · no key to put · {via}',
@@ -347,6 +364,7 @@ export const settingsEn: typeof settingsEs = {
       anthropic: {
         name: 'Anthropic',
         use: 'Assistant: the Director and the specialists',
+        short: 'Claude as the assistant model',
         missing: 'Without a key the assistant does not answer.',
         notUsed: 'Claude is not used on this instance: the assistant works with Gemini.',
         effect: 'The assistant stops answering until you add another.',
@@ -354,30 +372,35 @@ export const settingsEn: typeof settingsEs = {
       gemini: {
         name: 'Google Gemini',
         use: 'The assistant, frames and image versions.',
+        short: 'Assistant, text, frames and music',
         missing: 'Without a key no frames are generated.',
         effect: 'Frames cannot be generated until you add another.',
       },
       elevenlabs: {
         name: 'ElevenLabs',
         use: 'Voice, music and sound effects.',
+        short: 'Voice-over, music and effects',
         missing: 'Without a key there is no voice, music or effects.',
         effect: 'Voice, music and effects cannot be generated until you add another.',
       },
       pexels: {
         name: 'Pexels',
         use: 'Search visual references.',
+        short: 'Search references',
         missing: 'Ask for a free key at pexels.com and paste it here.',
         effect: 'Reference search stops looking in Pexels.',
       },
       unsplash: {
         name: 'Unsplash',
         use: 'Search visual references.',
+        short: 'Search references',
         missing: 'Ask for a free key at unsplash.com and paste it here.',
         effect: 'Reference search stops looking in Unsplash.',
       },
       aerset: {
         name: 'Aerset',
         use: 'Zones, requirements, airspace and weather for the coordinates and date of the site and the shot, with their source and date.',
+        short: 'Drone rules by site and date',
         missing: 'It needs an Aerset account: paste the token Aerset gives you here.',
         effect: 'Drone rules stop showing on the site sheet and in the day plan.',
       },

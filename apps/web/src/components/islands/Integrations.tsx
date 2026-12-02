@@ -45,6 +45,21 @@ import { StatusBadge } from '../StatusBadge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Switch } from '../ui/switch.tsx';
 
+/** A text that reads one way on the desktop card and shorter on the phone card (M96a-e). The phone
+ *  is the settings shell's own phone width (`@container/shell`), not the card's, so a narrow card
+ *  beside the side column on a desktop keeps its desktop texts. */
+function Both({ wide, phone }: { wide: ReactNode; phone: ReactNode }) {
+  return (
+    <>
+      <span className="@max-xl/shell:hidden">{wide}</span>
+      <span className="@xl/shell:hidden">{phone}</span>
+    </>
+  );
+}
+
+/** First letter up: «probada hoy…» starts the phone's line «Probada hoy…». */
+const capitalised = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
 /** `23 nov 2026`: a day, no weekday. */
 function dayOf(locale: FormatLocale, iso: string): string {
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -57,6 +72,8 @@ export type IntegrationsCopy = Pick<Messages, 'settings' | 'common' | 'errors'>;
 interface CardCopy {
   name: string;
   use: string;
+  /** The phone's one line (M96). */
+  short?: string;
   missing: string;
   effect: string;
   notUsed?: string;
@@ -84,15 +101,15 @@ function Strip({
 }: {
   tone: 'danger' | 'warn' | 'neutral';
   glyph: ReactNode;
-  title: string;
-  body: string;
+  title: ReactNode;
+  body: ReactNode;
   action?: ReactNode;
 }) {
   return (
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
       className={cn(
-        'bg-surface-2 flex flex-wrap items-start gap-3 border-t-2 px-5 py-3.5',
+        'bg-surface-2 flex flex-wrap items-start gap-3 border-t-2 px-5 py-3.5 @max-xl/shell:px-4',
         STRIP[tone].rule,
       )}
     >
@@ -277,11 +294,21 @@ export default function Integrations({
           tone="danger"
           glyph={<KeyRound className="size-[1.125rem]" />}
           title={
-            status
-              ? fmt(t.rejectedStatus, { provider: names.name, status })
-              : fmt(t.rejectedPlain, { provider: names.name })
+            status ? (
+              <Both
+                wide={fmt(t.rejectedStatus, { provider: names.name, status })}
+                phone={fmt(t.phone.rejectedStatus, { status })}
+              />
+            ) : (
+              fmt(t.rejectedPlain, { provider: names.name })
+            )
           }
-          body={fmt(t.rejectedBody, { site })}
+          body={
+            <Both
+              wide={fmt(t.rejectedBody, { site })}
+              phone={fmt(t.phone.rejectedBody, { provider: names.name, site })}
+            />
+          }
         />
       );
     else if (failure === 'no_answer')
@@ -294,7 +321,13 @@ export default function Integrations({
               ? fmt(t.noAnswerStatus, { provider: names.name, status })
               : fmt(t.noAnswerPlain, { provider: names.name })
           }
-          body={fieldOpen ? t.noAnswerNothing : t.noAnswerKept}
+          body={
+            fieldOpen ? (
+              t.noAnswerNothing
+            ) : (
+              <Both wide={t.noAnswerKept} phone={t.phone.noAnswerKept} />
+            )
+          }
           action={
             fieldOpen || !isOwner ? undefined : (
               <Button variant="outline" disabled={paused} onClick={() => void test(id)}>
@@ -393,6 +426,26 @@ export default function Integrations({
         : fmt(t.savedLineNoDate, { last4: info.last4 });
     else footText = names.missing;
 
+    // The phone card (M96) says the state in a few words beside its badge, and keeps a footer only
+    // for the actions on a stored key: «Probada hoy a las 12:41 · Probar · Cambiar · Quitar».
+    let phoneMeta = '';
+    if (mode === 'instance') phoneMeta = paused ? t.pausedSuffix : t.phone.instance;
+    else if (mode === 'not_used') phoneMeta = t.phone.notUsed;
+    else if (mode === 'off' && isOwner)
+      phoneMeta =
+        info.configured && info.last4
+          ? fmt(t.phone.offKey, { last4: info.last4 })
+          : t.phone.offNoKey;
+    else if (mode === 'ready' && isOwner && info.last4 && !fieldOpen)
+      phoneMeta = `····${info.last4}`;
+    // A reader keeps the footer, whose words say what they may do («Pídele al propietario…»).
+    const phoneFoot =
+      !isOwner || isRemoving || mode === 'ready'
+        ? isOwner && !isRemoving && !isTesting && !paused && info.last_test?.at
+          ? capitalised(tested(info.last_test.at))
+          : footText
+        : null;
+
     let actions: ReactNode = null;
     if (isOwner && !fieldOpen) {
       if (mode === 'instance')
@@ -427,7 +480,7 @@ export default function Integrations({
               ) : (
                 <PlugZap aria-hidden="true" />
               )}
-              {isTesting ? t.probing : t.probe}
+              {isTesting ? t.probing : <Both wide={t.probe} phone={t.phone.probe} />}
             </Button>
             <Button
               variant="outline"
@@ -437,7 +490,7 @@ export default function Integrations({
               }}
             >
               <Pencil aria-hidden="true" />
-              {t.changeKey}
+              <Both wide={t.changeKey} phone={t.phone.change} />
             </Button>
             <Button
               variant="ghost"
@@ -458,10 +511,16 @@ export default function Integrations({
     const rejected = attempt?.result === 'invalid';
     // Nothing can be tested with the instance network off: the key is stored as it is (E90c).
     const networkOff = !info.network_allowed || attempt?.result === 'network_off';
-    const hint = isTesting ? t.fieldTesting : rejected ? t.fieldKept : fmt(t.fieldHint, { site });
+    const hint = isTesting ? (
+      <Both wide={t.fieldTesting} phone={t.phone.fieldTesting} />
+    ) : rejected ? (
+      t.fieldKept
+    ) : (
+      <Both wide={fmt(t.fieldHint, { site })} phone={fmt(t.phone.fieldHint, { site })} />
+    );
     const field = fieldOpen ? (
       <form
-        className="flex flex-col gap-3.5 px-5 pt-1 pb-5 @lg:pl-20"
+        className="flex flex-col gap-3.5 px-5 pt-1 pb-5 @max-xl/shell:px-4 @max-xl/shell:pb-4 @lg:pl-20"
         onSubmit={(event) => {
           event.preventDefault();
           if (!tooShort && !isTesting) void test(id, value.trim());
@@ -561,6 +620,7 @@ export default function Integrations({
     const capabilityNames = t.capabilities as Record<string, string>;
     const dim = mode === 'off' || mode === 'unavailable' || mode === 'not_used';
     const description = mode === 'not_used' && names.notUsed ? names.notUsed : names.use;
+    const short = `${names.short ?? names.use}${free && mode !== 'instance' ? ` · ${t.free}` : ''}`;
 
     return (
       <li key={id} className="@container min-w-0">
@@ -571,11 +631,11 @@ export default function Integrations({
             fieldOpen || isRemoving ? 'border-control-border' : 'border-border',
           )}
         >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-5 @max-xl/shell:gap-x-3 @max-xl/shell:p-4">
             <span
               aria-hidden="true"
               className={cn(
-                'bg-surface-2 border-border font-display flex size-11 shrink-0 items-center justify-center rounded-md border text-lg font-semibold',
+                'bg-surface-2 border-border font-display flex size-11 shrink-0 items-center justify-center rounded-md border text-lg font-semibold @max-xl/shell:size-10',
                 dim && 'text-fg-muted',
               )}
             >
@@ -586,14 +646,19 @@ export default function Integrations({
                 <span id={`prov-${id}`} className="font-display text-base font-semibold">
                   {names.name}
                 </span>
-                <span className="data-mono text-fg-muted text-xs">
+                <span className="data-mono text-fg-muted text-xs @max-xl/shell:hidden">
                   {mode === 'instance' ? viaText.split(' · ')[0] : site}
                   {free && mode !== 'instance' ? ` · ${t.free}` : ''}
                 </span>
               </h4>
-              <p className="text-fg-muted mt-1 text-sm">{description}</p>
+              <p className="text-fg-muted mt-1 text-sm @max-xl/shell:mt-0.5 @max-xl/shell:text-[0.8125rem]">
+                <Both wide={description} phone={short} />
+              </p>
               {info.capabilities.length > 0 ? (
-                <ul aria-label={t.capabilitiesLabel} className="mt-2 flex flex-wrap gap-1.5">
+                <ul
+                  aria-label={t.capabilitiesLabel}
+                  className="mt-2 flex flex-wrap gap-1.5 @max-xl/shell:hidden"
+                >
                   {info.capabilities.map((capability) => (
                     <li
                       key={capability}
@@ -605,13 +670,22 @@ export default function Integrations({
                 </ul>
               ) : null}
             </div>
-            <div className="flex items-center gap-3 @max-lg:order-last @max-lg:w-full">
-              <StatusBadge tone={badge.tone} glyph={badge.glyph}>
-                {badge.text}
-              </StatusBadge>
+            {/* On the phone the badge goes to its own line under the name, with a few words of state,
+                and the switch stays on the right of the name (M96a). */}
+            <div className="flex items-center gap-3 @max-lg:order-last @max-lg:w-full @max-xl/shell:contents">
+              <div className="flex min-w-0 items-center gap-2 @max-xl/shell:order-last @max-xl/shell:w-full">
+                <StatusBadge tone={badge.tone} glyph={badge.glyph}>
+                  {badge.text}
+                </StatusBadge>
+                {phoneMeta ? (
+                  <span className="data-mono text-fg-muted min-w-0 truncate text-xs @xl/shell:hidden">
+                    {phoneMeta}
+                  </span>
+                ) : null}
+              </div>
               {showSwitch ? (
                 <Switch
-                  className="@max-lg:ml-auto"
+                  className="shrink-0 @max-lg:ml-auto"
                   checked={
                     mode === 'instance'
                       ? true
@@ -632,7 +706,12 @@ export default function Integrations({
           {field}
 
           {fieldOpen ? null : (
-            <div className="border-border flex flex-col gap-3 border-t px-5 py-3 @lg:flex-row @lg:items-center @lg:justify-between">
+            <div
+              className={cn(
+                'border-border flex flex-col gap-3 border-t px-5 py-3 @max-xl/shell:px-4 @lg:flex-row @lg:items-center @lg:justify-between',
+                phoneFoot === null && '@max-xl/shell:hidden',
+              )}
+            >
               <p
                 id={`foot-${id}`}
                 className={cn(
@@ -640,7 +719,11 @@ export default function Integrations({
                   mono && 'data-mono',
                 )}
               >
-                {footText}
+                {phoneFoot === null || phoneFoot === footText ? (
+                  footText
+                ) : (
+                  <Both wide={footText} phone={phoneFoot} />
+                )}
               </p>
               {actions ? (
                 <div className="flex shrink-0 flex-wrap gap-2 @max-lg:w-full @max-lg:[&>*]:flex-1">
