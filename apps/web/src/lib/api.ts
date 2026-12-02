@@ -48,6 +48,7 @@ import type { TemplateEntry, TemplateOptionsBody } from './templates.ts';
 import type {
   CoordinatesPatch,
   IntegrationInfo,
+  IntegrationTestResult,
   Invitation,
   LocationSun,
   LocationTides,
@@ -569,6 +570,15 @@ export function createApi(options: ApiOptions) {
       json<IntegrationInfo>(`/v1/integrations/${seg(id)}/credential`, send('PUT', { secret })),
     removeIntegrationCredential: (id: string) =>
       json<IntegrationInfo>(`/v1/integrations/${seg(id)}/credential`, send('DELETE')),
+    /** «Probar conexión»: with `secret`, the pasted key is checked first and stored only when the
+     *  provider accepts it; without it, the stored key (or the instance) is tested and kept. */
+    testIntegration: (id: string, secret?: string) =>
+      json<{
+        result: IntegrationTestResult;
+        status: number | null;
+        saved: boolean;
+        integration: IntegrationInfo;
+      }>(`/v1/integrations/${seg(id)}/test`, send('POST', secret === undefined ? {} : { secret })),
     providerKeys: () => json<ProviderKeyInfo[]>('/v1/settings/provider-keys'),
     setProviderKey: (provider: string, apiKey: string) =>
       json<ProviderKeyInfo>(

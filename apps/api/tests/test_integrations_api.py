@@ -148,3 +148,89 @@ async def test_a_switched_off_integration_refuses_the_adapter_key(client):
         await owner_engine.dispose()
         await app_engine.dispose()
         await client.delete("/v1/integrations/unsplash/credential")
+
+
+@pytest.fixture
+def fake_provider():
+    """Every outgoing call answers with `answer["status"]`; the references network is on."""
+    from lightwake_api.main import app
+    from lightwake_api.providers import get_transport
+    from lightwake_domain.ai.transport import HttpRequest, HttpResponse
+
+    seen: list[HttpRequest] = []
+    answer = {"status": 200}
+
+    async def fake(request: HttpRequest) -> HttpResponse:
+        seen.append(request)
+        return HttpResponse(status=answer["status"])
+
+    app.dependency_overrides[get_transport] = lambda: fake
+    app.state.settings.references_network_enabled = True
+    yield seen, answer
+    app.state.settings.references_network_enabled = False
+    app.dependency_overrides.pop(get_transport, None)
+
+
+async def test_a_pasted_key_is_stored_only_when_the_provider_accepts_it(
+    client, viewer, fake_provider
+):
+    seen, answer = fake_provider
+    await client.delete("/v1/integrations/unsplash/credential")
+    await client.put("/v1/integrations/unsplash/state", json={"enabled": True})
+    answer["status"] = 401
+    bad = await client.post("/v1/integrations/unsplash/test", json={"secret": "uns-rejected-0001"})
+    assert bad.status_code == 200, bad.text
+    body = bad.json()
+    assert body["result"] == "invalid" and body["status"] == 401 and body["saved"] is False
+    assert not body["integration"]["configured"] and body["integration"]["last_test"] is None
+    assert seen[-1].headers["authorization"] == "Client-ID uns-rejected-0001"
+    assert "uns-rejected" not in bad.text
+    answer["status"] = 429
+    busy = await client.post("/v1/integrations/unsplash/test", json={"secret": "uns-busy-000002"})
+    assert busy.json()["result"] == "unreachable" and busy.json()["status"] == 429
+    assert not busy.json()["saved"]
+    answer["status"] = 200
+    ok = await client.post("/v1/integrations/unsplash/test", json={"secret": "uns-good-000003"})
+    got = ok.json()
+    assert got["result"] == "ok" and got["saved"] is True
+    integ = got["integration"]
+    assert integ["configured"] and integ["enabled"] and integ["last4"] == "0003"
+    assert integ["last_test"]["result"] == "ok" and integ["last_test"]["at"]
+    short = await client.post("/v1/integrations/unsplash/test", json={"secret": "x"})
+    assert short.status_code == 422
+    forbidden = await client.post("/v1/integrations/unsplash/test", headers=viewer)
+    assert forbidden.status_code == 403
+
+
+async def test_the_stored_key_test_is_kept_and_a_new_key_forgets_it(client, fake_provider):
+    seen, answer = fake_provider
+    await client.put("/v1/integrations/pexels/credential", json={"secret": "pexels-key-0001"})
+    first = (await client.get("/v1/integrations/pexels")).json()
+    assert first["last_test"] is None  # never tested
+    answer["status"] = 503
+    r = await client.post("/v1/integrations/pexels/test")
+    assert r.json()["result"] == "unreachable" and r.json()["status"] == 503
+    kept = (await client.get("/v1/integrations/pexels")).json()["last_test"]
+    assert kept["result"] == "unreachable" and kept["status"] == 503
+    await client.put("/v1/integrations/pexels/credential", json={"secret": "pexels-key-0002"})
+    assert (await client.get("/v1/integrations/pexels")).json()["last_test"] is None
+
+
+async def test_network_off_tries_nothing_and_keeps_the_last_outcome(client, fake_provider):
+    from lightwake_api.main import app
+
+    seen, answer = fake_provider
+    await client.put("/v1/integrations/pexels/credential", json={"secret": "pexels-key-0003"})
+    answer["status"] = 200
+    assert (await client.post("/v1/integrations/pexels/test")).json()["result"] == "ok"
+    app.state.settings.references_network_enabled = False
+    calls = len(seen)
+    off = await client.post("/v1/integrations/pexels/test")
+    assert off.json()["result"] == "network_off" and len(seen) == calls
+    assert off.json()["integration"]["last_test"]["result"] == "ok"
+    pasted = await client.post("/v1/integrations/pexels/test", json={"secret": "pexels-key-0004"})
+    assert pasted.json()["result"] == "network_off" and not pasted.json()["saved"]
+
+
+async def test_aerset_cannot_be_tested(client):
+    assert (await client.post("/v1/integrations/aerset/test")).status_code == 409

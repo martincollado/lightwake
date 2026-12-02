@@ -236,3 +236,26 @@ async def test_the_switch_is_enforced_where_keys_are_read_not_per_call_site(scop
         )
         await svc.set_enabled(s, owner, "anthropic", True)
         assert await pk.load_for_adapter(s, editor, "anthropic", secrets_key=SECRET) == KEY
+
+
+async def test_recording_a_test_never_switches_a_key_off_and_a_new_key_forgets_it(scope, owner):
+    """A key stored before ADR-047 has no row; the row a test creates makes no choice, so the key
+    keeps working everywhere (`is_switched_off` and the adapter's `switched_off` agree)."""
+    async with scope(owner) as s:
+        await pk.set_key(s, owner, "elevenlabs", KEY, secrets_key=SECRET)
+        st = await svc.record_test(s, owner, "elevenlabs", "invalid", 401)
+        assert st.enabled and st.active
+        assert st.last_test_result == "invalid" and st.last_test_status == 401
+        assert st.last_tested_at is not None
+        assert not await svc.is_switched_off(s, owner, "elevenlabs")
+        assert "elevenlabs" not in await pk.switched_off(s, owner)
+        st = await svc.set_credential(s, owner, "elevenlabs", "xi-new-key-5678", secrets_key=SECRET)
+        assert st.last_test_result is None and st.last_tested_at is None
+
+
+async def test_instance_served_gemini_lists_its_instance_capabilities(scope, owner):
+    async with scope(owner) as s:
+        st = await svc.get_integration(s, owner, "gemini", managed={"gemini"})
+        assert "music" in st.capabilities
+        mine = await svc.get_integration(s, owner, "gemini")
+        assert "music" not in mine.capabilities

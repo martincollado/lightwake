@@ -14,7 +14,7 @@
 
 from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -60,6 +60,11 @@ class IntegrationState:
     config: dict[str, str]
     last4: str | None  # owner only
     updated_at: datetime | None
+    # The last connection test (result code, provider's HTTP status, when); None: never tested
+    # since the credential was stored.
+    last_test_result: str | None = None
+    last_test_status: int | None = None
+    last_tested_at: datetime | None = None
 
 
 def _registry(registry: Registry | None) -> Registry:
@@ -133,10 +138,13 @@ def _state(
         has_secret = i.secret_field is None or key is not None
         configured = has_secret and all(f.name in config for f in i.config_fields if f.required)
     updated = [t for t in (row.updated_at if row else None, key.updated_at if key else None) if t]
+    capabilities = i.capabilities | (
+        i.instance_capabilities if origin is Origin.INSTANCE else frozenset()
+    )
     return IntegrationState(
         id=i.id,
         category=i.category.value,
-        capabilities=tuple(sorted(i.capabilities)),
+        capabilities=tuple(sorted(capabilities)),
         fields=i.fields,
         origin=origin.value,
         available=i.available,
@@ -147,6 +155,9 @@ def _state(
         config=config,
         last4=key.last4 if key is not None and owner else None,
         updated_at=max(updated) if updated else None,
+        last_test_result=row.last_test_result if row else None,
+        last_test_status=row.last_test_status if row else None,
+        last_tested_at=row.last_tested_at if row else None,
     )
 
 
@@ -263,6 +274,7 @@ async def set_credential(
     if _origin(i, managed) is Origin.INSTANCE:
         raise VertexManagedError("the instance serves this integration", provider=i.id)
     await provider_keys.set_key(session, actor, i.id, secret, secrets_key=secrets_key)
+    await _forget_test(session, actor, i)  # a new key has not been tested yet
     return await get_integration(session, actor, i.id, managed=managed, registry=registry)
 
 
@@ -280,7 +292,39 @@ async def delete_credential(
     if _origin(i, managed) is Origin.INSTANCE:
         raise VertexManagedError("the instance serves this integration", provider=i.id)
     await provider_keys.delete_key(session, actor, i.id)
+    await _forget_test(session, actor, i)
     return await get_integration(session, actor, i.id, managed=managed, registry=registry)
+
+
+async def _forget_test(session: AsyncSession, actor: Actor, i: Integration) -> None:
+    row = (await _rows(session, actor)).get(i.id)
+    if row is not None and row.last_test_result is not None:
+        row.last_test_result = row.last_test_status = row.last_tested_at = None
+        await session.flush()
+
+
+async def record_test(
+    session: AsyncSession,
+    actor: Actor,
+    integration_id: str,
+    result: str,
+    status: int | None,
+    *,
+    managed: Collection[str] = (),
+    registry: Registry | None = None,
+) -> IntegrationState:
+    """Keeps the outcome of a connection test of the stored credential (or of the instance's
+    identity). Owner only. Touching the row never decides the switch (`enabled` stays as it is)."""
+    actor.admin()
+    i = _integration(registry, integration_id)
+    key = (await _keys(session, actor)).get(i.id)
+    row = await _upsert(session, actor, i)
+    row.last_test_result = result[:40]
+    row.last_test_status = status
+    row.last_tested_at = datetime.now(UTC)
+    await session.flush()
+    await session.refresh(row)
+    return _state(i, row, key, managed, owner=True)
 
 
 async def active_capabilities(
@@ -334,4 +378,4 @@ async def is_switched_off(
     if integration_id not in _registry(registry):
         return False
     row = (await _rows(session, actor)).get(integration_id)
-    return row is not None and not row.enabled
+    return row is not None and row.enabled is False  # NULL: no choice yet, not off

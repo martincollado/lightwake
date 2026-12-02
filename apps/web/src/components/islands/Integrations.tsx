@@ -1,95 +1,58 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// E96a · Integrations of the workspace (ADR-047). One card per integration of the registry, and
-// every action resolves in its own card, with no dialogs: the switch (owner only; off keeps the
-// key, idle), test (the card says what happened), add or change (the field opens in the card and
-// stays open on an error), remove (confirmed in the card, saying what stops working). What the
-// instance serves (LiteLLM gateway or Vertex) has no key to put and says so; an integration with
-// no client yet is listed as unavailable, with the reason. Stored encrypted by the API, only the
-// last four characters ever come back (and only to the owner).
+// E96b-f, M96a-e · Integrations of the workspace (ADR-047). One card per integration of the
+// registry with its switch (owner only). Switching one on opens its field in the card with
+// «Probar conexión», which checks the pasted key with the provider BEFORE storing it: accepted,
+// it is stored encrypted and the card says «Conectada · probada hoy a las 12:41»; refused or
+// unanswered, nothing is stored and a strip says why (with the provider's status) while the field
+// keeps what was pasted. Off keeps the key, idle; «Quitar» is a separate action. What the instance
+// serves reads «Lo pone tu instancia», read only. Only the last four characters of a key ever come
+// back, and only to the owner.
 import {
-  Activity,
-  Check,
-  CircleAlert,
-  CircleCheck,
   Eye,
   EyeOff,
-  FlaskConical,
+  Hourglass,
   KeyRound,
   Loader,
   Lock,
   Pencil,
-  Plus,
-  RefreshCw,
+  PlugZap,
+  RotateCw,
   Trash2,
-  TriangleAlert,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { keyProblem, managedVia, type TestState, testView } from '../../lib/aiKeys.ts';
+import { keyProblem, managedVia } from '../../lib/aiKeys.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
-import type { FormatLocale } from '../../lib/format.ts';
+import { type FormatLocale, formatClock } from '../../lib/format.ts';
 import { fmt, type Messages } from '../../lib/i18n/index.ts';
 import {
   cardMode,
   groupIntegrations,
-  groupIsInstance,
+  HEALTH_BADGE,
+  type Health,
+  healthOf,
   INTEGRATION_META,
-  missingKeyIds,
-  primaryAddId,
+  isFailure,
+  noneSwitchedOn,
   replaceIntegration,
-  switchable,
+  testedWhen,
 } from '../../lib/integrations.ts';
-import type { BadgeTone } from '../../lib/statusBadge.ts';
-import type { AiBackend, IntegrationInfo } from '../../lib/types.ts';
+import type { BadgeGlyph, BadgeTone } from '../../lib/statusBadge.ts';
+import type { AiBackend, IntegrationInfo, IntegrationTestResult } from '../../lib/types.ts';
 import { cn } from '../../lib/utils.ts';
 import { StatusBadge } from '../StatusBadge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Switch } from '../ui/switch.tsx';
 
-/** `23 nov 2026`: the day the key was stored, no weekday. */
-function savedOn(locale: FormatLocale, iso: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(new Date(iso));
+/** `23 nov 2026`: a day, no weekday. */
+function dayOf(locale: FormatLocale, iso: string): string {
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' })
+    .format(new Date(iso))
+    .replace(/\./g, '');
 }
 
 export type IntegrationsCopy = Pick<Messages, 'settings' | 'common' | 'errors'>;
-
-const STRIP_TEXT: Record<BadgeTone, string> = {
-  ok: 'text-ok',
-  info: 'text-info',
-  warn: 'text-warn',
-  danger: 'text-destructive',
-  neutral: 'text-fg-muted',
-  busy: 'text-info',
-};
-
-/** A strip inside a card, under the header: what happened, in words and with a glyph. */
-function Strip({
-  tone,
-  children,
-  role,
-}: {
-  tone: BadgeTone;
-  children: ReactNode;
-  role?: 'alert' | 'status';
-}) {
-  const Glyph = tone === 'ok' ? CircleCheck : tone === 'warn' ? TriangleAlert : CircleAlert;
-  return (
-    <p
-      role={role ?? (tone === 'danger' ? 'alert' : 'status')}
-      className={cn(
-        'bg-surface-2 flex items-start gap-2.5 px-5 py-3 text-[0.8125rem] leading-snug',
-        STRIP_TEXT[tone],
-      )}
-    >
-      <Glyph className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span>{children}</span>
-    </p>
-  );
-}
 
 interface CardCopy {
   name: string;
@@ -97,6 +60,52 @@ interface CardCopy {
   missing: string;
   effect: string;
   notUsed?: string;
+}
+
+/** What a test of a key just pasted found; nothing was stored unless it was `ok`. */
+interface Attempt {
+  result: IntegrationTestResult;
+  status: number | null;
+}
+
+const STRIP: Record<'danger' | 'warn' | 'neutral', { rule: string; text: string }> = {
+  danger: { rule: 'border-t-destructive', text: 'text-destructive' },
+  warn: { rule: 'border-t-warn', text: 'text-warn' },
+  neutral: { rule: 'border-t-control-border', text: 'text-fg-muted' },
+};
+
+/** The strip under a card's header that says why a test failed and what to do (E96f). */
+function Strip({
+  tone,
+  glyph,
+  title,
+  body,
+  action,
+}: {
+  tone: 'danger' | 'warn' | 'neutral';
+  glyph: ReactNode;
+  title: string;
+  body: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div
+      role={tone === 'danger' ? 'alert' : 'status'}
+      className={cn(
+        'bg-surface-2 flex flex-wrap items-start gap-3 border-t-2 px-5 py-3.5',
+        STRIP[tone].rule,
+      )}
+    >
+      <span className={cn('mt-0.5 shrink-0', STRIP[tone].text)} aria-hidden="true">
+        {glyph}
+      </span>
+      <div className="min-w-0 flex-1 basis-56">
+        <p className={cn('text-sm font-medium', STRIP[tone].text)}>{title}</p>
+        <p className="mt-0.5 text-[0.8125rem] leading-snug">{body}</p>
+      </div>
+      {action}
+    </div>
+  );
 }
 
 export default function Integrations({
@@ -118,62 +127,87 @@ export default function Integrations({
 }) {
   const t = copy.settings.keys;
   const [list, setList] = useState<IntegrationInfo[]>(initial);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
-  const [value, setValue] = useState('');
+  /** Cards whose field is open with what was typed in it. */
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [visible, setVisible] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [testing, setTesting] = useState<string | null>(null);
+  const [attempts, setAttempts] = useState<Record<string, Attempt>>({});
   const [problem, setProblem] = useState<string | null>(null);
-  const [tests, setTests] = useState<Record<string, TestState>>({});
 
-  const copyOf = (id: string): CardCopy => {
-    const known = (t.providers as Record<string, CardCopy>)[id];
-    return known ?? { name: id, use: '', missing: '', effect: '' };
-  };
+  const copyOf = (id: string): CardCopy =>
+    (t.providers as Record<string, CardCopy>)[id] ?? { name: id, use: '', missing: '', effect: '' };
   const groups = groupIntegrations(list);
-  const missing = missingKeyIds(list, backend);
-  const primaryId = primaryAddId(missing, isOwner);
   const via = managedVia(backend);
   const put = (next: IntegrationInfo) => setList((all) => replaceIntegration(all, next));
-
-  const close = () => {
-    setEditing(null);
-    setValue('');
+  const failed = (cause: unknown) => {
+    const kind = cause instanceof ApiError ? cause.kind : 'unknown';
+    setProblem(copy.errors[kind] ?? copy.settings.saveFailed);
+  };
+  const forget = (id: string) => {
+    setDrafts(({ [id]: _d, ...rest }) => rest);
+    setAttempts(({ [id]: _a, ...rest }) => rest);
     setVisible(false);
-    setError(null);
   };
 
-  async function save(id: string) {
-    if (keyProblem(value)) {
-      setError(t.tooShort);
-      return;
-    }
+  // Every card switched on without a key has its field open (E96c). The one primary button goes
+  // to the first open field (DESIGN.md: one primary per screen).
+  const openIds = groups
+    .flatMap((g) => g.items)
+    .filter((i) => {
+      const mode = cardMode(i, backend);
+      return mode === 'needs_key' || (mode === 'ready' && drafts[i.id] !== undefined);
+    })
+    .map((i) => i.id);
+  const primaryId = isOwner ? (openIds[0] ?? null) : null;
+
+  async function toggle(id: string, enabled: boolean) {
     setBusy(id);
-    setError(null);
+    setProblem(null);
     try {
-      put(await browserApi().setIntegrationCredential(id, value.trim()));
-      close();
-      setNotice(fmt(t.savedOk, { provider: copyOf(id).name }));
-      void test(id); // a fresh key is checked straight away
+      put(await browserApi().setIntegrationEnabled(id, enabled));
+      if (!enabled) {
+        forget(id);
+        setRemoving(null);
+      }
     } catch (cause) {
-      const kind = cause instanceof ApiError ? cause.kind : 'unknown';
-      setError(
-        kind === 'validation' ? t.tooShort : (copy.errors[kind] ?? copy.settings.saveFailed),
-      );
+      failed(cause);
     } finally {
       setBusy(null);
     }
   }
 
-  async function test(id: string) {
-    setTests((all) => ({ ...all, [id]: 'testing' }));
+  /** «Probar conexión»: a pasted key (checked first, stored only if accepted) or the stored one. */
+  async function test(id: string, secret?: string) {
+    setTesting(id);
+    setProblem(null);
     try {
-      const { result } = await browserApi().testProviderKey(id);
-      setTests((all) => ({ ...all, [id]: result }));
-    } catch {
-      setTests((all) => ({ ...all, [id]: 'unreachable' }));
+      const out = await browserApi().testIntegration(id, secret);
+      put(out.integration);
+      if (secret === undefined || out.saved) forget(id);
+      else setAttempts((all) => ({ ...all, [id]: { result: out.result, status: out.status } }));
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.kind === 'validation')
+        setAttempts((all) => ({ ...all, [id]: { result: 'invalid', status: null } }));
+      else failed(cause);
+    } finally {
+      setTesting(null);
+    }
+  }
+
+  /** With the instance network off nothing can be tested: the key is stored as it is (E90c). */
+  async function saveUntested(id: string) {
+    const value = (drafts[id] ?? '').trim();
+    setBusy(id);
+    setProblem(null);
+    try {
+      put(await browserApi().setIntegrationCredential(id, value));
+      forget(id);
+    } catch (cause) {
+      failed(cause);
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -182,139 +216,197 @@ export default function Integrations({
     setProblem(null);
     try {
       put(await browserApi().removeIntegrationCredential(id));
-      setTests(({ [id]: _gone, ...rest }) => rest);
       setRemoving(null);
-      setNotice(fmt(t.removedOk, { provider: copyOf(id).name }));
+      forget(id);
     } catch (cause) {
-      const kind = cause instanceof ApiError ? cause.kind : 'unknown';
-      setProblem(copy.errors[kind] ?? copy.settings.saveFailed);
+      failed(cause);
     } finally {
       setBusy(null);
     }
   }
 
-  async function toggle(id: string, enabled: boolean) {
-    setBusy(id);
-    setNotice(null);
-    setProblem(null);
-    try {
-      put(await browserApi().setIntegrationEnabled(id, enabled));
-      if (!enabled) {
-        close();
-        setRemoving(null);
-      }
-      setNotice(fmt(enabled ? t.switchedOn : t.switchedOff, { provider: copyOf(id).name }));
-    } catch (cause) {
-      const kind = cause instanceof ApiError ? cause.kind : 'unknown';
-      setProblem(copy.errors[kind] ?? copy.settings.saveFailed);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const openEditor = (id: string) => {
-    setRemoving(null);
-    setNotice(null);
-    setProblem(null);
-    setValue('');
-    setError(null);
-    setEditing(id);
-  };
+  /** «probada hoy a las 12:41» / «probada el 1 dic 2026». */
+  const tested = (iso: string) =>
+    testedWhen(iso) === 'today'
+      ? fmt(t.testedToday, { time: formatClock(locale, iso) })
+      : fmt(t.testedOn, { date: dayOf(locale, iso) });
 
   function card(info: IntegrationInfo) {
     const id = info.id;
-    const meta = INTEGRATION_META[id];
+    const site = INTEGRATION_META[id]?.site ?? '';
+    const free = INTEGRATION_META[id]?.free ?? false;
     const mode = cardMode(info, backend);
     const names = copyOf(id);
-    const isEditing = editing === id && (mode === 'needs_key' || mode === 'ready');
+    const draft = drafts[id];
+    const fieldOpen =
+      isOwner && (mode === 'needs_key' || (mode === 'ready' && draft !== undefined));
+    const value = draft ?? '';
+    const attempt = attempts[id];
+    const isTesting = testing === id;
     const isRemoving = removing === id && mode === 'ready';
-    const present = info.configured;
-    const state = tests[id];
-    const view = state ? testView(state, mode === 'instance') : null;
-    const testing = state === 'testing';
     const paused = !info.network_allowed && (mode === 'instance' || mode === 'ready');
+    // The stored credential's health; a pasted key's attempt speaks for the open field instead.
+    const stored: Health = healthOf(info.last_test);
+    const shown: Health | null = fieldOpen ? (attempt ? healthOf(attempt) : null) : stored;
 
-    // Badge: the state of the card, replaced by what a test just found.
-    let badge: { tone: BadgeTone; glyph?: 'pause'; text: string };
-    if (isRemoving) badge = { tone: 'ok', text: isOwner ? t.badge.saved : t.badge.configured };
-    else if (view && !isEditing && mode !== 'off')
-      badge = { tone: view.tone, text: t.badge[view.badge] };
-    else if (mode === 'instance')
+    let badge: { tone: BadgeTone; glyph: BadgeGlyph; text: string };
+    if (isTesting) badge = { tone: 'busy', glyph: 'loader', text: t.badge.probing };
+    else if (mode === 'instance' && !(shown && isFailure(shown)))
       badge = paused
         ? { tone: 'neutral', glyph: 'pause', text: t.badge.paused }
-        : { tone: 'info', text: t.badge.managed };
-    else if (mode === 'not_used') badge = { tone: 'neutral', text: t.badge.notUsed };
-    else if (mode === 'unavailable') badge = { tone: 'neutral', text: t.badge.unavailable };
-    else if (mode === 'off') badge = { tone: 'neutral', text: t.badge.off };
-    else if (isEditing)
-      badge = present
-        ? { tone: 'warn', text: t.badge.changing }
-        : { tone: 'warn', text: t.badge.adding };
-    else if (paused) badge = { tone: 'neutral', glyph: 'pause', text: t.badge.paused };
-    else if (mode === 'ready')
-      badge = { tone: 'ok', text: isOwner ? t.badge.saved : t.badge.configured };
-    else badge = { tone: 'warn', text: t.badge.none };
-
-    const description = mode === 'not_used' && names.notUsed ? names.notUsed : names.use;
-    const border = isRemoving || (isEditing && error) ? 'danger' : isEditing ? 'accent' : 'default';
-    const keptKey = present
-      ? info.last4
-        ? fmt(t.offKeptLast4, { last4: info.last4 })
-        : t.offKept
-      : '';
-
-    // The footer's left text.
-    let footText: ReactNode;
-    if (mode === 'instance') {
-      const base =
-        via === 'litellm'
-          ? t.managedLitellm
-          : fmt(t.managedVertex, {
-              project: backend?.vertex?.project ?? '',
-              location: backend?.vertex?.location ?? '',
-            });
-      footText = `${base} · ${paused ? t.pausedSuffix : t.alwaysOn}`;
-    } else if (mode === 'not_used') footText = t.notUsedLine;
+        : { tone: 'info', glyph: 'server', text: t.badge.managed };
+    else if (mode === 'not_used')
+      badge = { tone: 'neutral', glyph: 'circle-slash', text: t.badge.notUsed };
     else if (mode === 'unavailable')
-      footText = (t.unavailable as Record<string, string>)[id] ?? t.unavailableGeneric;
-    else if (mode === 'off' && !present)
-      footText = isOwner ? fmt(t.offNoKey, { provider: names.name }) : t.offReader;
-    else if (mode === 'off')
-      footText = `${fmt(t.offLine, { provider: names.name })}${keptKey ? ` ${keptKey}` : ''}`;
-    else if (isRemoving) footText = t.removeFoot;
-    else if (mode === 'ready' && paused) footText = t.pausedLine;
-    else if (mode === 'ready' && !isOwner) footText = t.readyLine;
-    else if (mode === 'ready' && info.last4)
-      footText = testing
-        ? fmt(t.testingLine, { last4: info.last4 })
-        : info.updated_at
-          ? fmt(t.savedLine, { last4: info.last4, date: savedOn(locale, info.updated_at) })
-          : fmt(t.savedLineNoDate, { last4: info.last4 });
-    else if (!isOwner) footText = fmt(t.askOwner, { provider: names.name });
-    else footText = names.missing;
-    const mono = mode === 'instance' || (mode === 'ready' && isOwner && !isRemoving && !paused);
+      badge = { tone: 'neutral', glyph: 'hourglass', text: t.badge.unavailable };
+    else if (mode === 'off') badge = { tone: 'neutral', glyph: 'power-off', text: t.badge.off };
+    else if (paused && !fieldOpen)
+      badge = { tone: 'neutral', glyph: 'pause', text: t.badge.paused };
+    else {
+      const h = HEALTH_BADGE[shown ?? 'untested'];
+      badge = { tone: h.tone, glyph: h.glyph, text: t.badge[h.word] };
+    }
 
-    const testButton = (label: string) => (
-      <Button variant="outline" disabled={testing} onClick={() => void test(id)}>
-        {testing ? (
-          <Loader className="animate-spin" aria-hidden="true" />
-        ) : mode === 'instance' ? (
-          state && view?.problem ? (
-            <RefreshCw aria-hidden="true" />
-          ) : (
-            <Activity aria-hidden="true" />
-          )
-        ) : (
-          <FlaskConical aria-hidden="true" />
-        )}
-        {testing ? t.badge.testing : label}
-      </Button>
-    );
+    // Why a test failed, under the header (E96f): the pasted key's attempt, or the stored one's.
+    const failure = shown && isFailure(shown) && !isTesting && mode !== 'off' ? shown : null;
+    const status = (fieldOpen ? attempt?.status : info.last_test?.status) ?? null;
+    let strip: ReactNode = null;
+    if (failure === 'rejected')
+      strip = (
+        <Strip
+          tone="danger"
+          glyph={<KeyRound className="size-[1.125rem]" />}
+          title={
+            status
+              ? fmt(t.rejectedStatus, { provider: names.name, status })
+              : fmt(t.rejectedPlain, { provider: names.name })
+          }
+          body={fmt(t.rejectedBody, { site })}
+        />
+      );
+    else if (failure === 'no_answer')
+      strip = (
+        <Strip
+          tone="warn"
+          glyph={<Hourglass className="size-[1.125rem]" />}
+          title={
+            status
+              ? fmt(t.noAnswerStatus, { provider: names.name, status })
+              : fmt(t.noAnswerPlain, { provider: names.name })
+          }
+          body={fieldOpen ? t.noAnswerNothing : t.noAnswerKept}
+          action={
+            fieldOpen || !isOwner ? undefined : (
+              <Button variant="outline" disabled={paused} onClick={() => void test(id)}>
+                <RotateCw aria-hidden="true" />
+                {t.probeAgain}
+              </Button>
+            )
+          }
+        />
+      );
+    else if (failure === 'network_off')
+      strip = (
+        <Strip
+          tone="neutral"
+          glyph={<WifiOff className="size-[1.125rem]" />}
+          title={t.badge.networkOff}
+          body={t.networkOffCandidate}
+        />
+      );
+    else if (failure)
+      strip = (
+        <Strip
+          tone={failure === 'vertex_quota' ? 'warn' : 'danger'}
+          glyph={<KeyRound className="size-[1.125rem]" />}
+          title={
+            t.badge[
+              failure === 'vertex_quota'
+                ? 'noQuota'
+                : failure === 'vertex_model'
+                  ? 'noModel'
+                  : 'noPermission'
+            ]
+          }
+          body={
+            t[
+              failure === 'vertex_quota'
+                ? 'testVertexQuota'
+                : failure === 'vertex_model'
+                  ? 'testVertexModel'
+                  : 'testVertexPermission'
+            ]
+          }
+        />
+      );
+    if (isRemoving && info.last4)
+      strip = (
+        <Strip
+          tone="danger"
+          glyph={<Trash2 className="size-[1.125rem]" />}
+          title={fmt(t.confirmRemove, { last4: info.last4, effect: '' }).trim()}
+          body={names.effect}
+        />
+      );
+
+    const viaText =
+      via === 'vertex'
+        ? fmt(t.viaVertexWhere, {
+            project: backend?.vertex?.project ?? '',
+            location: backend?.vertex?.location ?? '',
+          })
+        : t.viaLitellm;
+
+    let footText: string;
+    let mono = true;
+    if (mode === 'instance')
+      footText = paused
+        ? `${fmt(t.instanceLine, { via: viaText })} · ${t.pausedSuffix}`
+        : `${fmt(t.instanceLine, { via: viaText })}${info.last_test?.result === 'ok' && info.last_test.at ? ` · ${tested(info.last_test.at)}` : ''}`;
+    else if (mode === 'not_used') {
+      footText = t.notUsedLine;
+      mono = false;
+    } else if (mode === 'unavailable') {
+      footText = (t.unavailable as Record<string, string>)[id] ?? t.unavailableGeneric;
+      mono = false;
+    } else if (mode === 'off')
+      footText = !isOwner
+        ? t.offReader
+        : info.configured && info.last4
+          ? fmt(t.offKeyLine, { last4: info.last4 })
+          : t.offNoKeyLine;
+    else if (isRemoving) {
+      footText = t.removeFoot;
+      mono = false;
+    } else if (paused) {
+      footText = t.pausedLine;
+      mono = false;
+    } else if (!isOwner) {
+      footText = mode === 'ready' ? t.readyLine : fmt(t.askOwner, { provider: names.name });
+      mono = false;
+    } else if (isTesting && info.last4) footText = fmt(t.testingLine, { last4: info.last4 });
+    else if (info.last4 && info.last_test?.at)
+      footText = fmt(t.readyTested, { last4: info.last4, tested: tested(info.last_test.at) });
+    else if (info.last4)
+      footText = info.updated_at
+        ? fmt(t.readyUntested, { last4: info.last4, date: dayOf(locale, info.updated_at) })
+        : fmt(t.savedLineNoDate, { last4: info.last4 });
+    else footText = names.missing;
 
     let actions: ReactNode = null;
-    if (isOwner && !isEditing) {
-      if (mode === 'instance') actions = testButton(view?.problem ? t.probeAgain : t.probe);
-      else if (mode === 'ready' && isRemoving)
+    if (isOwner && !fieldOpen) {
+      if (mode === 'instance')
+        actions = (
+          <Button variant="outline" disabled={isTesting || paused} onClick={() => void test(id)}>
+            {isTesting ? (
+              <Loader className="animate-spin" aria-hidden="true" />
+            ) : (
+              <PlugZap aria-hidden="true" />
+            )}
+            {isTesting ? t.probing : t.probe}
+          </Button>
+        );
+      else if (isRemoving)
         actions = (
           <>
             <Button variant="ghost" onClick={() => setRemoving(null)}>
@@ -329,17 +421,29 @@ export default function Integrations({
       else if (mode === 'ready')
         actions = (
           <>
-            {testButton(t.test)}
-            <Button variant="outline" onClick={() => openEditor(id)}>
+            <Button variant="outline" disabled={isTesting || paused} onClick={() => void test(id)}>
+              {isTesting ? (
+                <Loader className="animate-spin" aria-hidden="true" />
+              ) : (
+                <PlugZap aria-hidden="true" />
+              )}
+              {isTesting ? t.probing : t.probe}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setRemoving(null);
+                setDrafts((all) => ({ ...all, [id]: '' }));
+              }}
+            >
               <Pencil aria-hidden="true" />
-              {t.change}
+              {t.changeKey}
             </Button>
             <Button
               variant="ghost"
               className="text-destructive hover:text-destructive"
               onClick={() => {
-                close();
-                setNotice(null);
+                forget(id);
                 setRemoving(id);
               }}
             >
@@ -348,27 +452,115 @@ export default function Integrations({
             </Button>
           </>
         );
-      else if (mode === 'needs_key')
-        actions = (
-          <Button variant={primaryId === id ? 'default' : 'outline'} onClick={() => openEditor(id)}>
-            <Plus aria-hidden="true" />
-            {t.add}
-          </Button>
-        );
     }
 
-    const strip =
-      isRemoving && info.last4 ? (
-        <Strip tone="danger" role="alert">
-          {fmt(t.confirmRemove, { last4: info.last4, effect: names.effect })}
-        </Strip>
-      ) : view?.message && !isEditing && mode !== 'off' ? (
-        <Strip tone={view.tone === 'busy' ? 'info' : view.tone}>{t[view.message]}</Strip>
-      ) : null;
+    const tooShort = keyProblem(value) !== null;
+    const rejected = attempt?.result === 'invalid';
+    // Nothing can be tested with the instance network off: the key is stored as it is (E90c).
+    const networkOff = !info.network_allowed || attempt?.result === 'network_off';
+    const hint = isTesting ? t.fieldTesting : rejected ? t.fieldKept : fmt(t.fieldHint, { site });
+    const field = fieldOpen ? (
+      <form
+        className="flex flex-col gap-3.5 px-5 pt-1 pb-5 @lg:pl-20"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!tooShort && !isTesting) void test(id, value.trim());
+        }}
+      >
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`key-${id}`} className="text-[0.8125rem] font-medium">
+            {t.fieldTitle}
+          </label>
+          <div
+            className={cn(
+              'bg-bg flex h-11 min-w-0 items-center gap-2 rounded-md border pr-1 pl-3',
+              rejected ? 'border-destructive border-2' : 'border-control-border',
+              isTesting && 'opacity-60',
+            )}
+          >
+            <KeyRound className="text-fg-muted size-4 shrink-0" aria-hidden="true" />
+            <input
+              id={`key-${id}`}
+              type={visible ? 'text' : 'password'}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={isTesting}
+              aria-invalid={rejected ? true : undefined}
+              aria-describedby={`key-help-${id}`}
+              placeholder={fmt(t.placeholder, { provider: names.name })}
+              value={value}
+              onChange={(event) => {
+                const next = event.target.value;
+                setDrafts((all) => ({ ...all, [id]: next }));
+                setAttempts(({ [id]: _a, ...rest }) => rest);
+              }}
+              className="data-mono placeholder:text-fg-muted placeholder:font-sans min-w-0 flex-1 bg-transparent text-sm outline-none"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-9"
+              aria-label={visible ? t.hide : t.show}
+              aria-pressed={visible}
+              onClick={() => setVisible((v) => !v)}
+            >
+              {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            </Button>
+          </div>
+          <p
+            id={`key-help-${id}`}
+            className={cn('text-xs leading-snug', rejected ? 'text-destructive' : 'text-fg-muted')}
+          >
+            {hint}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 @max-lg:flex-col @max-lg:items-stretch">
+          {networkOff ? (
+            <Button
+              type="button"
+              variant={primaryId === id ? 'default' : 'outline'}
+              disabled={busy === id || tooShort}
+              onClick={() => void saveUntested(id)}
+            >
+              <Lock aria-hidden="true" />
+              {t.saveUntested}
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              variant={primaryId === id ? 'default' : 'outline'}
+              disabled={tooShort || isTesting}
+            >
+              {isTesting ? (
+                <Loader className="animate-spin" aria-hidden="true" />
+              ) : attempt ? (
+                <RotateCw aria-hidden="true" />
+              ) : (
+                <PlugZap aria-hidden="true" />
+              )}
+              {isTesting ? t.probing : attempt ? t.probeAgain : t.probe}
+            </Button>
+          )}
+          {isTesting ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => (mode === 'needs_key' ? void toggle(id, false) : forget(id))}
+            >
+              <X aria-hidden="true" />
+              {copy.common.cancel}
+            </Button>
+          )}
+        </div>
+      </form>
+    ) : null;
 
-    const showSwitch = isOwner && (switchable(mode) || mode === 'unavailable');
+    const showSwitch = isOwner;
+    const switchLocked = mode === 'instance' || mode === 'not_used' || mode === 'unavailable';
     const capabilityNames = t.capabilities as Record<string, string>;
     const dim = mode === 'off' || mode === 'unavailable' || mode === 'not_used';
+    const description = mode === 'not_used' && names.notUsed ? names.notUsed : names.use;
 
     return (
       <li key={id} className="@container min-w-0">
@@ -376,16 +568,14 @@ export default function Integrations({
           aria-labelledby={`prov-${id}`}
           className={cn(
             'bg-surface overflow-hidden rounded-[var(--radius)] border',
-            { danger: 'border-destructive', accent: 'border-accent', default: 'border-border' }[
-              border
-            ],
+            fieldOpen || isRemoving ? 'border-control-border' : 'border-border',
           )}
         >
-          <div className="flex flex-wrap items-start gap-x-3.5 gap-y-3 p-5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-5">
             <span
               aria-hidden="true"
               className={cn(
-                'bg-surface-2 font-display flex size-11 shrink-0 items-center justify-center rounded-lg text-lg font-medium',
+                'bg-surface-2 border-border font-display flex size-11 shrink-0 items-center justify-center rounded-md border text-lg font-semibold',
                 dim && 'text-fg-muted',
               )}
             >
@@ -393,12 +583,12 @@ export default function Integrations({
             </span>
             <div className="min-w-0 flex-1 basis-40">
               <h4 className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                <span id={`prov-${id}`} className="font-display text-base font-medium">
+                <span id={`prov-${id}`} className="font-display text-base font-semibold">
                   {names.name}
                 </span>
                 <span className="data-mono text-fg-muted text-xs">
-                  {meta?.site}
-                  {meta?.free ? ` · ${t.free}` : ''}
+                  {mode === 'instance' ? viaText.split(' · ')[0] : site}
+                  {free && mode !== 'instance' ? ` · ${t.free}` : ''}
                 </span>
               </h4>
               <p className="text-fg-muted mt-1 text-sm">{description}</p>
@@ -407,7 +597,7 @@ export default function Integrations({
                   {info.capabilities.map((capability) => (
                     <li
                       key={capability}
-                      className="data-mono border-border text-fg-muted rounded-sm border px-1.5 py-0.5 text-[0.6875rem] uppercase tracking-wide"
+                      className="data-mono border-border text-fg-muted rounded-sm border px-2 py-0.5 text-[0.625rem] uppercase tracking-wider"
                     >
                       {capabilityNames[capability] ?? capability}
                     </li>
@@ -415,16 +605,23 @@ export default function Integrations({
                 </ul>
               ) : null}
             </div>
-            <div className="flex items-center gap-3 @max-lg:order-last">
+            <div className="flex items-center gap-3 @max-lg:order-last @max-lg:w-full">
               <StatusBadge tone={badge.tone} glyph={badge.glyph}>
                 {badge.text}
               </StatusBadge>
               {showSwitch ? (
                 <Switch
-                  checked={info.enabled}
-                  disabled={mode === 'unavailable' || busy === id}
+                  className="@max-lg:ml-auto"
+                  checked={
+                    mode === 'instance'
+                      ? true
+                      : mode === 'not_used' || mode === 'unavailable'
+                        ? false
+                        : info.enabled
+                  }
+                  disabled={switchLocked || busy === id || isTesting}
                   aria-label={fmt(t.switchLabel, { provider: names.name })}
-                  aria-describedby={isEditing ? undefined : `foot-${id}`}
+                  aria-describedby={fieldOpen ? `key-help-${id}` : `foot-${id}`}
                   onCheckedChange={(next) => void toggle(id, next)}
                 />
               ) : null}
@@ -432,73 +629,10 @@ export default function Integrations({
           </div>
 
           {strip}
+          {field}
 
-          {isEditing ? (
-            <form
-              className="border-border border-t"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void save(id);
-              }}
-            >
-              <div className="flex flex-col gap-3 p-5 pb-4 @lg:flex-row">
-                <div
-                  className={cn(
-                    'bg-bg flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md border-[1.5px] pr-1 pl-3',
-                    error ? 'border-destructive' : 'border-accent',
-                  )}
-                >
-                  <KeyRound className="text-fg-muted size-4 shrink-0" aria-hidden="true" />
-                  <input
-                    // biome-ignore lint/a11y/noAutofocus: the field opens on an explicit click
-                    autoFocus
-                    type={visible ? 'text' : 'password'}
-                    autoComplete="off"
-                    spellCheck={false}
-                    aria-label={fmt(t.fieldLabel, { provider: names.name })}
-                    aria-invalid={error ? true : undefined}
-                    aria-describedby={`key-help-${id}`}
-                    placeholder={fmt(t.placeholder, { provider: names.name })}
-                    value={value}
-                    onChange={(event) => {
-                      setValue(event.target.value);
-                      setError(null);
-                    }}
-                    className="data-mono placeholder:text-fg-muted min-w-0 flex-1 bg-transparent text-sm outline-none"
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-9"
-                    aria-label={visible ? t.hide : t.show}
-                    aria-pressed={visible}
-                    onClick={() => setVisible((v) => !v)}
-                  >
-                    {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                  </Button>
-                </div>
-                <Button type="submit" disabled={busy === id || value.trim() === ''}>
-                  <Check aria-hidden="true" />
-                  {t.saveKey}
-                </Button>
-              </div>
-              {error ? <Strip tone="danger">{error}</Strip> : null}
-              <div className="border-border flex items-center justify-between gap-3 border-t px-5 py-3.5">
-                <p
-                  id={`key-help-${id}`}
-                  className="text-fg-muted flex items-start gap-1.5 text-[0.8125rem]"
-                >
-                  <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                  {error ? t.errorFoot : t.help}
-                </p>
-                <Button type="button" variant="ghost" onClick={close}>
-                  {copy.common.cancel}
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <div className="border-border flex flex-col gap-3 border-t px-5 py-3.5 @lg:flex-row @lg:items-center @lg:justify-between">
+          {fieldOpen ? null : (
+            <div className="border-border flex flex-col gap-3 border-t px-5 py-3 @lg:flex-row @lg:items-center @lg:justify-between">
               <p
                 id={`foot-${id}`}
                 className={cn(
@@ -540,6 +674,9 @@ export default function Integrations({
           </div>
         </div>
       )}
+      {isOwner && noneSwitchedOn(list, backend) ? (
+        <p className="data-mono text-fg-muted text-xs leading-snug">{t.noneOn}</p>
+      ) : null}
 
       {groups.map((group) => (
         <section
@@ -547,31 +684,19 @@ export default function Integrations({
           aria-labelledby={`group-${group.id}`}
           className="flex flex-col gap-3"
         >
-          <div>
-            <h3
-              id={`group-${group.id}`}
-              className="data-mono text-fg-muted text-xs uppercase tracking-wide"
-            >
-              {t.groups[group.id]}
-            </h3>
-            <p className="text-fg-muted mt-1 text-[0.8125rem]">
-              {groupIsInstance(group, backend) ? t.groupInstanceHint : t.groupKeyedHint}
-            </p>
-          </div>
+          <h3
+            id={`group-${group.id}`}
+            className="data-mono text-fg-muted pt-1 text-[0.6875rem] uppercase tracking-[0.15em]"
+          >
+            {t.groups[group.id]}
+          </h3>
           <ul className="flex flex-col gap-3">{group.items.map(card)}</ul>
         </section>
       ))}
 
       {problem ? (
-        <p role="alert" className="text-destructive flex items-center gap-2 text-sm">
-          <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+        <p role="alert" className="text-destructive text-sm">
           {problem}
-        </p>
-      ) : null}
-      {notice ? (
-        <p role="status" className="text-ok flex items-center gap-2 text-sm">
-          <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
-          {notice}
         </p>
       ) : null}
     </div>

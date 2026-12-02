@@ -528,6 +528,26 @@ export interface IntegrationInfo {
   /** Owner only. */
   last4: string | null;
   updated_at: string | null;
+  /** The last connection test of the stored credential (or of the instance's identity); null
+   *  when it was never tested since the key was stored. */
+  last_test: IntegrationTest | null;
+}
+
+/** Result codes of «Probar conexión» (`POST /v1/integrations/{id}/test`). */
+export type IntegrationTestResult =
+  | 'ok'
+  | 'invalid'
+  | 'unreachable'
+  | 'network_off'
+  | 'vertex_permission'
+  | 'vertex_quota'
+  | 'vertex_model_unavailable';
+
+export interface IntegrationTest {
+  result: IntegrationTestResult;
+  /** The provider's HTTP status, when there was an answer. */
+  status: number | null;
+  at: string | null;
 }
 
 export interface McpTokenInfo {

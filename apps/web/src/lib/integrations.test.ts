@@ -5,10 +5,15 @@ import {
   cardMode,
   groupIntegrations,
   groupIsInstance,
+  HEALTH_BADGE,
+  healthOf,
+  isFailure,
   missingKeyIds,
+  noneSwitchedOn,
   primaryAddId,
   replaceIntegration,
   switchable,
+  testedWhen,
 } from './integrations.ts';
 import type { AiBackend, IntegrationInfo } from './types.ts';
 
@@ -31,6 +36,7 @@ function info(
     config: {},
     last4: null,
     updated_at: null,
+    last_test: null,
     ...over,
   } as IntegrationInfo;
 }
@@ -121,4 +127,35 @@ test('an answer from the API replaces its card and keeps the others', () => {
   assert.equal(list.length, registry.length);
   assert.equal(list.find((i) => i.id === 'pexels')?.last4, '91aa');
   assert.equal(list.find((i) => i.id === 'unsplash')?.last4, '0c3f');
+});
+
+test('a stored key never tested is «sin probar»; each result has its own badge and glyph', () => {
+  assert.equal(healthOf(null), 'untested');
+  assert.equal(healthOf({ result: 'ok' }), 'connected');
+  assert.equal(healthOf({ result: 'invalid' }), 'rejected');
+  assert.equal(healthOf({ result: 'unreachable' }), 'no_answer');
+  assert.equal(healthOf({ result: 'vertex_model_unavailable' }), 'vertex_model');
+  assert.deepEqual(HEALTH_BADGE.rejected, { tone: 'danger', glyph: 'circle-x', word: 'error' });
+  assert.equal(HEALTH_BADGE.no_answer.tone, 'warn');
+  const glyphs = new Set(Object.values(HEALTH_BADGE).map((b) => b.glyph));
+  assert.ok(glyphs.size >= 5); // state is never colour alone
+});
+
+test('only a failed test opens the strip that says why', () => {
+  assert.ok(!isFailure('untested') && !isFailure('connected'));
+  assert.ok(isFailure('rejected') && isFailure('no_answer') && isFailure('vertex_quota'));
+});
+
+test('«probada hoy» on the same calendar day, the date otherwise', () => {
+  const now = new Date(2026, 11, 2, 18, 0);
+  assert.equal(testedWhen(new Date(2026, 11, 2, 12, 41).toISOString(), now), 'today');
+  assert.equal(testedWhen(new Date(2026, 11, 1, 23, 59).toISOString(), now), 'day');
+});
+
+test('the empty state shows while none of the workspace’s own is on', () => {
+  const off = registry.map((i) =>
+    i.origin === 'instance' ? i : { ...i, enabled: false, configured: false },
+  );
+  assert.ok(noneSwitchedOn(off, backend));
+  assert.ok(!noneSwitchedOn(registry, backend));
 });
