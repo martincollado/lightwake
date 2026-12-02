@@ -35,7 +35,7 @@ from lightwake_domain.services import workspaces as workspaces_svc
 from lightwake_domain.services.captures import sniff_image
 from lightwake_domain.services.common import get_project, shot_code
 from lightwake_domain.services.notes import PHOTO_MIMES
-from lightwake_domain.sketch import validate_sketch_content
+from lightwake_domain.sketch import keep_stroke_tools, validate_sketch_content
 
 MAX_PHOTO_BYTES = 25 * 1024 * 1024  # as the capture path
 #: what the app may fetch through its image route: the photos of its notes and the shots' frames
@@ -286,6 +286,8 @@ async def save_sketch(
     found = await _project_sketches(session, project, node_id)
     if not found:
         raise NotFoundError("sketch not found", id=str(node_id))
+    # An app built before strokes carried a tool drops it on load: put back what it did not change.
+    content = keep_stroke_tools(found[0][0].content, content)
     node = await canvas_svc.set_sketch(session, actor, node_id, content)
     await session.refresh(node)
     return _sketch_out(node, found[0][1], content=True)

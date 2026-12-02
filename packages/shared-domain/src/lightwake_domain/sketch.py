@@ -44,6 +44,12 @@ PaperName = Literal["paper", "ivory", "blue", "grey"]
 # palette), notebook (deeper inks on lighter paper) and slate (dark paper, light inks). Absent means
 # "follow the theme" (notebook in light, slate in dark) and is not stored.
 SketchStyle = Literal["classic", "notebook", "slate"]
+# What drew a stroke (DESIGN.md, "Herramientas del boceto"). Absent is the pen, as every stroke drawn
+# before this field existed: pencil (thin, a little transparent), marker (even width), highlighter
+# (wide, translucent, under the rest) and shape (a line, arrow, box or ellipse: an even polyline, the
+# only kind that may close on itself). The points are the same x, y, pressure triples for all of them,
+# so a reader that does not know the field still draws the stroke, just as a pen.
+StrokeTool = Literal["pencil", "marker", "highlighter", "shape"]
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -54,6 +60,7 @@ class Stroke(BaseModel):
     c: InkColor = "fg"
     w: int = Field(default=4, ge=1, le=MAX_PEN_WIDTH)  # pen width in space units
     p: list[int] = Field(min_length=3, max_length=3 * MAX_POINTS_PER_STROKE)
+    t: StrokeTool | None = None  # the pen when absent (never stored)
 
     @field_validator("p")
     @classmethod
@@ -125,6 +132,7 @@ def validate_sketch_content(content: Any) -> dict[str, Any]:
             f"a sketch holds at most {MAX_TOTAL_POINTS} points (got {total})", kind="sketch"
         )
     out = model.model_dump(mode="json")
+    out["strokes"] = [_stroke_out(s) for s in model.strokes]
     # The defaults are not stored: a sketch without texts and on the default paper is stored exactly
     # as it was before those fields existed.
     if out["paper"] == "paper":
@@ -171,6 +179,38 @@ def parse_sketch_change(change: Any) -> SketchChange:
         ) from exc
 
 
+def _stroke_out(stroke: Stroke) -> dict[str, Any]:
+    """A stroke as stored: the pen (no `t`) is stored as it always was, so an item is known by the
+    same value whether or not its writer knew of `t`."""
+    out = stroke.model_dump(mode="json")
+    if out["t"] is None:
+        del out["t"]
+    return out
+
+
+def keep_stroke_tools(stored: Any, content: Any) -> Any:
+    """`content` (a whole drawing about to replace `stored`) with the tool put back on every stroke
+    that comes without one but is stored with one, same colour, width and points. An app that does
+    not know `t` drops it on load and saves the drawing whole; this keeps a marker a marker."""
+    if not isinstance(stored, dict) or not isinstance(content, dict):
+        return content
+    tools: dict[tuple[Any, ...], Any] = {}
+    for s in stored.get("strokes") or []:
+        if isinstance(s, dict) and s.get("t") is not None and isinstance(s.get("p"), list):
+            tools[(s.get("c", "fg"), s.get("w", 4), tuple(s["p"]))] = s["t"]
+    incoming = content.get("strokes")
+    if not tools or not isinstance(incoming, list):
+        return content
+    strokes = []
+    for s in incoming:
+        if isinstance(s, dict) and "t" not in s and isinstance(s.get("p"), list):
+            t = tools.get((s.get("c", "fg"), s.get("w", 4), tuple(s["p"])))
+            if t is not None:
+                s = {**s, "t": t}
+        strokes.append(s)
+    return {**content, "strokes": strokes}
+
+
 def _key(item: dict[str, Any]) -> tuple[Any, ...]:
     return tuple((k, tuple(v) if isinstance(v, list) else v) for k, v in sorted(item.items()))
 
@@ -198,8 +238,11 @@ def merge_sketch(stored: Any, change: SketchChange) -> dict[str, Any]:
         base = None
     current = SketchContent.model_validate(base or {"v": SKETCH_VERSION}).model_dump(mode="json")
     dump = lambda items: [i.model_dump(mode="json") for i in items]  # noqa: E731
+    strokes = lambda items: [_stroke_out(i) for i in items]  # noqa: E731
     current["strokes"] = _merge_items(
-        current["strokes"], dump(change.add_strokes), dump(change.remove_strokes)
+        strokes(SketchContent.model_validate(current).strokes),
+        strokes(change.add_strokes),
+        strokes(change.remove_strokes),
     )
     current["texts"] = _merge_items(
         current["texts"], dump(change.add_texts), dump(change.remove_texts)

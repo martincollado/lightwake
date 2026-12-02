@@ -17,6 +17,7 @@ from lightwake_domain.sketch import (
     MAX_POINTS_PER_STROKE,
     MAX_STROKES,
     MAX_TOTAL_POINTS,
+    keep_stroke_tools,
     merge_sketch,
     parse_sketch_change,
     validate_sketch_content,
@@ -147,6 +148,32 @@ def test_the_style_is_stored_only_when_chosen_and_merges_last_wins():
     assert (
         merge_sketch(out, parse_sketch_change({"add_strokes": [_line(9)]}))["style"] == "notebook"
     )
+
+
+def test_a_stroke_tool_is_stored_only_when_not_the_pen_and_counts_in_the_merge():
+    pen, marker = _line(1), {**_line(2), "t": "marker"}
+    out = validate_sketch_content(_sketch([pen, marker, {**_line(3), "t": None}]))
+    assert out["strokes"] == [pen, marker, _line(3)]  # the pen has no `t`, not even null
+    with pytest.raises(ValidationError):
+        validate_sketch_content(_sketch([{**_line(4), "t": "spray"}]))
+    # an eraser that saw the marker takes it; one that saw a pen with the same points does not
+    kept = merge_sketch(out, parse_sketch_change({"remove_strokes": [_line(2)]}))
+    assert marker in kept["strokes"]
+    gone = merge_sketch(out, parse_sketch_change({"remove_strokes": [marker, pen]}))
+    assert gone["strokes"] == [_line(3)]
+    again = merge_sketch(gone, parse_sketch_change({"add_strokes": [marker, marker]}))
+    assert again["strokes"] == [_line(3), marker] and "t" not in again["strokes"][0]
+
+
+def test_a_whole_save_from_an_app_that_drops_the_tool_keeps_it():
+    stored = validate_sketch_content(_sketch([{**_line(1), "t": "highlighter"}, _line(2)]))
+    old_app = _sketch([_line(1), _line(2), _line(5)])  # loaded without `t`, drew one more
+    out = validate_sketch_content(keep_stroke_tools(stored, old_app))
+    assert out["strokes"] == [{**_line(1), "t": "highlighter"}, _line(2), _line(5)]
+    # a stroke the new save gives a tool of its own keeps that one
+    mine = _sketch([{**_line(1), "t": "pencil"}])
+    assert keep_stroke_tools(stored, mine)["strokes"][0]["t"] == "pencil"
+    assert keep_stroke_tools(None, old_app) is old_app
 
 
 def test_the_merged_drawing_keeps_the_limits_and_odd_rows_count_as_empty():
