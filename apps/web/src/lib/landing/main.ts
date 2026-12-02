@@ -6,11 +6,11 @@ import { isFarJump, linkIsCurrent, pad2, progressAt } from './chapters.ts';
 import { isJoinOutcome, type JoinOutcome } from './waitlist.ts';
 import type { SceneCopy, World } from './world.ts';
 
-const root = document.getElementById('landing');
-if (root) boot(root);
-
 /** How long the scene may take to come up before the page goes back to its stills. */
 const START_TIMEOUT_MS = 8000;
+
+const root = document.getElementById('landing');
+if (root) boot(root);
 
 function boot(root: HTMLElement): void {
   root.dataset.booted = '';
