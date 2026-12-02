@@ -30,8 +30,14 @@ export function shotLength(start: number | null | undefined, end: number | null 
   return Math.round((end - start) * 10) / 10;
 }
 
-/** A date such as `mié 25 nov` / `Wed Nov 25`. A bare `YYYY-MM-DD` is read as a calendar day. */
-export function formatDate(locale: FormatLocale, value: string | Date | null | undefined): string {
+/** A date such as `mié 25 nov` / `Wed Nov 25`. A bare `YYYY-MM-DD` is read as a calendar day. An
+ *  instant is read in `timeZone` when given (pair it with `formatClock` in the same zone, or the day
+ *  and the hour can disagree around midnight), else in the runtime's zone. */
+export function formatDate(
+  locale: FormatLocale,
+  value: string | Date | null | undefined,
+  timeZone?: string | null,
+): string {
   if (!value) return DASH;
   const isBareDay = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
   const date = isBareDay ? new Date(`${value}T00:00:00Z`) : new Date(value);
@@ -40,7 +46,7 @@ export function formatDate(locale: FormatLocale, value: string | Date | null | u
     weekday: 'short',
     day: 'numeric',
     month: 'short',
-    ...(isBareDay ? { timeZone: 'UTC' } : {}),
+    ...(isBareDay ? { timeZone: 'UTC' } : timeZone ? { timeZone } : {}),
   })
     .format(date)
     .replace(/\./g, '');

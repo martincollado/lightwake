@@ -230,7 +230,7 @@ const requirementsNote = sectionNote('requirements');
           {b.sources.length > 0 && <p class="data-mono">Aerset · {b.sources.join(' · ')}</p>}
           {checked && (
             <p class="data-mono">
-              {fmt(d.checkedAt, { date: formatDate(locale, checked), time: formatClock(locale, checked, timeZone) })}
+              {fmt(d.checkedAt, { date: formatDate(locale, checked, timeZone), time: formatClock(locale, checked, timeZone) })}
             </p>
           )}
           {data.stale && <p class="text-warn">{d.stale}</p>}

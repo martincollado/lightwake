@@ -35,6 +35,15 @@ test('formatMoney follows the locale', () => {
   assert.equal(formatMoney('en', 0.21), '$0.21');
 });
 
+test('formatDate reads an instant in the place zone, so it agrees with formatClock', () => {
+  // 23:31 UTC on 2 Dec is 00:31 on Thu 3 Dec in Madrid: the day must follow the hour.
+  const at = '2026-12-02T23:31:00Z';
+  assert.match(formatDate('es', at, 'Europe/Madrid'), /3/);
+  assert.match(formatDate('es', at, 'Europe/Madrid'), /jue/i);
+  assert.match(formatDate('es', at, 'UTC'), /2/);
+  assert.match(formatDate('es', '2026-11-25', 'Pacific/Kiritimati'), /25/); // a bare day ignores the zone
+});
+
 test('formatDate reads a bare day as a calendar day, per locale', () => {
   assert.match(formatDate('es', '2026-11-25'), /25/);
   assert.match(formatDate('es', '2026-11-25'), /nov/i);
