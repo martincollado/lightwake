@@ -131,6 +131,22 @@ describe("the area eraser", () => {
     }
   });
 
+  it("cuts a sparse two-point line and keeps its pieces' ends at the circle", () => {
+    const content = withStrokes([{ c: "fg", w: 4, p: [100, 100, 50, 900, 100, 50] }]);
+    const next = eraseAreaAt(content, 500, 100, 10);
+    expect(next?.strokes.map((s) => s.p)).toEqual([
+      [100, 100, 50, 488, 100, 50],
+      [512, 100, 50, 900, 100, 50],
+    ]);
+  });
+
+  it("never makes a piece longer than a stroke may be", () => {
+    const p: number[] = [];
+    for (let i = 0; i < 1500; i++) p.push(i % 2 === 0 ? 100 : 900, 100 + i * 2, 50);
+    const next = eraseAreaAt(withStrokes([{ c: "fg", w: 4, p }]), 500, 3000, 10);
+    for (const s of next?.strokes ?? []) expect(s.p.length / 3).toBeLessThanOrEqual(1500);
+  });
+
   it("leaves what it does not touch as the same object", () => {
     const content = withStrokes([line(100)]);
     expect(eraseAreaAt(content, 200, 400)).toBe(content);

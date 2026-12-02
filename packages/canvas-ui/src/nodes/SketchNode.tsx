@@ -844,11 +844,9 @@ interface Live {
   t?: StrokeTool;
   pts: number[];
   erased: boolean;
-  /** Where a shape or a move started. */
+  /** Where a shape started; for a move, the last point it moved to. */
   x0: number;
   y0: number;
-  /** A move: the drawing when it started (every step moves from there). */
-  from?: SketchContent;
 }
 
 /** The field a text is typed in, over the drawing, with the A-/A+ size chip above it (Pen E99a). */
@@ -1225,6 +1223,8 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
       return;
     }
     if (next === before) return;
+    // erasing renumbers the strokes: a selection would point at the wrong ones
+    setSelection(emptySelection());
     apply(next, l.erased ? { extend: true } : { undoable: true });
     l.erased = true;
     setFull(false);
@@ -1320,7 +1320,6 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
       erased: false,
       x0: at.x,
       y0: at.y,
-      from: mode === "move" ? contentRef.current : undefined,
     };
     live.current = l;
     predicted.current = [];
@@ -1347,9 +1346,14 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
       if (l.mode === "shape") {
         l.pts = shapePoints(settingsRef.current.shape, l.x0, l.y0, at.x, at.y, l.w);
         schedulePaint();
-      } else if (l.from) {
-        const next = moveSelection(l.from, selectionRef.current, at.x - l.x0, at.y - l.y0);
-        if (next !== contentRef.current) {
+      } else {
+        // by steps from the drawing as it is now: a save arriving mid-drag (its strokes rebased in,
+        // the selection dropped) is never written over by an older copy
+        const before = contentRef.current;
+        const next = moveSelection(before, selectionRef.current, at.x - l.x0, at.y - l.y0);
+        l.x0 = at.x;
+        l.y0 = at.y;
+        if (next !== before) {
           apply(next, l.erased ? { extend: true } : { undoable: true });
           l.erased = true;
         }

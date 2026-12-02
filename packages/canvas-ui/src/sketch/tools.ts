@@ -7,6 +7,7 @@ import {
   ERASER_RADIUS,
   hits,
   type InkColor,
+  MAX_POINTS_PER_STROKE,
   MAX_STROKES,
   MAX_TOTAL_POINTS,
   pointCount,
@@ -120,22 +121,53 @@ export function shapePoints(
   return densify(ring, 6);
 }
 
-/** A stroke with points every few units along every segment, so a cut can fall anywhere. */
-function denser(p: readonly number[], step = 4): number[] {
-  const out: number[] = [p[0] as number, p[1] as number, p[2] as number];
+/**
+ * The pieces of a stroke left outside the circle (cx, cy, reach): the stroke's own points, plus the
+ * points where a segment crosses the circle, so a cut falls exactly at its edge. Null when the
+ * circle takes nothing (a graze between two points that leaves every segment whole).
+ */
+function cutStroke(p: readonly number[], cx: number, cy: number, reach: number): number[][] | null {
+  const inside = (i: number) =>
+    Math.hypot((p[i] as number) - cx, (p[i + 1] as number) - cy) <= reach;
+  const runs: number[][] = [];
+  let run: number[] = [];
+  let cut = false;
+  if (!inside(0)) run.push(p[0] as number, p[1] as number, p[2] as number);
+  else cut = true;
   for (let i = 3; i < p.length; i += 3) {
-    const [px, py, pp] = [p[i - 3] as number, p[i - 2] as number, p[i - 1] as number];
-    const [x, y, pr] = [p[i] as number, p[i + 1] as number, p[i + 2] as number];
-    const n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / step));
-    for (let k = 1; k <= n; k++) {
-      out.push(
-        Math.round(px + ((x - px) * k) / n),
-        Math.round(py + ((y - py) * k) / n),
-        Math.round(pp + ((pr - pp) * k) / n),
-      );
+    const [ax, ay, ap] = [p[i - 3] as number, p[i - 2] as number, p[i - 1] as number];
+    const [bx, by, bp] = [p[i] as number, p[i + 1] as number, p[i + 2] as number];
+    // where the segment crosses the circle: |A + t (B - A) - C| = reach, 0 < t < 1
+    const dx = bx - ax;
+    const dy = by - ay;
+    const fx = ax - cx;
+    const fy = ay - cy;
+    const a = dx * dx + dy * dy;
+    const b = 2 * (fx * dx + fy * dy);
+    const c = fx * fx + fy * fy - reach * reach;
+    const disc = b * b - 4 * a * c;
+    const ts: number[] = [];
+    if (a > 0 && disc > 0) {
+      const sq = Math.sqrt(disc);
+      for (const t of [(-b - sq) / (2 * a), (-b + sq) / (2 * a)]) if (t > 0 && t < 1) ts.push(t);
     }
+    let isIn = inside(i - 3);
+    for (const t of ts) {
+      const q = [Math.round(ax + dx * t), Math.round(ay + dy * t), Math.round(ap + (bp - ap) * t)];
+      if (isIn) run = [...q];
+      else {
+        run.push(...q);
+        runs.push(run);
+        run = [];
+      }
+      isIn = !isIn;
+      cut = true;
+    }
+    if (!inside(i)) run.push(bx, by, bp);
+    else cut = true;
   }
-  return out;
+  if (run.length > 0) runs.push(run);
+  return cut ? runs : null;
 }
 
 /**
@@ -157,24 +189,31 @@ export function eraseAreaAt(
       strokes.push(s);
       continue;
     }
-    changed = true;
-    const reach = radius + s.w / 2;
-    const p = denser(s.p);
-    const runs: number[][] = [[]];
-    for (let i = 0; i < p.length; i += 3) {
-      if (Math.hypot((p[i] as number) - x, (p[i + 1] as number) - y) <= reach) {
-        if ((runs.at(-1) as number[]).length > 0) runs.push([]);
-      } else (runs.at(-1) as number[]).push(p[i] as number, p[i + 1] as number, p[i + 2] as number);
+    const runs = cutStroke(s.p, x, y, radius + s.w / 2);
+    if (!runs) {
+      strokes.push(s);
+      continue;
     }
+    changed = true;
     // A closed stroke (a rectangle, an ellipse) cut once is one open piece, not two that touch.
+    const p = s.p;
     const closed = p.length > 6 && p[0] === p.at(-3) && p[1] === p.at(-2);
-    const first = runs[0] as number[];
-    const last = runs.at(-1) as number[];
-    if (closed && runs.length > 1 && first.length > 0 && last.length > 0) {
+    const first = runs[0];
+    const last = runs.at(-1);
+    const starts = first?.slice(0, 2).join() === p.slice(0, 2).join();
+    const ends = last?.slice(-3, -1).join() === p.slice(-3, -1).join();
+    if (closed && runs.length > 1 && first && last && starts && ends) {
       runs[0] = [...last, ...first.slice(3)];
       runs.pop();
     }
-    for (const run of runs) if (run.length >= 6) strokes.push({ ...s, p: run });
+    for (const run of runs) {
+      // a piece never passes the per-stroke cap (the two edge points can add to a full stroke)
+      for (let k = 0; k < run.length; k += (MAX_POINTS_PER_STROKE - 1) * 3) {
+        const piece = run.slice(k, k + MAX_POINTS_PER_STROKE * 3);
+        if (piece.length >= 6) strokes.push({ ...s, p: piece });
+        if (k + MAX_POINTS_PER_STROKE * 3 >= run.length) break;
+      }
+    }
   }
   const texts = content.texts.filter((t) => !textTouched(t, x, y, radius));
   if (!changed && texts.length === content.texts.length) return content;
