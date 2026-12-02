@@ -33,7 +33,8 @@ const sketchNode = (content: unknown = stored): CanvasNode => ({
 
 interface HarnessProps {
   node?: CanvasNode;
-  save?: (id: string, c: SketchContent) => Promise<void>;
+  /** Resolving to nothing means the server stored exactly what was sent. */
+  save?: (id: string, c: SketchContent, base: SketchContent) => Promise<SketchContent | void>;
   canDraw?: boolean;
   startEditing?: boolean;
   selected?: boolean;
@@ -60,7 +61,7 @@ function Harness({
       onEdit?.(id);
       setEditing(id);
     },
-    onSaveSketch: save,
+    onSaveSketch: save ? async (id, c, base) => (await save(id, c, base)) ?? c : undefined,
     canDrawSketch: canDraw,
   };
   return (
@@ -159,6 +160,42 @@ describe("drawing", () => {
     const drawn = content.strokes[1] as SketchContent["strokes"][number];
     expect(drawn.c).toBe("fg");
     expect(drawn.p).toEqual([200, 300, 20, 260, 320, 80, 330, 350, 90]);
+  });
+
+  it("sends what changed since the stored drawing and shows the strokes the server merged in", async () => {
+    const theirs = { c: "destructive" as const, w: 6, p: [600, 600, 50, 700, 650, 50] };
+    const save = vi.fn(async (_id: string, c: SketchContent, base: SketchContent) => {
+      expect(base).toEqual(stored); // measured from what the board had
+      return { ...c, strokes: [stored.strokes[0], theirs, ...c.strokes.slice(1)] } as SketchContent;
+    });
+    render(<Harness startEditing save={save} />);
+    penStroke([
+      [200, 300, 0.5],
+      [260, 320, 0.5],
+    ]);
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(livePaths()).toHaveLength(3); // stored, theirs and mine
+  });
+
+  it("someone else's save joins the open page and undo leaves it alone", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<Harness startEditing save={save} />);
+    penStroke([
+      [200, 300, 0.5],
+      [260, 320, 0.5],
+    ]);
+    const theirs = { c: "destructive" as const, w: 6, p: [600, 600, 50, 700, 650, 50] };
+    rerender(
+      <Harness
+        startEditing
+        save={save}
+        node={sketchNode({ ...stored, strokes: [...stored.strokes, theirs] })}
+      />,
+    );
+    expect(livePaths()).toHaveLength(3); // stored, theirs and mine (not saved yet)
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(livePaths()).toHaveLength(2); // mine went, theirs stayed
   });
 
   it("uses the coalesced samples of a fast stroke", async () => {

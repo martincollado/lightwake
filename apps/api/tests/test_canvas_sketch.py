@@ -55,3 +55,26 @@ async def test_unknown_node_and_other_kinds(client):
     [note] = [n for n in made.json()["nodes"] if n["kind"] == "note"]
     r = await client.put(f"/v1/projects/{slug}/canvas/nodes/{note['id']}/sketch", json=CONTENT)
     assert r.status_code == 422
+
+
+def _line(y: int, color: str = "fg") -> dict:
+    return {"c": color, "w": 6, "p": [10, y, 50, 900, y, 50]}
+
+
+async def test_two_editors_merge_instead_of_overwriting(client):
+    slug, node = await _sketch_node(client, "Sketch merge")
+    url = f"/v1/projects/{slug}/canvas/nodes/{node}/sketch"
+    assert (await client.put(url, json={**CONTENT, "strokes": [_line(10)]})).status_code == 200
+    # both started from the drawing with one line: one adds, the other erases it and adds
+    a = await client.patch(url, json={"add_strokes": [_line(100)]})
+    assert a.status_code == 200, a.text
+    b = await client.patch(
+        url, json={"remove_strokes": [_line(10)], "add_strokes": [_line(200, "info")]}
+    )
+    assert b.status_code == 200, b.text
+    assert [s["p"][1] for s in b.json()["content"]["strokes"]] == [100, 200]
+    view = (await client.get(f"/v1/projects/{slug}/canvas")).json()
+    [stored] = [n for n in view["nodes"] if n["id"] == node]
+    assert stored["content"] == b.json()["content"]
+    bad = await client.patch(url, json={"add_strokes": [{"c": "#fff", "p": [1, 1, 1]}]})
+    assert bad.status_code == 422
