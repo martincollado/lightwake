@@ -29,19 +29,27 @@ function clip(from: number, to: number, low?: true): Clip {
   return low ? { ...base, low } : base;
 }
 
-/** What each lane shows: one voice clip, the music in three parts (up, under the voice, up), the ambience throughout. */
-export const LANES: readonly { track: Track; clips: readonly Clip[] }[] = [
-  { track: 'voice', clips: [clip(MIX.voice[0], MIX.voice[1])] },
-  {
-    track: 'music',
-    clips: [
-      clip(0, MIX.duck[0]),
-      clip(MIX.duck[0], MIX.duck[1], true),
-      clip(MIX.duck[1], MIX.duration),
-    ],
-  },
-  { track: 'ambience', clips: [clip(0, MIX.duration)] },
-];
+/**
+ * What each lane shows. With a voice: its clip, the music in three parts (up, held under the voice,
+ * up) and the ambience throughout. A mix that has no voice yet draws no voice lane, and its music
+ * is one clip: the page never shows a track that does not sound.
+ */
+export function lanes(voice: boolean): readonly { track: Track; clips: readonly Clip[] }[] {
+  const ambience = { track: 'ambience' as const, clips: [clip(0, MIX.duration)] };
+  if (!voice) return [{ track: 'music', clips: [clip(0, MIX.duration)] }, ambience];
+  return [
+    { track: 'voice', clips: [clip(MIX.voice[0], MIX.voice[1])] },
+    {
+      track: 'music',
+      clips: [
+        clip(0, MIX.duck[0]),
+        clip(MIX.duck[0], MIX.duck[1], true),
+        clip(MIX.duck[1], MIX.duration),
+      ],
+    },
+    ambience,
+  ];
+}
 
 /** "0:11": seconds as the strip writes them. */
 export function clock(seconds: number): string {
@@ -57,16 +65,18 @@ export function headAt(seconds: number): number {
 
 /**
  * The address of the mix for a language, without its extension, or null when the instance serves
- * none. `base` is `LANDING_AUDIO_URL`: only an http(s) address counts.
+ * none. `base` is `LANDING_AUDIO_URL`: an http(s) address, or a path on the landing's own host.
  */
 export function mixUrl(base: string | null | undefined, locale: string): string | null {
   const trimmed = base?.trim().replace(/\/+$/, '');
   if (!trimmed) return null;
-  try {
-    const url = new URL(trimmed);
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-  } catch {
-    return null;
+  if (!/^\/(?!\/)/.test(trimmed)) {
+    try {
+      const url = new URL(trimmed);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    } catch {
+      return null;
+    }
   }
   return `${trimmed}/plano-1-1.${locale}`;
 }

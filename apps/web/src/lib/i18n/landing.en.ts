@@ -87,6 +87,7 @@ export const landingEn: typeof landingEs = {
     now: 'Playing now · Shot 1.1',
     tracks: { voice: 'Voice', music: 'Music', ambience: 'Ambience' },
     note: 'The music dips under the voice · Real harbour ambience',
+    noteBed: 'Music and real harbour ambience',
     listen: 'Listen to shot 1.1',
     stop: 'Stop',
   },

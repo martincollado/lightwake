@@ -89,6 +89,8 @@ export const landingEs = {
     now: 'Suena ahora · Plano 1.1',
     tracks: { voice: 'Voz', music: 'Música', ambience: 'Ambiente' },
     note: 'La música baja bajo la voz · Ambiente real del puerto',
+    /** Mientras la mezcla no tiene voz. */
+    noteBed: 'Música y ambiente real del puerto',
     listen: 'Escuchar el plano 1.1',
     stop: 'Parar',
   },
