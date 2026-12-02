@@ -183,6 +183,13 @@ interface ToolsProps {
   phone?: boolean;
 }
 
+/** The three strokes painted on each style card (Pen E99f): black, red and blue (amber on slate). */
+const STYLE_SAMPLE = [
+  ["fg", "80%"],
+  ["destructive", "57%"],
+  ["info", "67%"],
+] as const;
+
 const POPOVER =
   "nodrag nopan nowheel absolute z-10 w-72 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 text-[var(--fg)] shadow-[0_10px_30px_rgba(0,0,0,0.4)]";
 
@@ -337,9 +344,9 @@ function SketchTools(p: ToolsProps) {
         {p.menu === "paper" && (
           <div role="dialog" aria-label={m.paper} className={`${POPOVER} left-0 ${side}`}>
             <div className="mb-2 font-[family-name:var(--font-mono)] text-[10px] tracking-[1.5px] text-[var(--fg-muted)] uppercase">
-              {m.style}
+              {m.style} · {m.styles[p.sketchStyle]}
             </div>
-            <fieldset aria-label={m.style} className="m-0 mb-3 grid grid-cols-3 gap-2 border-0 p-0">
+            <fieldset aria-label={m.style} className="m-0 grid grid-cols-3 gap-2 border-0 p-0">
               {SKETCH_STYLES.map((st) => {
                 const pal = PALETTES[st];
                 const on = p.sketchStyle === st;
@@ -348,28 +355,34 @@ function SketchTools(p: ToolsProps) {
                     key={st}
                     type="button"
                     aria-pressed={on}
+                    aria-label={m.styles[st]}
                     onClick={() => p.onStyle(st)}
-                    className="flex flex-col items-start gap-1 border-0 bg-transparent p-0 text-left text-[0.6875rem] leading-tight text-[var(--fg-muted)]"
+                    className="flex flex-col items-center gap-1 border-0 bg-transparent p-0 text-[0.6875rem] leading-tight text-[var(--fg-muted)]"
                   >
                     <span
                       aria-hidden="true"
                       style={{ background: pal.paper.paper }}
-                      className={`flex h-10 w-full items-end gap-1 rounded-[var(--radius-sm)] border p-1.5 pointer-coarse:h-12 ${on ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--control-border)]"}`}
+                      className={`flex h-[52px] w-full flex-col justify-center gap-[5px] rounded-[var(--radius-sm)] border px-2.5 pointer-coarse:h-[60px] ${on ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--control-border)]"}`}
                     >
-                      {(["fg", "destructive", "info"] as const).map((c) => (
+                      {STYLE_SAMPLE.map(([c, w]) => (
                         <span
                           key={c}
-                          style={{ background: pal.ink[c] }}
-                          className="h-1 flex-1 rounded-full"
+                          style={{
+                            background: pal.ink[st === "slate" && c === "info" ? "warn" : c],
+                            width: w,
+                          }}
+                          className="h-[3px] rounded-full"
                         />
                       ))}
                     </span>
-                    <span className={on ? "font-medium text-[var(--fg)]" : ""}>{m.styles[st]}</span>
+                    <span aria-hidden="true" className={on ? "font-medium text-[var(--fg)]" : ""}>
+                      {m.styleShort[st]}
+                    </span>
                   </button>
                 );
               })}
             </fieldset>
-            <div className="mb-2 font-[family-name:var(--font-mono)] text-[10px] tracking-[1.5px] text-[var(--fg-muted)] uppercase">
+            <div className="mt-3 mb-2 border-t border-[var(--border)] pt-2 font-[family-name:var(--font-mono)] text-[10px] tracking-[1.5px] text-[var(--fg-muted)] uppercase">
               {m.paper}
             </div>
             <div className="grid grid-cols-4 gap-2">
@@ -401,7 +414,7 @@ function SketchTools(p: ToolsProps) {
               <InkButtons p={p} big />
             </div>
             <p className="m-0 mt-2 text-[0.6875rem] leading-snug text-[var(--fg-muted)]">
-              {m.inkNote} {m.styleNote}
+              {m.styleNote}
             </p>
           </div>
         )}

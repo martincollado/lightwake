@@ -627,7 +627,7 @@ describe("paper and ink", () => {
       "Violet",
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Paper" }));
-    expect(screen.getByText(/does not change colour/)).toBeInTheDocument();
+    expect(screen.getByText(/the strokes stay as they are/)).toBeInTheDocument();
     for (const name of ["Paper", "Ivory", "Flat blue", "Light grey"]) {
       expect(within(screen.getByRole("dialog")).getByRole("button", { name })).toBeInTheDocument();
     }
