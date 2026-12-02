@@ -72,7 +72,7 @@ test('joining posts the address, the language and the visitor address to the ser
   const { calls, fetchFn } = recorder(202);
   const outcome = await joinWaitlist(
     'http://cloud:8000',
-    { email: 'ana@example.com', locale: 'es', clientAddress: '203.0.113.9' },
+    { email: 'ana@example.com', locale: 'es', forwardedFor: '203.0.113.9' },
     fetchFn,
   );
   assert.equal(outcome, 'sent');

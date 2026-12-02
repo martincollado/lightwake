@@ -62,15 +62,15 @@ async function post(
   }
 }
 
-/** Asks the service to add an address. `clientAddress` lets it rate-limit per visitor. */
+/** Asks the service to add an address. `forwardedFor` is the proxy chain, for its per-visitor limit. */
 export async function joinWaitlist(
   base: string | null,
-  input: { email: string; locale: string; clientAddress?: string | null },
+  input: { email: string; locale: string; forwardedFor?: string | null },
   fetchFn: FetchFn = fetch,
 ): Promise<JoinOutcome> {
   if (!base) return 'unavailable';
-  const headers: Record<string, string> = input.clientAddress
-    ? { 'x-forwarded-for': input.clientAddress }
+  const headers: Record<string, string> = input.forwardedFor
+    ? { 'x-forwarded-for': input.forwardedFor }
     : {};
   return joinOutcome(
     await post(

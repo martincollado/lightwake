@@ -32,14 +32,11 @@ if (request.method === 'POST') {
     raw = null;
   }
   const email = cleanEmail(raw);
-  let clientAddress: string | null = null;
-  try {
-    clientAddress = Astro.clientAddress;
-  } catch {
-    clientAddress = null;
-  }
+  // Behind a proxy the socket address is the proxy's, so the chain the proxy wrote is passed on
+  // untouched and the service decides which hop it trusts.
+  const forwardedFor = request.headers.get('x-forwarded-for');
   const outcome: JoinOutcome = email
-    ? await joinWaitlist(cloud, { email, locale, clientAddress })
+    ? await joinWaitlist(cloud, { email, locale, forwardedFor })
     : 'invalid';
   return new Response(JSON.stringify({ outcome }), {
     status: JOIN_STATUS[outcome],
