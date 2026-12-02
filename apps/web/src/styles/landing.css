@@ -95,16 +95,18 @@
   display: block;
   object-fit: cover;
 }
+/* The scene opens from black: the photograph and the scene are never on screen together, because
+   they are framed and graded differently and the change from one to the other shows. */
 #lw-canvas {
   opacity: 0;
-  transition: opacity 1.2s ease;
 }
 .is-3d #lw-canvas {
   opacity: 1;
+  transition: opacity 0.45s ease-out;
 }
+.lw-pending .lw-world-poster,
 .is-3d .lw-world-poster {
-  opacity: 0;
-  transition: opacity 1.2s ease;
+  visibility: hidden;
 }
 .is-3d.cutting #lw-canvas,
 .is-3d.cutting .lw-ar,

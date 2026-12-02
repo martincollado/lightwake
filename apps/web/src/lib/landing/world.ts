@@ -663,12 +663,15 @@ export async function createWorld(
       t: AHEAD.clone().lerp(P.harbor, 0.4),
       f: F0,
     },
-    // 02 · Dolly zoom on the breakwater: the camera moves in and the field opens (set below).
+    // 02 · Dolly zoom on the breakwater: the camera moves in a little and the field opens (set below).
+    // A longer move shows the photograph for what it is: stretched from the side, and its edges.
     {
       p: ORIGIN.clone()
-        .lerp(P.breakwater, 0.42)
-        .add(new THREE.Vector3(0, 0.6, 0)),
-      t: dollyTarget,
+        .lerp(P.breakwater, 0.2)
+        .add(new THREE.Vector3(0, 0.3, 0)),
+      // It turns only part of the way to the breakwater: further round, the end of the photograph
+      // comes into the frame.
+      t: AHEAD.clone().lerp(dollyTarget, 0.5),
       f: F0,
     },
     // 03 · Behind and above the shot's camera, on a long lens: the cone runs away to its frame.
@@ -778,7 +781,14 @@ export async function createWorld(
       .addScaledVector(cameraRight, parallaxX * parallax)
       .addScaledVector(cameraUp, -parallaxY * parallax * 0.6);
     camera.lookAt(cameraTarget);
-    camera.fov = fov;
+    // The field is fitted like `object-fit: cover`: a window wider than the photograph loses top and
+    // bottom instead of seeing further to the sides, where the photograph ends. Inside the shot's
+    // viewfinder the frame is fitted by its height, as it was.
+    const wide = Math.min(1, ASPECT / camera.aspect);
+    const fit = wide + (1 - wide) * win(2.4, 3, 5.2, 5.9, s);
+    camera.fov = THREE.MathUtils.radToDeg(
+      2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * fit),
+    );
     camera.updateProjectionMatrix();
 
     const day = smooth(0.9, 2.6, s); // 05:58 → 07:00
@@ -800,7 +810,7 @@ export async function createWorld(
       s < 1.5 || s > 5.4 ? P.harbor : s < 2.6 ? P.breakwater : frameCentre,
     );
     U.uDof.value =
-      1.4 * smooth(0.6, 2.2, s) * (1 - 0.75 * smooth(5.4, 6, s)) * (1 - smooth(7.4, 8, s));
+      0.55 * smooth(0.6, 2.2, s) * (1 - 0.75 * smooth(5.4, 6, s)) * (1 - smooth(7.4, 8, s));
     U.uDim.value = inFrame * 0.9 + calm * 0.55;
     U.uBlurAll.value = Math.max(win(2.3, 2.9, 5.3, 5.9, s), calm * 0.92);
     U.uTime.value = time;
