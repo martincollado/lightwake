@@ -205,7 +205,11 @@ function boot(root: HTMLElement): void {
         lbBottom,
         tc,
         scrim,
-        text: [...root.querySelectorAll<HTMLElement>('.lw-card')],
+        reading: () =>
+          [...root.querySelectorAll('.lw-step.on .lw-card')].map((el) =>
+            el.getBoundingClientRect(),
+          ),
+        railNow: () => root.querySelector('.lw-rail li.now a')?.getBoundingClientRect() ?? null,
         cover: after,
         copy,
         scrollS,

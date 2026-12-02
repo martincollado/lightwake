@@ -5,7 +5,7 @@ import { getAuth } from './lib/auth.ts';
 import { authBaseUrl, devBypass, landingHost } from './lib/config.ts';
 import { getMessages, isLocale, resolveLocale } from './lib/i18n/index.ts';
 import { landingDecision } from './lib/landingHost.ts';
-import { localeCookie, saveLocale } from './lib/localeCookie.ts';
+import { localeCookie, savedLocale, saveLocale } from './lib/localeCookie.ts';
 import { loginRedirectFor } from './lib/loginError.ts';
 import {
   isListed,
@@ -161,7 +161,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (isLocale(asked)) {
       locals.locale = asked;
       locals.t = getMessages(asked);
-      if (localeCookie(cookies) !== asked)
+      // Compared with the cookie this writes, so a choice kept on one host moves to the shared one.
+      if (savedLocale(cookies) !== asked)
         saveLocale(cookies, asked, authBaseUrl().startsWith('https:'));
     }
     // No session ever lives on the landing host: a cookie left from when the studio was served

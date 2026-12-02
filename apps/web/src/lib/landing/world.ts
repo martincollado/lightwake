@@ -64,8 +64,10 @@ export interface WorldOptions {
   /** Timecode inside the lower letterbox bar. */
   tc: HTMLElement;
   scrim: HTMLElement;
-  /** The text of each chapter: a label never sits on the one being read. */
-  text: HTMLElement[];
+  /** The text being read now: a label that meets it goes out. */
+  reading: () => Box[];
+  /** The chapter named on the rail: a label beside it stops short of it. */
+  railNow: () => Box | null;
   /** The opaque block after the journey: once it covers the screen the scene stops drawing. */
   cover: HTMLElement;
   copy: SceneCopy;
@@ -211,8 +213,21 @@ export async function createWorld(
   canvas: HTMLCanvasElement,
   options: WorldOptions,
 ): Promise<World> {
-  const { ar, hud, lbTop, lbBottom, tc, scrim, text, cover, copy, scrollS, onFrame, onSlow } =
-    options;
+  const {
+    ar,
+    hud,
+    lbTop,
+    lbBottom,
+    tc,
+    scrim,
+    reading,
+    railNow,
+    cover,
+    copy,
+    scrollS,
+    onFrame,
+    onSlow,
+  } = options;
 
   const [photoImg, blurImg, depthImg, shotImg] = await Promise.all(
     [
@@ -581,6 +596,8 @@ export async function createWorld(
     half: number;
     /** Height of the label, measured like `half`. */
     tall: number;
+    /** Height of the label with its stem: how far its box stands above its point. */
+    rise: number;
     /** 1 when nothing covers the label, 0 when the chapter text does; eased between the two. */
     clear: number;
     anchor: THREE.Vector3;
@@ -607,7 +624,7 @@ export async function createWorld(
     stem.className = 'lw-tag-stem';
     el.append(box, stem);
     ar.appendChild(el);
-    return { el, box, half: 0, tall: 0, clear: 1, anchor, flat: kind === 'flat' };
+    return { el, box, half: 0, tall: 0, rise: 0, clear: 1, anchor, flat: kind === 'flat' };
   };
   const tags: Record<TagKey, Tag> = {
     shot11: tag('shot11', lift(P.breakwater, 0.05), 'live'),
@@ -855,10 +872,8 @@ export async function createWorld(
     };
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
-    // The text on screen now: the chapter whose card is in.
-    const reading: Box[] = [];
-    for (const card of text)
-      if (card.parentElement?.classList.contains('on')) reading.push(card.getBoundingClientRect());
+    const read = reading();
+    const rail = railNow();
     const ease = Math.min(1, dt * 6);
     for (const name of TAG_KEYS) {
       const item = tags[name];
@@ -878,16 +893,21 @@ export async function createWorld(
         if (item.half === 0) {
           item.half = item.box.offsetWidth / 2;
           item.tall = item.box.offsetHeight;
+          item.rise = item.el.offsetHeight;
         }
-        const shift = edgeShift(x, item.half, width, TAG_MARGIN);
-        const top = item.flat ? y - item.tall / 2 : y - item.el.offsetHeight;
+        const top = item.flat ? y - item.tall / 2 : y - item.rise;
+        // Level with the chapter named on the rail, the screen ends where that name begins.
+        const beside =
+          rail !== null && top < rail.bottom + TAG_AIR && top + item.tall > rail.top - TAG_AIR;
+        const edge = beside ? Math.min(width, rail.left - TAG_AIR + TAG_MARGIN) : width;
+        const shift = edgeShift(x, item.half, edge, TAG_MARGIN);
         const box: Box = {
           left: x + shift - item.half,
           right: x + shift + item.half,
           top,
           bottom: top + item.tall,
         };
-        const covered = reading.some((card) => boxesMeet(box, card, TAG_AIR));
+        const covered = read.some((text) => boxesMeet(box, text, TAG_AIR));
         item.clear += ((covered ? 0 : 1) - item.clear) * ease;
         item.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, ${item.flat ? '-50%' : '-100%'})`;
         item.box.style.transform = shift === 0 ? '' : `translateX(${shift.toFixed(1)}px)`;

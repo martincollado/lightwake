@@ -13,6 +13,12 @@ export function localeCookie(cookies: AstroCookies): string | undefined {
   return cookies.get(SHARED_LOCALE_COOKIE)?.value ?? cookies.get(LOCALE_COOKIE)?.value;
 }
 
+/** The language as `saveLocale` left it: what a new choice is compared with. */
+export function savedLocale(cookies: AstroCookies): string | undefined {
+  const name = sharedDomain(landingHost(), authBaseUrl()) ? SHARED_LOCALE_COOKIE : LOCALE_COOKIE;
+  return cookies.get(name)?.value;
+}
+
 /** Remembers the language for the next visit, on every host of the instance. */
 export function saveLocale(cookies: AstroCookies, locale: Locale, secure: boolean): void {
   const options = {
