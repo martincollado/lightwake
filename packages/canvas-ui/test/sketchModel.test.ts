@@ -158,6 +158,16 @@ describe("merging with what others drew", () => {
     expect(rebase(mine, base, base)).toBe(mine);
   });
 
+  it("the style travels in a change only when it changed, and is kept by a merge", () => {
+    const base = emptySketch();
+    const slate = { ...base, style: "slate" as const };
+    expect(diffSketch(base, slate).style).toBe("slate");
+    expect(isEmptyChange(diffSketch(slate, { ...slate }))).toBe(true);
+    expect(applyChange(base, diffSketch(base, slate)).style).toBe("slate");
+    expect(parseSketch({ v: 1, style: "neon" })?.style).toBeUndefined();
+    expect(parseSketch({ v: 1, style: "notebook" })?.style).toBe("notebook");
+  });
+
   it("undo takes back only its own step, never what others drew meanwhile", () => {
     const a = emptySketch();
     const b = addStroke(a, line(1)) as typeof a;

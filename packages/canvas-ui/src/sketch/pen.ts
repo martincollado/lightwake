@@ -50,3 +50,23 @@ export function usePhoneEditor(): boolean {
   const coarse = useCoarsePointer();
   return narrow && coarse;
 }
+
+const themeNow = (): "light" | "dark" =>
+  typeof document !== "undefined" && document.documentElement.dataset.theme === "light"
+    ? "light"
+    : "dark";
+
+/**
+ * The host's theme (`<html data-theme>`; dark when it says nothing, like the web). A sketch with no
+ * style of its own follows it, and changes with it.
+ */
+export function useHostTheme(): "light" | "dark" {
+  const [theme, setTheme] = useState(themeNow);
+  useEffect(() => {
+    if (typeof MutationObserver === "undefined") return;
+    const obs = new MutationObserver(() => setTheme(themeNow()));
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => obs.disconnect();
+  }, []);
+  return theme;
+}

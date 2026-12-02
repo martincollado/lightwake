@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useCanvasUi } from "../context";
 import { handleId } from "../edges/geometry";
 import type { CanvasNode } from "../types";
@@ -16,6 +16,8 @@ export interface ShellProps {
   dashed?: boolean;
   className?: string;
   testId?: string;
+  /** Inline style (a sketch sets its colour variables here). */
+  style?: CSSProperties;
   children: ReactNode;
 }
 
@@ -29,6 +31,7 @@ export function NodeShell({
   dashed,
   className = "",
   testId,
+  style,
   children,
 }: ShellProps) {
   const { messages } = useCanvasUi();
@@ -45,6 +48,7 @@ export function NodeShell({
       data-testid={testId}
       data-ghost={ghost ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
+      style={style}
       className={`relative rounded-[var(--radius)] border text-[var(--fg)] ${border} ${className}`}
     >
       {ghost && (

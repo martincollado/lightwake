@@ -705,8 +705,10 @@ def build_server(
     ) -> dict[str, Any]:
         """Place nodes (pointing at domain rows by ref, or free notes) and edges between node ids.
 
-        A hand-drawn `sketch` node carries `content` = {v: 1, h, title, strokes: [{c, w, p}]}: `c`
-        is an ink token name (fg, destructive, info or warn), `w` the pen width, `p` a flat list of
+        A hand-drawn `sketch` node carries `content` = {v: 1, h, title, strokes: [{c, w, p}]} and,
+        optionally, `paper` (paper, ivory, blue or grey), `texts` [{x, y, s, c, t}] and `style`
+        (classic, notebook or slate; left out, it follows the board's theme): `c` is an ink token
+        name (fg, destructive, info, ok, violet or warn), `w` the pen width, `p` a flat list of
         x, y, pressure integers (x 0..1000, pressure 0..100) in a space 1000 wide and `h` high.
         View it back with `view_canvas`; the drawing itself is made on the web."""
         async with scoped() as (s, a):

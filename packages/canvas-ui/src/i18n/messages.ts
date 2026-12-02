@@ -109,8 +109,19 @@ export interface Messages {
     textSize: string; // "Text size"
     paper: string;
     papers: { paper: string; ivory: string; blue: string; grey: string };
+    style: string; // "Style": the set of colours of the sketch
+    styles: { classic: string; notebook: string; slate: string };
+    /** The short name under each style card (Pen E99f): the full one stays its accessible name. */
+    styleShort: { classic: string; notebook: string; slate: string };
+    /** Paper names of the styles whose papers are not the classic ones. */
+    stylePapers: {
+      notebook: { paper: string; ivory: string; blue: string; grey: string };
+      slate: { paper: string; ivory: string; blue: string; grey: string };
+    };
+    styleNote: string;
+    chalk: string; // the light ink of the slate style (its `fg`)
+    warn: string; // amber, offered again in the slate style
     inkHeading: string; // "Ink · {name}"
-    inkNote: string;
     exportLabel: string;
     exportTitle: string;
     exportPng: string;
