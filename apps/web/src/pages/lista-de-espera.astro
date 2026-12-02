@@ -1,0 +1,89 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Landing · waitlist (ADR-050). The list lives in the Cloud service (`CLOUD_URL`): this address only
+// forwards to it and words the answer. Without the service, or off the landing host, it is not a page.
+//   POST  {"email"} as JSON, sent by the page script -> {"outcome"}. A plain form post never gets
+//         here: behind a proxy the origin check refuses it, so the form asks for JavaScript.
+//   GET   ?token=…  the link of the confirmation mail
+import '../styles/landing.css';
+import Logo from '../components/brand/Logo.astro';
+import Base from '../layouts/Base.astro';
+import { cloudUrl } from '../lib/config.ts';
+import { confirmWaitlist, joinWaitlist } from '../lib/landing/cloud.ts';
+import {
+  cleanEmail,
+  cleanToken,
+  JOIN_STATUS,
+  type JoinOutcome,
+} from '../lib/landing/waitlist.ts';
+
+const cloud = cloudUrl();
+if (!Astro.locals.landing || !cloud) return new Response(null, { status: 404 });
+
+const { t, locale } = Astro.locals;
+const w = t.landing.wait;
+const { request, url } = Astro;
+
+if (request.method === 'POST') {
+  let raw: unknown = null;
+  try {
+    raw = ((await request.json()) as { email?: unknown } | null)?.email;
+  } catch {
+    raw = null;
+  }
+  const email = cleanEmail(raw);
+  let clientAddress: string | null = null;
+  try {
+    clientAddress = Astro.clientAddress;
+  } catch {
+    clientAddress = null;
+  }
+  const outcome: JoinOutcome = email
+    ? await joinWaitlist(cloud, { email, locale, clientAddress })
+    : 'invalid';
+  return new Response(JSON.stringify({ outcome }), {
+    status: JOIN_STATUS[outcome],
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+  });
+}
+
+type View = { kicker: string; title: string; body: string; again: boolean };
+let view: View | null = null;
+const token = cleanToken(url.searchParams.get('token'));
+if (url.searchParams.has('token')) {
+  const confirmed = token ? await confirmWaitlist(cloud, token) : 'expired';
+  view =
+    confirmed === 'confirmed'
+      ? { kicker: w.confirmedKicker, title: w.confirmedTitle, body: w.confirmedBody, again: false }
+      : confirmed === 'expired'
+        ? { kicker: w.expiredKicker, title: w.expiredTitle, body: w.expiredBody, again: true }
+        : { kicker: w.expiredKicker, title: w.unavailable, body: '', again: true };
+}
+if (!view) return Astro.redirect('/#empezar');
+Astro.response.headers.set('cache-control', 'no-store');
+---
+
+<Base title={`${view.title} · ${t.common.appName}`} theme="dark">
+  <meta slot="head" name="robots" content="noindex" />
+  <div class="landing">
+    <div class="lw-world lw-single-world" aria-hidden="true">
+      <img class="lw-world-poster" src="/landing/poster-8.jpg" alt="" width="1425" height="900" />
+      <div class="lw-scrim"></div>
+    </div>
+    <div class="lw-single">
+      <header class="lw-nav">
+        <a class="lw-logo" href="/"><Logo class="h-7 w-auto" /></a>
+      </header>
+      <main class="lw-single-body">
+        <p class="label-mono">{view.kicker}</p>
+        <h1>{view.title}</h1>
+        {view.body && <p>{view.body}</p>}
+        <p>
+          <a class:list={['lw-btn', view.again ? 'lw-btn-primary' : 'lw-btn-ghost']} href={view.again ? '/#empezar' : '/'}>
+            {view.again ? w.retry : w.back}
+          </a>
+        </p>
+      </main>
+    </div>
+  </div>
+</Base>

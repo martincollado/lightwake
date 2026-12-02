@@ -25,6 +25,29 @@ export const authBaseUrl = (): string =>
  */
 export const landingHost = (): string | null => env('LANDING_HOST') ?? null;
 
+/**
+ * Where the server reaches the plans service (Cloud edition), e.g. `http://cloud:8000`. Unset: the
+ * instance has none, and the landing shows no prices and no waitlist.
+ */
+export const cloudUrl = (): string | null => env('CLOUD_URL')?.trim().replace(/\/+$/, '') || null;
+
+/**
+ * Public origin of the landing, for its canonical address and share image. Behind a proxy the
+ * request does not carry it, so it is the landing host with the scheme of the studio.
+ */
+export const landingOrigin = (): string | null => {
+  const host = landingHost();
+  if (!host) return null;
+  try {
+    return `${new URL(authBaseUrl()).protocol}//${host}`;
+  } catch {
+    return `https://${host}`;
+  }
+};
+
+/** Public address of the source code, linked from the landing. */
+export const SOURCE_URL = 'https://github.com/martincollado/lightwake';
+
 /** Public URL of the MCP server, shown in the "connect Claude Code" snippet. */
 export const mcpUrl = (): string =>
   (env('PUBLIC_MCP_URL') ?? 'http://localhost:8101/mcp').replace(/\/+$/, '');

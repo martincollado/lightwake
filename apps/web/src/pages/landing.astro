@@ -1,0 +1,290 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Public landing (ADR-050): one take through the hero photograph turned into a scene. Served at `/`
+// of the landing host (`LANDING_HOST`); anywhere else this address is not a page.
+//
+// The markup is the whole page and reads without JavaScript: each moment is a still image over its
+// text. On a wide screen with a mouse, WebGL2 and no reduced-motion preference, the script turns the
+// stills into one scene with one camera (src/lib/landing/main.ts loads three.js only then).
+// Plans and prices come from the Cloud service (`CLOUD_URL`); without it the page shows neither.
+import '../styles/landing.css';
+import Logo from '../components/brand/Logo.astro';
+import LegalLinks from '../components/layout/LegalLinks.astro';
+import Base from '../layouts/Base.astro';
+import { authBaseUrl, cloudUrl, landingOrigin, SOURCE_URL } from '../lib/config.ts';
+import { fmt } from '../lib/i18n/index.ts';
+import { pad2 } from '../lib/landing/chapters.ts';
+import { fetchCatalogue } from '../lib/landing/cloud.ts';
+import { pricingView } from '../lib/landing/plans.ts';
+
+if (!Astro.locals.landing) return Astro.redirect('/');
+
+const { t, locale } = Astro.locals;
+const l = t.landing;
+const studio = authBaseUrl().replace(/\/+$/, '');
+const signInUrl = `${studio}/entrar`;
+
+const cloud = cloudUrl();
+const pricing = cloud ? pricingView(await fetchCatalogue(cloud), l.pricing, locale) : null;
+// The waitlist needs the service; it does not need the catalogue to have answered.
+const waitlist = cloud !== null;
+
+const how = [
+  { id: 'guion', ...l.steps.script },
+  { id: 'sitios', ...l.steps.sites },
+  { id: 'vinetas', ...l.steps.frames },
+  { id: 'sonido', ...l.steps.sound },
+  { id: 'guia', ...l.steps.guide },
+];
+const seventh = pricing ? 'precios' : 'codigo-abierto';
+const chapters = pricing ? l.rail.chapters : l.rail.chaptersNoCloud;
+const ids = ['inicio', ...how.map((step) => step.id), 'claude', seventh, 'empezar'];
+const calls = ['create_project', 'upsert_shots', 'upsert_locations', 'view_chain'];
+/** Scroll progress at which each call of the example lights up (chapter 6 is Claude). */
+const callAt = [5.55, 5.66, 5.8, 5.95];
+const origin = landingOrigin() ?? Astro.url.origin;
+const canonical = `${origin}/`;
+const ogImage = `${origin}/landing/poster-8.jpg`;
+
+// What the scene writes on top of the photograph, in the page language.
+const sceneCopy = { tags: l.tags, hud: l.hud };
+---
+
+<Base title={l.metaTitle} description={l.metaDescription} theme="dark">
+  <Fragment slot="head">
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={l.metaTitle} />
+    <meta property="og:description" content={l.metaDescription} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" as="image" href="/landing/photo.jpg" fetchpriority="high" />
+  </Fragment>
+
+  <div class="landing no-3d" id="landing" data-scene={JSON.stringify(sceneCopy)}>
+    <a class="lw-skip" href={`#${ids[1]}`} data-jump="1">{l.skipContent}</a>
+    {pricing && <a class="lw-skip" href="#precios" data-jump="7">{l.skipPricing}</a>}
+
+    {/* The scene is the page: one fixed canvas behind everything. */}
+    <div class="lw-world" aria-hidden="true">
+      <img class="lw-world-poster" src="/landing/photo.jpg" alt="" width="1376" height="768" />
+      <canvas id="lw-canvas"></canvas>
+      <div class="lw-scrim"></div>
+      <div class="lw-ar" id="lw-ar"></div>
+      <div class="lw-hud label-mono" id="lw-hud"></div>
+      <div class="lw-letterbox">
+        <div class="lw-lb-top"></div>
+        <div class="lw-lb-bottom"><span class="label-mono" id="lw-tc"></span></div>
+      </div>
+    </div>
+
+    <header class="lw-topbar">
+      <nav class="lw-nav" aria-label={l.nav.label}>
+        <a class="lw-logo" href="#inicio" data-jump="0"><Logo class="h-7 w-auto" /></a>
+        <span class="lw-links">
+          <a href={`#${ids[1]}`} data-jump="1" data-until="5">{l.nav.how}</a>
+          <a href="#sitios" data-jump="2">{l.nav.reality}</a>
+          <a href="#claude" data-jump="6">{l.nav.claude}</a>
+          <a href={`#${seventh}`} data-jump="7">{pricing ? l.nav.pricing : l.nav.openSource}</a>
+        </span>
+        {
+          waitlist ? (
+            <>
+              <a class="lw-btn lw-btn-ghost lw-nav-secondary" href={signInUrl}>{l.nav.signIn}</a>
+              <a class="lw-btn lw-btn-primary" href="#empezar" data-jump="8">{l.nav.waitlist}</a>
+            </>
+          ) : (
+            <a class="lw-btn lw-btn-primary" href={signInUrl}>{l.nav.signIn}</a>
+          )
+        }
+      </nav>
+      <div class="lw-progress"><i id="lw-progress"></i></div>
+    </header>
+
+    <nav class="lw-rail" aria-label={l.rail.label}>
+      <ol>
+        {
+          chapters.map((name, index) => (
+            <li>
+              <a href={`#${ids[index]}`} data-jump={index} aria-label={`${pad2(index)} · ${name}`}>
+                <span>{pad2(index)} · {name}</span>
+                <i />
+              </a>
+            </li>
+          ))
+        }
+      </ol>
+      <p class="label-mono" id="lw-count" data-total={pad2(chapters.length - 1)}>
+        00 / {pad2(chapters.length - 1)}
+      </p>
+      <p class="label-mono lw-rail-hint">{l.rail.hint}</p>
+    </nav>
+
+    <header class="lw-hero" id="inicio">
+      <div class="lw-hero-body">
+        <p class="label-mono">{l.hero.kicker}</p>
+        <h1>{l.hero.title}</h1>
+        <p class="lw-lead">{l.hero.lead}</p>
+        <div class="lw-hero-cta">
+          {
+            waitlist ? (
+              <a class="lw-btn lw-btn-primary" href="#empezar" data-jump="8">{l.hero.ctaWaitlist}</a>
+            ) : (
+              <a class="lw-btn lw-btn-primary" href={signInUrl}>{l.hero.ctaSignIn}</a>
+            )
+          }
+          <a class="lw-btn lw-btn-ghost" href={`#${ids[1]}`} data-jump="1">{l.hero.ctaHow} ↓</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="lw-chain">
+      {
+        how.map((step, index) => (
+          <section class="lw-step" id={step.id}>
+            <img class="lw-still" src={`/landing/poster-${index + 1}.jpg`} alt="" loading="lazy" decoding="async" width="1425" height="900" />
+            <div class="lw-card">
+              <p class="label-mono">{fmt(l.howKicker, { n: pad2(index + 1), total: pad2(how.length) })}</p>
+              <h2>{step.title}</h2>
+              <p>{step.body}</p>
+            </div>
+          </section>
+        ))
+      }
+
+      <section class="lw-step lw-step-claude" id="claude">
+        <img class="lw-still" src="/landing/poster-6.jpg" alt="" loading="lazy" decoding="async" width="1425" height="900" />
+        <div class="lw-card">
+          <p class="label-mono">{l.claude.kicker}</p>
+          <h2>{l.claude.title}</h2>
+          <p>{l.claude.body}</p>
+          <div class="lw-chat">
+            <p class="lw-you">{l.claude.prompt}</p>
+            <ul class="lw-calls">
+              {
+                calls.map((name, index) => (
+                  <li data-at={callAt[index]}>
+                    <code>{name}</code>
+                    <span class="label-mono">{l.claude.results[index]}</span>
+                  </li>
+                ))
+              }
+            </ul>
+            <p class="lw-note">{l.claude.note}</p>
+          </div>
+        </div>
+      </section>
+
+      {
+        pricing ? (
+          <section class="lw-step lw-step-wide" id="precios">
+            <img class="lw-still" src="/landing/poster-7.jpg" alt="" loading="lazy" decoding="async" width="1425" height="900" />
+            <div class="lw-card lw-card-wide">
+              <p class="label-mono">{pricing.kicker}</p>
+              <h2>{l.pricing.title}</h2>
+              <div class="lw-plans" style={`--plans:${Math.min(4, pricing.cards.length)}`}>
+                {pricing.cards.map((plan) => (
+                  <article class:list={['lw-plan', plan.highlight && 'lw-plan-hi']}>
+                    <header>
+                      <h3>{plan.name}</h3>
+                      {plan.badge && <span class="lw-badge label-mono">{plan.badge}</span>}
+                    </header>
+                    <p class="lw-price">{plan.price}</p>
+                    <p class="label-mono">{plan.period}</p>
+                    <a
+                      class:list={['lw-btn', plan.highlight ? 'lw-btn-primary' : 'lw-btn-ghost']}
+                      href="#empezar"
+                      data-jump="8"
+                    >
+                      {l.pricing.cta}
+                    </a>
+                    <ul>{plan.lines.map((line) => <li>{line}</li>)}</ul>
+                  </article>
+                ))}
+              </div>
+              <div class="lw-fine">{pricing.fine.map((line) => <p>{line}</p>)}</div>
+            </div>
+          </section>
+        ) : (
+          <section class="lw-step" id="codigo-abierto">
+            <img class="lw-still" src="/landing/poster-7.jpg" alt="" loading="lazy" decoding="async" width="1425" height="900" />
+            <div class="lw-card">
+              <p class="label-mono">{l.open.kicker}</p>
+              <h2>{l.open.title}</h2>
+              <p>{l.open.body}</p>
+              <p><a class="lw-btn lw-btn-ghost" href={SOURCE_URL} rel="noopener">{l.open.cta}</a></p>
+            </div>
+          </section>
+        )
+      }
+
+      <section class="lw-step lw-step-end" id="empezar">
+        <img class="lw-still" src="/landing/poster-8.jpg" alt="" loading="lazy" decoding="async" width="1425" height="900" />
+        <div class="lw-card lw-card-end">
+          <p class="label-mono">{waitlist ? l.end.kicker : l.end.kickerNoCloud}</p>
+          <h2>{l.end.title}</h2>
+          {
+            waitlist ? (
+              <>
+                <p>{l.end.body}</p>
+                <form
+                  class="lw-wait"
+                  id="lw-wait"
+                  method="post"
+                  action="/lista-de-espera"
+                  data-sending={l.wait.sending}
+                  data-sent-title={l.wait.sentTitle}
+                  data-sent={l.wait.sent}
+                  data-invalid={l.wait.invalid}
+                  data-rate-limited={l.wait.rateLimited}
+                  data-unavailable={l.wait.unavailable}
+                >
+                  <label class="label-mono" for="lw-email">{l.wait.emailLabel}</label>
+                  <div class="lw-row">
+                    <input
+                      id="lw-email"
+                      name="email"
+                      type="email"
+                      autocomplete="email"
+                      inputmode="email"
+                      maxlength="254"
+                      placeholder={l.wait.emailPlaceholder}
+                      aria-describedby="lw-wait-status"
+                      required
+                    />
+                    <button class="lw-btn lw-btn-primary" type="submit">{l.wait.submit}</button>
+                  </div>
+                  <p class="lw-status" id="lw-wait-status" role="status" aria-live="polite">{l.wait.hint}</p>
+                </form>
+                <noscript>
+                  <style is:inline>#lw-wait{display:none}</style>
+                  <p class="lw-status">{l.wait.needsScript}</p>
+                </noscript>
+              </>
+            ) : (
+              <>
+                <p>{l.end.bodyNoCloud}</p>
+                <p><a class="lw-btn lw-btn-primary" href={signInUrl}>{l.hero.ctaSignIn}</a></p>
+              </>
+            )
+          }
+        </div>
+      </section>
+    </main>
+
+    <footer class="lw-after">
+      <Logo class="h-6 w-auto" />
+      <span class="lw-after-links">
+        <a href="/ayuda">{l.footer.help}</a>
+        <a href={SOURCE_URL} rel="noopener">{l.footer.source}</a>
+      </span>
+      <LegalLinks />
+      <span class="label-mono">{fmt(l.footer.rights, { year: new Date().getFullYear() })}</span>
+    </footer>
+  </div>
+
+  <script>
+    import '../lib/landing/main.ts';
+  </script>
+</Base>

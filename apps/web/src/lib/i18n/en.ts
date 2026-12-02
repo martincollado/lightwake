@@ -11,6 +11,7 @@ import { collabEn } from './collab.en.ts';
 import { deletesEn } from './deletes.en.ts';
 import { gearEn } from './gear.en.ts';
 import { helpEn } from './help.en.ts';
+import { landingEn } from './landing.en.ts';
 import { legalEn } from './legal.en.ts';
 import { liveEn } from './live.en.ts';
 import type { Messages } from './messages';
@@ -2006,6 +2007,7 @@ export const en: Messages = {
   },
   settings: settingsEn,
   account: accountEn,
+  landing: landingEn,
   legal: legalEn,
   help: helpEn,
   gear: gearEn,
