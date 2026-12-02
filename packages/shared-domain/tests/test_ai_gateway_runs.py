@@ -44,7 +44,7 @@ async def run(c: ModelChoice, **kw: Any):
         turns=[{"role": "user", "content": "hi"}],
         proposals=[],
         meta=RunMeta("p1", "director", "person-1"),
-        on_usage=lambda a, b: None,
+        on_usage=lambda a, b, c: None,
         prompt_vars={"fence_key": KEY},
         fence=lambda label, data: f"<<{label}:{data}>>",
         **kw,

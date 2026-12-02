@@ -64,7 +64,7 @@ async def turn(meta: RunMeta) -> None:
         turns=[{"role": "user", "content": "how many shots?"}],
         proposals=TOOLS[:1],
         meta=meta,
-        on_usage=lambda i, o: None,
+        on_usage=lambda i, o, c: None,
         reads=[(READ, read)],
     )
 

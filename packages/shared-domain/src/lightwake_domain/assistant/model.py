@@ -33,6 +33,8 @@ class ReplyTally:
 
     input_tokens: int = 0
     output_tokens: int = 0
+    #: the part of `input_tokens` the provider served from its cache (billed at the cached price)
+    cached_tokens: int = 0
     rounds: int = 0
     #: the turn's trace id in Lens (32 hex), empty when tracing is off
     trace_id: str = ""
@@ -40,9 +42,10 @@ class ReplyTally:
     def set_trace(self, trace_id: str) -> None:
         self.trace_id = trace_id
 
-    def add(self, tokens_in: int, tokens_out: int) -> None:
+    def add(self, tokens_in: int, tokens_out: int, cached: int = 0) -> None:
         self.input_tokens += tokens_in
         self.output_tokens += tokens_out
+        self.cached_tokens += cached
         self.rounds += 1
 
 
@@ -100,6 +103,8 @@ class ModelReply:
     model: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
+    #: the part of `input_tokens` served from the provider's cache
+    cached_tokens: int = 0
     #: trace of the read tools it used (dicts shaped like `ToolCallOut`, plus `summary_key`)
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
 
@@ -169,15 +174,15 @@ class AgentSpecialist:
     def choice_for(self, request: ModelRequest) -> agents.ModelChoice:
         return self.writer if request.specialist == "writer" else self.choice
 
-    def price_per_mtok(self, specialist: str) -> tuple[Decimal, Decimal] | None:
-        """(input, output) USD per million tokens from the Vertex table (an estimate: unknown
-        models cost as the dearest row). A workspace `assistant_price_per_mtok` overrides it.
-        Only Gemini is in the table: a Claude model needs the workspace price."""
+    def price_per_mtok(self, specialist: str) -> tuple[Decimal, Decimal, Decimal] | None:
+        """(input, output, cached input) USD per million tokens from the Vertex table (an estimate:
+        unknown models cost as the dearest row). A workspace `assistant_price_per_mtok` overrides
+        it. Only Gemini is in the table: a Claude model needs the workspace price."""
         choice = self.writer if specialist == "writer" else self.choice
         if choice.provider != "gemini":
             return None
         p = gemini_models.price_for(choice.price_id)
-        return p.input, p.output
+        return p.input, p.output, p.cached
 
     async def reply(self, request: ModelRequest) -> ModelReply:
         """At most `MAX_ROUNDS` model requests (plus a closing one when the last held calls and no
@@ -218,6 +223,7 @@ class AgentSpecialist:
             model=out.model or choice.label,
             input_tokens=request.tally.input_tokens,
             output_tokens=request.tally.output_tokens,
+            cached_tokens=request.tally.cached_tokens,
             tool_calls=traces,
         )
 
