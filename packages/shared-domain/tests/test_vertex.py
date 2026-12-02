@@ -161,8 +161,8 @@ async def test_gear_search_and_image_over_vertex():
     assert sent.json_body["tools"] == [{"google_search": {}}]
     assert sent.headers["Authorization"] == f"Bearer {SECRET}"
     assert result.actual_cost == Decimal(
-        "3.0000"
-    )  # 1M input tokens at the neon list price, no grounding metadata
+        "3.3000"
+    )  # 1M input tokens at the regional neon list price, no grounding metadata
     assert default_researcher("gemini", None, transport, vertex=vertex()).model == MODEL
     img_transport = Recorder({})
     img = GeminiImage("", img_transport, model=gemini_models.VERTEX_IMAGE_MODEL, endpoint=ep)
