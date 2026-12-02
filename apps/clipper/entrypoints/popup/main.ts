@@ -200,6 +200,9 @@ async function loadAccount(): Promise<void> {
   }
 }
 
+/** How long Save waits for the page's preview image before saving the link alone. */
+const PAGE_IMAGE_WAIT_MS = 4000;
+
 /** Resolves once the page's preview image is read (or known unreadable): Save waits for it. */
 let pageImageLoad: Promise<void> = Promise.resolve();
 
@@ -284,7 +287,7 @@ async function takeScreenshot(): Promise<void> {
 
 /** Asks for the image host's permission (a click is the gesture it needs), then reads it again. */
 async function allowImageHost(src: string): Promise<void> {
-  const pattern = `${new URL(src).origin}/*`;
+  const pattern = originPattern(src);
   const granted = await browser.permissions.request({ origins: [pattern] });
   if (granted) await useContextImage(src);
 }
@@ -327,8 +330,14 @@ async function save(): Promise<void> {
   if (!canSave()) return;
   state.saving = true;
   render();
-  // The preview image is part of the payload (and of its idempotency fingerprint): decide first.
-  if (state.mode === 'page') await pageImageLoad;
+  // The preview image is part of the payload (and of its idempotency fingerprint): decide first,
+  // but never wait long on another site's server: past the limit the page goes as a link.
+  if (state.mode === 'page') {
+    await Promise.race([
+      pageImageLoad,
+      new Promise((resolve) => setTimeout(resolve, PAGE_IMAGE_WAIT_MS)),
+    ]);
+  }
   const payload = currentPayload();
   const fingerprint = payloadFingerprint(payload);
   // One key per distinct payload: pressing Save again after a network error repeats it safely.

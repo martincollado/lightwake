@@ -14,7 +14,7 @@ import { getMessages } from '../../src/lib/i18n';
 import { dataUrlToBlob } from '../../src/lib/image';
 import { normalizeInstance } from '../../src/lib/instance';
 import type { Replies, Reply, Request, Status } from '../../src/lib/messages';
-import { OAuthError } from '../../src/lib/oauth';
+import { isRedirect, OAuthError } from '../../src/lib/oauth';
 import { KEYS, type Pending, type Settings } from '../../src/lib/store';
 
 const MENU_IMAGE = 'lightwake-image';
@@ -94,7 +94,9 @@ export default defineBackground(() => {
 
   browser.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     const url = changeInfo.url ?? tab.url;
-    if (!url || completing.has(tabId)) return;
+    // Synchronous filter first, so a claim below is only ever taken for the redirect itself.
+    if (!url || !isRedirect(url, browser.identity.getRedirectURL()) || completing.has(tabId))
+      return;
     // Claimed before the first await: Chrome reports the redirect twice in a row (the URL change
     // and the load), and checking after `watches` let both events through, so the single-use code
     // was exchanged twice and the server revoked the grant it had just issued.

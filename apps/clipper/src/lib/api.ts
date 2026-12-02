@@ -145,12 +145,18 @@ export class Api {
     }
   }
 
-  /** Takes back a capture this person has just created. Already gone (404) counts as undone. */
+  /**
+   * Takes back a capture this person has just created. The service's own 404 (`not_found`: no
+   * capture of theirs made it, so it is already gone) counts as undone; a bare 404 is an instance
+   * without the route, and nothing was undone.
+   */
   async undo(referenceId: string): Promise<null> {
     try {
       await this.request<null>('DELETE', `/v1/captures/${encodeURIComponent(referenceId)}`);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) return null;
+      if (error instanceof ApiError && error.status === 404 && error.code === 'not_found') {
+        return null;
+      }
       // 409: past the undo window, the reference has to be removed from the library
       if (error instanceof ApiError && error.status === 409)
         throw new ApiError(409, 'undo_expired');

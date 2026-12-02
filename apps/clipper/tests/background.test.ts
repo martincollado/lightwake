@@ -50,9 +50,10 @@ function instance(url: string, init?: RequestInit): Response {
       : json({ detail: 'Not Found' }, meStatus);
   }
   if (path === `${INSTANCE}/api/v1/captures/r1` && init?.method === 'DELETE') {
-    return undoStatus === 204
-      ? new Response(null, { status: 204 })
-      : json({ code: 'conflict' }, undoStatus);
+    if (undoStatus === 204) return new Response(null, { status: 204 });
+    if (undoStatus === 404) return json({ code: 'not_found' }, 404);
+    if (undoStatus === 4040) return json({ detail: 'Not Found' }, 404); // an older instance
+    return json({ code: 'conflict' }, undoStatus);
   }
   if (path === `${INSTANCE}/api/v1/captures`) {
     return json(
@@ -206,7 +207,9 @@ describe('background worker', () => {
     const fire = (
       fakeBrowser.tabs.onUpdated as unknown as { trigger: (...a: unknown[]) => Promise<void> }
     ).trigger;
-    // Chrome: once for the URL change, once for the load, back to back
+    // Chrome: once for the URL change, once for the load, back to back; an event for the old
+    // URL just before must not hold the tab
+    fire(tab?.id, { status: 'loading' }, tab);
     fire(tab?.id, { url: redirected }, { ...tab, url: redirected });
     fire(tab?.id, { status: 'loading' }, { ...tab, url: redirected });
     await flush();
@@ -235,6 +238,8 @@ describe('background worker', () => {
     );
     undoStatus = 404; // already gone: nothing left to undo
     expect(await ask({ type: 'undo', referenceId: 'r1' })).toMatchObject({ ok: true });
+    undoStatus = 4040; // no such route: nothing was undone, and the popup must say so
+    expect(await ask({ type: 'undo', referenceId: 'r1' })).toMatchObject({ ok: false });
     undoStatus = 409;
     expect(await ask({ type: 'undo', referenceId: 'r1' })).toMatchObject({
       ok: false,
