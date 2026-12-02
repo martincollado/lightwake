@@ -319,7 +319,7 @@ async def run_agent(
     turns: Sequence[dict[str, str]],
     proposals: Sequence[dict[str, Any]],
     meta: RunMeta,
-    on_usage: Callable[[int, int], None],
+    on_usage: Callable[[int, int, int], None],
     reads: Sequence[tuple[dict[str, Any], ReadFn]] = (),
     max_rounds: int = 5,
     whole: bool = False,
@@ -337,8 +337,9 @@ async def run_agent(
     refused so it ends in words. `one_shot` (a whole board from a sentence, the canvas bar) forces
     a tool call and asks the model ONCE: the proposals it made in that answer are all the run has.
     `on_trace(trace_id)` is told the turn's trace id when tracing is on.
-    `on_usage(input, output)` is told after EVERY model response, so a turn that is stopped or
-    fails mid-way still knows what its finished rounds cost (output tokens include thinking).
+    `on_usage(input, output, cached)` is told after EVERY model response, so a turn that is stopped
+    or fails mid-way still knows what its finished rounds cost (output tokens include thinking;
+    `cached` is the part of `input` the provider served from its cache).
     `path` names the call for the gateway's features (default: the specialist); with `prompt_vars`
     and the gateway's managed prompts on, the request names its prompt (`prompt_id`) and carries NO
     system text; otherwise `system` (the code prompt) is sent. `fence` fences MCP tool results.
@@ -355,7 +356,11 @@ async def run_agent(
         request_context: Any,
         response: pm.ModelResponse,
     ) -> pm.ModelResponse:
-        on_usage(response.usage.input_tokens, response.usage.output_tokens)
+        on_usage(
+            response.usage.input_tokens,
+            response.usage.output_tokens,
+            response.usage.cache_read_tokens,
+        )
         outcome.model = response.model_name or outcome.model
         if response.finish_reason == "length":
             outcome.cut = True
@@ -445,7 +450,7 @@ class AgentAssistant:
             user += "\n\nCanvas context:\n" + json.dumps(data.context, ensure_ascii=False)
         spent = [0, 0]
 
-        def tally(tokens_in: int, tokens_out: int) -> None:
+        def tally(tokens_in: int, tokens_out: int, cached: int) -> None:
             spent[0] += tokens_in
             spent[1] += tokens_out
 

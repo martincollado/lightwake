@@ -275,6 +275,7 @@ def read_labelled_lines(text: str) -> BriefDraft:
 class Tally:
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_tokens: int = 0  # the part of `input_tokens` served from the provider's cache
     trace_id: str = ""  # the run's trace id in Lens, empty when tracing is off
     redacted: list[str] = field(default_factory=list)  # kinds the gateway masked in the draft
 
@@ -299,6 +300,7 @@ async def run_structured(
         # after EVERY response: a run that spends and then fails must still know what it cost
         tally.input_tokens += response.usage.input_tokens
         tally.output_tokens += response.usage.output_tokens
+        tally.cached_tokens += response.usage.cache_read_tokens
         return response
 
     extra, managed, attributes = agents.gateway_extras(
@@ -341,7 +343,7 @@ def estimate_tokens(text: str) -> tuple[int, int]:
     return len(text) // 4 + ESTIMATED_OVERHEAD_TOKENS, ESTIMATED_OUTPUT_TOKENS
 
 
-def _price(ws_settings: dict[str, Any], model: Any) -> tuple[Decimal, Decimal] | None:
+def _price(ws_settings: dict[str, Any], model: Any) -> service.TokenPrice | None:
     return service._price(ws_settings) or service._model_price(model, SPECIALIST.value)
 
 
@@ -488,12 +490,11 @@ async def organize(
     }
 
 
-def _cost(price: tuple[Decimal, Decimal] | None, tally: Tally) -> Decimal | None:
+def _cost(price: service.TokenPrice | None, tally: Tally) -> Decimal | None:
     if price is None or not (tally.input_tokens or tally.output_tokens):
         return None
-    return (
-        (Decimal(tally.input_tokens) * price[0] + Decimal(tally.output_tokens) * price[1])
-        / Decimal(1_000_000)
+    return service.tokens_cost(
+        price, tally.input_tokens, tally.output_tokens, tally.cached_tokens
     ).quantize(Decimal("0.0001"))
 
 
@@ -504,7 +505,7 @@ async def _record(
     slug: str,
     model: Any,
     label: str,
-    price: tuple[Decimal, Decimal] | None,
+    price: service.TokenPrice | None,
     tally: Tally,
     digest: str,
     day: date,

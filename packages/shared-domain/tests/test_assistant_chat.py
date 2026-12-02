@@ -235,10 +235,12 @@ def call(name, **args):
     return ToolCallPart(tool_name=name, args=args)
 
 
-def answer(*parts, tokens=(10, 5)):
+def answer(*parts, tokens=(10, 5), cached=0):
     return ModelResponse(
         parts=list(parts),
-        usage=RequestUsage(input_tokens=tokens[0], output_tokens=tokens[1]),
+        usage=RequestUsage(
+            input_tokens=tokens[0], output_tokens=tokens[1], cache_read_tokens=cached
+        ),
         model_name="fm-1",
         finish_reason="stop",
     )
@@ -305,6 +307,52 @@ async def test_the_loop_answers_every_call_and_sums_the_rounds(factory, owner, p
     assert [p.tool_name for p in returns] == ["list_shots", "add_note"]  # one per call, in order
     assert "UNTRUSTED-DATA" in returns[0].content  # the read result is fenced
     assert returns[1].content == {"status": "proposed"}
+
+
+async def test_the_rounds_add_up_their_cached_tokens(factory, owner, project):
+    brain = Brain(
+        [
+            answer(call("list_shots", limit=2), tokens=(4319, 76)),
+            answer(TextPart("Vale."), tokens=(6095, 762), cached=2562),
+        ]
+    )
+    runner, _ = make_runner(factory, owner, project)
+    reply = await agent_specialist(brain).reply(request_for(runner))
+    assert (reply.input_tokens, reply.output_tokens, reply.cached_tokens) == (10414, 838, 2562)
+
+
+def test_cached_tokens_are_priced_at_the_cached_rate_never_below_input_without_one():
+    """Google bills the cached part of the input at 5 % of input. The two-number workspace price
+    says nothing of the cache: there the cached part stays at the input price."""
+    argon = (Decimal("4.40"), Decimal("22.00"), Decimal("0.22"))
+    cost = service.tokens_cost(argon, 10_414, 838, 2_562)
+    # 7,852 x 4.40 + 2,562 x 0.22 + 838 x 22.00 per million
+    assert cost == Decimal("0.05354844")
+    assert service.tokens_cost(argon, 10_414, 838) == Decimal("0.0642576")
+    own = (Decimal("10"), Decimal("20"))
+    assert service.tokens_cost(own, 100, 50, 60) == service.tokens_cost(own, 100, 50)
+    # a provider that reports more cached than input tokens never makes the input negative
+    assert service.tokens_cost(argon, 100, 0, 500) == Decimal("0.000022")
+
+
+class CachedPriced(Scripted):
+    """A model that knows its Vertex price (input, output, cached), like `AgentSpecialist`."""
+
+    def price_per_mtok(self, specialist: str):
+        return Decimal("4.40"), Decimal("22.00"), Decimal("0.22")
+
+
+async def test_a_turn_records_its_cached_tokens_at_the_cached_price(scope, factory, owner, project):
+    model = CachedPriced(
+        ModelReply(
+            text="Vale.", model="m-1", input_tokens=10_414, output_tokens=838, cached_tokens=2_562
+        )
+    )
+    msg = final(await run(factory, owner, project, model))
+    assert msg["cost"] == pytest.approx(0.0535)  # not 0.0643: the cached part bills at 5 %
+    async with scope(owner) as s:
+        gen = (await s.execute(select(Generation))).scalar_one()
+        assert gen.actual_cost == gen.estimated_cost == Decimal("0.0535")
 
 
 async def test_the_loop_stops_at_five_rounds_and_the_last_runs_no_read_tool(
@@ -466,7 +514,11 @@ async def test_the_gateway_gets_the_person_and_the_project_never_an_email(owner)
 
 async def test_prices_come_from_the_table_without_the_gateway_prefix():
     spec = agent_specialist(Brain([]), price="gemini-4-neon")
-    assert spec.price_per_mtok("director") == (Decimal("3.30"), Decimal("16.50"))  # regional
+    assert spec.price_per_mtok("director") == (  # regional, with the cached input price
+        Decimal("3.30"),
+        Decimal("16.50"),
+        Decimal("0.165"),
+    )
     claude = agent_specialist(Brain([]), price="claude-sonnet-5-5", provider="anthropic")
     assert claude.price_per_mtok("director") is None  # a Claude model needs the workspace price
     assert bare_id("vertex_ai/gemini-4-argon") == "gemini-4-argon"
