@@ -466,7 +466,7 @@ async def test_the_gateway_gets_the_person_and_the_project_never_an_email(owner)
 
 async def test_prices_come_from_the_table_without_the_gateway_prefix():
     spec = agent_specialist(Brain([]), price="gemini-4-neon")
-    assert spec.price_per_mtok("director") == (Decimal("3.00"), Decimal("15.00"))
+    assert spec.price_per_mtok("director") == (Decimal("3.30"), Decimal("16.50"))  # regional
     claude = agent_specialist(Brain([]), price="claude-sonnet-5-5", provider="anthropic")
     assert claude.price_per_mtok("director") is None  # a Claude model needs the workspace price
     assert bare_id("vertex_ai/gemini-4-argon") == "gemini-4-argon"

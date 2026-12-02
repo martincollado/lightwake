@@ -33,7 +33,7 @@ def image_price(model: str) -> Decimal:
 
 @dataclass(frozen=True)
 class Price:
-    """USD per 1M tokens on the global endpoint."""
+    """USD per 1M tokens."""
 
     input: Decimal
     output: Decimal
@@ -46,6 +46,7 @@ def _p(inp: str, out: str, cached: str) -> Price:
 
 # USD per 1M tokens, global endpoint, from cloud.google.com/vertex-ai/generative-ai/pricing as of
 # 2026-11-23. Argon's promo (until 2026-11-30, paid as credits) is ignored: list price.
+# `price_for` adds `REGIONAL_MARKUP` on top: these rows are the published global prices.
 PRICES: Final[dict[str, Price]] = {
     "gemini-3.8-flash": _p("1.50", "7.50", "0.075"),  # standard price, from 2027-01-01
     "gemini-4-neon": _p("3.00", "15.00", "0.15"),
@@ -58,16 +59,27 @@ PRICES: Final[dict[str, Price]] = {
 INTRO_END: Final = date(2026, 12, 31)
 INTRO_PRICES: Final[dict[str, Price]] = {"gemini-3.8-flash": _p("0.75", "3.75", "0.0375")}
 
+#: A regional or multi-region endpoint (the gateway calls Vertex at `eu`, so the data stays in the EU)
+#: bills every Gemini text SKU 10 % above the global one: "Gemini 4 Argon Regional Text Input" is
+#: USD 4.40 per 1M against 4.00 global, output 22.00 against 20.00, cached 0.22 against 0.20 (GCP
+#: pricing export, checked 2026-12-02 against the billed usage of the gateway's project). The
+#: estimate prices every call at the regional rate: a call to `global` comes out 10 % high, never low.
+REGIONAL_MARKUP: Final = Decimal("1.10")
+
+
+def _regional(p: Price) -> Price:
+    return Price(p.input * REGIONAL_MARKUP, p.output * REGIONAL_MARKUP, p.cached * REGIONAL_MARKUP)
+
 
 def price_for(model: str, on: date | None = None) -> Price:
-    """The price of a model on a day; an unknown model costs as the most expensive row, so an
-    estimate never comes out low."""
+    """The regional price of a model on a day (`REGIONAL_MARKUP` over the table); an unknown model
+    costs as the most expensive row, so an estimate never comes out low."""
     on = on or date.today()
     if model in INTRO_PRICES and on <= INTRO_END:
-        return INTRO_PRICES[model]
+        return _regional(INTRO_PRICES[model])
     if model in PRICES:
-        return PRICES[model]
-    return max(PRICES.values(), key=lambda p: (p.output, p.input))
+        return _regional(PRICES[model])
+    return _regional(max(PRICES.values(), key=lambda p: (p.output, p.input)))
 
 
 def tokens_cost(

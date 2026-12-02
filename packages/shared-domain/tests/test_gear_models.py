@@ -640,5 +640,5 @@ async def test_vertex_instance_uses_gemini_only_and_prices_the_chosen_model(scop
             research_model="gemini-4-neon",
         )
     assert a["available"] and a["provider"] == "gemini"
-    # 20k in x 3.00/M + 3k out x 15/M + one grounded prompt 0.035
-    assert a["estimate"] == pytest.approx(0.14)
+    # 20k in x 3.30/M + 3k out x 16.50/M (regional) + one grounded prompt 0.035
+    assert a["estimate"] == pytest.approx(0.1505)
