@@ -1,0 +1,305 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E97a/E97b/E97c · «Normativa de dron (Aerset)»: what Aerset's sources say about flying a drone at
+// the place on the day (ADR-047, lightwake-private-history#49). Server rendered; the one script only refreshes.
+//
+//   <DroneBriefingCard data={briefing} t={t} locale={locale} slug={slug} locationId={id} />
+//
+// Not rendered at all while the integration is off (`not_enabled`). Advice with its sources,
+// never a permission: the disclaimer, the sources and the date of the check always travel with
+// the figures, and Aerset's own texts are quoted as published.
+import { CalendarX, Clock, CloudOff, ExternalLink, KeyRound, MapPinOff, Plane, RefreshCw, Timer, TriangleAlert } from 'lucide-react';
+import type { FormatLocale } from '../lib/format.ts';
+import { formatClock, formatDate, formatNumber } from '../lib/format.ts';
+import { fmt, type Messages, plural } from '../lib/i18n/index.ts';
+import type { DroneBriefing, DroneBriefingStatus } from '../lib/types.ts';
+
+interface Props {
+  data: DroneBriefing;
+  t: Messages;
+  locale: FormatLocale;
+  slug: string;
+  locationId: string;
+  timeZone: string;
+  /** The owner (only they change the key). */
+  isOwner?: boolean;
+  /** Link to the place sheet, to add coordinates (on the shot sheet). */
+  siteHref?: string;
+  class?: string;
+}
+
+const { data, t, locale, slug, locationId, timeZone, isOwner = false, siteHref } = Astro.props;
+const d = t.droneBriefing;
+const b = data.status === 'ok' ? data.briefing : null;
+const SHOWN = 4;
+
+type StateKey = Exclude<DroneBriefingStatus, 'ok' | 'not_enabled'>;
+const STATE_ICON = {
+  no_coordinates: MapPinOff,
+  not_consulted: Clock,
+  past_date: CalendarX,
+  out_of_range: CalendarX,
+  key_rejected: KeyRound,
+  quota_exhausted: TriangleAlert,
+  rate_limited: Timer,
+  unavailable: CloudOff,
+} as const;
+const STATE_TONE: Record<StateKey, string> = {
+  no_coordinates: 'border-border text-fg-muted',
+  not_consulted: 'border-border text-fg-muted',
+  past_date: 'border-border text-fg-muted',
+  out_of_range: 'border-border text-fg-muted',
+  key_rejected: 'border-destructive text-destructive',
+  quota_exhausted: 'border-warn text-warn',
+  rate_limited: 'border-warn text-warn',
+  unavailable: 'border-warn text-warn',
+};
+const stateKey = data.status !== 'ok' && data.status !== 'not_enabled' ? (data.status as StateKey) : null;
+const StateIcon = stateKey ? STATE_ICON[stateKey] : null;
+
+const reqs = b?.requirements ?? [];
+const zones = b?.zones ?? [];
+const notams = b?.airspace?.notams ?? null;
+const summary = b
+  ? [
+      b.requirements ? plural(locale, d.requirements, reqs.length) : null,
+      b.zones ? plural(locale, d.zones, zones.length) : null,
+      notams != null ? plural(locale, d.notams, notams) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  : '';
+
+function reqLine(r: (typeof reqs)[number]): string {
+  const authority = r.authority ?? '';
+  if (r.deadline) return fmt(d.deadline, { authority, date: formatDate(locale, r.deadline) });
+  if (r.lead_time_days != null) return fmt(d.leadTime, { authority, days: r.lead_time_days });
+  return fmt(d.standing, { authority });
+}
+
+function sectionNote(name: 'requirements' | 'airspace' | 'weather' | 'aerodromes'): string | null {
+  const s = b?.sections[name];
+  if (!s) return null;
+  if (s.available && s.reason !== 'zones_unavailable') return null;
+  const off: Record<string, string | undefined> = d.sectionOff;
+  return (s.reason ? off[s.reason] : undefined) ?? d.sectionOff.unavailable;
+}
+
+const freq = b?.airspace?.frequencies?.[0] ?? null;
+const ad = b?.aerodrome ?? null;
+const kmText = (km: number | null) => (km == null ? '' : formatNumber(locale, km, 1));
+const rows: { label: string; value: string; tone?: string }[] = [];
+if (b) {
+  rows.push({
+    label: d.rows.notam,
+    value: sectionNote('airspace') ?? (notams != null ? plural(locale, d.notamCount, notams) : '—'),
+  });
+  if (freq) rows.push({ label: d.rows.frequency, value: [freq.service, freq.value, freq.name].filter(Boolean).join(' ') });
+  const weatherOff = sectionNote('weather');
+  const concerns = b.weather?.concerns ?? [];
+  rows.push({
+    label: d.rows.weather,
+    value: weatherOff ?? (concerns.length ? concerns.join(' ') : d.weatherOk),
+    tone: !weatherOff && concerns.length ? 'text-warn' : undefined,
+  });
+  rows.push({
+    label: d.rows.aerodrome,
+    value:
+      sectionNote('aerodromes') ??
+      (ad?.name
+        ? fmt(d.aerodromeAt, { name: ad.name, km: kmText(ad.distance_km) })
+        : ad?.distance_km != null
+          ? fmt(d.aerodromeKm, { km: kmText(ad.distance_km) })
+          : d.noAerodrome),
+  });
+  if (b.height_m != null) {
+    rows.push({
+      label: d.rows.assumption,
+      value: fmt(d.assumption, {
+        height: b.height_m,
+        environment:
+          (d.environments as Record<string, string | undefined>)[b.environment ?? ''] ??
+          (b.environment ?? '').toLowerCase(),
+      }),
+    });
+  }
+}
+const checked = b?.checked_at ?? data.fetched_at;
+const viewer = b?.viewer_url ?? null;
+const requirementsNote = sectionNote('requirements');
+---
+
+<section
+  class:list={['border-border bg-surface rounded-lg border p-4', Astro.props.class]}
+  data-drone-briefing={data.status}
+  aria-labelledby={`drone-${locationId}`}
+>
+  <header class="flex items-center gap-2">
+    <Plane className="text-fg-muted size-3.5 shrink-0" aria-hidden="true" />
+    <h2 id={`drone-${locationId}`} class="label-mono text-fg-muted flex-1 text-[0.6875rem]">{d.heading}</h2>
+    {data.date && <span class="data-mono text-xs">{formatDate(locale, data.date)}</span>}
+  </header>
+
+  {
+    stateKey && StateIcon ? (
+      <div class="mt-3 flex flex-col items-start gap-3">
+        <span class={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${STATE_TONE[stateKey]}`}>
+          <StateIcon className="size-3.5" aria-hidden="true" />
+          {d.states[stateKey].badge}
+        </span>
+        <p class="text-fg-muted text-sm leading-relaxed">{d.states[stateKey].body}</p>
+        {stateKey === 'key_rejected' &&
+          (isOwner ? (
+            <a href="/ajustes?s=keys" class="text-accent text-sm font-medium">{d.changeKey}</a>
+          ) : (
+            <p class="text-fg-muted text-xs">{d.states.key_rejected.viewerNote}</p>
+          ))}
+        {stateKey === 'no_coordinates' && siteHref && (
+          <a href={siteHref} class="text-accent text-sm font-medium">{d.addCoordinates}</a>
+        )}
+        {data.date_is_today_default && <p class="text-fg-muted text-xs">{d.todayDefault}</p>}
+      </div>
+    ) : b ? (
+      <div class="mt-3 flex flex-col gap-3.5">
+        {summary && <p class="text-sm font-medium">{summary}</p>}
+
+        {zones.length > 0 && (
+          <div class="flex flex-col gap-1.5">
+            <p class="label-mono text-fg-muted text-[0.6875rem]">{d.zonesLabel}</p>
+            <ul class="flex flex-wrap gap-1.5">
+              {zones.slice(0, 3).map((z) => (
+                <li class="data-mono border-border rounded-full border px-2 py-0.5 text-xs">{z}</li>
+              ))}
+            </ul>
+            {zones.length > 3 && (
+              <p class="data-mono text-fg-muted text-xs">{fmt(d.moreZones, { n: zones.length - 3 })}</p>
+            )}
+          </div>
+        )}
+
+        {(reqs.length > 0 || requirementsNote) && (
+          <div class="flex flex-col gap-2">
+            <p class="label-mono text-fg-muted text-[0.6875rem]">{d.requirementsLabel}</p>
+            {requirementsNote && <p class="text-warn text-xs">{requirementsNote}</p>}
+            <ul class="flex flex-col gap-2">
+              {reqs.slice(0, SHOWN).map((r) => (
+                <li class="text-sm">
+                  <p>
+                    {r.source_url ? (
+                      <a href={r.source_url} rel="noopener" target="_blank" class="hover:underline">{r.title}</a>
+                    ) : (
+                      r.title
+                    )}
+                  </p>
+                  <p class="text-fg-muted text-xs">{reqLine(r)}</p>
+                  {r.late && r.deadline && (
+                    <p class="text-warn text-xs">{fmt(d.late, { date: formatDate(locale, r.deadline) })}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {reqs.length > SHOWN && (
+              <details class="text-sm">
+                <summary class="text-fg-muted cursor-pointer text-xs">{plural(locale, d.more, reqs.length - SHOWN)}</summary>
+                <ul class="mt-2 flex flex-col gap-2">
+                  {reqs.slice(SHOWN).map((r) => (
+                    <li>
+                      <p>{r.title}</p>
+                      <p class="text-fg-muted text-xs">{reqLine(r)}</p>
+                      {r.late && r.deadline && (
+                        <p class="text-warn text-xs">{fmt(d.late, { date: formatDate(locale, r.deadline) })}</p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
+
+        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
+          {rows.map((row) => (
+            <>
+              <dt class="label-mono text-fg-muted text-[0.6875rem]">{row.label}</dt>
+              <dd class:list={['data-mono', row.tone]}>{row.value}</dd>
+            </>
+          ))}
+        </dl>
+
+        <footer class="border-border text-fg-muted flex flex-col gap-1 border-t pt-3 text-xs">
+          {b.sources.length > 0 && <p class="data-mono">Aerset · {b.sources.join(' · ')}</p>}
+          {checked && (
+            <p class="data-mono">
+              {fmt(d.checkedAt, { date: formatDate(locale, checked), time: formatClock(locale, checked, timeZone) })}
+            </p>
+          )}
+          {data.stale && <p class="text-warn">{d.stale}</p>}
+          {data.date_is_today_default && <p>{d.todayDefault}</p>}
+          {b.disclaimer && <p class="leading-relaxed">{b.disclaimer}</p>}
+          <div class="mt-1 flex flex-wrap items-center gap-4">
+            {viewer && (
+              <a href={viewer} rel="noopener" target="_blank" class="text-accent inline-flex items-center gap-1.5 text-sm font-medium">
+                {d.viewer}
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+              </a>
+            )}
+            {data.can_refresh && (
+              <button
+                type="button"
+                class="hover:text-fg inline-flex items-center gap-1.5 text-sm font-medium disabled:opacity-60"
+                data-drone-refresh={`/api/v1/projects/${encodeURIComponent(slug)}/locations/${encodeURIComponent(locationId)}/drone-briefing/refresh${data.date ? `?date=${data.date}` : ''}`}
+                data-busy={d.refreshing}
+                data-idle={d.refresh}
+                data-failed={d.refreshFailed}
+                data-refusals={JSON.stringify(
+                  Object.fromEntries(
+                    Object.entries(d.states).map(([key, state]) => [key, `${state.badge}. ${state.body}`]),
+                  ),
+                )}
+              >
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+                <span>{d.refresh}</span>
+              </button>
+            )}
+          </div>
+          <p class="text-destructive hidden" role="alert" data-drone-error></p>
+        </footer>
+      </div>
+    ) : null
+  }
+</section>
+
+<script>
+  // «Actualizar»: one POST through the same-origin proxy, then the page reads the stored answer.
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-drone-refresh]')) {
+    button.addEventListener('click', async () => {
+      const label = button.querySelector('span');
+      const error = button.closest('section')?.querySelector<HTMLElement>('[data-drone-error]');
+      button.disabled = true;
+      if (label) label.textContent = button.dataset.busy ?? '';
+      let message = button.dataset.failed ?? '';
+      try {
+        const res = await fetch(button.dataset.droneRefresh ?? '', { method: 'POST' });
+        if (res.ok) {
+          const out = (await res.json()) as { status?: string };
+          if (out.status === 'ok') {
+            window.location.reload();
+            return;
+          }
+          // A refusal (key rejected, allowance spent, too many) is not stored, so reloading
+          // would show the previous answer as if nothing had happened: say why instead.
+          const refusals = JSON.parse(button.dataset.refusals ?? '{}') as Record<string, string>;
+          message = refusals[out.status ?? ''] ?? message;
+        }
+      } catch {
+        // network failure: the generic message stays
+      }
+      button.disabled = false;
+      if (label) label.textContent = button.dataset.idle ?? '';
+      if (error) {
+        error.textContent = message;
+        error.classList.remove('hidden');
+      }
+    });
+  }
+</script>

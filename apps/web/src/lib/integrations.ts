@@ -19,7 +19,7 @@ export const INTEGRATION_META: Record<string, { site: string; free: boolean }> =
   elevenlabs: { site: 'elevenlabs.io', free: false },
   pexels: { site: 'pexels.com', free: true },
   unsplash: { site: 'unsplash.com', free: true },
-  aerset: { site: 'aerset.app', free: false },
+  aerset: { site: 'aerset.com', free: false },
 };
 
 /** Groups of the screen, in order; each holds registry categories. */

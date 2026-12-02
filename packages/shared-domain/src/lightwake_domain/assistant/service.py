@@ -81,6 +81,7 @@ from lightwake_domain.schemas import ChangeIn, ProposalIn
 from lightwake_domain.services import entitlements, generations, proposals
 from lightwake_domain.services import spend as spend_svc
 from lightwake_domain.services.common import audit, get_project
+from lightwake_domain.services.drone_briefing import DroneSource
 from lightwake_domain.services.tides import TideSource
 from lightwake_domain.services.weather import WeatherSource
 
@@ -127,6 +128,9 @@ class Runtime:
     # one, or when it has no network, those tools answer «check» and never a figure.
     tide_source: Callable[[], TideSource] | None = None
     weather_source: Callable[[], WeatherSource] | None = None
+    # Source of the Aerset drone briefing (ADR-047). Without one, or with the integration or the
+    # instance switch off, the tool answers «check» and never a figure.
+    drone_source: Callable[[], DroneSource] | None = None
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     # The Lens UI (e.g. https://llm.example.com): the owner gets a link to a turn's trace. Empty = none.
     lens_ui_url: str = ""

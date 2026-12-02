@@ -3,7 +3,7 @@
 
 An integration says what it gives (capabilities), what it asks for (credential fields), who may
 serve it (the workspace with its own key, or the instance) and whether a real client exists yet.
-The rest of the system asks for CAPABILITIES ("tts", "music", "drone-regulations"), never for
+The rest of the system asks for CAPABILITIES ("tts", "music", "drones.briefing"), never for
 provider names, so adding a provider is one entry here plus its client.
 
 Pure data: no I/O. The per-workspace state (switch, non-secret settings, stored credential) lives
@@ -40,6 +40,7 @@ class Network(StrEnum):
 
     AI = "ai"  # AI_NETWORK_ENABLED
     REFERENCES = "references"  # REFERENCES_NETWORK_ENABLED
+    DRONES = "drones"  # DRONES_NETWORK_ENABLED
     NONE = "none"  # no instance switch (the integration has no client yet)
 
 
@@ -50,7 +51,7 @@ TTS: Final = "tts"
 SFX: Final = "sfx"
 MUSIC: Final = "music"
 STOCK_REFERENCES: Final = "stock-references"
-DRONE_REGULATIONS: Final = "drone-regulations"
+DRONES_BRIEFING: Final = "drones.briefing"
 
 
 @dataclass(frozen=True)
@@ -114,14 +115,16 @@ _ALL: Final = (
     Integration(
         "unsplash", Category.REFERENCES, frozenset({STOCK_REFERENCES}), _key(), Network.REFERENCES
     ),
-    # Aerset exposes no third-party API yet (ADR-047), so there is no client: declared and off.
+    # Aerset's read-only key (`aek_…`) opens its drone briefing (ADR-047). Off until the owner
+    # switches it on, even with a key stored: every call spends the studio's Aerset allowance.
+    # The base URL is instance config (`AERSET_BASE_URL`), never a workspace field: a field
+    # would let a workspace send its key to any host.
     Integration(
         "aerset",
         Category.DRONES,
-        frozenset({DRONE_REGULATIONS}),
+        frozenset({DRONES_BRIEFING}),
         _key(),
-        Network.NONE,
-        available=False,
+        Network.DRONES,
         on_by_default=False,
     ),
 )

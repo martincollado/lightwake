@@ -53,6 +53,14 @@ La API, el worker, el asistente y el MCP **preguntan por capacidades** («¿hay 
 
 La integración `aerset` se activa cuando la API de terceros de Aerset está disponible; hasta entonces, queda declarada pero apagada. Detalles en el repositorio de Aerset.
 
+**Hecho en lightwake-private-history#49 (2026-12-02).** El contrato es `GET /v1/drones/briefing` de Aerset, con una clave `aek_` del estudio:
+- **Dos llaves para salir.** El interruptor de la instancia `DRONES_NETWORK_ENABLED` (apagado por defecto) y la integración encendida en el espacio, con su clave. Sin las dos, la ficha no pinta nada y el asistente contesta «compruébalo».
+- **Qué sale.** Solo `lat`, `lon` (4 decimales) y `date`. La clave va en la cabecera, nunca en la URL. Lo fija un test sobre la petición exacta.
+- **Cupo.** Cada consulta gasta una del cupo mensual del estudio en Aerset. Por eso la respuesta se guarda por espacio, punto y fecha (`drone_briefings`, RLS por espacio) y vale 6 horas. Quien solo ve nunca gasta: ve lo guardado, marcado como «puede haber cambiado», o «sin consultar». Una negativa (clave rechazada, cupo, 429) o una respuesta sin ninguna sección no se guarda.
+- **Fecha.** Por defecto, el próximo día de rodaje; sin fechas, hoy, y la ficha lo dice. Una fecha pasada o a más de un año no se consulta.
+- **La URL base** es configuración de la instancia (`AERSET_BASE_URL`), nunca del espacio. Así una clave no puede viajar a un servidor elegido por quien la escribe.
+- **Probar la clave sin gastar cupo.** Aerset no tiene un «quién soy» gratis para las claves `aek_`. La prueba de Ajustes → Integraciones pide un briefing de 2000-01-01: Aerset comprueba la clave y rechaza la fecha (422 `briefing.date_out_of_range`) antes de contar el cupo. 422 con ese código = clave buena; 401/403 = mala; cualquier otra cosa no prueba nada.
+
 ## Alternativas descartadas
 
 - **Plugins cargados en tiempo de ejecución desde paquetes externos.** Superficie de ataque y de soporte que hoy no hace falta: las integraciones viven en el código y se declaran en el registro.

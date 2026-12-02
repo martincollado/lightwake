@@ -5,6 +5,7 @@
 // it, a mini map and the forecast card.
 import { Camera, Map as MapIcon, MapPinOff, Moon, Search, Sun, SunMedium, Sunrise, Sunset } from 'lucide-react';
 import SiteSheetThreads from '../../../../components/collab/SheetThreads';
+import DroneBriefingCard from '../../../../components/DroneBriefingCard.astro';
 import DeleteRows from '../../../../components/islands/DeleteRows';
 import SiteEditButton from '../../../../components/islands/SiteEditButton';
 import SiteMiniMap from '../../../../components/islands/SiteMiniMap';
@@ -39,6 +40,10 @@ const tides = location ? await load(() => api.locationTides(slug, location.id, i
 const dayWeather = location && located ? await loadDayWeather(api, slug, initialDate) : null;
 const weatherBlock = location ? (dayWeather?.blocks.get(location.name) ?? null) : null;
 const photos = location ? ((await load(() => api.locationScouting(location.id))).data ?? []) : [];
+// ADR-047: Aerset's drone briefing of the place (only coordinates and a date leave). The
+// server picks the date (the next shoot day, else today) and answers `not_enabled` when the
+// studio has not switched the integration on: then the card is not drawn at all.
+const drone = location ? (await load(() => api.locationDroneBriefing(slug, location.id))).data : null;
 const SUN_ICON = { night: Moon, blue: Sunrise, golden: Sunset, low: SunMedium, day: Sun } as const;
 const s = t.siteSheet;
 const canEdit = me?.role === 'owner' || me?.role === 'editor';
@@ -201,6 +206,20 @@ const projectShots = (doc?.shots ?? []).map((shot) => ({
             initialDate={initialDate}
             initial={tides?.data ?? null}
           />
+
+          {
+            drone && drone.status !== 'not_enabled' ? (
+              <DroneBriefingCard
+                data={drone}
+                t={t}
+                locale={locale}
+                slug={slug}
+                locationId={location.id}
+                timeZone={location.timezone}
+                isOwner={me?.role === 'owner'}
+              />
+            ) : null
+          }
 
           <div
             data-slot="weather"
