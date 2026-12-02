@@ -8,9 +8,12 @@ import type { Locale } from './i18n/index.ts';
 import { sharedDomain } from './landingHost.ts';
 import { COOKIE_MAX_AGE, LOCALE_COOKIE, SHARED_LOCALE_COOKIE } from './prefs.ts';
 
-/** The language this browser chose, if it did. */
+/** The language this browser chose, if it did. The shared cookie counts only where one is kept. */
 export function localeCookie(cookies: AstroCookies): string | undefined {
-  return cookies.get(SHARED_LOCALE_COOKIE)?.value ?? cookies.get(LOCALE_COOKIE)?.value;
+  const shared = sharedDomain(landingHost(), authBaseUrl())
+    ? cookies.get(SHARED_LOCALE_COOKIE)?.value
+    : undefined;
+  return shared ?? cookies.get(LOCALE_COOKIE)?.value;
 }
 
 /** The language as `saveLocale` left it: what a new choice is compared with. */
