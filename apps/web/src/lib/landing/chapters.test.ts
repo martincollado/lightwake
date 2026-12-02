@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isFarJump, linkIsCurrent, pad2, progressAt } from './chapters.ts';
+import { edgeShift, isFarJump, linkIsCurrent, pad2, progressAt } from './chapters.ts';
 
 test('progress is 0 at the top, k on an anchor and linear in between', () => {
   const anchors = [0, 1000, 3000, 4000];
@@ -48,4 +48,13 @@ test('a menu link is current on its chapter and along its stretch, minus chapter
 test('chapter numbers are two digits', () => {
   assert.equal(pad2(3), '03');
   assert.equal(pad2(12.9), '12');
+});
+
+test('a label slides just enough to stay inside the screen', () => {
+  assert.equal(edgeShift(500, 80, 1440, 16), 0);
+  assert.equal(edgeShift(40, 80, 1440, 16), 56);
+  assert.equal(edgeShift(1420, 80, 1440, 16), -76);
+  assert.equal(edgeShift(-30, 80, 1440, 16), 126);
+  // wider than the screen: centred
+  assert.equal(edgeShift(100, 400, 600, 16), 200);
 });

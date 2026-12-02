@@ -17,6 +17,9 @@ export const landingEs = {
     openSource: 'Código abierto',
     signIn: 'Entrar',
     waitlist: 'Lista de espera',
+    language: 'Idioma',
+    /** Cada idioma en su propio nombre; el código corto es lo que se ve. */
+    languages: { es: 'Español', en: 'English' },
   },
   rail: {
     label: 'Capítulos',

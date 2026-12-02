@@ -12,7 +12,7 @@ import Logo from '../components/brand/Logo.astro';
 import LegalLinks from '../components/layout/LegalLinks.astro';
 import Base from '../layouts/Base.astro';
 import { authBaseUrl, cloudUrl, landingOrigin, SOURCE_URL } from '../lib/config.ts';
-import { fmt } from '../lib/i18n/index.ts';
+import { fmt, LOCALES } from '../lib/i18n/index.ts';
 import { pad2 } from '../lib/landing/chapters.ts';
 import { fetchCatalogue } from '../lib/landing/cloud.ts';
 import { pricingView, waitlistOpen } from '../lib/landing/plans.ts';
@@ -20,6 +20,7 @@ import { pricingView, waitlistOpen } from '../lib/landing/plans.ts';
 if (!Astro.locals.landing) return Astro.redirect('/');
 
 const { t, locale } = Astro.locals;
+const { url } = Astro;
 const l = t.landing;
 const studio = authBaseUrl().replace(/\/+$/, '');
 const signInUrl = `${studio}/entrar`;
@@ -45,7 +46,7 @@ const calls = ['create_project', 'upsert_shots', 'upsert_locations', 'view_chain
 /** Scroll progress at which each call of the example lights up (chapter 6 is Claude). */
 const callAt = [5.55, 5.66, 5.8, 5.95];
 const origin = landingOrigin() ?? Astro.url.origin;
-const canonical = `${origin}/`;
+const canonical = url.searchParams.has('lang') ? `${origin}/?lang=${locale}` : `${origin}/`;
 const ogImage = `${origin}/landing/poster-8.jpg`;
 
 // What the scene writes on top of the photograph, in the page language.
@@ -55,6 +56,8 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
 <Base title={l.metaTitle} description={l.metaDescription} theme="dark">
   <Fragment slot="head">
     <link rel="canonical" href={canonical} />
+    {LOCALES.map((code) => <link rel="alternate" hreflang={code} href={`${origin}/?lang=${code}`} />)}
+    <link rel="alternate" hreflang="x-default" href={canonical} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={l.metaTitle} />
     <meta property="og:description" content={l.metaDescription} />
@@ -89,6 +92,22 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
           <a href="#sitios" data-jump="2">{l.nav.reality}</a>
           <a href="#claude" data-jump="6">{l.nav.claude}</a>
           <a href={`#${seventh}`} data-jump="7">{pricing ? l.nav.pricing : l.nav.openSource}</a>
+        </span>
+        <span class="lw-lang label-mono" role="group" aria-label={l.nav.language}>
+          {
+            LOCALES.map((code) => (
+              <a
+                href={`/?lang=${code}`}
+                hreflang={code}
+                lang={code}
+                aria-label={l.nav.languages[code]}
+                aria-current={code === locale ? 'true' : undefined}
+                data-lang={code}
+              >
+                {code}
+              </a>
+            ))
+          }
         </span>
         {
           waitlist ? (

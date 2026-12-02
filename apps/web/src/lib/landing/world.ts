@@ -14,7 +14,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { pad2 } from './chapters.ts';
+import { edgeShift, pad2 } from './chapters.ts';
 import {
   FINISH_FRAGMENT,
   FRAME_FRAGMENT,
@@ -23,6 +23,8 @@ import {
   QUAD_VERTEX,
 } from './shaders.ts';
 
+/** Room kept between a label and the side of the screen, in pixels. */
+const TAG_MARGIN = 16;
 const TAG_KEYS = [
   'shot11',
   'shot12',
@@ -569,6 +571,9 @@ export async function createWorld(
   // DOM labels anchored to world points.
   interface Tag {
     el: HTMLElement;
+    box: HTMLElement;
+    /** Half the width of the box in pixels; 0 until measured, and again after a resize. */
+    half: number;
     anchor: THREE.Vector3;
     flat: boolean;
   }
@@ -593,7 +598,7 @@ export async function createWorld(
     stem.className = 'lw-tag-stem';
     el.append(box, stem);
     ar.appendChild(el);
-    return { el, anchor, flat: kind === 'flat' };
+    return { el, box, half: 0, anchor, flat: kind === 'flat' };
   };
   const tags: Record<TagKey, Tag> = {
     shot11: tag('shot11', lift(P.breakwater, 0.05), 'live'),
@@ -841,8 +846,13 @@ export async function createWorld(
         projected.z < 1 && Math.abs(projected.x) < 1.05 && projected.y > -1.05 && y > 118;
       const o = visible ? opacity[name] : 0;
       item.el.style.opacity = o.toFixed(3);
-      if (o > 0.001)
+      if (o > 0.001) {
         item.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, ${item.flat ? '-50%' : '-100%'})`;
+        // The stem stays on its point; the box slides so its text never leaves the screen.
+        if (item.half === 0) item.half = item.box.offsetWidth / 2;
+        const shift = edgeShift(x, item.half, width, TAG_MARGIN);
+        item.box.style.transform = shift === 0 ? '' : `translateX(${shift.toFixed(1)}px)`;
+      }
     }
 
     // 2.39:1 bars and timecode once the frame is the shot.
@@ -928,6 +938,7 @@ export async function createWorld(
   };
 
   function resize(): void {
+    for (const name of TAG_KEYS) tags[name].half = 0;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (width === 0 || height === 0) return;

@@ -263,6 +263,26 @@
   text-underline-offset: 0.5rem;
   text-decoration-thickness: 2px;
 }
+.lw-lang {
+  display: inline-flex;
+  gap: 0.125rem;
+  margin-right: 0.25rem;
+}
+.lw-lang a {
+  padding: 0.5rem 0.375rem;
+  color: var(--lw-ink-dim);
+  transition: color 0.2s;
+}
+.lw-lang a:hover,
+.lw-lang a[aria-current] {
+  color: var(--lw-ink);
+}
+.lw-lang a[aria-current] {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.375rem;
+  text-decoration-thickness: 2px;
+}
 .lw-progress {
   height: 1px;
   background: rgb(255 255 255 / 0.08);

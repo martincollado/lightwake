@@ -3,7 +3,7 @@ import { defineMiddleware } from 'astro:middleware';
 import { ApiError } from './lib/api.ts';
 import { getAuth } from './lib/auth.ts';
 import { authBaseUrl, devBypass, landingHost } from './lib/config.ts';
-import { getMessages, resolveLocale } from './lib/i18n/index.ts';
+import { getMessages, isLocale, resolveLocale } from './lib/i18n/index.ts';
 import { landingDecision } from './lib/landingHost.ts';
 import { loginRedirectFor } from './lib/loginError.ts';
 import {
@@ -14,6 +14,7 @@ import {
   slugFromPath,
 } from './lib/navModel.ts';
 import {
+  COOKIE_MAX_AGE,
   hasSessionCookie,
   LOCALE_COOKIE,
   parseTheme,
@@ -160,6 +161,21 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return new Response(null, { status: landing.status, headers: { location: landing.location } });
   locals.landing = landing.kind === 'landing';
   if (locals.landing) {
+    // The landing takes its language from the address too (`?lang=es`): a link can be shared in one
+    // language, and the choice is remembered for the next visit.
+    const asked = url.searchParams.get('lang');
+    if (isLocale(asked)) {
+      locals.locale = asked;
+      locals.t = getMessages(asked);
+      if (cookies.get(LOCALE_COOKIE)?.value !== asked)
+        cookies.set(LOCALE_COOKIE, asked, {
+          path: '/',
+          maxAge: COOKIE_MAX_AGE,
+          sameSite: 'lax',
+          httpOnly: false,
+          secure: authBaseUrl().startsWith('https:'),
+        });
+    }
     // No session ever lives on the landing host: a cookie left from when the studio was served
     // here is dropped. `landingDecision` has already sent every other path to the studio.
     for (const name of STALE_SESSION_COOKIES)

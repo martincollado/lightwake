@@ -587,4 +587,6 @@ La landing es la única página que no sigue el tema del sistema: es **siempre o
 - **La luz de la escena** (noche, hora azul, primera luz, hora dorada) la pone el etalonaje del sombreador, no la interfaz. Sus tintes son fijos y solo existen dentro del lienzo 3D (`lib/landing/world.ts`): alba `#9FB4FF`, cálido `#FFB36B`, dorado `#FFCF8F` y el destello del sol `#FFD9A0`.
 - **Datos honestos también aquí**: el ejemplo es inventado y lo dice («Ejemplo · …»). El sol es el calculado; la marea no tiene fuente y el rótulo dice «compruébalo».
 - **Precios**: ni una cifra en la base. Los planes llegan del servicio de planes (`CLOUD_URL`); sin él, el momento 07 es «Código abierto» y no hay lista de espera.
+- **Idioma**: español e inglés, como el resto de la web. El menú lleva el selector `ES · EN` en mono (el actual, subrayado con el acento); `?lang=es|en` fija el idioma y lo recuerda.
+- **Rótulos del visor**: siempre enteros dentro de la pantalla, con 1 rem de margen a cada lado; si el punto que señalan se acerca al borde, la caja se desliza y la guía sigue en su punto.
 - **Imágenes**: `public/landing/photo.jpg` es generada, no personal. El mapa de profundidad y la versión desenfocada salen de ella con `scripts/landing_depth.py`; los `poster-N.jpg` son capturas de la escena en cada momento.
