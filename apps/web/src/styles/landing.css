@@ -104,6 +104,12 @@
   opacity: 1;
   transition: opacity 0.45s ease-out;
 }
+/* Opened on a chapter link: nothing of the cover shows while the page finds that chapter. */
+.lw-jump .lw-hero,
+.lw-jump .lw-chain,
+.lw-jump .lw-rail {
+  visibility: hidden;
+}
 .lw-pending .lw-world-poster,
 .is-3d .lw-world-poster {
   visibility: hidden;
@@ -769,6 +775,13 @@
 }
 .no-3d .lw-scrim {
   background: linear-gradient(180deg, rgb(5 5 5 / 0.45) 0%, rgb(5 5 5 / 0.78) 42%);
+}
+/* The page scrolls under the menu here, so the menu carries its own ground. */
+.no-3d .lw-topbar {
+  background: rgb(5 5 5 / 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--lw-glass-border);
 }
 .no-3d .lw-step {
   min-height: auto;

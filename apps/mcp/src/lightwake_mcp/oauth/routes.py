@@ -40,7 +40,9 @@ from lightwake_mcp.oauth.resolver import OAuthResolver
 from lightwake_mcp.oauth.tokens import InvalidTokenError, sign_access_token, verify_access_token
 
 SESSION_COOKIES = ("__Secure-better-auth.session_token", "better-auth.session_token")
-LOCALE_COOKIE = "rd_lang"  # the web app's language cookie
+# The web app's language cookie: the one shared by the landing and the studio when they sit on one
+# domain, else the one of this host.
+LOCALE_COOKIES = ("rd_lang_all", "rd_lang")
 _MAX_BODY = 16_384
 _NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 # Per client address, per process (lightwake_domain.ratelimit). Generous: claude.ai calls
@@ -61,6 +63,15 @@ _AUTHZ_FIELDS = (
     "scope",
     "state",
 )
+
+
+def _locale_cookie(request: Request) -> str | None:
+    """The language the browser chose in the web app, if it did."""
+    for name in LOCALE_COOKIES:
+        value = request.cookies.get(name)
+        if value:
+            return value
+    return None
 
 
 def _origin(uri: str) -> str:
@@ -227,9 +238,7 @@ def build_routes(
     async def authorize(request: Request) -> Response:
         post = request.method == "POST"
         params = await _form(request) if post else dict(request.query_params)
-        base_locale = pick_locale(
-            request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language")
-        )
+        base_locale = pick_locale(_locale_cookie(request), request.headers.get("accept-language"))
         async with unit() as db:
             client = await mcp_oauth.get_client(db, params.get("client_id", ""))
             if client is None:
@@ -289,7 +298,7 @@ def build_routes(
                     )
                 )
             ).scalar_one_or_none()
-            locale = pick_locale(language, request.cookies.get(LOCALE_COOKIE), base_locale)
+            locale = pick_locale(language, _locale_cookie(request), base_locale)
             scopes = mcp_oauth.cap_scopes(requested, actor.role)
             if not scopes:
                 return fail("access_denied", "your role does not allow the requested scope")

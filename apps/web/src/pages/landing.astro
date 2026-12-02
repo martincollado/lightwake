@@ -86,11 +86,13 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
           var root = document.getElementById('landing');
           root.classList.add('lw-pending');
           root.classList.remove('no-3d');
+          // A link to a chapter: the text waits until the page is on that chapter.
+          if (location.hash.length > 1) root.classList.add('lw-jump');
           // If the page script never runs, the stills come back by themselves.
           setTimeout(function () {
             if (root.dataset.booted === undefined) {
               root.dataset.stills = '';
-              root.classList.remove('lw-pending');
+              root.classList.remove('lw-pending', 'lw-jump');
               root.classList.add('no-3d');
             }
           }, 6000);

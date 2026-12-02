@@ -75,3 +75,23 @@ export function landingDecision(input: {
   const status = method === 'GET' || method === 'HEAD' ? 301 : 308;
   return { kind: 'redirect', status, location: `${studio.origin}${input.path}${input.search}` };
 }
+
+/**
+ * The domain the landing and the studio share, for a cookie both can read: the landing host without
+ * its `www.` when the studio lives under it (`lightwake.app` and `studio.lightwake.app`). Null when
+ * there is no landing host or the two are unrelated: the cookie then stays on its own host.
+ */
+export function sharedDomain(
+  landingHost: string | null | undefined,
+  studioOrigin: string,
+): string | null {
+  const landing = hostname(landingHost).replace(/^www\./, '');
+  if (!landing.includes('.') || /^[\d.]+$/.test(landing) || landing.startsWith('[')) return null;
+  let studio: string;
+  try {
+    studio = new URL(studioOrigin).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  return studio.endsWith(`.${landing}`) ? landing : null;
+}
