@@ -5,6 +5,7 @@ import { getAuth } from './lib/auth.ts';
 import { authBaseUrl, devBypass, landingHost } from './lib/config.ts';
 import { getMessages, isLocale, resolveLocale } from './lib/i18n/index.ts';
 import { landingDecision } from './lib/landingHost.ts';
+import { localeCookie, saveLocale } from './lib/localeCookie.ts';
 import { loginRedirectFor } from './lib/loginError.ts';
 import {
   isListed,
@@ -13,14 +14,7 @@ import {
   resolveRemembered,
   slugFromPath,
 } from './lib/navModel.ts';
-import {
-  COOKIE_MAX_AGE,
-  hasSessionCookie,
-  LOCALE_COOKIE,
-  parseTheme,
-  THEME_COOKIE,
-  wantsAccountLanguage,
-} from './lib/prefs.ts';
+import { hasSessionCookie, parseTheme, THEME_COOKIE, wantsAccountLanguage } from './lib/prefs.ts';
 import { serverApi } from './lib/server-api.ts';
 import type { ProjectSummary } from './lib/types.ts';
 import type { WorkspaceItem } from './lib/workspaces.ts';
@@ -142,7 +136,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { request, cookies, url, locals } = context;
   const acceptLanguage = request.headers.get('accept-language');
 
-  locals.locale = resolveLocale({ cookie: cookies.get(LOCALE_COOKIE)?.value, acceptLanguage });
+  locals.locale = resolveLocale({ cookie: localeCookie(cookies), acceptLanguage });
   locals.themePref = parseTheme(cookies.get(THEME_COOKIE)?.value);
   locals.t = getMessages(locals.locale);
   locals.user = null;
@@ -167,14 +161,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (isLocale(asked)) {
       locals.locale = asked;
       locals.t = getMessages(asked);
-      if (cookies.get(LOCALE_COOKIE)?.value !== asked)
-        cookies.set(LOCALE_COOKIE, asked, {
-          path: '/',
-          maxAge: COOKIE_MAX_AGE,
-          sameSite: 'lax',
-          httpOnly: false,
-          secure: authBaseUrl().startsWith('https:'),
-        });
+      if (localeCookie(cookies) !== asked)
+        saveLocale(cookies, asked, authBaseUrl().startsWith('https:'));
     }
     // No session ever lives on the landing host: a cookie left from when the studio was served
     // here is dropped. `landingDecision` has already sent every other path to the studio.
@@ -217,7 +205,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // browser language rather than breaking a public page.
     if (
       wantsAccountLanguage({
-        localeCookie: cookies.get(LOCALE_COOKIE)?.value,
+        localeCookie: localeCookie(cookies),
         hasSession: hasSessionCookie(request.headers.get('cookie')),
       })
     ) {
@@ -228,7 +216,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
           const account = await locals.api.me().catch(() => null);
           if (account) {
             locals.locale = resolveLocale({
-              cookie: cookies.get(LOCALE_COOKIE)?.value,
+              cookie: localeCookie(cookies),
               account: account.language,
               acceptLanguage,
             });
@@ -254,14 +242,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   if (path === '/entrar') {
     // A signed-in person who lands here is shown the page in their account language.
-    if (
-      user &&
-      wantsAccountLanguage({ localeCookie: cookies.get(LOCALE_COOKIE)?.value, hasSession: true })
-    ) {
+    if (user && wantsAccountLanguage({ localeCookie: localeCookie(cookies), hasSession: true })) {
       const account = await locals.api.me().catch(() => null);
       if (account) {
         locals.locale = resolveLocale({
-          cookie: cookies.get(LOCALE_COOKIE)?.value,
+          cookie: localeCookie(cookies),
           account: account.language,
           acceptLanguage,
         });
@@ -293,7 +278,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const me = locals.me;
   if (me) {
     locals.locale = resolveLocale({
-      cookie: cookies.get(LOCALE_COOKIE)?.value,
+      cookie: localeCookie(cookies),
       account: me.language,
       acceptLanguage,
     });

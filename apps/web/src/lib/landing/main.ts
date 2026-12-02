@@ -205,6 +205,7 @@ function boot(root: HTMLElement): void {
         lbBottom,
         tc,
         scrim,
+        text: [...root.querySelectorAll<HTMLElement>('.lw-card')],
         cover: after,
         copy,
         scrollS,
@@ -241,6 +242,7 @@ function boot(root: HTMLElement): void {
 
   const k = ids.findIndex((id) => `#${id}` === location.hash);
   if (k > 0) window.scrollTo({ top: anchors()[k] ?? 0, behavior: 'auto' });
+  root.classList.remove('lw-jump');
   paintNav(scrollS());
   // `stills` is set by the page when this script took too long: what it shows by then stays.
   if (!sceneAllowed() || root.dataset.stills !== undefined) {

@@ -50,3 +50,21 @@ export function edgeShift(x: number, half: number, width: number, margin: number
   if (min > max) return width / 2 - x;
   return Math.min(Math.max(x, min), max) - x;
 }
+
+/** A box as the screen sees it. */
+export interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** Whether two boxes meet, with `gap` pixels of air kept between them. */
+export function boxesMeet(a: Box, b: Box, gap: number): boolean {
+  return (
+    a.left < b.right + gap &&
+    a.right > b.left - gap &&
+    a.top < b.bottom + gap &&
+    a.bottom > b.top - gap
+  );
+}

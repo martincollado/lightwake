@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hostname, landingDecision } from './landingHost.ts';
+import { hostname, landingDecision, sharedDomain } from './landingHost.ts';
 
 const base = {
   landingHost: 'lightwake.example.com',
@@ -111,4 +111,21 @@ test('a studio origin on the landing host, or a broken one, turns the landing of
     kind: 'studio',
   });
   assert.deepEqual(on('/entrar', { studioOrigin: 'not a url' }), { kind: 'studio' });
+});
+
+test('the landing and the studio share a domain only when the studio lives under the landing', () => {
+  assert.equal(
+    sharedDomain('lightwake.example.com', 'https://studio.lightwake.example.com'),
+    'lightwake.example.com',
+  );
+  assert.equal(
+    sharedDomain('www.stg.example.com:443', 'https://studio.stg.example.com'),
+    'stg.example.com',
+  );
+  assert.equal(sharedDomain('www.example.com', 'https://studio.example.org'), null);
+  assert.equal(sharedDomain('example.co.uk', 'https://other.co.uk'), null);
+  assert.equal(sharedDomain(null, 'https://studio.example.com'), null);
+  assert.equal(sharedDomain('landing.localhost', 'http://localhost:4321'), null);
+  assert.equal(sharedDomain('127.0.0.1', 'http://studio.127.0.0.1'), null);
+  assert.equal(sharedDomain('example.com', 'not a url'), null);
 });

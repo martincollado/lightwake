@@ -3,6 +3,8 @@
 import type { ThemePref } from './types.ts';
 
 export const LOCALE_COOKIE = 'rd_lang';
+/** The same choice on the domain the landing and the studio share, when there is one. */
+export const SHARED_LOCALE_COOKIE = 'rd_lang_all';
 export const THEME_COOKIE = 'rd_theme';
 export const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 

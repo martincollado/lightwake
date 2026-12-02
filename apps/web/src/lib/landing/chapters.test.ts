@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { edgeShift, isFarJump, linkIsCurrent, pad2, progressAt } from './chapters.ts';
+import { boxesMeet, edgeShift, isFarJump, linkIsCurrent, pad2, progressAt } from './chapters.ts';
 
 test('progress is 0 at the top, k on an anchor and linear in between', () => {
   const anchors = [0, 1000, 3000, 4000];
@@ -57,4 +57,12 @@ test('a label slides just enough to stay inside the screen', () => {
   assert.equal(edgeShift(-30, 80, 1440, 16), 126);
   // wider than the screen: centred
   assert.equal(edgeShift(100, 400, 600, 16), 200);
+});
+
+test('a label meets the text when it comes within the air kept around it', () => {
+  const text = { left: 60, right: 480, top: 300, bottom: 520 };
+  assert.equal(boxesMeet({ left: 400, right: 560, top: 280, bottom: 320 }, text, 8), true);
+  assert.equal(boxesMeet({ left: 486, right: 640, top: 400, bottom: 440 }, text, 8), true);
+  assert.equal(boxesMeet({ left: 490, right: 640, top: 400, bottom: 440 }, text, 8), false);
+  assert.equal(boxesMeet({ left: 100, right: 260, top: 240, bottom: 290 }, text, 8), false);
 });

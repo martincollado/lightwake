@@ -2,7 +2,8 @@
 // Saves the language/theme choice: a cookie right away (no flash), and PATCH /v1/me when signed in.
 import type { APIRoute } from 'astro';
 import { isLocale } from '../../lib/i18n/index.ts';
-import { COOKIE_MAX_AGE, isThemePref, LOCALE_COOKIE, THEME_COOKIE } from '../../lib/prefs.ts';
+import { saveLocale } from '../../lib/localeCookie.ts';
+import { COOKIE_MAX_AGE, isThemePref, THEME_COOKIE } from '../../lib/prefs.ts';
 import { serverApi } from '../../lib/server-api.ts';
 
 export const prerender = false;
@@ -23,7 +24,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   };
   const patch: { language?: string; theme?: string } = {};
   if (isLocale(body.locale)) {
-    cookies.set(LOCALE_COOKIE, body.locale, options);
+    saveLocale(cookies, body.locale, options.secure);
     patch.language = body.locale;
   }
   if (isThemePref(body.theme)) {
