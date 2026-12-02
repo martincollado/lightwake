@@ -2,8 +2,9 @@
 import { defineMiddleware } from 'astro:middleware';
 import { ApiError } from './lib/api.ts';
 import { getAuth } from './lib/auth.ts';
-import { devBypass } from './lib/config.ts';
+import { authBaseUrl, devBypass, landingHost } from './lib/config.ts';
 import { getMessages, resolveLocale } from './lib/i18n/index.ts';
+import { landingDecision } from './lib/landingHost.ts';
 import { loginRedirectFor } from './lib/loginError.ts';
 import {
   isListed,
@@ -60,6 +61,14 @@ function safeDecode(value: string): string {
 /** Cookie that holds an invitation token from the link until the person has joined. */
 const INVITE_COOKIE = 'lw_invite';
 const INVITE_MAX_AGE = 60 * 60 * 24 * 7;
+
+/** Better Auth cookies of the studio; they mean nothing on the landing host. */
+const STALE_SESSION_COOKIES = [
+  '__Secure-better-auth.session_token',
+  'better-auth.session_token',
+  '__Secure-better-auth.session_data',
+  'better-auth.session_data',
+];
 
 const isPublic = (path: string) =>
   PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
@@ -137,6 +146,27 @@ export const onRequest = defineMiddleware(async (context, next) => {
   locals.t = getMessages(locals.locale);
   locals.user = null;
   locals.me = null;
+
+  // Landing host (ADR-050): only the landing lives there; every other request goes to the studio.
+  const landing = landingDecision({
+    host: request.headers.get('host'),
+    landingHost: landingHost(),
+    studioOrigin: authBaseUrl(),
+    method: request.method,
+    path: url.pathname,
+    search: url.search,
+  });
+  if (landing.kind === 'redirect')
+    return new Response(null, { status: landing.status, headers: { location: landing.location } });
+  locals.landing = landing.kind === 'landing';
+  if (locals.landing) {
+    // No session ever lives on the landing host: a cookie left from when the studio was served
+    // here is dropped, and a path with no public page of its own belongs to the studio.
+    for (const name of STALE_SESSION_COOKIES)
+      if (cookies.get(name)) cookies.delete(name, { path: '/' });
+    if (!isPublic(url.pathname))
+      return context.redirect(`${authBaseUrl().replace(/\/+$/, '')}${url.pathname}${url.search}`);
+  }
   // An invitation link carries a token: kept in a cookie until the person has signed in and joined.
   const fromPath = /^\/invitacion\/([^/]+)/.exec(url.pathname)?.[1];
   const invitation = fromPath ? safeDecode(fromPath) : (cookies.get(INVITE_COOKIE)?.value ?? null);

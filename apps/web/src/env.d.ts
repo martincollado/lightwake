@@ -3,6 +3,8 @@
 
 declare namespace App {
   interface Locals {
+    /** True on the landing host (`LANDING_HOST`, ADR-050): no session, only public pages. */
+    landing: boolean;
     locale: import('./lib/i18n/index.ts').Locale;
     t: import('./lib/i18n/index.ts').Messages;
     /** The preference (dark | light | system); the resolved theme is applied in the browser. */
