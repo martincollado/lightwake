@@ -129,7 +129,12 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  transition: opacity 0.22s ease;
+  opacity: 0;
+}
+/* The labels come in with the scene, not ahead of it. */
+.is-3d .lw-ar {
+  opacity: 1;
+  transition: opacity 0.45s ease-out;
 }
 .lw-tag {
   position: absolute;

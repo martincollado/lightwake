@@ -66,13 +66,14 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" as="image" href="/landing/photo.jpg" fetchpriority="high" />
     {/* What the scene needs besides the photograph, only where it can run. */}
-    <link rel="preload" as="image" href="/landing/depth-rg.png" media="(min-width: 1024px) and (pointer: fine)" />
-    <link rel="preload" as="image" href="/landing/photo-blur.jpg" media="(min-width: 1024px) and (pointer: fine)" />
+    <link rel="preload" as="image" href="/landing/depth-rg.png" media="(min-width: 1024px) and (pointer: fine) and (prefers-reduced-motion: no-preference)" />
+    <link rel="preload" as="image" href="/landing/photo-blur.jpg" media="(min-width: 1024px) and (pointer: fine) and (prefers-reduced-motion: no-preference)" />
   </Fragment>
 
   <div class="landing no-3d" id="landing" data-scene={JSON.stringify(sceneCopy)}>
-    {/* Before the first paint: where the scene will run, the photograph is never shown, so the page
-        opens on the scene instead of changing from one picture to another. The page script takes
+    {/* Before the first paint: where the scene will run, neither the photograph nor the stills are
+        ever shown (the page takes the layout of the journey at once), so it opens on the scene
+        instead of changing from one picture to another. The page script takes
         the final decision (WebGL, memory) and brings the photograph back if the scene cannot run. */}
     <script is:inline>
       (function () {
@@ -81,8 +82,19 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
         if (
           q('(min-width: 1024px)') && q('(pointer: fine)') && !q('(prefers-reduced-motion: reduce)') &&
           !(c && c.saveData) && !/[?&]3d=0(&|$)/.test(location.search)
-        )
-          document.getElementById('landing').classList.add('lw-pending');
+        ) {
+          var root = document.getElementById('landing');
+          root.classList.add('lw-pending');
+          root.classList.remove('no-3d');
+          // If the page script never runs, the stills come back by themselves.
+          setTimeout(function () {
+            if (root.dataset.booted === undefined) {
+              root.dataset.stills = '';
+              root.classList.remove('lw-pending');
+              root.classList.add('no-3d');
+            }
+          }, 6000);
+        }
       })();
     </script>
     <a class="lw-skip" href={`#${ids[1]}`} data-jump="1">{l.skipContent}</a>
