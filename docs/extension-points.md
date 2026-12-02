@@ -250,8 +250,9 @@ workspaces one account holds; Community: only owners). To adapt an external impl
 ### Answering ahead of time: `can_create_workspace`
 
 `GET /v1/me` tells the web whether to offer «Crear espacio» (`can_create_workspace`). The base asks
-the provisioning's optional `async can_create_workspace(session, actor) -> bool` when it has one,
-else compares the instance cap `limit` (Community) with the workspaces that exist, else assumes yes.
+the instance cap `limit` first (Community, `MAX_WORKSPACES`: reached means no), then the
+provisioning's optional `async can_create_workspace(session, actor) -> bool` when it has one, else
+assumes yes.
 An edition whose rule is per person (Cloud: how many workspaces the account's plan lets one owner
 hold) should implement it with the same count `create_workspace` uses, or the switcher offers a
 creation that the `POST` then refuses with 409. It is optional: implementations without it keep

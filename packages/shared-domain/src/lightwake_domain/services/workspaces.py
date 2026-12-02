@@ -671,22 +671,24 @@ async def list_for_user(
 
 async def can_create_workspace(session: AsyncSession, actor: Actor) -> bool:
     """Whether `create_workspace` would be allowed to this person right now, for the web to offer or
-    dim «Crear espacio». Only an owner creates one. Then the edition's provisioning answers: through
-    its optional `can_create_workspace(session, actor)` when it has one (Cloud: the plan of the
-    person's account), else through its instance cap `limit` (Community). A provisioning that exposes
-    neither is assumed to allow it: the `POST` stays the judge and answers 409 `workspace_limit`.
+    dim «Crear espacio». Only an owner creates one. Then the edition's provisioning answers: its
+    instance cap `limit` (Community, `MAX_WORKSPACES`) first, then its optional
+    `can_create_workspace(session, actor)` when it has one (Cloud: the plan of the person's account).
+    A provisioning that exposes neither is assumed to allow it: the `POST` stays the judge and
+    answers 409 `workspace_limit`.
     Owner-role session."""
     if actor.role != Role.OWNER:
         return False
     provisioning = get_extensions().provisioning
+    limit = getattr(provisioning, "limit", None)
+    if limit is not None:  # an instance cap holds whatever the per-person rule says
+        existing = (await session.execute(select(func.count()).select_from(Workspace))).scalar_one()
+        if existing >= limit:
+            return False
     ask = getattr(provisioning, "can_create_workspace", None)
     if ask is not None:
         return bool(await ask(session, actor))
-    limit = getattr(provisioning, "limit", None)
-    if limit is None:
-        return True
-    existing = (await session.execute(select(func.count()).select_from(Workspace))).scalar_one()
-    return existing < limit
+    return True
 
 
 async def set_active(
