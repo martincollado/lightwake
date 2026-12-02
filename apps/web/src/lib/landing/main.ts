@@ -3,6 +3,7 @@
 // to run the scene. The page already reads as stills; three.js is loaded only when the scene will
 // run, and then at once: until it is up there is nothing behind the text.
 import { isFarJump, linkIsCurrent, pad2, progressAt } from './chapters.ts';
+import { wireSound } from './soundUi.ts';
 import { isJoinOutcome, type JoinOutcome } from './waitlist.ts';
 import type { SceneCopy, World } from './world.ts';
 
@@ -32,6 +33,7 @@ function boot(root: HTMLElement): void {
 
   let world: World | null = null;
   let shown = -1;
+  const sound = wireSound(root);
 
   // Cards light up as they cross the middle of the screen.
   const cards = new IntersectionObserver(
@@ -57,6 +59,7 @@ function boot(root: HTMLElement): void {
     const k = Math.round(s);
     if (k === shown) return;
     shown = k;
+    sound.chapter(k);
     railItems.forEach((item, index) => {
       item.classList.toggle('now', index === k);
       item.classList.toggle('done', index < k);
@@ -160,6 +163,7 @@ function boot(root: HTMLElement): void {
   function setStatic(): void {
     world?.dispose();
     world = null;
+    sound.scene(false);
     // The two layouts differ in height: the chapter on screen stays the chapter on screen.
     const chapter = Math.round(scrollS());
     root.classList.remove('is-3d', 'cutting', 'lw-pending');
@@ -206,8 +210,8 @@ function boot(root: HTMLElement): void {
         tc,
         scrim,
         reading: () =>
-          [...root.querySelectorAll('.lw-step.on .lw-card')].map((el) =>
-            el.getBoundingClientRect(),
+          [...root.querySelectorAll('.lw-step.on .lw-card, .lw-sound-on .lw-step.on .lw-mix')].map(
+            (el) => el.getBoundingClientRect(),
           ),
         railNow: () => root.querySelector('.lw-rail li.now a')?.getBoundingClientRect() ?? null,
         cover: after,
@@ -236,6 +240,7 @@ function boot(root: HTMLElement): void {
       return;
     }
     root.classList.add('is-3d');
+    sound.scene(true);
   }
 
   addEventListener('pagehide', () => world?.dispose());

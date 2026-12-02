@@ -80,6 +80,18 @@ export const landingEs = {
       body: 'La guía del día en el móvil y el animatic listo para DaVinci Resolve.',
     },
   },
+  sound: {
+    /** El interruptor del menú. */
+    label: 'Sonido',
+    turnOn: 'Activar sonido',
+    turnOff: 'Quitar sonido',
+    mix: 'Mezcla del plano 1.1',
+    now: 'Suena ahora · Plano 1.1',
+    tracks: { voice: 'Voz', music: 'Música', ambience: 'Ambiente' },
+    note: 'La música baja bajo la voz · Ambiente real del puerto',
+    listen: 'Escuchar el plano 1.1',
+    stop: 'Parar',
+  },
   claude: {
     kicker: 'Claude y MCP · La IA entra por la puerta',
     title: 'Claude piensa. Lightwake lo guarda y lo enseña.',
