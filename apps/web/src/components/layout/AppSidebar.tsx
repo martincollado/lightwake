@@ -9,6 +9,7 @@ import type { NavKey } from '../../lib/nav.ts';
 import type { Role } from '../../lib/types.ts';
 import type { SessionUser } from '../../lib/user.ts';
 import type { SwitcherModel } from '../../lib/workspaces.ts';
+import { cn } from '../../lib/utils.ts';
 import ArcoIcon from '../brand/ArcoIcon.tsx';
 import {
   Sidebar,
@@ -228,7 +229,9 @@ function Rail({
       </SidebarHeader>
 
       <SidebarContent>
-        <nav aria-label={copy.navLabel}>
+        {/* A column that fills the content, so the unlabelled bottom group (spend, references, material,
+            settings) sits at the foot of the sidebar, as in the Pen. */}
+        <nav aria-label={copy.navLabel} className="flex flex-1 flex-col">
           {inProjects ? (
             <SidebarGroup>
               <SidebarGroupContent>
@@ -257,11 +260,11 @@ function Rail({
           {groups.map((group, i) => (
             <SidebarGroup
               key={group.key}
-              className={
-                i > 0
-                  ? 'group-data-[collapsible=icon]:border-sidebar-border group-data-[collapsible=icon]:border-t'
-                  : undefined
-              }
+              className={cn(
+                i > 0 &&
+                  'group-data-[collapsible=icon]:border-sidebar-border group-data-[collapsible=icon]:border-t',
+                group.key === 'bottom' && 'mt-auto pt-6',
+              )}
             >
               {group.labelled ? <SidebarGroupLabel>{group.label}</SidebarGroupLabel> : null}
               <SidebarGroupContent>
