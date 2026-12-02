@@ -12,7 +12,7 @@ import Logo from '../components/brand/Logo.astro';
 import LegalLinks from '../components/layout/LegalLinks.astro';
 import Base from '../layouts/Base.astro';
 import { authBaseUrl, cloudUrl, landingOrigin, SOURCE_URL } from '../lib/config.ts';
-import { fmt } from '../lib/i18n/index.ts';
+import { fmt, LOCALES } from '../lib/i18n/index.ts';
 import { pad2 } from '../lib/landing/chapters.ts';
 import { fetchCatalogue } from '../lib/landing/cloud.ts';
 import { pricingView, waitlistOpen } from '../lib/landing/plans.ts';
@@ -20,6 +20,7 @@ import { pricingView, waitlistOpen } from '../lib/landing/plans.ts';
 if (!Astro.locals.landing) return Astro.redirect('/');
 
 const { t, locale } = Astro.locals;
+const { url } = Astro;
 const l = t.landing;
 const studio = authBaseUrl().replace(/\/+$/, '');
 const signInUrl = `${studio}/entrar`;
@@ -45,7 +46,7 @@ const calls = ['create_project', 'upsert_shots', 'upsert_locations', 'view_chain
 /** Scroll progress at which each call of the example lights up (chapter 6 is Claude). */
 const callAt = [5.55, 5.66, 5.8, 5.95];
 const origin = landingOrigin() ?? Astro.url.origin;
-const canonical = `${origin}/`;
+const canonical = url.searchParams.has('lang') ? `${origin}/?lang=${locale}` : `${origin}/`;
 const ogImage = `${origin}/landing/poster-8.jpg`;
 
 // What the scene writes on top of the photograph, in the page language.
@@ -55,6 +56,8 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
 <Base title={l.metaTitle} description={l.metaDescription} theme="dark">
   <Fragment slot="head">
     <link rel="canonical" href={canonical} />
+    {LOCALES.map((code) => <link rel="alternate" hreflang={code} href={`${origin}/?lang=${code}`} />)}
+    <link rel="alternate" hreflang="x-default" href={`${origin}/`} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={l.metaTitle} />
     <meta property="og:description" content={l.metaDescription} />
@@ -62,9 +65,26 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
     <meta property="og:image" content={ogImage} />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" as="image" href="/landing/photo.jpg" fetchpriority="high" />
+    {/* What the scene needs besides the photograph, only where it can run. */}
+    <link rel="preload" as="image" href="/landing/depth-rg.png" media="(min-width: 1024px) and (pointer: fine)" />
+    <link rel="preload" as="image" href="/landing/photo-blur.jpg" media="(min-width: 1024px) and (pointer: fine)" />
   </Fragment>
 
   <div class="landing no-3d" id="landing" data-scene={JSON.stringify(sceneCopy)}>
+    {/* Before the first paint: where the scene will run, the photograph is never shown, so the page
+        opens on the scene instead of changing from one picture to another. The page script takes
+        the final decision (WebGL, memory) and brings the photograph back if the scene cannot run. */}
+    <script is:inline>
+      (function () {
+        var q = function (m) { return matchMedia(m).matches; };
+        var c = navigator.connection;
+        if (
+          q('(min-width: 1024px)') && q('(pointer: fine)') && !q('(prefers-reduced-motion: reduce)') &&
+          !(c && c.saveData) && !/[?&]3d=0(&|$)/.test(location.search)
+        )
+          document.getElementById('landing').classList.add('lw-pending');
+      })();
+    </script>
     <a class="lw-skip" href={`#${ids[1]}`} data-jump="1">{l.skipContent}</a>
     {pricing && <a class="lw-skip" href="#precios" data-jump="7">{l.skipPricing}</a>}
 
@@ -82,7 +102,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
     </div>
 
     <header class="lw-topbar">
-      <nav class="lw-nav" aria-label={l.nav.label}>
+      <nav class:list={['lw-nav', waitlist && 'lw-nav-full']} aria-label={l.nav.label}>
         <a class="lw-logo" href="#inicio" data-jump="0"><Logo class="h-7 w-auto" /></a>
         <span class="lw-links">
           <a href={`#${ids[1]}`} data-jump="1" data-until="5">{l.nav.how}</a>
@@ -90,11 +110,27 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
           <a href="#claude" data-jump="6">{l.nav.claude}</a>
           <a href={`#${seventh}`} data-jump="7">{pricing ? l.nav.pricing : l.nav.openSource}</a>
         </span>
+        <span class="lw-lang label-mono" role="group" aria-label={l.nav.language}>
+          {
+            LOCALES.map((code) => (
+              <a
+                href={`/?lang=${code}`}
+                hreflang={code}
+                lang={code}
+                aria-label={l.nav.languages[code]}
+                aria-current={code === locale ? 'true' : undefined}
+                data-lang={code}
+              >
+                {code}
+              </a>
+            ))
+          }
+        </span>
         {
           waitlist ? (
             <>
               <a class="lw-btn lw-btn-ghost lw-nav-secondary" href={signInUrl}>{l.nav.signIn}</a>
-              <a class="lw-btn lw-btn-primary" href="#empezar" data-jump="8">{l.nav.waitlist}</a>
+              <a class="lw-btn lw-btn-primary lw-nav-waitlist" href="#empezar" data-jump="8">{l.nav.waitlist}</a>
             </>
           ) : (
             <a class="lw-btn lw-btn-primary" href={signInUrl}>{l.nav.signIn}</a>

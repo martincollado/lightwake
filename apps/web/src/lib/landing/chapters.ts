@@ -39,3 +39,14 @@ export function linkIsCurrent(
 
 /** "03". */
 export const pad2 = (n: number): string => String(Math.floor(n)).padStart(2, '0');
+
+/**
+ * How far a label centred on `x` must slide to stay inside a screen `width` wide, keeping `margin`
+ * on both sides. `half` is half the width of the label. A label wider than the room is centred.
+ */
+export function edgeShift(x: number, half: number, width: number, margin: number): number {
+  const min = margin + half;
+  const max = width - margin - half;
+  if (min > max) return width / 2 - x;
+  return Math.min(Math.max(x, min), max) - x;
+}

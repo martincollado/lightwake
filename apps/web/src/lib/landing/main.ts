@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Landing · the page script: chapters (anchors, keyboard, jumps), the waitlist form and the decision
 // to run the scene. The page already reads as stills; three.js is loaded only when the scene will
-// run, after the page has loaded and the browser is idle.
+// run, and then at once: until it is up there is nothing behind the text.
 import { isFarJump, linkIsCurrent, pad2, progressAt } from './chapters.ts';
 import { isJoinOutcome, type JoinOutcome } from './waitlist.ts';
 import type { SceneCopy, World } from './world.ts';
@@ -156,7 +156,7 @@ function boot(root: HTMLElement): void {
   function setStatic(): void {
     world?.dispose();
     world = null;
-    root.classList.remove('is-3d', 'cutting');
+    root.classList.remove('is-3d', 'cutting', 'lw-pending');
     root.classList.add('no-3d');
     shown = -1;
     paintNav(scrollS());
@@ -221,13 +221,12 @@ function boot(root: HTMLElement): void {
   const k = ids.findIndex((id) => `#${id}` === location.hash);
   if (k > 0) window.scrollTo({ top: anchors()[k] ?? 0, behavior: 'auto' });
   paintNav(scrollS());
-  if (!sceneAllowed()) return;
-  const whenLoaded = (run: () => void) =>
-    document.readyState === 'complete' ? run() : addEventListener('load', run, { once: true });
-  whenLoaded(() => {
-    if ('requestIdleCallback' in window) requestIdleCallback(() => void start(), { timeout: 1500 });
-    else setTimeout(() => void start(), 150);
-  });
+  if (!sceneAllowed()) {
+    root.classList.remove('lw-pending');
+    return;
+  }
+  // Nothing is behind the text until the scene is up, so it starts at once.
+  void start();
 }
 
 /** The waitlist form: sent as JSON, answered in place. */

@@ -14,7 +14,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { pad2 } from './chapters.ts';
+import { edgeShift, pad2 } from './chapters.ts';
 import {
   FINISH_FRAGMENT,
   FRAME_FRAGMENT,
@@ -23,6 +23,8 @@ import {
   QUAD_VERTEX,
 } from './shaders.ts';
 
+/** Room kept between a label and the side of the screen, in pixels. */
+const TAG_MARGIN = 16;
 const TAG_KEYS = [
   'shot11',
   'shot12',
@@ -569,6 +571,9 @@ export async function createWorld(
   // DOM labels anchored to world points.
   interface Tag {
     el: HTMLElement;
+    box: HTMLElement;
+    /** Half the width of the box in pixels; 0 until measured, and again after a resize. */
+    half: number;
     anchor: THREE.Vector3;
     flat: boolean;
   }
@@ -593,7 +598,7 @@ export async function createWorld(
     stem.className = 'lw-tag-stem';
     el.append(box, stem);
     ar.appendChild(el);
-    return { el, anchor, flat: kind === 'flat' };
+    return { el, box, half: 0, anchor, flat: kind === 'flat' };
   };
   const tags: Record<TagKey, Tag> = {
     shot11: tag('shot11', lift(P.breakwater, 0.05), 'live'),
@@ -658,12 +663,15 @@ export async function createWorld(
       t: AHEAD.clone().lerp(P.harbor, 0.4),
       f: F0,
     },
-    // 02 · Dolly zoom on the breakwater: the camera moves in and the field opens (set below).
+    // 02 · Dolly zoom on the breakwater: the camera moves in a little and the field opens (set below).
+    // A longer move shows the photograph for what it is: stretched from the side, and its edges.
     {
       p: ORIGIN.clone()
-        .lerp(P.breakwater, 0.42)
-        .add(new THREE.Vector3(0, 0.6, 0)),
-      t: dollyTarget,
+        .lerp(P.breakwater, 0.2)
+        .add(new THREE.Vector3(0, 0.3, 0)),
+      // It turns only part of the way to the breakwater: further round, the end of the photograph
+      // comes into the frame.
+      t: AHEAD.clone().lerp(dollyTarget, 0.5),
       f: F0,
     },
     // 03 · Behind and above the shot's camera, on a long lens: the cone runs away to its frame.
@@ -773,7 +781,14 @@ export async function createWorld(
       .addScaledVector(cameraRight, parallaxX * parallax)
       .addScaledVector(cameraUp, -parallaxY * parallax * 0.6);
     camera.lookAt(cameraTarget);
-    camera.fov = fov;
+    // The field is fitted like `object-fit: cover`: a window wider than the photograph loses top and
+    // bottom instead of seeing further to the sides, where the photograph ends. Inside the shot's
+    // viewfinder the frame is fitted by its height, as it was.
+    const wide = Math.min(1, ASPECT / camera.aspect);
+    const fit = wide + (1 - wide) * win(2.4, 3, 5.2, 5.9, s);
+    camera.fov = THREE.MathUtils.radToDeg(
+      2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * fit),
+    );
     camera.updateProjectionMatrix();
 
     const day = smooth(0.9, 2.6, s); // 05:58 → 07:00
@@ -795,7 +810,7 @@ export async function createWorld(
       s < 1.5 || s > 5.4 ? P.harbor : s < 2.6 ? P.breakwater : frameCentre,
     );
     U.uDof.value =
-      1.4 * smooth(0.6, 2.2, s) * (1 - 0.75 * smooth(5.4, 6, s)) * (1 - smooth(7.4, 8, s));
+      0.55 * smooth(0.6, 2.2, s) * (1 - 0.75 * smooth(5.4, 6, s)) * (1 - smooth(7.4, 8, s));
     U.uDim.value = inFrame * 0.9 + calm * 0.55;
     U.uBlurAll.value = Math.max(win(2.3, 2.9, 5.3, 5.9, s), calm * 0.92);
     U.uTime.value = time;
@@ -841,8 +856,13 @@ export async function createWorld(
         projected.z < 1 && Math.abs(projected.x) < 1.05 && projected.y > -1.05 && y > 118;
       const o = visible ? opacity[name] : 0;
       item.el.style.opacity = o.toFixed(3);
-      if (o > 0.001)
+      if (o > 0.001) {
         item.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, ${item.flat ? '-50%' : '-100%'})`;
+        // The stem stays on its point; the box slides so its text never leaves the screen.
+        if (item.half === 0) item.half = item.box.offsetWidth / 2;
+        const shift = edgeShift(x, item.half, width, TAG_MARGIN);
+        item.box.style.transform = shift === 0 ? '' : `translateX(${shift.toFixed(1)}px)`;
+      }
     }
 
     // 2.39:1 bars and timecode once the frame is the shot.
@@ -928,6 +948,7 @@ export async function createWorld(
   };
 
   function resize(): void {
+    for (const name of TAG_KEYS) tags[name].half = 0;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (width === 0 || height === 0) return;
@@ -970,6 +991,11 @@ export async function createWorld(
     if (!disposed) render();
   });
   sizeWatch.observe(canvas);
+
+  // A label measured before its font arrived is narrower than the one on screen.
+  void document.fonts?.ready.then(() => {
+    for (const name of TAG_KEYS) tags[name].half = 0;
+  });
 
   resize();
   s = scrollS();

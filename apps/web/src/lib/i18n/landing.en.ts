@@ -19,6 +19,8 @@ export const landingEn: typeof landingEs = {
     openSource: 'Open source',
     signIn: 'Sign in',
     waitlist: 'Waitlist',
+    language: 'Language',
+    languages: { es: 'Español', en: 'English' },
   },
   rail: {
     label: 'Chapters',
