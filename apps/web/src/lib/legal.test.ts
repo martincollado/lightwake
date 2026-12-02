@@ -9,6 +9,7 @@ import {
   listLegalDocs,
   localeOrder,
   parseLegal,
+  privacyLocation,
   readLegalDoc,
   renderLegalMarkdown,
 } from './legal.ts';
@@ -130,4 +131,17 @@ test('the renderer drops raw HTML and unsafe links', () => {
   assert.match(html, /href="\/legal\/x"/);
   assert.match(html, /href="https:\/\/example\.com" rel="noopener noreferrer"/);
   assert.doesNotMatch(html, /mailto:a@b\.c" rel/);
+});
+
+test('the short privacy link goes to the operator document, or nowhere', async () => {
+  assert.equal(await privacyLocation(dir, 'es'), '/legal/privacidad');
+  // Only in Spanish: the English link still finds it.
+  assert.equal(await privacyLocation(dir, 'en'), '/legal/privacidad');
+  assert.equal(await privacyLocation(null, 'es'), null);
+  const empty = await mkdtemp(join(tmpdir(), 'lw-legal-empty-'));
+  try {
+    assert.equal(await privacyLocation(empty, 'es'), null);
+  } finally {
+    await rm(empty, { recursive: true, force: true });
+  }
 });
