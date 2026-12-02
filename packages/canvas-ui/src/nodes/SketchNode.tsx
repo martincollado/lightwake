@@ -5,13 +5,23 @@
 // animation frame, and a save only after the stroke ends (debounced, flushed on Done, Esc and
 // unmount). While a pen is around, touch never draws: fingers pan and zoom the canvas.
 import {
+  Brush,
   Check,
   ChevronDown,
+  Circle,
   Download,
   Eraser,
   FileCode,
+  Highlighter,
   Image as ImageIcon,
+  Lasso,
+  Minus,
+  MoveUpRight,
   Pencil,
+  PenLine,
+  Shapes,
+  Square,
+  Trash2,
   Type,
   Undo2,
   X,
@@ -41,6 +51,7 @@ import {
   extendLast,
   type History,
   type InkColor,
+  inDrawOrder,
   inkVar,
   MAX_POINTS_PER_STROKE,
   MAX_TEXT_CHARS,
@@ -50,7 +61,6 @@ import {
   PALETTES,
   PAPERS,
   type PaperName,
-  PEN_WIDTH,
   paletteVars,
   paperVar,
   parseSketch,
@@ -64,8 +74,11 @@ import {
   type SketchStyle,
   type SketchText,
   SPACE_WIDTH,
+  type Stroke,
+  type StrokeTool,
   setText,
   snapshotOf,
+  strokeOpacity,
   strokePath,
   styleFor,
   TEXT_SCALE,
@@ -83,10 +96,31 @@ import {
   useHostTheme,
   usePhoneEditor,
 } from "../sketch/pen";
+import {
+  DRAW_TOOLS,
+  deleteSelection,
+  type EraserMode,
+  emptySelection,
+  eraseAreaAt,
+  isDrawTool,
+  isEmptySelection,
+  lassoSelect,
+  moveSelection,
+  recolorSelection,
+  type Selection,
+  SHAPES,
+  type ShapeKind,
+  selectionBox,
+  shapePoints,
+  type Tool,
+  toolOf,
+  WIDTH_STEPS,
+  type WidthStep,
+  widthOf,
+} from "../sketch/tools";
 import type { CanvasNode } from "../types";
 import { Handles, MonoLabel, NodeShell, type RjNodeProps } from "./shell";
 
-type Tool = "pen" | "eraser" | "text";
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 /** Quiet period after a stroke before the drawing is saved. */
@@ -96,9 +130,14 @@ export const SAVE_DEBOUNCE_MS = 700;
 function Drawing({ content, skipText }: { content: SketchContent; skipText?: number | null }) {
   return (
     <>
-      {content.strokes.map((s, i) => (
+      {inDrawOrder(content.strokes).map((s, i) => (
         // strokes only ever append or disappear, and an undo restores the same objects
-        <path key={i} d={cachedStrokePath(s)} fill={inkVar(s.c)} />
+        <path
+          key={i}
+          d={cachedStrokePath(s)}
+          fill={inkVar(s.c)}
+          fillOpacity={strokeOpacity(s) === 1 ? undefined : strokeOpacity(s)}
+        />
       ))}
       {content.texts.map((t, i) =>
         i === skipText ? null : (
@@ -146,7 +185,17 @@ function toolButtonClass(active: boolean) {
   }`;
 }
 
-type Menu = "paper" | "export" | null;
+type Menu = "paper" | "export" | "eraser" | "shape" | null;
+
+const TOOL_ICONS = {
+  pen: PenLine,
+  pencil: Pencil,
+  marker: Brush,
+  highlighter: Highlighter,
+} as const;
+const SHAPE_ICONS = { line: Minus, arrow: MoveUpRight, rect: Square, ellipse: Circle } as const;
+const MENU_ITEM =
+  "flex w-full items-center gap-2 rounded-[var(--radius-sm)] border-0 bg-transparent px-2 py-1.5 text-left text-[0.8125rem] text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:py-3";
 
 type SketchMessages = ReturnType<typeof useCanvasUi>["messages"]["sketch"];
 /** An ink's name in a style (slate calls its light ink chalk; amber only lives there). */
@@ -161,6 +210,15 @@ const varsOf = (style: SketchStyle) => paletteVars(style) as CSSProperties;
 
 interface ToolsProps {
   tool: Tool;
+  eraserMode: EraserMode;
+  shape: ShapeKind;
+  width: WidthStep;
+  /** The lasso holds something: the bar offers to delete it and an ink recolours it. */
+  hasSelection: boolean;
+  onEraserMode: (m: EraserMode) => void;
+  onShape: (k: ShapeKind) => void;
+  onWidth: (w: WidthStep) => void;
+  onDeleteSelection: () => void;
   color: InkColor;
   paper: PaperName;
   /** The style the sketch is shown in (its own or the theme's). */
@@ -276,30 +334,120 @@ function SketchTools(p: ToolsProps) {
         p.phone
           ? "w-full flex-none flex-wrap rounded-b-none border-x-0 border-b-0 !px-3 !pt-2 !pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           : coarse
-            ? "fixed bottom-4 left-1/2 z-[70] w-[min(calc(100vw-1rem),30rem)] -translate-x-1/2 flex-wrap"
+            ? "fixed bottom-4 left-1/2 z-[70] w-[min(calc(100vw-1rem),48rem)] -translate-x-1/2 flex-wrap"
             : "absolute bottom-full left-0 mb-2 w-max max-w-[calc(100vw-1rem)] flex-wrap"
       }`}
     >
+      {DRAW_TOOLS.map((t) => {
+        const Icon = TOOL_ICONS[t];
+        return (
+          <button
+            key={t}
+            type="button"
+            aria-label={m[t]}
+            title={m[t]}
+            aria-pressed={p.tool === t}
+            className={toolButtonClass(p.tool === t)}
+            onClick={() => p.onTool(t)}
+          >
+            <Icon aria-hidden="true" size={16} />
+          </button>
+        );
+      })}
+      <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--border)]" />
+      <div className="relative" data-sketch-menu="">
+        <button
+          type="button"
+          aria-label={m.eraser}
+          title={p.eraserMode === "area" ? m.eraserArea : m.eraserStroke}
+          aria-pressed={p.tool === "eraser"}
+          aria-haspopup="menu"
+          aria-expanded={p.menu === "eraser"}
+          className={`${toolButtonClass(p.tool === "eraser")} !w-auto gap-0.5 px-1.5`}
+          onClick={() => {
+            if (p.tool === "eraser") p.onMenu(p.menu === "eraser" ? null : "eraser");
+            else p.onTool("eraser");
+          }}
+        >
+          <Eraser aria-hidden="true" size={16} />
+          <ChevronDown aria-hidden="true" size={10} />
+        </button>
+        {p.menu === "eraser" && (
+          <div role="menu" aria-label={m.eraser} className={`${POPOVER} !w-52 left-0 ${side}`}>
+            {(["stroke", "area"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="menuitemradio"
+                aria-checked={p.eraserMode === mode}
+                onClick={() => {
+                  p.onEraserMode(mode);
+                  p.onMenu(null);
+                }}
+                className={MENU_ITEM}
+              >
+                <span className="flex-1">{mode === "area" ? m.eraserArea : m.eraserStroke}</span>
+                {p.eraserMode === mode && <Check aria-hidden="true" size={14} />}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <button
         type="button"
-        aria-label={m.pen}
-        title={m.pen}
-        aria-pressed={p.tool === "pen"}
-        className={toolButtonClass(p.tool === "pen")}
-        onClick={() => p.onTool("pen")}
+        aria-label={m.lasso}
+        title={m.lasso}
+        aria-pressed={p.tool === "lasso"}
+        className={toolButtonClass(p.tool === "lasso")}
+        onClick={() => p.onTool("lasso")}
       >
-        <Pencil aria-hidden="true" size={16} />
+        <Lasso aria-hidden="true" size={16} />
       </button>
-      <button
-        type="button"
-        aria-label={m.eraser}
-        title={m.eraser}
-        aria-pressed={p.tool === "eraser"}
-        className={toolButtonClass(p.tool === "eraser")}
-        onClick={() => p.onTool("eraser")}
-      >
-        <Eraser aria-hidden="true" size={16} />
-      </button>
+      <div className="relative" data-sketch-menu="">
+        <button
+          type="button"
+          aria-label={m.shapes}
+          title={`${m.shapes} · ${m.shapeNames[p.shape]}`}
+          aria-pressed={p.tool === "shape"}
+          aria-haspopup="menu"
+          aria-expanded={p.menu === "shape"}
+          className={`${toolButtonClass(p.tool === "shape")} !w-auto gap-0.5 px-1.5`}
+          onClick={() => {
+            if (p.tool === "shape") p.onMenu(p.menu === "shape" ? null : "shape");
+            else p.onTool("shape");
+          }}
+        >
+          <Shapes aria-hidden="true" size={16} />
+          <ChevronDown aria-hidden="true" size={10} />
+        </button>
+        {p.menu === "shape" && (
+          <div role="menu" aria-label={m.shapes} className={`${POPOVER} !w-56 left-0 ${side}`}>
+            {SHAPES.map((k) => {
+              const Icon = SHAPE_ICONS[k];
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={p.shape === k}
+                  onClick={() => {
+                    p.onShape(k);
+                    p.onMenu(null);
+                  }}
+                  className={MENU_ITEM}
+                >
+                  <Icon aria-hidden="true" size={16} />
+                  <span className="flex-1">{m.shapeNames[k]}</span>
+                  {p.shape === k && <Check aria-hidden="true" size={14} />}
+                </button>
+              );
+            })}
+            <p className="m-0 mt-2 text-[0.6875rem] leading-snug text-[var(--fg-muted)]">
+              {m.shapesNote}
+            </p>
+          </div>
+        )}
+      </div>
       <button
         type="button"
         aria-label={m.text}
@@ -310,6 +458,37 @@ function SketchTools(p: ToolsProps) {
       >
         <Type aria-hidden="true" size={16} />
       </button>
+      {p.hasSelection && (
+        <button
+          type="button"
+          aria-label={m.lassoDelete}
+          title={m.lassoDelete}
+          className={toolButtonClass(false)}
+          onClick={p.onDeleteSelection}
+        >
+          <Trash2 aria-hidden="true" size={16} />
+        </button>
+      )}
+      <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--border)]" />
+      <fieldset aria-label={m.width} className="m-0 flex gap-0.5 border-0 p-0">
+        {WIDTH_STEPS.map((w, i) => (
+          <button
+            key={w}
+            type="button"
+            aria-label={`${m.width}: ${m.widths[w]}`}
+            title={`${m.width}: ${m.widths[w]}`}
+            aria-pressed={p.width === w}
+            className={toolButtonClass(p.width === w)}
+            onClick={() => p.onWidth(w)}
+          >
+            <span
+              aria-hidden="true"
+              style={{ width: 4 + i * 4, height: 4 + i * 4 }}
+              className="rounded-full bg-current"
+            />
+          </button>
+        ))}
+      </fieldset>
       {coarse && (
         <button
           type="button"
@@ -605,6 +784,18 @@ interface EditorProps {
 }
 
 /** The point of a pointer event in sketch space, through the SVG's own matrix (zoom-proof). */
+/** How far outside the selection box a press still grabs it, in space units. */
+const GRAB = 12;
+
+/** Flat x, y, pressure triples as an SVG polyline. */
+const polyline = (pts: readonly number[]): string => {
+  let d = "";
+  for (let i = 0; i + 1 < pts.length; i += 3) d += `${i === 0 ? "M" : "L"}${pts[i]} ${pts[i + 1]}`;
+  return d;
+};
+/** The lasso's triples as the x, y pairs of its polygon. */
+const lassoPolygon = (pts: readonly number[]): number[] => pts.filter((_, i) => i % 3 !== 2);
+
 function spaceOf(svg: SVGSVGElement, e: { clientX: number; clientY: number }, h: number) {
   const ctm = typeof svg.getScreenCTM === "function" ? svg.getScreenCTM() : null;
   if (ctm && typeof svg.createSVGPoint === "function") {
@@ -640,13 +831,24 @@ function layoutOf(svg: SVGSVGElement | null, h: number) {
   return { k, ox: (cw - SPACE_WIDTH * k) / 2, oy: (ch - h * k) / 2 };
 }
 
+/** What the pointer in contact is doing: drawing, erasing, a lasso, a shape, or moving a selection. */
+type LiveMode = "draw" | "erase" | "lasso" | "shape" | "move";
 interface Live {
   id: number;
   type: string;
-  erase: boolean;
+  mode: LiveMode;
+  /** The eraser cuts through strokes instead of removing them whole. */
+  area: boolean;
   color: InkColor;
+  w: number;
+  t?: StrokeTool;
   pts: number[];
   erased: boolean;
+  /** Where a shape or a move started. */
+  x0: number;
+  y0: number;
+  /** A move: the drawing when it started (every step moves from there). */
+  from?: SketchContent;
 }
 
 /** The field a text is typed in, over the drawing, with the A-/A+ size chip above it (Pen E99a). */
@@ -752,6 +954,17 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
   const historyRef = useRef(history);
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState<InkColor>("fg");
+  const [eraserMode, setEraserMode] = useState<EraserMode>("stroke");
+  const [shape, setShape] = useState<ShapeKind>("line");
+  const [width, setWidth] = useState<WidthStep>("medium");
+  const [selection, setSelectionState] = useState<Selection>(emptySelection);
+  const selectionRef = useRef(selection);
+  const setSelection = useCallback((sel: Selection) => {
+    selectionRef.current = sel;
+    setSelectionState(sel);
+  }, []);
+  const settingsRef = useRef({ eraserMode, shape, width });
+  settingsRef.current = { eraserMode, shape, width };
   const [menu, setMenu] = useState<Menu>(null);
   const menuRef = useRef<Menu>(null);
   menuRef.current = menu;
@@ -764,6 +977,7 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
 
   const svgRef = useRef<SVGSVGElement>(null);
   const liveRef = useRef<SVGPathElement>(null);
+  const lassoRef = useRef<SVGPathElement>(null);
   const live = useRef<Live | null>(null);
   const predicted = useRef<number[]>([]);
   const frame = useRef(0);
@@ -853,6 +1067,8 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
     const next = rebase(now, baseRef.current, stored);
     baseRef.current = stored;
     if (next !== now) {
+      // the indexes the lasso holds may have moved under it
+      setSelection(emptySelection());
       contentRef.current = next;
       setContent(next);
     }
@@ -983,13 +1199,19 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
     frame.current = 0;
     const l = live.current;
     const path = liveRef.current;
-    if (!path) return;
-    if (!l || l.erase || l.pts.length === 0) {
+    const lasso = lassoRef.current;
+    if (!path || !lasso) return;
+    lasso.setAttribute("d", l?.mode === "lasso" && l.pts.length >= 6 ? `${polyline(l.pts)}Z` : "");
+    if (!l || (l.mode !== "draw" && l.mode !== "shape") || l.pts.length === 0) {
       path.setAttribute("d", "");
       return;
     }
-    const pts = predicted.current.length ? [...l.pts, ...predicted.current] : l.pts;
-    path.setAttribute("d", strokePath({ c: l.color, w: PEN_WIDTH, p: pts }, true));
+    const pts =
+      l.mode === "draw" && predicted.current.length ? [...l.pts, ...predicted.current] : l.pts;
+    const stroke: Stroke = { c: l.color, w: l.w, p: pts, ...(l.t ? { t: l.t } : {}) };
+    path.setAttribute("fill", inkVar(l.color));
+    path.setAttribute("fill-opacity", String(strokeOpacity(stroke)));
+    path.setAttribute("d", strokePath(stroke, l.mode === "draw"));
   }, []);
   const schedulePaint = useCallback(() => {
     if (!frame.current) frame.current = requestAnimationFrame(paint);
@@ -997,7 +1219,11 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
 
   const erase = (l: Live, x: number, y: number) => {
     const before = contentRef.current;
-    const next = eraseAt(before, x, y);
+    const next = l.area ? eraseAreaAt(before, x, y) : eraseAt(before, x, y);
+    if (next === null) {
+      setFull(true);
+      return;
+    }
     if (next === before) return;
     apply(next, l.erased ? { extend: true } : { undoable: true });
     l.erased = true;
@@ -1007,7 +1233,12 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
   /** The live stroke becomes part of the drawing (one undo step). False when the sketch is full. */
   const commitLive = (l: Live): boolean => {
     if (l.pts.length < 3) return true;
-    const next = addStroke(contentRef.current, { c: l.color, w: PEN_WIDTH, p: l.pts });
+    const next = addStroke(contentRef.current, {
+      c: l.color,
+      w: l.w,
+      p: l.pts,
+      ...(l.t ? { t: l.t } : {}),
+    });
     if (!next) {
       setFull(true);
       return false;
@@ -1055,13 +1286,41 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
     if (!svg) return;
     // The pen's own eraser end or barrel button (where the browser reports it) erases as well.
     const penEraser = (e.buttons & 32) !== 0 || e.button === 5;
+    const at = spaceOf(svg, e, contentRef.current.h);
+    const t = toolRef.current;
+    const set = settingsRef.current;
+    const sel = selectionRef.current;
+    const box = t === "lasso" ? selectionBox(contentRef.current, sel) : null;
+    const mode: LiveMode = penEraser
+      ? "erase"
+      : t === "eraser"
+        ? "erase"
+        : t === "lasso"
+          ? box &&
+            at.x >= box.x - GRAB &&
+            at.x <= box.x + box.w + GRAB &&
+            at.y >= box.y - GRAB &&
+            at.y <= box.y + box.h + GRAB
+            ? "move"
+            : "lasso"
+          : t === "shape"
+            ? "shape"
+            : "draw";
+    if (mode === "lasso") setSelection(emptySelection());
+    const drawTool = isDrawTool(t) ? t : "pen";
     const l: Live = {
       id: e.pointerId,
       type: e.pointerType,
-      erase: toolRef.current === "eraser" || penEraser,
+      mode,
+      area: !penEraser && set.eraserMode === "area",
       color: colorRef.current,
+      w: widthOf(mode === "shape" ? "shape" : drawTool, set.width),
+      t: mode === "shape" ? "shape" : toolOf(drawTool),
       pts: [],
       erased: false,
+      x0: at.x,
+      y0: at.y,
+      from: mode === "move" ? contentRef.current : undefined,
     };
     live.current = l;
     predicted.current = [];
@@ -1070,9 +1329,8 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
     } catch {
       /* a synthetic pointer has nothing to capture */
     }
-    const at = spaceOf(svg, e, contentRef.current.h);
-    if (l.erase) erase(l, at.x, at.y);
-    else {
+    if (mode === "erase") erase(l, at.x, at.y);
+    else if (mode === "draw" || mode === "lasso") {
       pushPoint(l.pts, at.x, at.y, pressureOf(e.pointerType, e.pressure));
       schedulePaint();
     }
@@ -1084,12 +1342,26 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
     const svg = svgRef.current;
     if (!l || !svg || l.id !== e.pointerId) return;
     const h = contentRef.current.h;
+    if (l.mode === "shape" || l.mode === "move") {
+      const at = spaceOf(svg, e.nativeEvent, h);
+      if (l.mode === "shape") {
+        l.pts = shapePoints(settingsRef.current.shape, l.x0, l.y0, at.x, at.y, l.w);
+        schedulePaint();
+      } else if (l.from) {
+        const next = moveSelection(l.from, selectionRef.current, at.x - l.x0, at.y - l.y0);
+        if (next !== contentRef.current) {
+          apply(next, l.erased ? { extend: true } : { undoable: true });
+          l.erased = true;
+        }
+      }
+      return;
+    }
     for (const s of samples(e)) {
       const at = spaceOf(svg, s, h);
-      if (l.erase) erase(l, at.x, at.y);
+      if (l.mode === "erase") erase(l, at.x, at.y);
       else {
         const pressure = pressureOf(l.type, s.pressure);
-        if (l.pts.length / 3 >= MAX_POINTS_PER_STROKE) {
+        if (l.mode === "draw" && l.pts.length / 3 >= MAX_POINTS_PER_STROKE) {
           // The stroke is as long as one may be: it is kept as it is and the line goes on in a new
           // stroke from its last point, so nothing stops under the pen.
           const tail = l.pts.slice(-3);
@@ -1099,7 +1371,7 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
         pushPoint(l.pts, at.x, at.y, pressure);
       }
     }
-    if (!l.erase) {
+    if (l.mode === "draw") {
       // Predicted samples only shorten the visible lag: they are never stored.
       const guess =
         typeof e.nativeEvent.getPredictedEvents === "function"
@@ -1109,8 +1381,8 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
         const at = spaceOf(svg, s, h);
         return [at.x, at.y, pressureOf(l.type, s.pressure)];
       });
-      schedulePaint();
     }
+    if (l.mode === "draw" || l.mode === "lasso") schedulePaint();
   };
 
   const finish = (e: ReactPointerEvent<SVGSVGElement>, cancelled: boolean) => {
@@ -1123,7 +1395,10 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
     } catch {
       /* already released */
     }
-    if (!l.erase && !cancelled) commitLive(l);
+    if (!cancelled && (l.mode === "draw" || l.mode === "shape")) commitLive(l);
+    if (!cancelled && l.mode === "lasso") {
+      setSelection(lassoSelect(contentRef.current, lassoPolygon(l.pts)));
+    }
     schedulePaint();
   };
 
@@ -1158,6 +1433,7 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
     }
     historyRef.current = r.history;
     setHistory(r.history);
+    setSelection(emptySelection());
     if (r.content === contentRef.current) return;
     contentRef.current = r.content;
     setContent(r.content);
@@ -1165,6 +1441,7 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
     scheduleSave();
   };
 
+  const selBox = tool === "lasso" ? selectionBox(content, selection) : null;
   const tools = (
     <SketchTools
       tool={tool}
@@ -1177,11 +1454,36 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
       full={full}
       exportFailed={exportFailed}
       fileName={exportName(m.node, content.title)}
+      eraserMode={eraserMode}
+      shape={shape}
+      width={width}
+      hasSelection={!isEmptySelection(selection)}
+      onEraserMode={setEraserMode}
+      onShape={setShape}
+      onWidth={setWidth}
+      onDeleteSelection={() => {
+        apply(deleteSelection(contentRef.current, selectionRef.current), { undoable: true });
+        setSelection(emptySelection());
+      }}
       onTool={(t) => {
         commitText();
+        setSelection(emptySelection());
+        setMenu(null);
         setTool(t);
       }}
-      onColor={setColor}
+      onColor={(c) => {
+        setColor(c);
+        // with the lasso holding something, an ink recolours it
+        if (toolRef.current === "lasso" && !isEmptySelection(selectionRef.current)) {
+          const next = recolorSelection(contentRef.current, selectionRef.current, c);
+          if (
+            next.strokes !== contentRef.current.strokes ||
+            next.texts !== contentRef.current.texts
+          ) {
+            apply(next, { undoable: true });
+          }
+        }
+      }}
       onPaper={(p) => {
         apply({ ...contentRef.current, paper: p });
         setMenu(null);
@@ -1224,12 +1526,45 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
         onDragStart={(e) => e.preventDefault()}
         style={
           {
-            cursor: tool === "eraser" ? "cell" : tool === "text" ? "text" : "crosshair",
+            cursor:
+              tool === "eraser"
+                ? "cell"
+                : tool === "text"
+                  ? "text"
+                  : tool === "lasso"
+                    ? "default"
+                    : "crosshair",
           } as CSSProperties
         }
       >
         <Drawing content={content} skipText={textEdit?.index ?? null} />
         <path ref={liveRef} d="" fill={inkVar(color)} data-testid="sketch-live" />
+        <path
+          ref={lassoRef}
+          d=""
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth={2}
+          strokeDasharray="6 5"
+          vectorEffect="non-scaling-stroke"
+          data-testid="sketch-lasso"
+        />
+        {selBox && (
+          <rect
+            x={selBox.x - 6}
+            y={selBox.y - 6}
+            width={selBox.w + 12}
+            height={selBox.h + 12}
+            fill="var(--accent)"
+            fillOpacity={0.06}
+            stroke="var(--accent)"
+            strokeWidth={1.5}
+            strokeDasharray="5 4"
+            vectorEffect="non-scaling-stroke"
+            style={{ cursor: "move" }}
+            data-testid="sketch-selection"
+          />
+        )}
       </svg>
       {textEdit && (
         <TextField

@@ -135,7 +135,7 @@ export const helpEs = {
           title: 'Dibujar un boceto a mano en el lienzo',
           body: [
             'En la barra, «Nuevo boceto» crea un nodo y abre el modo de dibujo: lápiz, goma, deshacer y cuatro tintas (negro, rojo, azul y ámbar). «Listo» o Esc salen del modo; se guarda solo.',
-            'Está pensado para tableta: el Apple Pencil da presión, y con un lápiz a la vista el dedo mueve el lienzo en vez de dibujar. En pantallas de menos de 768 px los bocetos solo se ven. Un boceto admite hasta 400 trazos.',
+            'Está pensado para tableta: el Apple Pencil da presión a la pluma y al lápiz (con el dedo el grosor es fijo), y con un lápiz a la vista el dedo mueve el lienzo en vez de dibujar. En pantallas de menos de 768 px los bocetos solo se ven. Además de la pluma hay lápiz, rotulador, subrayador (queda debajo de la tinta), goma por trazo o por zona, lazo para mover, recolorear o borrar, y formas (línea, flecha, rectángulo y elipse), los únicos trazos que se cierran. Un boceto admite hasta 400 trazos.',
           ],
         },
         'pedir-al-lienzo': {

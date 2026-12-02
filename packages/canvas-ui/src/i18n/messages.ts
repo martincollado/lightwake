@@ -100,6 +100,18 @@ export interface Messages {
     tools: string;
     pen: string;
     eraser: string;
+    pencil: string;
+    marker: string;
+    highlighter: string;
+    eraserStroke: string; // eraser that removes whole strokes
+    eraserArea: string; // eraser that removes only what it passes over
+    lasso: string;
+    lassoDelete: string; // deletes what the lasso holds
+    shapes: string;
+    shapeNames: { line: string; arrow: string; rect: string; ellipse: string };
+    shapesNote: string;
+    width: string; // "Width" of the stroke
+    widths: { thin: string; medium: string; thick: string };
     undo: string;
     text: string;
     textBox: string; // the text field being typed in

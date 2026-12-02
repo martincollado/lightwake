@@ -4,10 +4,12 @@
 // standalone file cannot carry the CSS variables of the board. The PNG is painted straight onto a
 // canvas (Path2D strokes, fillText) instead of rasterising the SVG, which would lose the font.
 import {
+  inDrawOrder,
   PALETTES,
   type SketchContent,
   type SketchStyle,
   SPACE_WIDTH,
+  strokeOpacity,
   strokePath,
   textBaseline,
   textFontSize,
@@ -52,9 +54,11 @@ export function sketchSvg(
   if (opts.paper) {
     parts.push(`<rect width="${w}" height="${h}" fill="${PAPER_HEX[content.paper]}"/>`);
   }
-  for (const s of content.strokes) {
+  for (const s of inDrawOrder(content.strokes)) {
     const d = strokePath(s);
-    if (d) parts.push(`<path d="${d}" fill="${INK_HEX[s.c]}"/>`);
+    const o = strokeOpacity(s);
+    if (d)
+      parts.push(`<path d="${d}" fill="${INK_HEX[s.c]}"${o === 1 ? "" : ` fill-opacity="${o}"`}/>`);
   }
   for (const t of content.texts) {
     parts.push(
@@ -70,7 +74,12 @@ export function sketchSvg(
 export type PaintContext = Pick<
   CanvasRenderingContext2D,
   "fillRect" | "fill" | "fillText" | "scale" | "save" | "restore"
-> & { fillStyle: string | CanvasGradient | CanvasPattern; font: string; textBaseline: string };
+> & {
+  globalAlpha: number;
+  fillStyle: string | CanvasGradient | CanvasPattern;
+  font: string;
+  textBaseline: string;
+};
 
 /** Paints paper, strokes and texts on a context whose pixels are `scale` per space unit. */
 export function paintSketch(
@@ -85,12 +94,14 @@ export function paintSketch(
   ctx.scale(scale, scale);
   ctx.fillStyle = PAPER_HEX[content.paper];
   ctx.fillRect(0, 0, SPACE_WIDTH, content.h);
-  for (const s of content.strokes) {
+  for (const s of inDrawOrder(content.strokes)) {
     const d = strokePath(s);
     if (!d) continue;
     ctx.fillStyle = INK_HEX[s.c];
+    ctx.globalAlpha = strokeOpacity(s);
     ctx.fill(new path2d(d));
   }
+  ctx.globalAlpha = 1;
   ctx.textBaseline = "alphabetic";
   for (const t of content.texts) {
     ctx.fillStyle = INK_HEX[t.c];
