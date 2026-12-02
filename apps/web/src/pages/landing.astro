@@ -89,6 +89,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
           // If the page script never runs, the stills come back by themselves.
           setTimeout(function () {
             if (root.dataset.booted === undefined) {
+              root.dataset.stills = '';
               root.classList.remove('lw-pending');
               root.classList.add('no-3d');
             }

@@ -242,13 +242,14 @@ function boot(root: HTMLElement): void {
   const k = ids.findIndex((id) => `#${id}` === location.hash);
   if (k > 0) window.scrollTo({ top: anchors()[k] ?? 0, behavior: 'auto' });
   paintNav(scrollS());
-  if (!sceneAllowed()) {
+  // `stills` is set by the page when this script took too long: what it shows by then stays.
+  if (!sceneAllowed() || root.dataset.stills !== undefined) {
     // The page may have taken the layout of the journey before the first paint: back to stills.
     if (root.classList.contains('lw-pending')) setStatic();
     return;
   }
   // Nothing is behind the text until the scene is up, so it starts at once.
-  void start();
+  start().catch(setStatic);
 }
 
 /** The waitlist form: sent as JSON, answered in place. */
