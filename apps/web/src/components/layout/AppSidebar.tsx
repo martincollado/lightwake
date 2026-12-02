@@ -8,8 +8,8 @@ import { useEffect } from 'react';
 import type { NavKey } from '../../lib/nav.ts';
 import type { Role } from '../../lib/types.ts';
 import type { SessionUser } from '../../lib/user.ts';
-import type { SwitcherModel } from '../../lib/workspaces.ts';
 import { cn } from '../../lib/utils.ts';
+import type { SwitcherModel } from '../../lib/workspaces.ts';
 import ArcoIcon from '../brand/ArcoIcon.tsx';
 import {
   Sidebar,
