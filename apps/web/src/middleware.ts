@@ -29,6 +29,8 @@ const PUBLIC_PREFIXES = [
   '/c',
   // Legal documents the operator mounts (LEGAL_DIR): public, a missing one is a 404 from the page.
   '/legal',
+  // The mobile app's short link to the operator's privacy document (#65): the page redirects there.
+  '/privacidad',
   // The public help (#65): readable before signing in, and indexable.
   '/ayuda',
   '/healthz',

@@ -1,0 +1,11 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Short link to the privacy policy (#65): the mobile app opens `/privacidad` on the instance. The base
+// ships no privacy text; the policy is the operator's own document at /legal/privacidad (LEGAL_DIR).
+// A temporary redirect, because the target depends on what the operator mounts; none mounted, a 404.
+import { legalDir, privacyLocation } from '../lib/legal.ts';
+
+const location = await privacyLocation(legalDir(), Astro.locals.locale);
+if (!location) return new Response(null, { status: 404 });
+return Astro.redirect(location, 302);
+---
