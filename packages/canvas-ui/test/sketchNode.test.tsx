@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CanvasUiContext, type CanvasUiContextValue } from "../src/context";
 import { defaultMessages } from "../src/i18n";
 import { SAVE_DEBOUNCE_MS, SketchBody } from "../src/nodes/SketchNode";
-import type { SketchContent } from "../src/sketch/model";
+import { applyChange, diffSketch, type SketchContent } from "../src/sketch/model";
 import { forgetPen } from "../src/sketch/pen";
 import type { CanvasNode } from "../src/types";
 
@@ -70,6 +70,13 @@ function Harness({
     </CanvasUiContext.Provider>
   );
 }
+
+/** Saves the way the server does: the change since `base`, applied to `base` (edits go last). */
+const serverSave = () =>
+  vi.fn(async (_id: string, c: SketchContent, base: SketchContent) => ({
+    ...applyChange(base, diffSketch(base, c)),
+    title: c.title.trim(),
+  }));
 
 let rectSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -196,6 +203,25 @@ describe("drawing", () => {
     expect(livePaths()).toHaveLength(3); // stored, theirs and mine (not saved yet)
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(livePaths()).toHaveLength(2); // mine went, theirs stayed
+  });
+
+  it("undo never jams on a step that changes nothing (two identical dots)", () => {
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    penStroke([[500, 500, 0.5]]);
+    penStroke([[500, 500, 0.5]]);
+    expect(livePaths()).toHaveLength(3);
+    const undoButton = screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement;
+    fireEvent.click(undoButton);
+    expect(livePaths()).toHaveLength(1); // only the stored stroke
+    expect(undoButton.disabled).toBe(true);
+  });
+
+  it("the title being typed keeps its trailing space when the server answers trimmed", async () => {
+    render(<Harness startEditing save={serverSave()} />);
+    const title = screen.getByRole("textbox", { name: "Sketch title" });
+    fireEvent.change(title, { target: { value: "Pier " } });
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    expect(title).toHaveValue("Pier ");
   });
 
   it("uses the coalesced samples of a fast stroke", async () => {
@@ -550,6 +576,29 @@ describe("text", () => {
     expect((await savedOf(save)).texts).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect((await savedOf(save)).texts[0]?.t).toBe("new");
+  });
+
+  it("a save that reorders the texts while another box is open never edits the wrong text", async () => {
+    const save = serverSave();
+    const two = {
+      ...stored,
+      texts: [
+        { x: 300, y: 381, s: 16, c: "fg", t: "first" },
+        { x: 300, y: 581, s: 16, c: "fg", t: "second" },
+      ],
+    } as SketchContent;
+    render(<Harness node={sketchNode(two)} startEditing save={save} />);
+    pickText();
+    clickAt(310, 390);
+    fireEvent.change(field(), { target: { value: "first 2" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    clickAt(310, 590); // opens "second" before the save lands
+    expect(field()).toHaveValue("second");
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS)); // stored order: second, first 2
+    fireEvent.change(field(), { target: { value: "second 2" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    const out = await savedOf(save);
+    expect(out.texts.map((t) => t.t).sort()).toEqual(["first 2", "second 2"]);
   });
 
   it("an empty box that is never typed in leaves nothing behind, and Esc ends the box only", async () => {

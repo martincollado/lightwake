@@ -59,6 +59,7 @@ import {
   remember,
   reuse,
   type SketchContent,
+  type SketchText,
   SPACE_WIDTH,
   setText,
   snapshotOf,
@@ -543,6 +544,8 @@ function spaceOf(svg: SVGSVGElement, e: { clientX: number; clientY: number }, h:
 /** The text being typed: `index` is null for a new one that is not in the drawing yet. */
 interface TextEdit {
   index: number | null;
+  /** The text being edited as it was when the box opened (found again by identity at commit). */
+  orig?: SketchText;
   x: number;
   y: number;
   s: number;
@@ -711,7 +714,11 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
         baseRef.current = merged;
         // Others' strokes come in; what was drawn here during the save is kept on top.
         const now = contentRef.current;
-        const next = now === snapshot ? reuse(merged, now) : rebase(now, snapshot, merged);
+        let next = now === snapshot ? reuse(merged, now) : rebase(now, snapshot, merged);
+        // the server trims the title; the field keeps what is being typed ("Pier " before "2")
+        if (next.title !== now.title && next.title === now.title.trim()) {
+          next = { ...next, title: now.title };
+        }
         if (now === snapshot) dirty.current = false;
         if (next !== now) {
           contentRef.current = next;
@@ -794,9 +801,20 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
       }
       return;
     }
-    const old = before.texts[e.index];
-    if (!old || (old.t === e.value && old.s === e.s)) return;
-    apply(setText(before, e.index, { ...old, s: e.s, t: e.value }), { undoable: true });
+    // A save may have reordered the texts while the box was open (an edit is stored as remove +
+    // add): the text is found again by identity, never by its old position.
+    const index = e.orig ? before.texts.indexOf(e.orig) : e.index;
+    const old = before.texts[index];
+    if (!old) {
+      // it was erased elsewhere meanwhile: what was typed becomes a new text
+      if (e.value.trim() !== "" && e.orig?.t !== e.value) {
+        const next = addText(before, { x: e.x, y: e.y, s: e.s, c: e.c, t: e.value });
+        if (next) apply(next, { undoable: true });
+      }
+      return;
+    }
+    if (old.t === e.value && old.s === e.s) return;
+    apply(setText(before, index, { ...old, s: e.s, t: e.value }), { undoable: true });
   }, [apply]);
 
   const phone = usePhoneEditor();
@@ -938,7 +956,7 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
       const old = hit >= 0 ? contentRef.current.texts[hit] : undefined;
       changeEdit(
         old
-          ? { index: hit, x: old.x, y: old.y, s: old.s, c: old.c, value: old.t }
+          ? { index: hit, orig: old, x: old.x, y: old.y, s: old.s, c: old.c, value: old.t }
           : {
               index: null,
               x: at.x,
@@ -1051,10 +1069,15 @@ function SketchEditor({ node, initial, stored, onSave, onClose }: EditorProps) {
 
   const onUndo = () => {
     commitText();
-    const r = undo(historyRef.current, contentRef.current);
-    if (r.content === contentRef.current) return;
+    // A step whose change is already gone (someone else erased that stroke) is used up silently:
+    // the next one that changes something is undone, and the history never jams.
+    let r = undo(historyRef.current, contentRef.current);
+    while (r.content === contentRef.current && r.history.past.length > 0) {
+      r = undo(r.history, contentRef.current);
+    }
     historyRef.current = r.history;
     setHistory(r.history);
+    if (r.content === contentRef.current) return;
     contentRef.current = r.content;
     setContent(r.content);
     setFull(false);
