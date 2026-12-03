@@ -48,6 +48,8 @@ export const en: Messages = {
     rerouted: 'The destination no longer existed, so it went to the inbox.',
     open: 'Open in Lightwake',
     close: 'Close',
+    undo: 'Undo',
+    undoing: 'Undoing…',
   },
   connect: {
     title: 'Connect to your Lightwake',
@@ -62,6 +64,7 @@ export const en: Messages = {
   },
   account: {
     menu: 'Account',
+    menuOf: '{name}’s account',
     connectedTo: 'Connected to {host}',
     disconnect: 'Disconnect',
   },
@@ -79,6 +82,7 @@ export const en: Messages = {
     invalid: 'Lightwake did not accept what was about to be saved.',
     conflict: 'This clashed with a different submission. Press Save again.',
     gone: 'The reference was deleted after it was saved.',
+    undo_expired: 'It can no longer be undone. Remove it from References.',
     server: 'Lightwake failed to save. Try again.',
     unreachable: 'That address cannot be reached.',
     not_lightwake: 'That address does not answer as a compatible Lightwake.',

@@ -209,6 +209,13 @@ class Settings(BaseSettings):
     # Off by default: a pasted link to a gear photo is only fetched when this is on (the worker
     # downloads it behind its SSRF guard; the API refuses early when it is off).
     gear_photo_network_enabled: bool = False
+    # Off by default (ADR-047): with it off no workspace's Aerset key leaves the instance, even
+    # with the integration switched on. Aerset's drone briefing is called only from the server,
+    # with a place's coordinates and a date.
+    drones_network_enabled: bool = False
+    # Aerset's API host. Instance config on purpose: a per-workspace field would let a workspace
+    # send its key anywhere.
+    aerset_base_url: str = "https://api.aerset.com"
     tides_base_url: str = "https://ideihm.covam.es/api-ihm/getmarea"
     tides_user_agent: str = "lightwake/0.1 (self-hosted tide lookup)"
 

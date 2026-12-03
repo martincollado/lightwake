@@ -12,10 +12,12 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from lightwake_api.deps import CurrentActor, Db
-from lightwake_api.providers import AppSettings
+from lightwake_api.providers import AppSettings, TransportDep, connection_check
 from lightwake_api.settings import Settings
-from lightwake_domain.integrations import Network
+from lightwake_domain.errors import ConflictError, ValidationError, VertexManagedError
+from lightwake_domain.integrations import Network, Origin
 from lightwake_domain.services import integrations as svc
+from lightwake_domain.services import provider_keys
 
 router = APIRouter(prefix="/v1", tags=["integrations"])
 
@@ -32,16 +34,24 @@ class CredentialIn(BaseModel):
     secret: str
 
 
+class TestIn(BaseModel):
+    # A key just pasted: tested first and stored only when the provider accepts it. Without it, the
+    # stored credential (or the instance's identity) is tested and the outcome is kept.
+    secret: str | None = None
+
+
 def _managed(settings: Settings) -> frozenset[str]:
     return settings.managed_providers
 
 
-def _networks(settings: Settings) -> frozenset[Network]:
+def networks(settings: Settings) -> frozenset[Network]:
     on = set()
     if settings.ai_network_enabled:
         on.add(Network.AI)
     if settings.references_network_enabled:
         on.add(Network.REFERENCES)
+    if settings.drones_network_enabled:
+        on.add(Network.DRONES)
     return frozenset(on)
 
 
@@ -60,10 +70,19 @@ def _out(s: svc.IntegrationState, settings: Settings) -> dict[str, Any]:
         "configured": s.configured,
         "active": s.active,
         # the instance-wide switch can still silence an active integration; the screen says so
-        "network_allowed": network is Network.NONE or network in _networks(settings),
+        "network_allowed": network is Network.NONE or network in networks(settings),
         "config": s.config,
         "last4": s.last4,
         "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+        "last_test": (
+            {
+                "result": s.last_test_result,
+                "status": s.last_test_status,
+                "at": s.last_tested_at.isoformat() if s.last_tested_at else None,
+            }
+            if s.last_test_result
+            else None
+        ),
     }
 
 
@@ -77,7 +96,7 @@ async def list_integrations(actor: CurrentActor, db: Db, settings: AppSettings) 
 async def list_capabilities(actor: CurrentActor, db: Db, settings: AppSettings) -> dict:
     """What this workspace can do right now (active integrations, instance network switches on)."""
     caps = await svc.active_capabilities(
-        db, actor, managed=_managed(settings), networks=_networks(settings)
+        db, actor, managed=_managed(settings), networks=networks(settings)
     )
     return {"capabilities": sorted(caps)}
 
@@ -127,3 +146,59 @@ async def delete_credential(
 ) -> dict:
     s = await svc.delete_credential(db, actor, integration_id, managed=_managed(settings))
     return _out(s, settings)
+
+
+@router.post("/integrations/{integration_id}/test")
+async def test_connection(
+    integration_id: str,
+    actor: CurrentActor,
+    db: Db,
+    settings: AppSettings,
+    transport: TransportDep,
+    data: TestIn | None = None,
+) -> dict:
+    """«Probar conexión» (Pen E96c-f). One free read-only call: nothing is generated or billed.
+    Owner only. With `secret`, the pasted key is checked BEFORE it is stored: accepted, it is stored
+    encrypted, the integration is switched on and the outcome kept; refused or unanswered, nothing
+    is stored (the stored key, if any, stays). Without it, the stored credential (or, when the
+    instance serves it, the app's identity) is tested and the outcome kept. With the instance
+    network off nothing leaves and the answer is `network_off`. The key never comes back."""
+    actor.admin()
+    managed = _managed(settings)
+    s = await svc.get_integration(db, actor, integration_id, managed=managed)
+    if not s.available:
+        raise ConflictError("this integration is not available yet", integration=s.id)
+    if s.id in settings.refused_providers - managed:  # Claude on a Vertex instance
+        raise VertexManagedError("this provider is not used on this instance", provider=s.id)
+    candidate = data.secret.strip() if data and data.secret is not None else None
+    instance = s.origin == Origin.INSTANCE.value
+    if candidate is not None:
+        if instance:
+            raise VertexManagedError("the instance serves this integration", provider=s.id)
+        if len(candidate) < 8:
+            raise ValidationError("api key is too short")
+        result, status = await connection_check(settings, s.id, candidate, transport)
+        saved = result == "ok"
+        if saved:
+            await svc.set_credential(
+                db, actor, s.id, candidate, secrets_key=settings.secrets_key, managed=managed
+            )
+            if not s.enabled:
+                await svc.set_enabled(db, actor, s.id, True, managed=managed)
+            s = await svc.record_test(db, actor, s.id, result, status, managed=managed)
+        return {
+            "result": result,
+            "status": status,
+            "saved": saved,
+            "integration": _out(s, settings),
+        }
+    if instance:
+        result, status = await connection_check(settings, s.id, None, transport)
+    else:
+        key = await provider_keys.load_for_adapter(
+            db, actor, s.id, secrets_key=settings.secrets_key, honour_switch=False
+        )
+        result, status = await connection_check(settings, s.id, key, transport)
+    if result != "network_off":  # nothing was tried: keep the last real outcome
+        s = await svc.record_test(db, actor, s.id, result, status, managed=managed)
+    return {"result": result, "status": status, "saved": False, "integration": _out(s, settings)}

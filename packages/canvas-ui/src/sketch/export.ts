@@ -4,10 +4,12 @@
 // standalone file cannot carry the CSS variables of the board. The PNG is painted straight onto a
 // canvas (Path2D strokes, fillText) instead of rasterising the SVG, which would lose the font.
 import {
-  INK_HEX,
-  PAPER_HEX,
+  inDrawOrder,
+  PALETTES,
   type SketchContent,
+  type SketchStyle,
   SPACE_WIDTH,
+  strokeOpacity,
   strokePath,
   textBaseline,
   textFontSize,
@@ -31,8 +33,19 @@ export function exportName(label: string, title: string): string {
 const escapeXml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** The sketch as a standalone SVG document. `paper` adds the paper as a background rectangle. */
-export function sketchSvg(content: SketchContent, opts: { paper: boolean }): string {
+/** The colours a sketch exports with: the style asked for, else its own, else the classic one. */
+const paletteOf = (content: SketchContent, style?: SketchStyle) =>
+  PALETTES[style ?? content.style ?? "classic"];
+
+/**
+ * The sketch as a standalone SVG document, in the colours of `style` (the one shown on the board).
+ * `paper` adds the paper as a background rectangle.
+ */
+export function sketchSvg(
+  content: SketchContent,
+  opts: { paper: boolean; style?: SketchStyle },
+): string {
+  const { paper: PAPER_HEX, ink: INK_HEX } = paletteOf(content, opts.style);
   const w = SPACE_WIDTH;
   const h = content.h;
   const parts = [
@@ -41,9 +54,11 @@ export function sketchSvg(content: SketchContent, opts: { paper: boolean }): str
   if (opts.paper) {
     parts.push(`<rect width="${w}" height="${h}" fill="${PAPER_HEX[content.paper]}"/>`);
   }
-  for (const s of content.strokes) {
+  for (const s of inDrawOrder(content.strokes)) {
     const d = strokePath(s);
-    if (d) parts.push(`<path d="${d}" fill="${INK_HEX[s.c]}"/>`);
+    const o = strokeOpacity(s);
+    if (d)
+      parts.push(`<path d="${d}" fill="${INK_HEX[s.c]}"${o === 1 ? "" : ` fill-opacity="${o}"`}/>`);
   }
   for (const t of content.texts) {
     parts.push(
@@ -59,7 +74,12 @@ export function sketchSvg(content: SketchContent, opts: { paper: boolean }): str
 export type PaintContext = Pick<
   CanvasRenderingContext2D,
   "fillRect" | "fill" | "fillText" | "scale" | "save" | "restore"
-> & { fillStyle: string | CanvasGradient | CanvasPattern; font: string; textBaseline: string };
+> & {
+  globalAlpha: number;
+  fillStyle: string | CanvasGradient | CanvasPattern;
+  font: string;
+  textBaseline: string;
+};
 
 /** Paints paper, strokes and texts on a context whose pixels are `scale` per space unit. */
 export function paintSketch(
@@ -67,17 +87,21 @@ export function paintSketch(
   content: SketchContent,
   scale = EXPORT_SCALE,
   path2d: new (d: string) => Path2D = Path2D,
+  style?: SketchStyle,
 ): void {
+  const { paper: PAPER_HEX, ink: INK_HEX } = paletteOf(content, style);
   ctx.save();
   ctx.scale(scale, scale);
   ctx.fillStyle = PAPER_HEX[content.paper];
   ctx.fillRect(0, 0, SPACE_WIDTH, content.h);
-  for (const s of content.strokes) {
+  for (const s of inDrawOrder(content.strokes)) {
     const d = strokePath(s);
     if (!d) continue;
     ctx.fillStyle = INK_HEX[s.c];
+    ctx.globalAlpha = strokeOpacity(s);
     ctx.fill(new path2d(d));
   }
+  ctx.globalAlpha = 1;
   ctx.textBaseline = "alphabetic";
   for (const t of content.texts) {
     ctx.fillStyle = INK_HEX[t.c];
@@ -88,13 +112,17 @@ export function paintSketch(
 }
 
 /** The PNG of the sketch with its paper, EXPORT_SCALE pixels per space unit. */
-export function sketchPng(content: SketchContent, scale = EXPORT_SCALE): Promise<Blob> {
+export function sketchPng(
+  content: SketchContent,
+  scale = EXPORT_SCALE,
+  style?: SketchStyle,
+): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = SPACE_WIDTH * scale;
   canvas.height = content.h * scale;
   const ctx = canvas.getContext("2d");
   if (!ctx) return Promise.reject(new Error("no 2d canvas"));
-  paintSketch(ctx, content, scale);
+  paintSketch(ctx, content, scale, Path2D, style);
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("empty PNG"))), "image/png"),
   );
@@ -113,11 +141,15 @@ export function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export function downloadSvg(content: SketchContent, name: string): void {
-  const blob = new Blob([sketchSvg(content, { paper: false })], { type: "image/svg+xml" });
+export function downloadSvg(content: SketchContent, name: string, style?: SketchStyle): void {
+  const blob = new Blob([sketchSvg(content, { paper: false, style })], { type: "image/svg+xml" });
   downloadBlob(blob, `${name}.svg`);
 }
 
-export async function downloadPng(content: SketchContent, name: string): Promise<void> {
-  downloadBlob(await sketchPng(content), `${name}.png`);
+export async function downloadPng(
+  content: SketchContent,
+  name: string,
+  style?: SketchStyle,
+): Promise<void> {
+  downloadBlob(await sketchPng(content, EXPORT_SCALE, style), `${name}.png`);
 }

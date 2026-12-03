@@ -28,6 +28,7 @@ from lightwake_api.routes import (
     collab,
     day_plan,
     dossier,
+    drone_briefing,
     exports,
     exports_web,
     gear,
@@ -35,6 +36,7 @@ from lightwake_api.routes import (
     integrations,
     locations,
     media,
+    mobile,
     montage,
     projects,
     reference_search,
@@ -192,6 +194,7 @@ app.include_router(reference_search.router)
 app.include_router(instagram_references.router)
 app.include_router(assistant.router)
 app.include_router(weather.router)
+app.include_router(drone_briefing.router)
 app.include_router(scouting.router)
 app.include_router(day_plan.router)
 app.include_router(dossier.router)
@@ -202,3 +205,4 @@ app.include_router(collab.router)
 app.include_router(brief.router)
 app.include_router(captures.router)
 app.include_router(capture_grants.router)
+app.include_router(mobile.router)

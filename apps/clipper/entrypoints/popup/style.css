@@ -120,6 +120,14 @@ button:disabled {
   background: var(--surface-2);
   color: var(--fg-muted);
   padding: 0;
+  /* the initials (E94): DM Sans 10 in the text colour; the person icon stays muted */
+  font-family: var(--font-text);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.avatar:not(:has(.icon)) {
+  color: var(--fg);
 }
 
 .menu {

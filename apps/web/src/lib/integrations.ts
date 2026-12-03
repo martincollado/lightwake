@@ -4,7 +4,13 @@
 // paused) and the grouping are decided and tested here; the island only paints them. The API
 // (`GET /v1/integrations`) says what exists and what this workspace has; `ai_backend` from the
 // settings says how the instance serves AI (LiteLLM or Vertex) and what it leaves unused.
-import type { AiBackend, IntegrationInfo } from './types.ts';
+import type { BadgeGlyph, BadgeTone } from './statusBadge.ts';
+import type {
+  AiBackend,
+  IntegrationInfo,
+  IntegrationTest,
+  IntegrationTestResult,
+} from './types.ts';
 
 /** Site (mono, under the name) and whether the provider's key costs nothing. */
 export const INTEGRATION_META: Record<string, { site: string; free: boolean }> = {
@@ -13,7 +19,7 @@ export const INTEGRATION_META: Record<string, { site: string; free: boolean }> =
   elevenlabs: { site: 'elevenlabs.io', free: false },
   pexels: { site: 'pexels.com', free: true },
   unsplash: { site: 'unsplash.com', free: true },
-  aerset: { site: 'aerset.app', free: false },
+  aerset: { site: 'aerset.com', free: false },
 };
 
 /** Groups of the screen, in order; each holds registry categories. */
@@ -100,4 +106,69 @@ export function replaceIntegration(
   next: IntegrationInfo,
 ): IntegrationInfo[] {
   return list.map((i) => (i.id === next.id ? next : i));
+}
+
+/** How a credential stands after its last test (Pen E96b-f). `untested`: stored (or about to be)
+ *  and never tested; the rest come from the test's result code. */
+export type Health =
+  | 'untested'
+  | 'connected'
+  | 'rejected'
+  | 'no_answer'
+  | 'network_off'
+  | 'vertex_permission'
+  | 'vertex_quota'
+  | 'vertex_model';
+
+export function healthOf(test: Pick<IntegrationTest, 'result'> | null | undefined): Health {
+  if (!test) return 'untested';
+  const map: Record<IntegrationTestResult, Health> = {
+    ok: 'connected',
+    invalid: 'rejected',
+    unreachable: 'no_answer',
+    network_off: 'network_off',
+    vertex_permission: 'vertex_permission',
+    vertex_quota: 'vertex_quota',
+    vertex_model_unavailable: 'vertex_model',
+  };
+  return map[test.result] ?? 'no_answer';
+}
+
+/** The badge of each health: a tone, its own glyph and the key of its word in `settings.keys.badge`.
+ *  Never colour alone: every state has its glyph. */
+export const HEALTH_BADGE: Record<
+  Health,
+  {
+    tone: BadgeTone;
+    glyph: BadgeGlyph;
+    word: 'untested' | 'connected' | 'error' | 'noAnswer' | 'networkOff' | 'noQuota';
+  }
+> = {
+  untested: { tone: 'neutral', glyph: 'circle-dashed', word: 'untested' },
+  connected: { tone: 'ok', glyph: 'circle-check', word: 'connected' },
+  rejected: { tone: 'danger', glyph: 'circle-x', word: 'error' },
+  no_answer: { tone: 'warn', glyph: 'wifi-off', word: 'noAnswer' },
+  network_off: { tone: 'neutral', glyph: 'pause', word: 'networkOff' },
+  vertex_permission: { tone: 'danger', glyph: 'circle-x', word: 'error' },
+  vertex_quota: { tone: 'warn', glyph: 'wifi-off', word: 'noQuota' },
+  vertex_model: { tone: 'danger', glyph: 'circle-x', word: 'error' },
+};
+
+/** A failed test says why, in a strip under the card's header; a passed or untested one says nothing. */
+export function isFailure(health: Health): boolean {
+  return health !== 'untested' && health !== 'connected';
+}
+
+/** «probada hoy a las 12:41» or «probada el 1 dic 2026»: same calendar day in the viewer's zone. */
+export function testedWhen(iso: string, now: Date = new Date()): 'today' | 'day' {
+  const at = new Date(iso);
+  return at.toDateString() === now.toDateString() ? 'today' : 'day';
+}
+
+/** True when no integration of the workspace's own is switched on (the empty state, E96b). */
+export function noneSwitchedOn(list: IntegrationInfo[], backend: AiBackend | null): boolean {
+  return !list.some((i) => {
+    const mode = cardMode(i, backend);
+    return mode === 'needs_key' || mode === 'ready';
+  });
 }

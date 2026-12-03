@@ -10,13 +10,11 @@ from pydantic import BaseModel
 
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_api.providers import (
-    AI_PROVIDERS,
     AppSettings,
     GeneratorFactoryDep,
     TransportDep,
     assistant_for,
-    check_key,
-    check_vertex,
+    connection_check,
     key_for,
 )
 from lightwake_api.routes.projects import _proposal
@@ -264,26 +262,15 @@ async def check_provider_key(
     nothing is generated or billed. Owner only, like the keys themselves. On Vertex there is no key:
     the call is a token count that proves the app's identity may use the model."""
     actor.admin()
-    allowed = (
-        settings.ai_network_enabled
-        if provider in AI_PROVIDERS
-        else settings.references_network_enabled
-    )
     if provider in settings.refused_providers - settings.managed_providers:  # Claude: not used
         raise VertexManagedError(
             "this provider is not used on a Vertex instance", provider=provider
         )
     if settings.vertex is not None and provider in settings.managed_providers:
-        if not allowed:
-            return {"provider": provider, "result": "network_off", "status": None}
-        result, status = await check_vertex(
-            settings.vertex, settings.gemini_model_assistant, transport
-        )
+        result, status = await connection_check(settings, provider, None, transport)
         return {"provider": provider, "result": result, "status": status}
     key = await provider_keys.load_for_adapter(
         db, actor, provider, secrets_key=settings.secrets_key, honour_switch=False
     )
-    if not allowed:
-        return {"provider": provider, "result": "network_off", "status": None}
-    result, status = await check_key(provider, key, transport)
+    result, status = await connection_check(settings, provider, key, transport)
     return {"provider": provider, "result": result, "status": status}

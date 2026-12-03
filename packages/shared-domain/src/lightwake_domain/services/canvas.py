@@ -53,7 +53,7 @@ from lightwake_domain.services.common import (
     summary_ids,
     voice_code,
 )
-from lightwake_domain.sketch import validate_sketch_content
+from lightwake_domain.sketch import merge_sketch, parse_sketch_change, validate_sketch_content
 
 REF_COLUMN = {
     NodeKind.SHOT: "shot_id",
@@ -311,13 +311,34 @@ async def _emit_for_canvases(
 async def set_sketch(
     session: AsyncSession, actor: Actor, node_id: uuid.UUID, content: dict[str, Any]
 ) -> CanvasNode:
-    """Replaces the strokes of a sketch node (last write wins on the whole drawing). The content is
+    """Replaces the whole drawing of a sketch node (last write wins; the web editor sends
+    `merge_sketch_change` instead, which keeps what others drew meanwhile). The content is
     validated here, so the API and the MCP share one gate. Tells the project's other viewers."""
     actor.write()
     node = await _own_node(session, actor, node_id)
     if node.kind != NodeKind.SKETCH or node.proposal_id is not None:
         raise ValidationError("only a sketch node holds strokes", id=str(node_id), kind=node.kind)
     node.content = validate_sketch_content(content)
+    await session.flush()
+    await _emit_for_canvases(
+        session, actor, {node.canvas_id: [node_id]}, "canvas.sketch_updated", {}
+    )
+    return node
+
+
+async def merge_sketch_change(
+    session: AsyncSession, actor: Actor, node_id: uuid.UUID, change: dict[str, Any]
+) -> CanvasNode:
+    """Applies what one editor changed (strokes and texts added or removed, title, paper, height)
+    to the drawing as stored now, so two people drawing at once both keep their strokes. The row is
+    locked for the merge, so two merges never read the same drawing. Tells the other viewers."""
+    actor.write()
+    parsed = parse_sketch_change(change)
+    node = await _own_node(session, actor, node_id)
+    if node.kind != NodeKind.SKETCH or node.proposal_id is not None:
+        raise ValidationError("only a sketch node holds strokes", id=str(node_id), kind=node.kind)
+    await session.refresh(node, ["content"], with_for_update=True)
+    node.content = merge_sketch(node.content, parsed)
     await session.flush()
     await _emit_for_canvases(
         session, actor, {node.canvas_id: [node_id]}, "canvas.sketch_updated", {}

@@ -550,7 +550,7 @@
 /* Touch targets (44 px minimum on a coarse pointer). Every control inside the page body, the
    sidebar and the top bar reaches 2.75rem; inline links inside running text are not inflated,
    because `min-height` does not apply to non-replaced inline boxes. The canvas and the maps keep
-   their own controls. */
+   their own controls, and a switch reaches 44 px through an invisible area, not its own height. */
 @media (pointer: coarse) {
   :is(.page-body, .studio-shell, [data-slot='sidebar'], header)
     :is(
@@ -564,7 +564,7 @@
       a[class*='rounded'],
       a[data-sidebar],
       nav a
-    ):not(.sr-only, .size-px, [aria-hidden='true']),
+    ):not(.sr-only, .size-px, [aria-hidden='true'], [data-slot='switch']),
   :is(.page-body, .studio-shell)
     :is(input, textarea):not(
       [type='checkbox'],
@@ -588,6 +588,13 @@
   .page-body :is(input[type='checkbox'], input[type='radio']) {
     width: 1.25rem;
     height: 1.25rem;
+  }
+  /* A switch keeps its track (a 44 px min-height made it a circle) and gets its 44 px target from
+     an invisible area around it instead. */
+  [data-slot='switch']::after {
+    content: '';
+    position: absolute;
+    inset: -0.625rem -0.25rem;
   }
 }
 

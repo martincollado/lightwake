@@ -17,6 +17,7 @@ export function Switch({
     <button
       type="button"
       role="switch"
+      data-slot="switch"
       aria-checked={checked}
       onClick={() => onCheckedChange(!checked)}
       className={cn(

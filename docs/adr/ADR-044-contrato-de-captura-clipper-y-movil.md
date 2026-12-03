@@ -2,6 +2,7 @@
 
 - **Estado**: propuesto (28 nov 2026)
 - **Fecha**: 2026-11-28
+- **Ampliado por**: ADR-049 (la app nativa recibe `lightwake:mobile`, que incluye la captura; la extensión sigue con `lightwake:capture`)
 - **Relacionado**: ADR-026 (referencias), ADR-010 y ADR-028 (medios y derivadas), ADR-006 (MCP y OAuth 2.1), ADR-038 (roles y acceso por proyecto), ADR-005 (Better Auth)
 
 ## Contexto
@@ -91,11 +92,21 @@ Se elige la del medio para las dos familias de navegador. El **traspaso por pest
 
 ### 5. Errores y sin conexión: clave de idempotencia
 
-- `Idempotency-Key` (8–128 caracteres de `A-Z a-z 0-9 _ . : -`): el móvil la genera al encolar y la reutiliza en cada reintento. **Tabla `capture_receipts`** (única migración, 0051, que va sola en su PR y se apoya en la 0050 de las plantillas, con `workspace_id`, RLS `ENABLE` + `FORCE` y la política estándar): una fila por (espacio, persona, clave) con el hash de la carga **completa (imagen incluida)** y la referencia que produjo. La restricción única es lo que hace seguros dos reintentos simultáneos: el segundo espera al primero y recibe su respuesta.
+- `Idempotency-Key` (8–128 caracteres de `A-Z a-z 0-9 _ . : -`): el móvil la genera al encolar y la reutiliza en cada reintento. **Tabla `capture_receipts`** (única migración, 0051, que va sola en su PR y se apoya en la 0050 de las plantillas, con `workspace_id`, RLS `ENABLE` + `FORCE` y la política estándar): una fila por (espacio, persona, clave) con el hash de la carga **completa (imagen incluida)** y la referencia que produjo (la 0056 le añadió dos columnas para las creaciones de la app, ADR-049 §9). La restricción única es lo que hace seguros dos reintentos simultáneos: el segundo espera al primero y recibe su respuesta.
 - Misma clave y misma carga → la respuesta original (`outcome: replayed`, 200). Misma clave y otra carga → **409**. Misma clave con la referencia ya borrada → **410** (no se recrea). Una captura que falla (por ejemplo, destino inexistente) no gasta la clave: la transacción se deshace.
 - Los recibos se purgan a los 30 días.
 - Códigos: 201 creada, 200 ya existía o repetida, 401 token inválido o revocado, 403 rol o alcance insuficiente, 404 destino que no existe o no se ve, 409 clave reutilizada con otra carga, 410 la referencia se borró, 413 demasiado grande, 422 carga inválida, 429 ritmo. Los errores de dominio (404, 409, 410, 413 y los 422 de la carga) son `problem+json` con `code` estable. Los 401 y 403 de la autenticación, el 429 y los 422 de formato que da FastAPI (un UUID o un número mal escritos) son `{"detail": …}`, como en el resto de la API.
 - **Qué reintenta la cola del móvil**: red caída y 5xx, con la misma clave y la misma carga; 429 tras `Retry-After`; 401 una sola vez, tras refrescar el token (si el refresco da `invalid_grant`, pedir inicio de sesión). **No reintentar** 403, 409, 410, 413 ni 422: la carga no cambia. Un 404 de destino se reenvía con `on_target_missing=inbox` (con una clave nueva si la carga cambia).
+
+### 6. Deshacer, «quién soy» y la imagen de la página (2 dic 2026, issue 55 del historial privado)
+
+Al probar la extensión en Chrome y Firefox de verdad se cerraron tres desviaciones del diseño (E94 ya tenía «Deshacer» y las iniciales):
+
+- **`DELETE /v1/captures/{reference_id}`** (204): deshace una captura recién hecha. Solo si un recibo de **esa misma persona** dice que esa captura **creó** la referencia (`outcome = created`), y solo durante **30 minutos** (`UNDO_WINDOW`); después, 409 y se quita desde la biblioteca. Una referencia sin recibo de la persona (de otro, o capturada sin `Idempotency-Key`) es 404: el alcance «solo guardar» no puede borrar nada más de la biblioteca. Una captura que encontró la referencia ya guardada (`existing`) no se deshace así, porque esa referencia ya estaba. Borra la referencia como la papelera de la web (`media.remove_reference`, el activo se queda). El recibo pierde la referencia (`ON DELETE SET NULL`): un reintento con la misma clave recibe 410 y un segundo «Deshacer», 404 (la extensión lo trata como hecho).
+- **`GET /v1/captures/me`**: `{"name": …}`, el nombre del miembro en el espacio, solo para las iniciales del botón de cuenta. Nada más de la persona. Las dos rutas nuevas están también en `MOBILE_ROUTES` (el alcance móvil incluye la captura, y toda ruta que acepta tokens de app tiene que estar en esa lista).
+- **La imagen de la página (`og:image`) se sube desde la extensión**, en `file` junto al enlace, tal como preveía la sección 3. La extensión la lee primero ella misma (si el servidor de la imagen permite CORS o la persona concedió ese sitio) y si no, desde dentro de la página (sirve cuando la imagen está en el mismo origen). No pide permisos para ello y, si no puede leerla, guarda el enlace como antes.
+- **Duplicados con imagen y enlace**: si llegan los dos, se busca la referencia con **el mismo `sha256` y la misma URL**. Antes bastaba la imagen, y la imagen genérica de un sitio (la misma en todas sus páginas) hacía que la segunda página devolviera la referencia de la primera. Una imagen sin enlace (el móvil) sigue deduplicándose solo por `sha256`, y un enlace sin imagen, solo por la URL.
+- **Una cita o nota nueva sobre algo ya guardado se añade** a la nota de la referencia (si no estaba ya, y mientras la nota no pase de 20 000 caracteres). Antes se perdía: guardar una selección de una página ya guardada devolvía `existing` sin la cita.
 
 ## Consecuencias
 

@@ -23,8 +23,7 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import uuid
 
-from sqlalchemy import delete, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import live
@@ -41,12 +40,13 @@ from lightwake_domain.errors import (
 from lightwake_domain.persistence.models import (
     Asset,
     CaptureReceipt,
+    Member,
     Part,
     Project,
     Reference,
     Shot,
 )
-from lightwake_domain.services import access, media
+from lightwake_domain.services import access, idempotency, media
 from lightwake_domain.services.common import audit, get_project
 from lightwake_domain.storage import Storage as Store
 
@@ -60,10 +60,14 @@ MAX_TEXT = 20000
 MAX_TAGS = 20
 MAX_TAG = 60
 MAX_TARGETS = 200
-RECEIPT_TTL = timedelta(days=30)
 CLIENTS = ("extension", "mobile", "other")
+#: How long the person who made a capture may still undo it (the clipper's «Deshacer»). Later,
+#: the reference is removed from the library like any other.
+UNDO_WINDOW = timedelta(minutes=30)
+#: A reference's note keeps growing when the same page is captured again with a new quote or note;
+#: past this it is left as it is.
+MAX_REFERENCE_NOTE = 20000
 
-_KEY = re.compile(r"^[A-Za-z0-9_.:\-]{8,128}$")
 _TRACKING = re.compile(r"^(utm_.*|fbclid|gclid|dclid|msclkid|mc_eid|igshid|_hsenc|_hsmi)$", re.I)
 # Tags that mean something to the library: a client cannot forge them.
 _RESERVED = ("project:", "shot:", "via:")
@@ -105,14 +109,6 @@ class CaptureOut:
     outcome: str  # created | existing | replayed
     destination: dict
     rerouted: bool = False
-
-
-def check_key(key: str | None) -> str | None:
-    if key is None:
-        return None
-    if not _KEY.match(key):
-        raise ValidationError("the idempotency key must be 8 to 128 of A-Z a-z 0-9 _ . : -")
-    return key
 
 
 def normalize_url(raw: str) -> str:
@@ -262,7 +258,8 @@ def _destination(target: _Target) -> dict:
 async def _find_existing(
     session: AsyncSession, actor: Actor, *, source: str | None, sha: str | None
 ) -> tuple[Reference, Asset] | None:
-    """A reference the person already has for this link or these bytes. Only ones they can see
+    """A reference the person already has for this link, these bytes, or these bytes from this link.
+    Only ones they can see
     (ADR-038): a hit on a reference tagged for a project they cannot see would reveal it."""
     stmt = (
         select(Reference, Asset)
@@ -272,12 +269,14 @@ async def _find_existing(
     )
     for hidden in await access.hidden_project_tags(session, actor):
         stmt = stmt.where(~Reference.tags.contains([hidden]))
+    if sha is None and source is None:
+        return None
     if sha is not None:
         stmt = stmt.where(Asset.sha256 == sha, Asset.kind == AssetKind.REFERENCE)
-    elif source is not None:
+    if source is not None:
+        # with an image too, both must match: a site's generic preview image is the same bytes
+        # on every page, and two pages are two references
         stmt = stmt.where(Reference.source == source)
-    else:
-        return None
     row = (await session.execute(stmt.order_by(Reference.created_at).limit(1))).first()
     return None if row is None else (row[0], row[1])
 
@@ -308,51 +307,13 @@ def _text_asset_body(c: CaptureIn, url: str | None) -> bytes:
     return "\n".join(lines).strip().encode()
 
 
-async def _claim(
-    session: AsyncSession, actor: Actor, key: str, digest: str
-) -> CaptureReceipt | None:
-    """Reserves the key. None = it is ours (go on); a receipt = someone already holds it. Two
-    concurrent retries meet at the unique constraint: the second waits for the first to commit."""
-    await session.execute(
-        delete(CaptureReceipt).where(
-            CaptureReceipt.workspace_id == actor.workspace_id,
-            CaptureReceipt.created_at < datetime.now(UTC) - RECEIPT_TTL,
-        )
-    )
-    claimed = (
-        await session.execute(
-            pg_insert(CaptureReceipt)
-            .values(
-                id=uuid.uuid4(),
-                workspace_id=actor.workspace_id,
-                user_id=actor.user_id,
-                idempotency_key=key,
-                request_hash=digest,
-            )
-            .on_conflict_do_nothing(index_elements=["workspace_id", "user_id", "idempotency_key"])
-            .returning(CaptureReceipt.id)
-        )
-    ).scalar_one_or_none()
-    if claimed is not None:
-        return None
-    return (
-        await session.execute(
-            select(CaptureReceipt).where(
-                CaptureReceipt.workspace_id == actor.workspace_id,
-                CaptureReceipt.user_id == actor.user_id,
-                CaptureReceipt.idempotency_key == key,
-            )
-        )
-    ).scalar_one()
-
-
 async def capture(session: AsyncSession, actor: Actor, storage: Store, c: CaptureIn) -> CaptureOut:
     actor.write()  # editors and the owner; a viewer or a client cannot send things in
     if c.client not in CLIENTS:
         raise ValidationError("unknown client", client=c.client)
     if c.on_target_missing not in ("fail", "inbox"):
         raise ValidationError("on_target_missing is fail or inbox")
-    key = check_key(c.idempotency_key)
+    key = idempotency.check_key(c.idempotency_key)
     url = normalize_url(c.url) if c.url else None
     if len(c.title) > MAX_TITLE or len(c.selection) > MAX_SELECTION or len(c.note) > MAX_NOTE:
         raise ValidationError("title, selection or note too long")
@@ -374,7 +335,7 @@ async def capture(session: AsyncSession, actor: Actor, storage: Store, c: Captur
 
     digest = request_hash(c, url, sha)
     if key is not None:
-        held = await _claim(session, actor, key, digest)
+        held = await idempotency.claim(session, actor, key, digest)
         if held is not None:
             if held.request_hash != digest:
                 raise ConflictError("this idempotency key was used with another payload")
@@ -395,7 +356,7 @@ async def capture(session: AsyncSession, actor: Actor, storage: Store, c: Captur
 
     # dedupe: the same image bytes, the same link, the same note
     probe_sha = sha
-    probe_source = url if c.image is None else None
+    probe_source = url
     if c.image is None and url is None:
         probe_sha = hashlib.sha256(_text_asset_body(c, None)).hexdigest()
     found = await _find_existing(session, actor, source=probe_source, sha=probe_sha)
@@ -404,7 +365,13 @@ async def capture(session: AsyncSession, actor: Actor, storage: Store, c: Captur
         extra = [t for t in _tags_for(c, target, new=False) if t not in (ref.tags or [])]
         if extra:
             ref.tags = [*(ref.tags or []), *extra]
-            await session.flush()
+        # a new quote or note on a page that was already saved is added, never dropped
+        added = _note(c) if url is not None or c.image is not None else None
+        if added and added not in (ref.note or ""):
+            joined = f"{ref.note}\n\n{added}" if ref.note else added
+            if len(joined) <= MAX_REFERENCE_NOTE:
+                ref.note = joined
+        await session.flush()
         outcome = "existing"
     else:
         if c.image is not None:
@@ -449,15 +416,7 @@ async def capture(session: AsyncSession, actor: Actor, storage: Store, c: Captur
     destination = _destination(target)
 
     if key is not None:
-        receipt = (
-            await session.execute(
-                select(CaptureReceipt).where(
-                    CaptureReceipt.workspace_id == actor.workspace_id,
-                    CaptureReceipt.user_id == actor.user_id,
-                    CaptureReceipt.idempotency_key == key,
-                )
-            )
-        ).scalar_one()
+        receipt = await idempotency.receipt(session, actor, key)
         receipt.reference_id, receipt.outcome, receipt.destination = ref.id, outcome, destination
     # In a project the entry is the one «save a search result» leaves (the project's feed knows
     # it); in the inbox there is no project to tell, so it is only provenance.
@@ -469,6 +428,41 @@ async def capture(session: AsyncSession, actor: Actor, storage: Store, c: Captur
         await live.emit(session, target.project.id, live.REFERENCES, [ref.id], actor)
     await session.flush()
     return CaptureOut(ref, asset, outcome, destination, rerouted)
+
+
+async def undo(session: AsyncSession, actor: Actor, reference_id: uuid.UUID) -> None:
+    """Takes back a capture right after making it (the clipper's «Deshacer»): only a reference this
+    very person CREATED with a capture (a receipt of theirs says so, so a capture token cannot
+    remove anything else from the library), and only within `UNDO_WINDOW`. A capture that found
+    an existing reference cannot be undone this way: that reference was there before."""
+    actor.write()
+    receipt = (
+        await session.execute(
+            select(CaptureReceipt)
+            .where(
+                CaptureReceipt.workspace_id == actor.workspace_id,
+                CaptureReceipt.user_id == actor.user_id,
+                CaptureReceipt.reference_id == reference_id,
+                CaptureReceipt.outcome == "created",
+            )
+            .order_by(CaptureReceipt.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if receipt is None:
+        raise NotFoundError("no capture of yours made this reference")
+    if receipt.created_at < datetime.now(UTC) - UNDO_WINDOW:
+        raise ConflictError("too late to undo this capture: remove it from the library")
+    await media.remove_reference(session, actor, reference_id)
+
+
+async def whoami(session: AsyncSession, actor: Actor) -> dict:
+    """The name the clipper shows (its initials in the account button). Nothing else about the
+    person: the capture token carries only its subject."""
+    member = (
+        await session.execute(select(Member).where(Member.user_id == actor.user_id))
+    ).scalar_one_or_none()
+    return {"name": (member.name or None) if member else None}
 
 
 # ── Targets for the pickers ─────────────────────────────────────────────────

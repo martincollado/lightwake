@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   addStroke,
   addText,
+  applyChange,
+  diffSketch,
   emptyHistory,
   emptySketch,
   eraseAt,
+  extendLast,
   fits,
   hits,
+  isEmptyChange,
   MAX_POINTS_PER_STROKE,
   MAX_STROKES,
   MAX_TEXTS,
@@ -16,6 +20,7 @@ import {
   pointCount,
   pressureOf,
   pushPoint,
+  rebase,
   remember,
   type SketchContent,
   type Stroke,
@@ -111,7 +116,10 @@ describe("erase and undo", () => {
     const a = emptySketch();
     const b = addStroke(a, line(1)) as typeof a;
     const c = addStroke(b, line(2)) as typeof a;
-    let h = remember(remember(emptyHistory(), snapshotOf(a)), snapshotOf(b));
+    let h = remember(remember(emptyHistory(), { before: snapshotOf(a), after: snapshotOf(b) }), {
+      before: snapshotOf(b),
+      after: snapshotOf(c),
+    });
     const first = undo(h, c);
     expect(first.content.strokes).toEqual(b.strokes);
     h = first.history;
@@ -119,6 +127,61 @@ describe("erase and undo", () => {
     expect(second.content.strokes).toEqual([]);
     const none = undo(second.history, second.content);
     expect(none.content).toBe(second.content); // nothing left to undo
+  });
+});
+
+describe("merging with what others drew", () => {
+  it("diffs by value and applies a change the way the server merges it", () => {
+    const base = { ...emptySketch(), strokes: [line(1), line(2)] };
+    const mine = { ...base, strokes: [line(2), line(3)], title: "Pier" };
+    const change = diffSketch(base, mine);
+    expect(change.add_strokes).toEqual([line(3)]);
+    expect(change.remove_strokes).toEqual([line(1)]);
+    expect(change.title).toBe("Pier");
+    expect(change.paper).toBeUndefined();
+    expect(isEmptyChange(diffSketch(base, { ...base, strokes: [line(1), line(2)] }))).toBe(true);
+    const theirs = { ...base, strokes: [...base.strokes, line(9)] };
+    expect(applyChange(theirs, change).strokes).toEqual([line(2), line(9), line(3)]);
+    expect(
+      applyChange(theirs, { ...change, title: undefined, add_strokes: [], remove_strokes: [] }),
+    ).toBe(theirs);
+  });
+
+  it("rebases local work over the stored drawing and keeps the objects already shown", () => {
+    const base = { ...emptySketch(), strokes: [line(1)] };
+    const mine = addStroke(base, line(2)) as typeof base;
+    const remote = { ...base, strokes: [line(1), line(7)], paper: "ivory" as const };
+    const out = rebase(mine, base, remote);
+    expect(out.strokes).toEqual([line(1), line(7), line(2)]);
+    expect(out.paper).toBe("ivory");
+    expect(out.strokes[2]).toBe(mine.strokes[1]); // same object: its outline is not redrawn
+    expect(rebase(mine, base, base)).toBe(mine);
+  });
+
+  it("the style travels in a change only when it changed, and is kept by a merge", () => {
+    const base = emptySketch();
+    const slate = { ...base, style: "slate" as const };
+    expect(diffSketch(base, slate).style).toBe("slate");
+    expect(isEmptyChange(diffSketch(slate, { ...slate }))).toBe(true);
+    expect(applyChange(base, diffSketch(base, slate)).style).toBe("slate");
+    expect(parseSketch({ v: 1, style: "neon" })?.style).toBeUndefined();
+    expect(parseSketch({ v: 1, style: "notebook" })?.style).toBe("notebook");
+  });
+
+  it("undo takes back only its own step, never what others drew meanwhile", () => {
+    const a = emptySketch();
+    const b = addStroke(a, line(1)) as typeof a;
+    const h = remember(emptyHistory(), { before: snapshotOf(a), after: snapshotOf(b) });
+    const withTheirs = { ...b, strokes: [...b.strokes, line(8)] };
+    expect(undo(h, withTheirs).content.strokes).toEqual([line(8)]);
+    // an eraser drag is one step
+    const erased = { ...withTheirs, strokes: [line(8)] };
+    let h2 = remember(emptyHistory(), {
+      before: snapshotOf(withTheirs),
+      after: snapshotOf(withTheirs),
+    });
+    h2 = extendLast(h2, snapshotOf(erased));
+    expect(undo(h2, erased).content.strokes).toEqual([line(8), line(1)]);
   });
 });
 
@@ -215,7 +278,10 @@ describe("texts, paper and the new inks", () => {
       c: "fg",
       t: "a",
     }) as SketchContent;
-    const h = remember(emptyHistory(), snapshotOf(emptySketch()));
+    const h = remember(emptyHistory(), {
+      before: snapshotOf(emptySketch()),
+      after: snapshotOf(withText),
+    });
     expect(undo(h, withText).content.texts).toEqual([]);
   });
 });

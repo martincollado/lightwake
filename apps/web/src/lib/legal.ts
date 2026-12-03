@@ -145,6 +145,17 @@ export async function listLegalDocs(dir: string | null, locale: Locale): Promise
   return links;
 }
 
+/** The operator's privacy document: the name the mobile app's short `/privacidad` link points at. */
+export const PRIVACY_DOC = 'privacidad';
+
+/**
+ * Where the short `/privacidad` link goes (#65): the operator's privacy document when it exists, in
+ * either language, or null (a 404) when the instance has none. Never a sign-in page.
+ */
+export async function privacyLocation(dir: string | null, locale: Locale): Promise<string | null> {
+  return (await readLegalDoc(dir, PRIVACY_DOC, locale)) ? `/legal/${PRIVACY_DOC}` : null;
+}
+
 /** Links for the footers of the public pages: reads `LEGAL_DIR` itself. */
 export const legalLinks = (locale: Locale): Promise<LegalLink[]> =>
   listLegalDocs(legalDir(), locale);

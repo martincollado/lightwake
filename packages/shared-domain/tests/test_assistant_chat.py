@@ -4,9 +4,12 @@ proposal operations. Every model is a script: no network, no spend."""
 
 import asyncio
 from dataclasses import replace
+from datetime import datetime
 from decimal import Decimal
 import json
+from pathlib import Path
 import uuid
+from zoneinfo import ZoneInfo
 
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
@@ -37,12 +40,15 @@ from lightwake_domain.persistence.models import (
     Workspace,
 )
 from lightwake_domain.schemas import ChangeIn, LocationIn, PermitIn, ShotIn
+from lightwake_domain.services import integrations as integrations_svc
 from lightwake_domain.services import projects, proposals
+from lightwake_domain.services.drone_briefing import DroneSource
 from lightwake_domain.services.tides import TideSource
 
 from .test_assistant_service import Scripted, model_for, set_settings
 
 RUNTIME = Runtime(network_enabled=True)
+ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture
@@ -110,7 +116,7 @@ async def test_a_viewer_can_read_through_every_tool_but_cannot_apply(
         await projects.upsert_locations(s, owner, project, [LocationIn(name="Faro")])
     for name in tools.REGISTRY:
         a = args.get(name, {})
-        if name in ("sun_window", "tides", "weather"):
+        if name in ("sun_window", "tides", "weather", "drone_briefing"):
             a = {"site": "Faro"}
         res = await runner(name, a)
         assert res.text.startswith("<<<UNTRUSTED-DATA tool:"), name
@@ -190,7 +196,7 @@ async def test_reality_tools_answer_check_and_never_a_figure(factory, scope, own
     )
     for runtime in (RUNTIME, offline, wired):
         runner, _ = make_runner(factory, owner, project, runtime=runtime)
-        for name in ("tides", "weather"):
+        for name in ("tides", "weather", "drone_briefing"):
             res = await runner(name, {"site": "Con coords"})
             payload = json.loads(res.text.split("\n")[1])
             assert payload["status"] == "check", (name, payload)
@@ -206,6 +212,44 @@ async def test_reality_tools_answer_check_and_never_a_figure(factory, scope, own
         ]
     )
     assert sun["status"] == "ok" and sun["sunrise"] and "hourly" not in sun
+
+
+async def test_the_drone_briefing_carries_its_sources_and_disclaimer(
+    factory, scope, owner, project
+):
+    raw = json.loads((ROOT / "fixtures/aerset/briefing_santander.json").read_text())
+    calls: list[HttpRequest] = []
+
+    async def aerset(request: HttpRequest) -> HttpResponse:
+        calls.append(request)
+        return HttpResponse.of_json(raw)
+
+    secret = "instance-secret-for-tests"
+    async with scope(owner) as s:
+        await projects.upsert_locations(
+            s, owner, project, [LocationIn(name="Plaza", lat=43.4693, lon=-3.7659)]
+        )
+        await integrations_svc.set_credential(
+            s, owner, "aerset", "aek_" + "t" * 43, secrets_key=secret
+        )
+        await integrations_svc.set_enabled(s, owner, "aerset", True)
+    wired = Runtime(
+        network_enabled=True,
+        drone_source=lambda: DroneSource(
+            transport=aerset, network_enabled=True, secrets_key=secret
+        ),
+    )
+    runner, _ = make_runner(factory, owner, project, runtime=wired)
+    res = await runner(
+        "drone_briefing",
+        {"site": "Plaza", "date": datetime.now(ZoneInfo("Europe/Madrid")).date().isoformat()},
+    )
+    payload = json.loads(res.text.split("\n")[1])
+    assert payload["status"] == "ok", payload
+    assert payload["disclaimer"] and payload["sources"] and payload["checked_at"]
+    assert payload["assumed"]["environment_assumed"] is True and payload["requirements"]
+    assert res.trace["summary"] == "Consultó la normativa de dron (Aerset) de «Plaza»"
+    assert len(calls) == 1 and "Plaza" not in calls[0].url
 
 
 async def test_a_result_is_fenced_and_cannot_close_its_own_fence(factory, scope, owner, project):
@@ -235,10 +279,12 @@ def call(name, **args):
     return ToolCallPart(tool_name=name, args=args)
 
 
-def answer(*parts, tokens=(10, 5)):
+def answer(*parts, tokens=(10, 5), cached=0):
     return ModelResponse(
         parts=list(parts),
-        usage=RequestUsage(input_tokens=tokens[0], output_tokens=tokens[1]),
+        usage=RequestUsage(
+            input_tokens=tokens[0], output_tokens=tokens[1], cache_read_tokens=cached
+        ),
         model_name="fm-1",
         finish_reason="stop",
     )
@@ -305,6 +351,52 @@ async def test_the_loop_answers_every_call_and_sums_the_rounds(factory, owner, p
     assert [p.tool_name for p in returns] == ["list_shots", "add_note"]  # one per call, in order
     assert "UNTRUSTED-DATA" in returns[0].content  # the read result is fenced
     assert returns[1].content == {"status": "proposed"}
+
+
+async def test_the_rounds_add_up_their_cached_tokens(factory, owner, project):
+    brain = Brain(
+        [
+            answer(call("list_shots", limit=2), tokens=(4319, 76)),
+            answer(TextPart("Vale."), tokens=(6095, 762), cached=2562),
+        ]
+    )
+    runner, _ = make_runner(factory, owner, project)
+    reply = await agent_specialist(brain).reply(request_for(runner))
+    assert (reply.input_tokens, reply.output_tokens, reply.cached_tokens) == (10414, 838, 2562)
+
+
+def test_cached_tokens_are_priced_at_the_cached_rate_never_below_input_without_one():
+    """Google bills the cached part of the input at 5 % of input. The two-number workspace price
+    says nothing of the cache: there the cached part stays at the input price."""
+    argon = (Decimal("4.40"), Decimal("22.00"), Decimal("0.22"))
+    cost = service.tokens_cost(argon, 10_414, 838, 2_562)
+    # 7,852 x 4.40 + 2,562 x 0.22 + 838 x 22.00 per million
+    assert cost == Decimal("0.05354844")
+    assert service.tokens_cost(argon, 10_414, 838) == Decimal("0.0642576")
+    own = (Decimal("10"), Decimal("20"))
+    assert service.tokens_cost(own, 100, 50, 60) == service.tokens_cost(own, 100, 50)
+    # a provider that reports more cached than input tokens never makes the input negative
+    assert service.tokens_cost(argon, 100, 0, 500) == Decimal("0.000022")
+
+
+class CachedPriced(Scripted):
+    """A model that knows its Vertex price (input, output, cached), like `AgentSpecialist`."""
+
+    def price_per_mtok(self, specialist: str):
+        return Decimal("4.40"), Decimal("22.00"), Decimal("0.22")
+
+
+async def test_a_turn_records_its_cached_tokens_at_the_cached_price(scope, factory, owner, project):
+    model = CachedPriced(
+        ModelReply(
+            text="Vale.", model="m-1", input_tokens=10_414, output_tokens=838, cached_tokens=2_562
+        )
+    )
+    msg = final(await run(factory, owner, project, model))
+    assert msg["cost"] == pytest.approx(0.0535)  # not 0.0643: the cached part bills at 5 %
+    async with scope(owner) as s:
+        gen = (await s.execute(select(Generation))).scalar_one()
+        assert gen.actual_cost == gen.estimated_cost == Decimal("0.0535")
 
 
 async def test_the_loop_stops_at_five_rounds_and_the_last_runs_no_read_tool(
@@ -466,7 +558,11 @@ async def test_the_gateway_gets_the_person_and_the_project_never_an_email(owner)
 
 async def test_prices_come_from_the_table_without_the_gateway_prefix():
     spec = agent_specialist(Brain([]), price="gemini-4-neon")
-    assert spec.price_per_mtok("director") == (Decimal("3.00"), Decimal("15.00"))
+    assert spec.price_per_mtok("director") == (  # regional, with the cached input price
+        Decimal("3.30"),
+        Decimal("16.50"),
+        Decimal("0.165"),
+    )
     claude = agent_specialist(Brain([]), price="claude-sonnet-5-5", provider="anthropic")
     assert claude.price_per_mtok("director") is None  # a Claude model needs the workspace price
     assert bare_id("vertex_ai/gemini-4-argon") == "gemini-4-argon"

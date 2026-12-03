@@ -66,7 +66,13 @@ import {
 import { ProposalPanel } from "./ProposalPanel";
 import { type Box, spotBeside, spotNear } from "./placement";
 import { REALITY_COLOR } from "./RealityBadge";
-import { emptySketch, type SketchContent } from "./sketch/model";
+import {
+  diffSketch,
+  emptySketch,
+  isEmptyChange,
+  parseSketch,
+  type SketchContent,
+} from "./sketch/model";
 import { Toolbar } from "./Toolbar";
 import type {
   CanvasNode,
@@ -704,23 +710,31 @@ function Inner(props: ProjectCanvasProps) {
 
   const compact = zoom < COMPACT_ZOOM;
   // Sketches are drawn wherever the host can save them: desktops, tablets and phones.
-  const canDrawSketch = !!api.saveSketch;
+  const canDrawSketch = !!api.saveSketch || !!api.mergeSketch;
   const [editingSketch, setEditingSketch] = useState<string | null>(null);
   const editingSketchRef = useRef<string | null>(null);
   editingSketchRef.current = editingSketch;
   const saveSketch = useCallback(
-    async (id: string, content: SketchContent) => {
-      if (!api.saveSketch) return;
-      await api.saveSketch(id, content);
-      // what was saved is what the board shows, until the next fetch brings the stored copy
+    async (id: string, content: SketchContent, base: SketchContent): Promise<SketchContent> => {
+      let stored = content;
+      if (api.mergeSketch) {
+        // only what changed here travels; the server merges it with what others drew meanwhile
+        const change = diffSketch(base, content);
+        if (isEmptyChange(change)) return base;
+        stored = parseSketch(await api.mergeSketch(id, change)) ?? content;
+      } else if (api.saveSketch) {
+        await api.saveSketch(id, content);
+      } else return content;
+      // what was stored is what the board shows, until the next fetch brings the stored copy
       setView((v) =>
         v
           ? {
               ...v,
-              nodes: v.nodes.map((n) => (n.id === id ? { ...n, content: { ...content } } : n)),
+              nodes: v.nodes.map((n) => (n.id === id ? { ...n, content: { ...stored } } : n)),
             }
           : v,
       );
+      return stored;
     },
     [api],
   );
@@ -733,7 +747,7 @@ function Inner(props: ProjectCanvasProps) {
       getAssetUrl,
       editingSketch,
       onEditSketch: setEditingSketch,
-      onSaveSketch: api.saveSketch ? saveSketch : undefined,
+      onSaveSketch: canDrawSketch ? saveSketch : undefined,
       canDrawSketch,
       onConvertNoteToShot: props.onConvertNoteToShot,
       onOpenShot: props.onOpenShot,

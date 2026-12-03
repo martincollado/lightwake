@@ -154,6 +154,30 @@ test('toProposal keeps changes, marks paid ones and titles them', () => {
   assert.equal(proposal.changes[1]?.cost, 0.5);
 });
 
+test('a note linked or given a photo by the mobile app still shows its text', () => {
+  const view = toCanvasView({
+    canvas: { id: 'c1', name: 'Ideas', viewport: null },
+    nodes: [
+      {
+        id: 'n9',
+        kind: 'note',
+        x: 0,
+        y: 0,
+        content: { text: 'Hard light at noon', shot: 'abc', site: 'def', asset: 'ghi' },
+      },
+    ],
+    edges: [],
+  });
+  assert.equal(view.nodes[0]?.content, 'Hard light at noon');
+  const photoOnly = toCanvasView({
+    canvas: { id: 'c1', name: 'Ideas', viewport: null },
+    nodes: [{ id: 'n8', kind: 'note', x: 0, y: 0, content: { text: '', asset: 'ghi' } }],
+    edges: [],
+  });
+  // kept as an object, so the card can say it is a photo instead of showing nothing
+  assert.deepEqual(photoOnly.nodes[0]?.content, { text: '', asset: 'ghi' });
+});
+
 test('toNodeIn wraps free text as {text} and drops empty text', () => {
   const base = { kind: 'note', x: 1, y: 2, width: 220, height: 120, data: null } as const;
   assert.deepEqual(toNodeIn({ ...base, content: 'hi' }).content, { text: 'hi' });
@@ -198,6 +222,12 @@ test('the CanvasApi talks to the project routes through the proxy', async () => 
   const proposal = await api.ask('more', { kind: 'board' });
   await api.acceptProposal(proposal.id, [0]);
   await api.discardProposal('p9');
+  await api.mergeSketch?.('n1', {
+    add_strokes: [{ c: 'fg', w: 6, p: [1, 1, 50] }],
+    remove_strokes: [],
+    add_texts: [],
+    remove_texts: [],
+  });
 
   const seen = calls.map((c) => `${c.method} ${c.url}`);
   assert.deepEqual(seen, [
@@ -210,8 +240,10 @@ test('the CanvasApi talks to the project routes through the proxy', async () => 
     'POST /api/v1/projects/my-slug/ask',
     'POST /api/v1/projects/my-slug/proposals/p9/accept',
     'POST /api/v1/projects/my-slug/proposals/p9/discard',
+    'PATCH /api/v1/projects/my-slug/canvas/nodes/n1/sketch',
   ]);
   assert.equal(JSON.parse(calls[4]?.body ?? '{}').v, 1);
+  assert.equal(JSON.parse(calls[9]?.body ?? '{}').add_strokes.length, 1);
   assert.deepEqual(JSON.parse(calls[5]?.body ?? '{}'), { mode: 'sites', ids: ['n1'] });
   assert.deepEqual(JSON.parse(calls[6]?.body ?? '{}'), {
     request: 'more',

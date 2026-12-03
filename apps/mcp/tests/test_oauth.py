@@ -473,6 +473,13 @@ async def test_consent_page_escapes_and_localises(http, make_user):
         "/oauth/authorize", params=query(client_id, challenge), cookies=cookies(session)
     )
     assert "Permitir" in es.text
+    # The choice shared with the landing wins over one left on this host alone.
+    shared = await http.get(
+        "/oauth/authorize",
+        params=query(client_id, challenge),
+        cookies={**cookies(session), "rd_lang_all": "en", "rd_lang": "es"},
+    )
+    assert "Allow" in shared.text
 
 
 async def test_loopback_redirect_may_change_port(http, make_user):

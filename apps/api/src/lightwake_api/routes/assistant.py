@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse
 from lightwake_api.assistant_contract import FeedbackIn, MessageIn, ThreadRenameIn
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_api.providers import AppSettings, ModelForDep, TransportDep
+from lightwake_api.routes import drone_briefing as drone_route
 from lightwake_domain.ai.transport import (
     GuardrailBlockedError,
     GuardrailFailedError,
@@ -44,7 +45,7 @@ def _managed_prompts(settings: Any) -> tuple[str, ...]:
 def _runtime(settings: Any, transport: Transport | None = None) -> service.Runtime:
     """The instance facts. With a transport, the read tools can reach tides and weather (each only
     when its own switch is on; a fresh source per turn, so its memo lives one turn)."""
-    tide = weather = None
+    tide = weather = drone = None
     if transport is not None:
         tide = lambda: tides_svc.TideSource(  # noqa: E731
             transport=transport,
@@ -58,11 +59,13 @@ def _runtime(settings: Any, transport: Transport | None = None) -> service.Runti
             base_url=settings.weather_base_url,
             api_key=settings.weather_api_key,
         )
+        drone = lambda: drone_route.source(settings, transport)  # noqa: E731
     return service.Runtime(
         network_enabled=settings.ai_network_enabled,
         managed_providers=settings.managed_providers,
         tide_source=tide,
         weather_source=weather,
+        drone_source=drone,
         lens_ui_url=settings.lens_ui_url,
         lens_feedback=settings.lens_feedback,
         traces_on=settings.lens_config() is not None,

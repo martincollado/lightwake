@@ -124,10 +124,9 @@
   box-shadow: var(--rj-peer-rings);
 }
 
-/* Hand-drawn sketch (DESIGN.md, "Colores fijos del boceto"): four papers and five inks, fixed in
-   both themes because a drawing is read on paper, not on the board. The sketch stores token names;
-   sketch/model.ts (INK_HEX, PAPER_HEX) repeats these values for the exports, and a test compares them.
-   --sketch-ink-warn (amber) is no longer offered: it only keeps old strokes as they were drawn. */
+/* Hand-drawn sketch (DESIGN.md, "Estilos del boceto"): the classic style as a fallback. Every
+   sketch sets these variables inline from its own style (sketch/model.ts, PALETTES and paletteVars);
+   a test compares these values with PALETTES.classic. */
 :root {
   --sketch-paper-paper: #f4f4f2;
   --sketch-paper-ivory: #f1ebdd;

@@ -38,6 +38,7 @@ DBS=(
   lightwake_test_api_owner_access
   lightwake_test_api_collab
   lightwake_test_api_captures
+  lightwake_test_api_mobile
   lightwake_test_api_admission
   lightwake_test_api_extroutes
   lightwake_test_api_isolation

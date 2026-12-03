@@ -47,7 +47,9 @@ import type {
 import type { TemplateEntry, TemplateOptionsBody } from './templates.ts';
 import type {
   CoordinatesPatch,
+  DroneBriefing,
   IntegrationInfo,
+  IntegrationTestResult,
   Invitation,
   LocationSun,
   LocationTides,
@@ -366,6 +368,17 @@ export function createApi(options: ApiOptions) {
       json<LocationTides>(
         `/v1/projects/${seg(ref)}/locations/${seg(key)}/tides${date ? `?date=${seg(date)}` : ''}`,
       ),
+    /** Aerset's drone briefing of a place (stored answer, or asked when an editor opens it). */
+    locationDroneBriefing: (ref: string, key: string, date?: string) =>
+      json<DroneBriefing>(
+        `/v1/projects/${seg(ref)}/locations/${seg(key)}/drone-briefing${date ? `?date=${seg(date)}` : ''}`,
+      ),
+    /** Asks Aerset again (one briefing of the studio's allowance). */
+    refreshDroneBriefing: (ref: string, key: string, date?: string) =>
+      json<DroneBriefing>(
+        `/v1/projects/${seg(ref)}/locations/${seg(key)}/drone-briefing/refresh${date ? `?date=${seg(date)}` : ''}`,
+        send('POST'),
+      ),
     /** Sends exactly name, lat and lon: the service keeps every other field as it is. */
     putCoordinates: (ref: string, items: CoordinatesPatch[]) =>
       json<unknown>(`/v1/projects/${seg(ref)}/locations`, send('PUT', items)),
@@ -569,6 +582,15 @@ export function createApi(options: ApiOptions) {
       json<IntegrationInfo>(`/v1/integrations/${seg(id)}/credential`, send('PUT', { secret })),
     removeIntegrationCredential: (id: string) =>
       json<IntegrationInfo>(`/v1/integrations/${seg(id)}/credential`, send('DELETE')),
+    /** «Probar conexión»: with `secret`, the pasted key is checked first and stored only when the
+     *  provider accepts it; without it, the stored key (or the instance) is tested and kept. */
+    testIntegration: (id: string, secret?: string) =>
+      json<{
+        result: IntegrationTestResult;
+        status: number | null;
+        saved: boolean;
+        integration: IntegrationInfo;
+      }>(`/v1/integrations/${seg(id)}/test`, send('POST', secret === undefined ? {} : { secret })),
     providerKeys: () => json<ProviderKeyInfo[]>('/v1/settings/provider-keys'),
     setProviderKey: (provider: string, apiKey: string) =>
       json<ProviderKeyInfo>(

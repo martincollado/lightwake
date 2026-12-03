@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The capture contract of ADR-044: `GET /v1/captures/targets` and `POST /v1/captures`, reached
-// through the public origin as `/api/v1/captures`.
+// The capture contract of ADR-044: `GET /v1/captures/targets`, `POST /v1/captures`, `GET
+// /v1/captures/me` (the name for the account button) and `DELETE /v1/captures/{reference}` (undo
+// a capture just made), reached through the public origin as `/api/v1/captures`.
 
 import { type Auth, NotConnectedError } from './auth';
 import { API_PREFIX, LIMITS, UPLOAD_MIMES } from './config';
@@ -37,6 +38,10 @@ export interface Targets {
   inbox: boolean;
   projects: TargetProject[];
   shots: TargetShot[];
+}
+
+export interface Me {
+  name: string | null;
 }
 
 export interface CaptureInput {
@@ -130,6 +135,36 @@ export class Api {
     return this.request<Targets>('GET', `/v1/captures/targets${query}`);
   }
 
+  /** The person's display name. An instance older than the endpoint answers 404: no name. */
+  async me(): Promise<Me> {
+    try {
+      return await this.request<Me>('GET', '/v1/captures/me');
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return { name: null };
+      throw error;
+    }
+  }
+
+  /**
+   * Takes back a capture this person has just created. The service's own 404 (`not_found`: no
+   * capture of theirs made it, so it is already gone) counts as undone; a bare 404 is an instance
+   * without the route, and nothing was undone.
+   */
+  async undo(referenceId: string): Promise<null> {
+    try {
+      await this.request<null>('DELETE', `/v1/captures/${encodeURIComponent(referenceId)}`);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404 && error.code === 'not_found') {
+        return null;
+      }
+      // 409: past the undo window, the reference has to be removed from the library
+      if (error instanceof ApiError && error.status === 409)
+        throw new ApiError(409, 'undo_expired');
+      throw error;
+    }
+    return null;
+  }
+
   capture(input: CaptureInput): Promise<CaptureResult> {
     return this.request<CaptureResult>('POST', '/v1/captures', buildCaptureForm(input), {
       'Idempotency-Key': input.idempotencyKey,
@@ -167,6 +202,7 @@ export class Api {
         forced = true;
         continue;
       }
+      if (res.status === 204) return null as T;
       if (res.ok) return (await res.json()) as T;
       throw await toApiError(res);
     }

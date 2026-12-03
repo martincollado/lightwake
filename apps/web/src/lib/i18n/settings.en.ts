@@ -171,6 +171,50 @@ export const settingsEn: typeof settingsEs = {
     },
   },
   keys: {
+    // M96a-e: the shorter texts of the phone (cards under 32rem).
+    phoneBody:
+      'Switch on what you will use, add its key and test the connection. Switched off, it calls no one.',
+    phone: {
+      fieldHint:
+        'Paste it from {site}. «Test connection» turns on when you paste it; it is stored encrypted.',
+      instance: 'read only',
+      notUsed: 'this instance uses Gemini',
+      offNoKey: 'no key',
+      offKey: 'key ····{last4} stored',
+      rejectedStatus: 'Key rejected ({status})',
+      rejectedBody: '{provider} does not accept it. Copy all of it from {site} and test again.',
+      noAnswerKept: 'The key is still stored. Test again in a few minutes.',
+      fieldTesting: 'One free request: it reads the account and generates nothing.',
+      probe: 'Test',
+      change: 'Change',
+    },
+    noneOn:
+      'No integration switched on yet. What your instance provides already works; switch on the rest when you need it.',
+    instanceLine: 'Read only · no key to put · {via}',
+    viaVertexWhere: 'through Vertex AI · project {project} · region {location}',
+    testedToday: 'tested today at {time}',
+    testedOn: 'tested on {date}',
+    readyTested: '····{last4} · {tested}',
+    readyUntested: '····{last4} · stored on {date} · not tested',
+    offNoKeyLine: 'Off · no key · calls no one',
+    offKeyLine: 'Off · key ····{last4} stored',
+    fieldTitle: 'API key',
+    fieldHint:
+      'Paste it from {site}. «Test connection» turns on once it is pasted; it is stored encrypted and afterwards you only see its end.',
+    fieldTesting: 'Testing with a free call: it reads the account and generates nothing.',
+    fieldKept: 'What you pasted stays here so you can fix it. Nothing was stored.',
+    probing: 'Testing…',
+    changeKey: 'Change key',
+    saveUntested: 'Save without testing',
+    rejectedStatus: 'Key rejected: {provider} answered {status}',
+    rejectedPlain: 'Key rejected by {provider}',
+    rejectedBody: 'It does not accept this key. Copy all of it from {site} and test again.',
+    noAnswerStatus: '{provider} does not answer ({status})',
+    noAnswerPlain: '{provider} does not answer',
+    noAnswerKept: 'The key is still stored and untouched. Test again in a few minutes.',
+    noAnswerNothing: 'Nothing was stored. Test again in a few minutes.',
+    networkOffCandidate:
+      'The network is off on this instance: it cannot be tested. You can save it without testing.',
     title: 'Integrations',
     viaLitellm: 'through LiteLLM',
     viaVertex: 'through Vertex AI',
@@ -180,7 +224,7 @@ export const settingsEn: typeof settingsEs = {
     groupKeyedAll: 'This workspace’s keys',
     groupKeyedHint: 'Without a key, that feature makes no call and spends nothing.',
     groups: {
-      ai: 'Image, text and assistant',
+      ai: 'Text and image',
       voice: 'Voice, music and sound',
       references: 'Visual references',
       drones: 'Drones',
@@ -206,15 +250,16 @@ export const settingsEn: typeof settingsEs = {
     offKeptLast4: 'The key ····{last4} stays stored.',
     offKept: 'The key stays stored.',
     pausedLine: 'The network is off on this instance: no call is made.',
-    unavailable: {
-      aerset:
-        'It cannot be switched on yet: Aerset does not offer a connection for third parties yet. When it opens one, it will show up here.',
-    },
+    // Per-integration reason while one is not available yet; none today (Aerset opened in lightwake-private-history#49).
+    unavailable: {},
     unavailableGeneric: 'It cannot be switched on yet: the connection does not exist yet.',
     badge: {
       off: 'Off',
-      unavailable: 'Not available',
-      managed: 'Managed by the instance',
+      unavailable: 'Not available yet',
+      managed: 'Your instance provides it',
+      untested: 'Not tested',
+      probing: 'Testing',
+      error: 'Error',
       notUsed: 'Not used',
       paused: 'Paused',
       saved: 'Key saved',
@@ -236,7 +281,8 @@ export const settingsEn: typeof settingsEs = {
     managedVertex:
       'Managed by the instance, through Vertex AI · project {project} · region {location}',
     pausedSuffix: 'the AI network is off',
-    notUsedLine: 'No key to put. If the instance turns it on, it will show up here.',
+    notUsedLine:
+      'This instance works with Gemini: Claude is not used here and no key is stored for it.',
     probe: 'Test connection',
     probeAgain: 'Test again',
     savedLine: '····{last4} · saved on {date}',
@@ -255,7 +301,7 @@ export const settingsEn: typeof settingsEs = {
     storeBody:
       'They are stored encrypted on the server and never shown in full again. Only the workspace owner adds, changes or removes them.',
     storeBody2: 'No paid generation starts without a budget and without your approval.',
-    body: 'Each integration gives the workspace a capability. Switch it on and add its key; switched off, that part of Lightwake calls no one and the key stays stored.',
+    body: 'Each integration gives the workspace a capability. Switch it on, add its key and test the connection. Switched off, it calls no one and its key stays stored.',
     capLabel: 'Spending cap',
     capPerMonth: '{cap} a month',
     capChange: 'Change in Spend',
@@ -316,6 +362,7 @@ export const settingsEn: typeof settingsEs = {
       anthropic: {
         name: 'Anthropic',
         use: 'Assistant: the Director and the specialists',
+        short: 'Claude as the assistant model',
         missing: 'Without a key the assistant does not answer.',
         notUsed: 'Claude is not used on this instance: the assistant works with Gemini.',
         effect: 'The assistant stops answering until you add another.',
@@ -323,30 +370,35 @@ export const settingsEn: typeof settingsEs = {
       gemini: {
         name: 'Google Gemini',
         use: 'The assistant, frames and image versions.',
+        short: 'Assistant, text, frames and music',
         missing: 'Without a key no frames are generated.',
         effect: 'Frames cannot be generated until you add another.',
       },
       elevenlabs: {
         name: 'ElevenLabs',
         use: 'Voice, music and sound effects.',
+        short: 'Voice-over, music and effects',
         missing: 'Without a key there is no voice, music or effects.',
         effect: 'Voice, music and effects cannot be generated until you add another.',
       },
       pexels: {
         name: 'Pexels',
         use: 'Search visual references.',
+        short: 'Search references',
         missing: 'Ask for a free key at pexels.com and paste it here.',
         effect: 'Reference search stops looking in Pexels.',
       },
       unsplash: {
         name: 'Unsplash',
         use: 'Search visual references.',
+        short: 'Search references',
         missing: 'Ask for a free key at unsplash.com and paste it here.',
         effect: 'Reference search stops looking in Unsplash.',
       },
       aerset: {
         name: 'Aerset',
-        use: 'Whether you may fly at each site and date: zones, NOTAMs and maximum height, on the site sheet and in the day plan.',
+        use: 'Zones, requirements, airspace and weather for the coordinates and date of the site and the shot, with their source and date.',
+        short: 'Drone rules by site and date',
         missing: 'It needs an Aerset account: paste the token Aerset gives you here.',
         effect: 'Drone rules stop showing on the site sheet and in the day plan.',
       },

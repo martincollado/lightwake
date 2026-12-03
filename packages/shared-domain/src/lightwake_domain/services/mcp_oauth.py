@@ -49,7 +49,19 @@ SCOPES = (READ, WRITE, ADMIN)  # each one implies the ones before it
 # implied by nothing, is never granted by default and cannot be combined with the others, so a
 # capture grant is capture-only and its token is for the API's captures, not for the MCP.
 CAPTURE = "lightwake:capture"
-ALL_SCOPES = (*SCOPES, CAPTURE)
+# The native app «Lightwake» (ADR-049, amends ADR-044). Same shape as CAPTURE (outside the ladder,
+# never by default, not combinable with the ladder) but it INCLUDES capture, and it reaches the
+# app's own routes under `/v1/mobile` with the person's own permissions. Its token has its own
+# audience, so neither the MCP nor the rest of the API accepts it.
+MOBILE = "lightwake:mobile"
+ALL_SCOPES = (*SCOPES, CAPTURE, MOBILE)
+#: Scopes whose grants belong to a client app, not to the MCP connector (listed in the
+#: capture-permissions screen, signed for their own audience, carrying the profile claims).
+APP_SCOPES = (CAPTURE, MOBILE)
+#: The only return address `lightwake:mobile` is issued to: the app's own custom scheme. Registration
+#: is open, so without this any client (a web page on a loopback port, say) could ask a person for
+#: the app's wide permission under the app's name. Capture and the connector scopes are unchanged.
+MOBILE_REDIRECT_URI = "lightwake://oauth/callback"
 _LEVEL = {READ: 1, WRITE: 2, ADMIN: 3}
 _ROLE_LEVEL = {Role.OWNER: 3, Role.EDITOR: 2, Role.VIEWER: 1, Role.CLIENT: 0}
 
@@ -104,10 +116,31 @@ def capture_allowed(role: Role | str) -> bool:
     return _ROLE_LEVEL[Role(role)] >= 2
 
 
+def mobile_redirect_ok(redirect_uri: str) -> bool:
+    """`lightwake:mobile` goes only to the app's exact custom-scheme address (no https, no
+    loopback, no other path or query)."""
+    return redirect_uri == MOBILE_REDIRECT_URI
+
+
+def mobile_allowed(role: Role | str) -> bool:
+    """Anyone who can read the workspace may connect the app (a viewer reads, an editor writes:
+    each route asks the services, as on the web). A client cannot read, so cannot connect it."""
+    return _ROLE_LEVEL[Role(role)] >= 1
+
+
 def parse_scope(raw: str | None) -> list[str] | None:
     """The known scopes asked for; None when none were (RFC 6749 section 3.3: the server may
-    ignore unknown values, and clients do send ones of their own, like `offline_access`)."""
+    ignore unknown values, and clients do send ones of their own, like `offline_access`).
+
+    `lightwake:capture` and `lightwake:mobile` stand apart from the ladder and from the MCP's
+    scopes. The app may ask for both at once (mobile includes capture): that is one mobile grant."""
     known = [s for s in ALL_SCOPES if s in (raw or "").split()]
+    if MOBILE in known:
+        if any(s not in (MOBILE, CAPTURE) for s in known):
+            raise OAuthError(
+                "invalid_scope", f"{MOBILE} cannot be combined with the connector's scopes"
+            )
+        return [MOBILE]
     if CAPTURE in known and len(known) > 1:
         raise OAuthError("invalid_scope", f"{CAPTURE} cannot be combined with other scopes")
     return known or None
@@ -117,8 +150,10 @@ def cap_scopes(requested: Iterable[str] | None, role: Role | str) -> list[str]:
     """What the role allows out of what was asked (everything it allows if nothing was)."""
     allowed = allowed_scopes(role)
     if requested is None:
-        return allowed  # never the capture scope: it is only given when asked for by name
+        return allowed  # never an app scope: they are only given when asked for by name
     asked = set(requested)
+    if MOBILE in asked:
+        return [MOBILE] if mobile_allowed(role) else []
     if CAPTURE in asked:
         return [CAPTURE] if capture_allowed(role) else []
     return [s for s in allowed if s in asked]
@@ -126,8 +161,8 @@ def cap_scopes(requested: Iterable[str] | None, role: Role | str) -> list[str]:
 
 def has_scope(granted: Iterable[str], needed: str) -> bool:
     granted = list(granted)
-    if needed == CAPTURE:
-        return CAPTURE in granted
+    if needed in APP_SCOPES:
+        return needed in granted or (needed == CAPTURE and MOBILE in granted)
     return max((_LEVEL.get(s, 0) for s in granted), default=0) >= _LEVEL[needed]
 
 
@@ -265,16 +300,21 @@ async def member_for_user(
 async def capture_profile(
     session: AsyncSession, actor: Actor, scopes: list[str]
 ) -> oauth_tokens.Profile | None:
-    """Name, email and space of the person, for the capture token's claims (the app draws its
-    avatar and account card from them). None unless the grant is capture-only (ADR-044)."""
-    if scopes != [CAPTURE]:
+    """Name, email, photo and space of the person, for an app token's claims (the app draws its
+    avatar and account card from them). None unless the grant is capture-only or mobile-only
+    (ADR-044/049)."""
+    if scopes not in ([CAPTURE], [MOBILE]):
         return None
     user = await session.get(AuthUser, actor.user_id)
     space = await session.get(Workspace, actor.workspace_id)
     if user is None or space is None:
         return None
     return oauth_tokens.Profile(
-        name=user.name or None, email=user.email or None, space_id=space.id, space_name=space.name
+        name=user.name or None,
+        email=user.email or None,
+        space_id=space.id,
+        space_name=space.name,
+        picture=user.image,
     )
 
 
@@ -325,7 +365,7 @@ class Issued:
     actor: Actor
     scopes: list[str]
     refresh_token: str
-    profile: oauth_tokens.Profile | None = None  # only for a capture-only grant
+    profile: oauth_tokens.Profile | None = None  # only for a capture-only or mobile grant
 
 
 async def _new_refresh(session: AsyncSession, grant: McpOAuthGrant, now: datetime) -> str:

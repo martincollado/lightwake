@@ -36,23 +36,78 @@ export type PaperName = (typeof PAPERS)[number];
 export const DEFAULT_PAPER: PaperName = "paper";
 
 /**
- * Token name to colour, for the places a CSS variable cannot reach (the exported SVG and PNG).
- * Kept equal to the `--sketch-*` variables of styles.css (a test compares them).
+ * The three styles (Pen E99e/E99f): the same tokens painted with another set of colours. A sketch
+ * stores the style only once someone picks one; until then it follows the theme of the board
+ * (notebook in light, slate in dark). Changing it recolours the sketch and never touches a stroke.
  */
-export const INK_HEX: Record<InkColor, string> = {
-  fg: "#1f2328",
-  destructive: "#c2413a",
-  info: "#2e7db5",
-  ok: "#2e8556",
-  violet: "#7a4fb5",
-  warn: "#874f00",
+export const SKETCH_STYLES = ["classic", "notebook", "slate"] as const;
+export type SketchStyle = (typeof SKETCH_STYLES)[number];
+
+export interface Palette {
+  paper: Record<PaperName, string>;
+  ink: Record<InkColor, string>;
+  /** The inks the toolbar offers in this style (slate brings amber back: on dark paper it reads amber). */
+  inks: readonly InkColor[];
+}
+
+export const PALETTES: Record<SketchStyle, Palette> = {
+  classic: {
+    paper: { paper: "#f4f4f2", ivory: "#f1ebdd", blue: "#e4edf4", grey: "#e1e3e5" },
+    ink: {
+      fg: "#1f2328",
+      destructive: "#c2413a",
+      info: "#2e7db5",
+      ok: "#2e8556",
+      violet: "#7a4fb5",
+      warn: "#874f00",
+    },
+    inks: INK_COLORS,
+  },
+  notebook: {
+    paper: { paper: "#fafaf8", ivory: "#f3eee2", blue: "#e8f0f7", grey: "#e6e7e9" },
+    ink: {
+      fg: "#111418",
+      destructive: "#c8102e",
+      info: "#1a5fb4",
+      ok: "#17773f",
+      violet: "#5b2fb0",
+      warn: "#874f00",
+    },
+    inks: INK_COLORS,
+  },
+  slate: {
+    paper: { paper: "#1b1d21", ivory: "#23262b", blue: "#14213a", grey: "#2a2622" },
+    ink: {
+      fg: "#f2f2f0",
+      destructive: "#ff6b5e",
+      info: "#5db4ff",
+      ok: "#4cd08a",
+      violet: "#b99cff",
+      warn: "#f5b83d",
+    },
+    inks: [...INK_COLORS, "warn"],
+  },
 };
-export const PAPER_HEX: Record<PaperName, string> = {
-  paper: "#f4f4f2",
-  ivory: "#f1ebdd",
-  blue: "#e4edf4",
-  grey: "#e1e3e5",
-};
+
+/** The style a sketch is painted with: its own, else the one that fits the board's theme. */
+export const styleFor = (style: SketchStyle | undefined, theme: "light" | "dark"): SketchStyle =>
+  style ?? (theme === "light" ? "notebook" : "slate");
+
+/** The `--sketch-*` CSS variables of a style, set inline on whatever shows a sketch. */
+export function paletteVars(style: SketchStyle): Record<string, string> {
+  const p = PALETTES[style];
+  const vars: Record<string, string> = {};
+  for (const [k, v] of Object.entries(p.paper)) vars[`--sketch-paper-${k}`] = v;
+  for (const [k, v] of Object.entries(p.ink)) vars[`--sketch-ink-${k}`] = v;
+  return vars;
+}
+
+/**
+ * Token name to colour of the classic style, for the places a CSS variable cannot reach. Kept equal
+ * to the `--sketch-*` fallbacks of styles.css (a test compares them).
+ */
+export const INK_HEX: Record<InkColor, string> = PALETTES.classic.ink;
+export const PAPER_HEX: Record<PaperName, string> = PALETTES.classic.paper;
 
 /** Text: the size is the number the person sees (A-/A+); one unit is TEXT_SCALE space units. */
 export const TEXT_SCALE = 2;
@@ -65,11 +120,21 @@ export const MAX_TEXT_CHARS = 120;
 /** Where the baseline sits below the top of a text, as a fraction of its font size. */
 const TEXT_ASCENT = 0.8;
 
+/**
+ * What a stroke was drawn with. Absent is the pen (the default is never stored, so every stroke
+ * drawn before the tools existed is a pen stroke). A shape is an even line through its points and
+ * the only stroke whose ends meet on purpose. A tool this version does not know is kept as it came
+ * (it still counts in the stroke's value) and drawn as the pen.
+ */
+export const STROKE_TOOLS = ["pencil", "marker", "highlighter", "shape"] as const;
+export type StrokeTool = (typeof STROKE_TOOLS)[number];
+
 export interface Stroke {
   c: InkColor;
   w: number;
   /** x, y, pressure, x, y, pressure ... */
   p: number[];
+  t?: StrokeTool | (string & {});
 }
 
 /** One line of text: top-left corner in space units, size as shown (A-/A+), ink token. */
@@ -92,6 +157,8 @@ export interface SketchContent {
   strokes: Stroke[];
   paper: PaperName;
   texts: SketchText[];
+  /** Absent: the sketch follows the theme (see `styleFor`). */
+  style?: SketchStyle;
 }
 
 export function emptySketch(h = DEFAULT_SPACE_HEIGHT): SketchContent {
@@ -102,6 +169,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 const isInk = (v: unknown): v is InkColor => ALL_INKS.includes(v as string);
 const isPaper = (v: unknown): v is PaperName => PAPERS.includes(v as PaperName);
+const isStyle = (v: unknown): v is SketchStyle => SKETCH_STYLES.includes(v as SketchStyle);
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 /**
@@ -122,6 +190,7 @@ export function parseSketch(content: unknown): SketchContent | null {
       c: isInk(raw.c) ? raw.c : "fg",
       w: typeof raw.w === "number" ? clamp(Math.round(raw.w), 1, 40) : PEN_WIDTH,
       p: raw.p.slice(0, MAX_POINTS_PER_STROKE * 3) as number[],
+      ...(typeof raw.t === "string" && raw.t !== "" ? { t: raw.t } : {}),
     });
   }
   const h = typeof content.h === "number" ? content.h : DEFAULT_SPACE_HEIGHT;
@@ -145,6 +214,7 @@ export function parseSketch(content: unknown): SketchContent | null {
     strokes,
     paper: isPaper(content.paper) ? content.paper : DEFAULT_PAPER,
     texts,
+    ...(isStyle(content.style) ? { style: content.style } : {}),
   };
 }
 
@@ -299,7 +369,7 @@ export function eraseAt(content: SketchContent, x: number, y: number): SketchCon
     : { ...content, strokes: kept, texts };
 }
 
-/** What an undo step gives back: the strokes and the texts (the paper and the title are not undone). */
+/** The strokes and the texts of a drawing at one moment (the paper and the title are not undone). */
 export interface Snapshot {
   strokes: Stroke[];
   texts: SketchText[];
@@ -309,13 +379,172 @@ export const snapshotOf = (content: SketchContent): Snapshot => ({
   texts: content.texts,
 });
 
-/** Undo stack of snapshots (immutable). */
+/**
+ * What one editor changed, as the server merges it (PATCH .../sketch, `lightwake_domain.sketch.
+ * SketchChange`). Strokes never change once drawn and a text is replaced whole, so an item is known
+ * by its value: `add_*` are items to have, `remove_*` items to drop. Title, paper and height travel
+ * only when changed.
+ */
+export interface SketchChange {
+  add_strokes: Stroke[];
+  remove_strokes: Stroke[];
+  add_texts: SketchText[];
+  remove_texts: SketchText[];
+  title?: string;
+  paper?: PaperName;
+  style?: SketchStyle;
+  h?: number;
+}
+
+const keyCache = new WeakMap<object, string>();
+/** The value of a stroke or a text as one string (strokes and texts are immutable: cached). */
+function keyOf(item: Stroke | SketchText): string {
+  let k = keyCache.get(item);
+  if (k === undefined) {
+    k =
+      "p" in item
+        ? `s|${item.c}|${item.w}|${item.p.join(",")}${item.t === undefined ? "" : `|${item.t}`}`
+        : `t|${item.x}|${item.y}|${item.s}|${item.c}|${item.t}`;
+    keyCache.set(item, k);
+  }
+  return k;
+}
+
+function diffItems<T extends Stroke | SketchText>(
+  base: readonly T[],
+  next: readonly T[],
+): { add: T[]; remove: T[] } {
+  const was = new Set(base.map(keyOf));
+  const now = new Set(next.map(keyOf));
+  return {
+    add: next.filter((i) => !was.has(keyOf(i))),
+    remove: base.filter((i) => !now.has(keyOf(i))),
+  };
+}
+
+/** What changed from `base` to `next`. */
+export function diffSketch(
+  base: Pick<SketchContent, "strokes" | "texts"> & Partial<SketchContent>,
+  next: Pick<SketchContent, "strokes" | "texts"> & Partial<SketchContent>,
+): SketchChange {
+  const s = diffItems(base.strokes, next.strokes);
+  const t = diffItems(base.texts, next.texts);
+  const change: SketchChange = {
+    add_strokes: s.add,
+    remove_strokes: s.remove,
+    add_texts: t.add,
+    remove_texts: t.remove,
+  };
+  if (next.title !== undefined && next.title !== base.title) change.title = next.title;
+  if (next.paper !== undefined && next.paper !== base.paper) change.paper = next.paper;
+  if (next.style !== undefined && next.style !== base.style) change.style = next.style;
+  if (next.h !== undefined && next.h !== base.h) change.h = next.h;
+  return change;
+}
+
+export const isEmptyChange = (c: SketchChange): boolean =>
+  c.add_strokes.length + c.remove_strokes.length + c.add_texts.length + c.remove_texts.length ===
+    0 &&
+  c.title === undefined &&
+  c.paper === undefined &&
+  c.style === undefined &&
+  c.h === undefined;
+
+function applyItems<T extends Stroke | SketchText>(
+  items: T[],
+  add: readonly T[],
+  remove: readonly T[],
+): T[] {
+  if (add.length === 0 && remove.length === 0) return items;
+  const gone = new Set(remove.map(keyOf));
+  const kept = items.filter((i) => !gone.has(keyOf(i)));
+  const have = new Set(kept.map(keyOf));
+  for (const i of add) {
+    const k = keyOf(i);
+    if (!have.has(k)) {
+      kept.push(i);
+      have.add(k);
+    }
+  }
+  return kept.length === items.length && kept.every((i, n) => i === items[n]) ? items : kept;
+}
+
+/** `change` applied to `content`, the way the server merges it. Same object back when nothing changes. */
+export function applyChange(content: SketchContent, change: SketchChange): SketchContent {
+  const strokes = applyItems(content.strokes, change.add_strokes, change.remove_strokes);
+  const texts = applyItems(content.texts, change.add_texts, change.remove_texts);
+  const title = change.title ?? content.title;
+  const paper = change.paper ?? content.paper;
+  const style = change.style ?? content.style;
+  const h = change.h ?? content.h;
+  if (
+    strokes === content.strokes &&
+    texts === content.texts &&
+    title === content.title &&
+    paper === content.paper &&
+    style === content.style &&
+    h === content.h
+  ) {
+    return content;
+  }
+  return { ...content, strokes, texts, title, paper, h, ...(style ? { style } : {}) };
+}
+
+/**
+ * What this editor shows once `remote` (the drawing as stored now, others' work included) is known:
+ * what changed here since `base` replayed over it. Items equal to one shown already keep that object,
+ * so their outline is not drawn again.
+ */
+export function rebase(
+  local: SketchContent,
+  base: SketchContent,
+  remote: SketchContent,
+): SketchContent {
+  const out = applyChange(remote, diffSketch(base, local));
+  return reuse(out, local);
+}
+
+/** `content` with every stroke and text equal to one in `pool` replaced by the pool's object. */
+export function reuse(content: SketchContent, pool: SketchContent): SketchContent {
+  const strokes = new Map(pool.strokes.map((s) => [keyOf(s), s]));
+  const texts = new Map(pool.texts.map((t) => [keyOf(t), t]));
+  const s2 = content.strokes.map((s) => strokes.get(keyOf(s)) ?? s);
+  const t2 = content.texts.map((t) => texts.get(keyOf(t)) ?? t);
+  const same = (a: readonly unknown[], b: readonly unknown[]) =>
+    a.length === b.length && a.every((x, i) => x === b[i]);
+  const result = {
+    ...content,
+    strokes: same(s2, pool.strokes) ? pool.strokes : s2,
+    texts: same(t2, pool.texts) ? pool.texts : t2,
+  };
+  return same(
+    [result.strokes, result.texts, result.title, result.paper, result.style, result.h],
+    [pool.strokes, pool.texts, pool.title, pool.paper, pool.style, pool.h],
+  )
+    ? pool
+    : result;
+}
+
+/**
+ * One undo step: the strokes and texts before and after it. Undoing takes back only that step's own
+ * change (what it added goes, what it erased comes back), so strokes others drew meanwhile stay.
+ */
+export interface UndoStep {
+  before: Snapshot;
+  after: Snapshot;
+}
 export interface History {
-  past: Snapshot[];
+  past: UndoStep[];
 }
 export const emptyHistory = (): History => ({ past: [] });
-export function remember(history: History, snapshot: Snapshot): History {
-  return { past: [...history.past, snapshot].slice(-MAX_UNDO) };
+export function remember(history: History, step: UndoStep): History {
+  return { past: [...history.past, step].slice(-MAX_UNDO) };
+}
+/** The last step now ends at `after` (an eraser drag is one step however many strokes it takes). */
+export function extendLast(history: History, after: Snapshot): History {
+  const last = history.past[history.past.length - 1];
+  if (!last) return history;
+  return { past: [...history.past.slice(0, -1), { before: last.before, after }] };
 }
 export function undo(
   history: History,
@@ -323,13 +552,48 @@ export function undo(
 ): { history: History; content: SketchContent } {
   const last = history.past[history.past.length - 1];
   if (!last) return { history, content };
+  const back = diffSketch(last.after, last.before);
   return {
     history: { past: history.past.slice(0, -1) },
-    content: { ...content, strokes: last.strokes, texts: last.texts },
+    content: applyChange(content, back),
   };
 }
 
 const average = (a: number, b: number) => (a + b) / 2;
+
+/**
+ * How each tool draws (perfect-freehand options). With a pen the width follows its pressure; a
+ * finger or a mouse stores the flat pressure and draws an even width. The marker, the highlighter
+ * and the shapes are even whatever the pressure; a shape is not smoothed, so corners stay corners.
+ */
+function freehandOptions(stroke: Stroke, flat: boolean) {
+  switch (stroke.t) {
+    case "pencil":
+      return { thinning: flat ? 0 : 0.75, smoothing: 0.35, streamline: 0.3 };
+    case "marker":
+      return { thinning: 0, smoothing: 0.6, streamline: 0.45 };
+    case "highlighter":
+      return { thinning: 0, smoothing: 0.6, streamline: 0.5 };
+    case "shape":
+      return { thinning: 0, smoothing: 0, streamline: 0 };
+    default:
+      return { thinning: flat ? 0 : 0.6, smoothing: 0.5, streamline: 0.4 };
+  }
+}
+
+/** How opaque a stroke is drawn: the highlighter lets the ink under it show, the pencil is soft. */
+export function strokeOpacity(stroke: Stroke): number {
+  if (stroke.t === "highlighter") return 0.35;
+  if (stroke.t === "pencil") return 0.85;
+  return 1;
+}
+
+/** The strokes in the order they are painted: highlighter first, so it sits under the ink. */
+export function inDrawOrder(strokes: readonly Stroke[]): Stroke[] {
+  const under = strokes.filter((s) => s.t === "highlighter");
+  if (under.length === 0) return strokes as Stroke[];
+  return [...under, ...strokes.filter((s) => s.t !== "highlighter")];
+}
 
 /** The outline of a stroke as an SVG path (perfect-freehand), in sketch-space units. */
 export function strokePath(stroke: Stroke, live = false): string {
@@ -342,10 +606,8 @@ export function strokePath(stroke: Stroke, live = false): string {
   }
   const outline = getStroke(pts, {
     size: stroke.w,
-    thinning: flat ? 0.5 : 0.6,
-    smoothing: 0.5,
-    streamline: 0.4,
-    simulatePressure: flat,
+    ...freehandOptions(stroke, flat),
+    simulatePressure: false,
     last: !live,
   });
   if (outline.length === 0) return "";

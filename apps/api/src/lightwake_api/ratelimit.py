@@ -26,6 +26,12 @@ LIMITS: dict[str, tuple[int, float]] = {
     # replay them in bursts (ADR-044). 429 + Retry-After tells the client when to resume.
     "capture": (60, 60.0),
     "capture_targets": (60, 60.0),
+    # The native app (ADR-049), per person too. Reads are more frequent than captures (lists,
+    # pull to refresh); writes, sketch saves and photo uploads are capped like a capture.
+    "mobile_read": (120, 60.0),
+    "mobile_write": (60, 60.0),
+    "mobile_photo": (30, 60.0),
+    "mobile_image": (600, 60.0),  # a list of shots loads one image each, like the share page
 }
 
 _window = SlidingWindow(LIMITS)

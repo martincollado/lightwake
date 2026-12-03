@@ -81,3 +81,26 @@ async def test_a_foreign_project_is_not_found_for_reads_and_writes(connect, two)
         view = (await c.call_tool("view_project", {"project": slug_a})).data
         assert view["project"]["title"] == "Alpha"
         assert [s["code"] for s in view["shots"]] == ["1.1"]
+
+
+async def test_the_same_slug_in_two_workspaces_resolves_to_each_ones_own(connect, two):
+    """Slugs are unique per workspace, not per instance: both get `faro`, and every tool resolves
+    the slug inside the caller's workspace, so B editing its `faro` never touches A's."""
+    token_a, token_b = two
+    async with connect(token_a) as c:
+        slug_a = await _make(c, "Faro")
+    async with connect(token_b) as c:
+        slug_b = await _make(c, "Faro")
+        assert slug_a == slug_b == "faro"
+        await c.call_tool("update_project", {"project": "faro", "patch": {"title": "Faro B"}})
+        await c.call_tool(
+            "upsert_shots", {"project": "faro", "shots": [{"code": "2.1", "what": "only in B"}]}
+        )
+    async with connect(token_a) as c:
+        view = (await c.call_tool("view_project", {"project": "faro"})).data
+        assert view["project"]["title"] == "Faro"
+        assert [s["code"] for s in view["shots"]] == ["1.1"]
+    async with connect(token_b) as c:
+        view = (await c.call_tool("view_project", {"project": "faro"})).data
+        assert view["project"]["title"] == "Faro B"
+        assert sorted(s["code"] for s in view["shots"]) == ["1.1", "2.1"]

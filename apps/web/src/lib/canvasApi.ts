@@ -88,6 +88,11 @@ function readContent(kind: string, content: unknown, data: NodeData): NodeConten
   if (isObj(content)) {
     const keys = Object.keys(content);
     if (keys.length === 1 && typeof content.text === 'string') return content.text;
+    // A note the mobile app linked to a shot or a site, or gave a photo (ADR-049), keeps those ids
+    // next to its text: the canvas shows the text, as for any note.
+    // (a photo-only note keeps its object so the card can say it is a photo)
+    if (kind === 'note' && typeof content.text === 'string' && (content.text || !content.asset))
+      return content.text;
     return content;
   }
   if (typeof content === 'string') return content;
@@ -294,6 +299,13 @@ export function createCanvasApi(slug: string, options: CanvasApiOptions = {}): C
     },
     async saveSketch(id, content) {
       await getJson(`${root}/canvas/nodes/${encodeURIComponent(id)}/sketch`, send('PUT', content));
+    },
+    async mergeSketch(id, change) {
+      const r = (await getJson(
+        `${root}/canvas/nodes/${encodeURIComponent(id)}/sketch`,
+        send('PATCH', change),
+      )) as { content?: unknown } | null;
+      return r?.content;
     },
     async removeNode(id) {
       await getJson(`${root}/canvas/nodes/${encodeURIComponent(id)}`, send('DELETE'));

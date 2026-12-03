@@ -2,8 +2,10 @@
 import { defineMiddleware } from 'astro:middleware';
 import { ApiError } from './lib/api.ts';
 import { getAuth } from './lib/auth.ts';
-import { devBypass } from './lib/config.ts';
-import { getMessages, resolveLocale } from './lib/i18n/index.ts';
+import { authBaseUrl, devBypass, landingHost } from './lib/config.ts';
+import { getMessages, isLocale, resolveLocale } from './lib/i18n/index.ts';
+import { landingDecision } from './lib/landingHost.ts';
+import { localeCookie, savedLocale, saveLocale } from './lib/localeCookie.ts';
 import { loginRedirectFor } from './lib/loginError.ts';
 import {
   isListed,
@@ -12,13 +14,7 @@ import {
   resolveRemembered,
   slugFromPath,
 } from './lib/navModel.ts';
-import {
-  hasSessionCookie,
-  LOCALE_COOKIE,
-  parseTheme,
-  THEME_COOKIE,
-  wantsAccountLanguage,
-} from './lib/prefs.ts';
+import { hasSessionCookie, parseTheme, THEME_COOKIE, wantsAccountLanguage } from './lib/prefs.ts';
 import { serverApi } from './lib/server-api.ts';
 import type { ProjectSummary } from './lib/types.ts';
 import type { WorkspaceItem } from './lib/workspaces.ts';
@@ -33,6 +29,8 @@ const PUBLIC_PREFIXES = [
   '/c',
   // Legal documents the operator mounts (LEGAL_DIR): public, a missing one is a 404 from the page.
   '/legal',
+  // The mobile app's short link to the operator's privacy document (#65): the page redirects there.
+  '/privacidad',
   // The public help (#65): readable before signing in, and indexable.
   '/ayuda',
   '/healthz',
@@ -60,6 +58,14 @@ function safeDecode(value: string): string {
 /** Cookie that holds an invitation token from the link until the person has joined. */
 const INVITE_COOKIE = 'lw_invite';
 const INVITE_MAX_AGE = 60 * 60 * 24 * 7;
+
+/** Better Auth cookies of the studio; they mean nothing on the landing host. */
+const STALE_SESSION_COOKIES = [
+  '__Secure-better-auth.session_token',
+  'better-auth.session_token',
+  '__Secure-better-auth.session_data',
+  'better-auth.session_data',
+];
 
 const isPublic = (path: string) =>
   PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
@@ -132,11 +138,40 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { request, cookies, url, locals } = context;
   const acceptLanguage = request.headers.get('accept-language');
 
-  locals.locale = resolveLocale({ cookie: cookies.get(LOCALE_COOKIE)?.value, acceptLanguage });
+  locals.locale = resolveLocale({ cookie: localeCookie(cookies), acceptLanguage });
   locals.themePref = parseTheme(cookies.get(THEME_COOKIE)?.value);
   locals.t = getMessages(locals.locale);
   locals.user = null;
   locals.me = null;
+
+  // Landing host (ADR-050): only the landing lives there; every other request goes to the studio.
+  const landing = landingDecision({
+    host: request.headers.get('host'),
+    landingHost: landingHost(),
+    studioOrigin: authBaseUrl(),
+    method: request.method,
+    path: url.pathname,
+    search: url.search,
+  });
+  if (landing.kind === 'redirect')
+    return new Response(null, { status: landing.status, headers: { location: landing.location } });
+  locals.landing = landing.kind === 'landing';
+  if (locals.landing) {
+    // The landing takes its language from the address too (`?lang=es`): a link can be shared in one
+    // language, and the choice is remembered for the next visit.
+    const asked = url.searchParams.get('lang');
+    if (isLocale(asked)) {
+      locals.locale = asked;
+      locals.t = getMessages(asked);
+      // Compared with the cookie this writes, so a choice kept on one host moves to the shared one.
+      if (savedLocale(cookies) !== asked)
+        saveLocale(cookies, asked, authBaseUrl().startsWith('https:'));
+    }
+    // No session ever lives on the landing host: a cookie left from when the studio was served
+    // here is dropped. `landingDecision` has already sent every other path to the studio.
+    for (const name of STALE_SESSION_COOKIES)
+      if (cookies.get(name)) cookies.delete(name, { path: '/' });
+  }
   // An invitation link carries a token: kept in a cookie until the person has signed in and joined.
   const fromPath = /^\/invitacion\/([^/]+)/.exec(url.pathname)?.[1];
   const invitation = fromPath ? safeDecode(fromPath) : (cookies.get(INVITE_COOKIE)?.value ?? null);
@@ -162,6 +197,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return workspaces;
   };
 
+  // Everything the landing host serves is public and anonymous: no session is read there.
+  if (locals.landing) return next();
+
   const path = url.pathname;
   if (isPublic(path) && path !== '/entrar') {
     // Public pages (help, legal) skip the session gate, but a signed-in person still reads them in
@@ -170,7 +208,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // browser language rather than breaking a public page.
     if (
       wantsAccountLanguage({
-        localeCookie: cookies.get(LOCALE_COOKIE)?.value,
+        localeCookie: localeCookie(cookies),
         hasSession: hasSessionCookie(request.headers.get('cookie')),
       })
     ) {
@@ -181,7 +219,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
           const account = await locals.api.me().catch(() => null);
           if (account) {
             locals.locale = resolveLocale({
-              cookie: cookies.get(LOCALE_COOKIE)?.value,
+              cookie: localeCookie(cookies),
               account: account.language,
               acceptLanguage,
             });
@@ -207,14 +245,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   if (path === '/entrar') {
     // A signed-in person who lands here is shown the page in their account language.
-    if (
-      user &&
-      wantsAccountLanguage({ localeCookie: cookies.get(LOCALE_COOKIE)?.value, hasSession: true })
-    ) {
+    if (user && wantsAccountLanguage({ localeCookie: localeCookie(cookies), hasSession: true })) {
       const account = await locals.api.me().catch(() => null);
       if (account) {
         locals.locale = resolveLocale({
-          cookie: cookies.get(LOCALE_COOKIE)?.value,
+          cookie: localeCookie(cookies),
           account: account.language,
           acceptLanguage,
         });
@@ -246,7 +281,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const me = locals.me;
   if (me) {
     locals.locale = resolveLocale({
-      cookie: cookies.get(LOCALE_COOKIE)?.value,
+      cookie: localeCookie(cookies),
       account: me.language,
       acceptLanguage,
     });

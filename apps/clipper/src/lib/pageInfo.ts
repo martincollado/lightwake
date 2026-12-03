@@ -29,3 +29,26 @@ export function readPage(): PageInfo {
     author: meta('meta[name="author"]') ?? meta('meta[property="article:author"]'),
   };
 }
+
+/**
+ * Runs INSIDE the page, like `readPage`: fetches the page's preview image from the page itself, so
+ * an image on the site's own origin can be read without asking for a host permission. Returns a
+ * data URL, or null when the image cannot be read (another origin without CORS, the page's CSP, a
+ * failed request) or is larger than `maxBytes`.
+ */
+export async function readImageInPage(src: string, maxBytes: number): Promise<string | null> {
+  try {
+    const response = await fetch(src, { credentials: 'omit' });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    if (!blob.type.startsWith('image/') || blob.size > maxBytes) return null;
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}

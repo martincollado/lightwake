@@ -84,3 +84,5 @@ dependencias va por PR directo.
 | [046](ADR-046-ediciones-comunidad-enterprise-y-cloud.md) | Tres ediciones: Comunidad (AGPL), Enterprise (`ee/`) y Cloud (privado) | aceptado |
 | [047](ADR-047-integraciones-con-interruptor-y-aerset.md) | Integraciones con interruptor por espacio, y Aerset como integración de drones | aceptado |
 | [048](ADR-048-cloud-multiempresa-facturacion-y-backoffice.md) | Lightwake Cloud: multiempresa, facturación con Stripe y backoffice, fuera de la base | aceptado |
+| [049](ADR-049-permiso-lightwake-mobile-para-la-app-nativa.md) | Permiso `lightwake:mobile` para la app nativa (amplía ADR-044) | propuesto |
+| [050](ADR-050-landing-publica-y-estudio-en-su-subdominio.md) | Landing pública en el ápex (activada por host) y estudio en su subdominio | propuesto |

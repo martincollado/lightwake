@@ -103,7 +103,7 @@ const hub =
 
 <App title={s.title} active="settings" project={null} crumbs={[{ label: s.breadcrumb }]}>
   {hub && <SettingsHub area="workspace" lines={hub} />}
-  <SettingsShell area="workspace" current={current} title={title} description={intro[section]} phoneIndex={bare} aside={['keys', 'sun', 'tides', 'assistant'].includes(section)}>
+  <SettingsShell area="workspace" current={current} title={title} description={intro[section]} phoneDescription={isKeys ? s.keys.phoneBody : undefined} asideHiddenOnPhone={isKeys} phoneIndex={bare} aside={['keys', 'sun', 'tides', 'assistant'].includes(section)}>
     {
       error || !settings.data ? (
         <StateBox error={error} />
@@ -155,7 +155,7 @@ const hub =
           )}
 
           {section === 'keys' && (
-            <div class="mb-5 @3xl:hidden">
+            <div class="mb-5 hidden @xl:block @3xl:hidden">
               <SpendCapCard
                 spent={spend.data?.committed ?? 0}
                 cap={settings.data.monthly_cap_usd}

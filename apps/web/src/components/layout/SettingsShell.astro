@@ -20,6 +20,10 @@ interface Props {
   current: SettingsEntry;
   /** The section's one-line intro, under the tabs. */
   description?: string;
+  /** A shorter intro for the phone, when the section's design has one (M96a). */
+  phoneDescription?: string;
+  /** Leave the side column out on a phone, when the section's phone design has none (M96a). */
+  asideHiddenOnPhone?: boolean;
   /** Title on the phone header (the section name). */
   title: string;
   /** Hide this content on a phone: the index list shows instead (the bare URL of the area). */
@@ -33,6 +37,8 @@ const {
   area: areaId,
   current,
   description,
+  phoneDescription,
+  asideHiddenOnPhone = false,
   title,
   phoneIndex = false,
   stretch = false,
@@ -43,7 +49,7 @@ const area = settingsArea(areaId, t, { plan: canSeePlan(me) });
 const hasAside = aside ?? Astro.slots.has('aside');
 ---
 
-<div class="settings-shell @container flex w-full flex-1 flex-col">
+<div class="settings-shell @container/shell flex w-full flex-1 flex-col">
   <header class="hidden @xl:block">
     <h1 class="font-display text-3xl">{area.title}</h1>
     <p class="text-fg-muted mt-2 max-w-3xl text-sm">{area.intro}</p>
@@ -91,7 +97,14 @@ const hasAside = aside ?? Astro.slots.has('aside');
       <span class="font-display text-xl font-semibold" aria-hidden="true">{title}</span>
     </a>
     <h2 class="sr-only">{title}</h2>
-    {description && <p class="text-fg-muted mb-4 max-w-4xl text-sm">{description}</p>}
+    {
+      description && (
+        <p class:list={['text-fg-muted mb-4 max-w-4xl text-sm', phoneDescription && 'hidden @xl:block']}>
+          {description}
+        </p>
+      )
+    }
+    {phoneDescription && <p class="text-fg-muted mb-4 text-sm @xl:hidden">{phoneDescription}</p>}
     <div
       class:list={[
         'grid grid-cols-[minmax(0,1fr)] gap-5',
@@ -100,7 +113,13 @@ const hasAside = aside ?? Astro.slots.has('aside');
       ]}
     >
       <div class:list={['min-w-0', stretch && 'flex flex-col']}><slot /></div>
-      {hasAside && <aside class="flex min-w-0 flex-col gap-4"><slot name="aside" /></aside>}
+      {
+        hasAside && (
+          <aside class:list={['min-w-0 flex-col gap-4', asideHiddenOnPhone ? 'hidden @xl:flex' : 'flex']}>
+            <slot name="aside" />
+          </aside>
+        )
+      }
     </div>
   </div>
   <LegalLinks class="mt-auto pt-10" />

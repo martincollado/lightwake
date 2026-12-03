@@ -44,5 +44,5 @@ export {
 } from "./ProjectCanvas";
 export { ProposalPanel, type ProposalPanelProps } from "./ProposalPanel";
 export { REALITY_COLOR, RealityBadge } from "./RealityBadge";
-export type { InkColor, SketchContent, Stroke } from "./sketch/model";
+export type { InkColor, SketchChange, SketchContent, SketchStyle, Stroke } from "./sketch/model";
 export * from "./types";

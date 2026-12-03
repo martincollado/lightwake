@@ -3,7 +3,7 @@
 // The protocol between the popup (a view) and the background worker (the only owner of tokens
 // and uploads). Everything is JSON: images travel as data URLs.
 
-import type { CaptureResult, Targets } from './api';
+import type { CaptureResult, Me, Targets } from './api';
 import type { AuthResult } from './auth';
 import type { Pending } from './store';
 
@@ -25,6 +25,8 @@ export type Request =
         idempotencyKey: string;
       };
     }
+  | { type: 'me' }
+  | { type: 'undo'; referenceId: string }
   | { type: 'take-pending' }
   | { type: 'screenshot' };
 
@@ -45,6 +47,7 @@ export type ErrorCode =
   | 'invalid'
   | 'conflict'
   | 'gone'
+  | 'undo_expired'
   | 'server'
   | 'unreachable'
   | 'not_lightwake'
@@ -60,6 +63,8 @@ export interface Replies {
   disconnect: null;
   targets: Targets;
   capture: CaptureResult;
+  me: Me;
+  undo: null;
   'take-pending': Pending | null;
   screenshot: string;
 }

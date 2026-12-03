@@ -1,0 +1,1122 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * Public landing (ADR-050, DESIGN.md §2 «Landing»). One fixed scene behind the page; the text scrolls
+ * over it. Dark only: the page sits on a photograph, so its colours are the fixed ones DESIGN.md
+ * lists for the landing, plus the tokens for controls and states.
+ *
+ * `.landing.no-3d` is how the page is served: a still per moment over its text. The script swaps it
+ * for `.is-3d` when the scene runs.
+ */
+.landing {
+  --lw-base: #050505;
+  --lw-ink: #fafafa;
+  --lw-ink-soft: rgb(250 250 250 / 0.84);
+  --lw-ink-dim: rgb(250 250 250 / 0.74);
+  --lw-ink-off: rgb(250 250 250 / 0.55);
+  /* Fixed colours of the audio tracks (DESIGN.md §2): voice, music, ambience. */
+  --lw-track-voice: #1e4a6b;
+  --lw-track-music: #3a3f66;
+  --lw-track-ambience: #2f4f3a;
+  --lw-line: #fff4dc;
+  --lw-glass: rgb(10 10 10 / 0.64);
+  --lw-glass-border: rgb(255 255 255 / 0.14);
+  --lw-pad: 4rem;
+  color: var(--lw-ink);
+  font-family: var(--font-sans);
+}
+.landing a {
+  color: inherit;
+  text-decoration: none;
+}
+.landing :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 0.25rem;
+}
+
+.lw-skip {
+  position: fixed;
+  left: 1rem;
+  top: -4rem;
+  z-index: 60;
+  background: var(--primary);
+  color: var(--primary-fg) !important;
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.375rem;
+  font-weight: 500;
+}
+.lw-skip:focus {
+  top: 1rem;
+}
+.lw-skip + .lw-skip:focus {
+  left: 14rem;
+}
+
+.lw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  padding: 0.625rem 1rem;
+  font: 500 0.95rem var(--font-sans);
+  cursor: pointer;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.lw-btn-ghost {
+  border-color: var(--control-border);
+  background: rgb(5 5 5 / 0.3);
+  color: var(--lw-ink);
+}
+.lw-btn-ghost:hover {
+  background: rgb(5 5 5 / 0.55);
+}
+.lw-btn-primary {
+  background: var(--primary);
+  color: var(--primary-fg) !important;
+}
+.lw-btn-primary:hover {
+  background: var(--lw-ink);
+}
+.lw-btn[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The world: fixed, full bleed, behind everything. */
+.lw-world {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: var(--lw-base);
+}
+#lw-canvas,
+.lw-world-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+/* The scene opens from black: the photograph and the scene are never on screen together, because
+   they are framed and graded differently and the change from one to the other shows. */
+#lw-canvas {
+  opacity: 0;
+}
+.is-3d #lw-canvas {
+  opacity: 1;
+  transition: opacity 0.45s ease-out;
+}
+/* Opened on a chapter link: nothing of the cover shows while the page finds that chapter. */
+.lw-jump .lw-hero,
+.lw-jump .lw-chain,
+.lw-jump .lw-rail {
+  visibility: hidden;
+}
+.lw-pending .lw-world-poster,
+.is-3d .lw-world-poster {
+  visibility: hidden;
+}
+.is-3d.cutting #lw-canvas,
+.is-3d.cutting .lw-ar,
+.is-3d.cutting .lw-hud {
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+.lw-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgb(5 5 5 / 0.72) 0%, rgb(5 5 5 / 0.38) 32%, rgb(5 5 5 / 0) 58%),
+    linear-gradient(0deg, rgb(5 5 5 / 0.7) 0%, rgb(5 5 5 / 0) 38%),
+    linear-gradient(180deg, rgb(5 5 5 / 0.5) 0%, rgb(5 5 5 / 0) 14%);
+}
+
+/* Viewfinder layers over the scene. */
+.lw-ar {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+/* The labels come in with the scene, not ahead of it. */
+.is-3d .lw-ar {
+  opacity: 1;
+  transition: opacity 0.45s ease-out;
+}
+.lw-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.lw-tag-box {
+  background: rgb(10 10 10 / 0.62);
+  border: 1px solid rgb(255 244 220 / 0.28);
+  backdrop-filter: blur(6px);
+  padding: 0.3125rem 0.5rem;
+  border-radius: 0.25rem;
+  white-space: nowrap;
+}
+.lw-tag-title {
+  font: 500 0.8rem var(--font-sans);
+  color: var(--lw-ink);
+  display: block;
+}
+.lw-tag-detail {
+  font: 0.625rem var(--font-mono);
+  letter-spacing: 0.1em;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  display: block;
+  margin-top: 0.125rem;
+}
+.lw-tag-stem {
+  width: 1px;
+  height: 1.625rem;
+  background: linear-gradient(rgb(255 244 220 / 0.55), rgb(255 244 220 / 0));
+}
+.lw-tag-live .lw-tag-box {
+  border-color: color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.lw-tag-live .lw-tag-title::before {
+  content: '● ';
+  color: var(--accent);
+}
+.lw-tag-warn .lw-tag-detail {
+  color: var(--warn);
+}
+.lw-tag-flat .lw-tag-stem {
+  display: none;
+}
+.lw-hud {
+  position: absolute;
+  right: 6rem;
+  bottom: 2.75rem;
+  text-align: right;
+  line-height: 2;
+  color: var(--lw-ink-dim);
+  opacity: 0;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.6);
+}
+.lw-hud b {
+  color: var(--lw-ink);
+  font-weight: 400;
+}
+.lw-hud .lw-live {
+  color: var(--accent);
+}
+.lw-hud .lw-warn {
+  color: var(--warn);
+}
+.lw-letterbox {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lw-lb-top,
+.lw-lb-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #000;
+}
+.lw-lb-top {
+  top: 0;
+}
+.lw-lb-bottom {
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--lw-pad);
+  overflow: hidden;
+}
+.lw-lb-bottom .label-mono {
+  color: var(--lw-ink-dim);
+}
+
+/* Fixed menu, progress line and chapter rail. */
+.lw-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+}
+.lw-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.125rem var(--lw-pad);
+}
+.lw-logo {
+  margin-right: 1.75rem;
+  display: inline-flex;
+}
+.lw-links {
+  display: flex;
+  gap: 1.75rem;
+  flex: 1;
+  font-size: 0.95rem;
+}
+.lw-links a {
+  color: var(--lw-ink-soft);
+  transition: color 0.2s;
+}
+.lw-links a:hover,
+.lw-links a[aria-current] {
+  color: var(--lw-ink);
+}
+.lw-links a[aria-current] {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.5rem;
+  text-decoration-thickness: 2px;
+}
+.lw-lang {
+  display: inline-flex;
+  gap: 0.125rem;
+  margin-right: 0.25rem;
+}
+.lw-lang a {
+  padding: 0.5rem 0.375rem;
+  color: var(--lw-ink-dim);
+  transition: color 0.2s;
+}
+.lw-lang a:hover,
+.lw-lang a[aria-current] {
+  color: var(--lw-ink);
+}
+.lw-lang a[aria-current] {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.375rem;
+  text-decoration-thickness: 2px;
+}
+/* Sound: a switch in the menu (only with the scene) and, in its chapter, what is playing. */
+.lw-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.75rem;
+}
+.lw-bars i {
+  width: 2px;
+  background: var(--accent);
+  transform-origin: bottom;
+}
+.lw-bars i:nth-child(1) {
+  height: 42%;
+}
+.lw-bars i:nth-child(2) {
+  height: 100%;
+}
+.lw-bars i:nth-child(3) {
+  height: 67%;
+}
+.lw-bars i:nth-child(4) {
+  height: 83%;
+}
+.lw-sound {
+  display: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.375rem;
+  margin-right: 0.5rem;
+  color: var(--lw-ink-off);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.is-3d .lw-sound {
+  display: inline-flex;
+}
+.lw-sound:hover,
+.lw-sound-on .lw-sound {
+  color: var(--lw-ink);
+}
+/* Off: the same equalizer, still and in the label's colour, so it reads as an icon and not as dots.
+   On: accent colour (and it moves while something plays). */
+.lw-sound .lw-bars i {
+  background: currentcolor;
+  border-radius: 1px;
+}
+.lw-sound-on .lw-sound .lw-bars i {
+  background: var(--accent);
+}
+.lw-sound-on .lw-sound-label {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.375rem;
+  text-decoration-thickness: 1px;
+}
+.lw-mix {
+  display: none;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.lw-mix p {
+  margin: 0;
+}
+.lw-mix .label-mono {
+  font-size: 0.625rem;
+  color: var(--lw-ink-dim);
+}
+.lw-mix-head {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 0.25rem;
+}
+.lw-mix-head #lw-mix-time {
+  color: var(--lw-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lw-lane {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+}
+.lw-lane-bar {
+  position: relative;
+  flex: none;
+  width: 74.3%;
+  height: 1.125rem;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.06);
+  overflow: hidden;
+}
+.lw-lane-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  border-right: 1px solid transparent;
+  background-clip: padding-box;
+}
+.lw-lane-bar i:last-of-type {
+  border-right: 0;
+}
+.lw-lane-bar i.low {
+  opacity: 0.45;
+}
+.lw-lane-voice i {
+  background: var(--lw-track-voice);
+}
+.lw-lane-music i {
+  background: var(--lw-track-music);
+}
+.lw-lane-ambience i {
+  background: var(--lw-track-ambience);
+}
+.lw-lane-bar b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--lw-head, 0) * 100%);
+  width: 1px;
+  background: var(--accent);
+}
+.lw-mix .lw-mix-note {
+  font-size: 0.5625rem;
+  color: var(--lw-ink-off);
+  padding-top: 0.125rem;
+}
+.lw-listen {
+  display: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.6875rem 1rem;
+  margin-bottom: 0.25rem;
+  border: 1px solid var(--control-border);
+  border-radius: 0.375rem;
+  font: 500 0.9375rem var(--font-text);
+  color: var(--lw-ink);
+  cursor: pointer;
+}
+.lw-listen .label-mono {
+  font-size: 0.6875rem;
+}
+/* With the scene: a glass strip under the text, out of the flow so the text does not move. */
+.is-3d .lw-card {
+  position: relative;
+}
+.is-3d.lw-sound-on .lw-mix {
+  display: flex;
+  position: absolute;
+  top: calc(100% + 1.25rem);
+  left: 0;
+  width: 26.25rem;
+  padding: 0.875rem;
+  border: 1px solid var(--lw-glass-border);
+  border-radius: 0.375rem;
+  background: var(--lw-glass);
+}
+/* Over stills: the button and the three lanes, once the page script can answer the button. */
+.no-3d[data-booted] .lw-mix {
+  display: flex;
+  padding-top: 0.875rem;
+}
+.no-3d .lw-listen {
+  display: inline-flex;
+}
+.no-3d .lw-mix-head,
+.no-3d .lw-mix-note,
+.no-3d .lw-lane-bar b {
+  display: none;
+}
+.no-3d .lw-lane-bar {
+  height: 1rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lw-playing.lw-sound-on .lw-sound .lw-bars i,
+  .lw-playing.no-3d .lw-listen .lw-bars i {
+    animation: lw-bars 0.9s ease-in-out infinite alternate;
+  }
+  .lw-bars i:nth-child(2) {
+    animation-delay: -0.3s;
+  }
+  .lw-bars i:nth-child(3) {
+    animation-delay: -0.6s;
+  }
+  .lw-bars i:nth-child(4) {
+    animation-delay: -0.15s;
+  }
+}
+@keyframes lw-bars {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+.lw-progress {
+  height: 1px;
+  background: rgb(255 255 255 / 0.08);
+}
+.lw-progress i {
+  display: block;
+  height: 1px;
+  width: 100%;
+  background: var(--lw-ink);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+}
+.lw-rail {
+  position: fixed;
+  right: 1.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.875rem;
+}
+.lw-rail ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.lw-rail a {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem;
+  padding: 0.4375rem 0;
+  font: 0.625rem var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lw-ink);
+}
+.lw-rail a span {
+  opacity: 0;
+  transform: translateX(0.375rem);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);
+  white-space: nowrap;
+}
+.lw-rail a i {
+  display: block;
+  width: 0.875rem;
+  height: 1px;
+  background: rgb(255 255 255 / 0.45);
+  transition:
+    width 0.25s,
+    background 0.25s;
+}
+.lw-rail a:hover span,
+.lw-rail a:focus-visible span,
+.lw-rail li.now a span {
+  opacity: 1;
+  transform: none;
+}
+.lw-rail li.done a i {
+  background: rgb(255 255 255 / 0.8);
+}
+.lw-rail li.now a i {
+  width: 1.75rem;
+  height: 2px;
+  background: var(--accent);
+}
+.lw-rail .label-mono {
+  color: var(--lw-ink-dim);
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);
+}
+.lw-rail .lw-rail-hint {
+  font-size: 0.625rem;
+  color: var(--fg-muted);
+}
+
+/* Content over the world. */
+.lw-hero,
+.lw-chain,
+.lw-after {
+  position: relative;
+  z-index: 1;
+}
+.lw-hero {
+  height: 100vh;
+  min-height: 40rem;
+  display: flex;
+  flex-direction: column;
+}
+.lw-hero-body {
+  margin-top: auto;
+  padding: 0 var(--lw-pad) 4.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.lw-hero-body > .label-mono {
+  color: var(--lw-ink);
+}
+.lw-hero h1 {
+  font: 600 clamp(2.5rem, 5.3vw, 4.75rem) / 1.02 var(--font-display);
+  letter-spacing: -0.02em;
+  max-width: 55rem;
+  margin: 0;
+  text-wrap: balance;
+  text-shadow: 0 2px 30px rgb(0 0 0 / 0.35);
+}
+.lw-lead {
+  font-size: 1.2rem;
+  line-height: 1.5;
+  max-width: 38.75rem;
+  margin: 0;
+}
+.lw-hero-cta {
+  display: flex;
+  gap: 0.75rem;
+}
+.lw-hero-cta .lw-btn {
+  padding: 0.875rem 1.375rem;
+  font-size: 1rem;
+}
+
+.lw-step {
+  min-height: 130vh;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--lw-pad);
+  scroll-margin-top: 4rem;
+}
+.lw-still {
+  display: none;
+}
+.lw-card {
+  max-width: 26.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  opacity: 0;
+  transform: translateY(1.125rem);
+  transition:
+    opacity 0.7s ease,
+    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.lw-step.on .lw-card {
+  opacity: 1;
+  transform: none;
+}
+.lw-card h2 {
+  font: 600 3.2rem / 1.04 var(--font-display);
+  letter-spacing: -0.02em;
+  margin: 0;
+  text-wrap: balance;
+  text-shadow: 0 2px 24px rgb(0 0 0 / 0.45);
+}
+.lw-card > p:not(.label-mono) {
+  font-size: 1.1rem;
+  line-height: 1.55;
+  color: var(--lw-ink-soft);
+  margin: 0;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.6);
+}
+.lw-card > .label-mono {
+  color: var(--lw-ink-dim);
+}
+
+/* Claude and MCP. */
+.lw-step-claude .lw-card {
+  max-width: 30rem;
+}
+.lw-step-claude .lw-card h2 {
+  font-size: 2.6rem;
+}
+.lw-chat {
+  margin-top: 0.625rem;
+  background: var(--lw-glass);
+  border: 1px solid var(--lw-glass-border);
+  backdrop-filter: blur(10px);
+  border-radius: 0.625rem;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.lw-you {
+  margin: 0;
+  background: rgb(255 255 255 / 0.08);
+  border-radius: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+.lw-calls {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.lw-calls li {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.4375rem 0.625rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.375rem;
+  opacity: 0.28;
+  transition:
+    opacity 0.35s,
+    border-color 0.35s;
+}
+.lw-calls li::before {
+  content: '';
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  border: 1px solid var(--fg-muted);
+  flex: none;
+  transition:
+    background 0.35s,
+    border-color 0.35s;
+}
+.lw-calls li.done {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.lw-calls li.done::before {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.lw-calls code {
+  font: 0.75rem var(--font-mono);
+  color: var(--lw-ink);
+  flex: 1;
+}
+.lw-calls .label-mono {
+  font-size: 0.625rem;
+  text-align: right;
+}
+.lw-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--fg-muted);
+  line-height: 1.45;
+}
+
+/* Pricing. */
+.lw-step-wide {
+  padding-right: 9.5rem;
+  padding-top: 3.5rem;
+}
+.lw-card-wide {
+  max-width: none;
+  width: 100%;
+  gap: 0.75rem;
+}
+/* Four cards and the small print have to fit under the menu on a laptop screen. */
+.lw-card-wide h2 {
+  font-size: clamp(1.75rem, 3.6vh, 2.4rem);
+  text-wrap: nowrap;
+}
+.lw-plans {
+  display: grid;
+  grid-template-columns: repeat(var(--plans, 4), minmax(0, 1fr));
+  gap: 0.875rem;
+  margin-top: 0.625rem;
+}
+.lw-plan {
+  background: rgb(10 10 10 / 0.66);
+  border: 1px solid var(--lw-glass-border);
+  backdrop-filter: blur(14px);
+  border-radius: 0.625rem;
+  padding: 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.lw-plan-hi {
+  border-color: var(--lw-ink);
+}
+.lw-plan header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.lw-plan h3 {
+  font: 600 1.3rem var(--font-display);
+  margin: 0;
+}
+.lw-badge {
+  border: 1px solid var(--control-border);
+  border-radius: 99px;
+  padding: 0.1875rem 0.5rem;
+  font-size: 0.625rem;
+  color: var(--lw-ink);
+}
+.lw-price {
+  font: 600 2rem / 1 var(--font-display);
+  letter-spacing: -0.02em;
+  margin: 0.25rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.lw-plan .lw-btn {
+  margin-top: 0.5rem;
+  padding-block: 0.5rem;
+}
+.lw-plan ul {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+  font-size: 0.84rem;
+  line-height: 1.35;
+}
+.lw-plan li::before {
+  content: '✓';
+  color: var(--fg-muted);
+  margin-right: 0.5rem;
+}
+.lw-fine {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1.75rem;
+}
+.lw-fine p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--lw-ink-dim);
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.7);
+}
+
+/* Begin. */
+.lw-step-end {
+  align-items: flex-end;
+  padding-bottom: 22vh;
+}
+.lw-card-end {
+  max-width: 40rem;
+}
+.lw-card-end h2 {
+  font-size: clamp(2.8rem, 5vw, 4.5rem);
+}
+.lw-wait {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  max-width: 32.5rem;
+}
+.lw-row {
+  display: flex;
+  gap: 0.625rem;
+}
+.lw-wait input {
+  flex: 1;
+  min-width: 0;
+  background: rgb(10 10 10 / 0.55);
+  border: 1px solid var(--control-border);
+  border-radius: 0.375rem;
+  padding: 0.8125rem 0.875rem;
+  color: var(--lw-ink);
+  font: 1rem var(--font-sans);
+  backdrop-filter: blur(8px);
+}
+.lw-wait input::placeholder {
+  color: var(--fg-muted);
+}
+.lw-wait input[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+.lw-wait .lw-btn {
+  padding: 0.8125rem 1.25rem;
+}
+.lw-status {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--lw-ink-dim);
+}
+.lw-status[data-state='sent'] {
+  color: var(--ok);
+}
+.lw-status[data-state='invalid'] {
+  color: var(--destructive);
+}
+.lw-status[data-state='rate_limited'],
+.lw-status[data-state='unavailable'] {
+  color: var(--warn);
+}
+.lw-status strong {
+  display: block;
+  font: 600 1.25rem var(--font-display);
+  color: var(--lw-ink);
+}
+
+.lw-after {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  padding: 2.25rem var(--lw-pad) 3.5rem;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+.lw-after-links {
+  display: flex;
+  gap: 1.75rem;
+  font-size: 0.9rem;
+  color: var(--fg-muted);
+}
+.lw-after-links a:hover {
+  color: var(--fg);
+}
+.lw-after > .label-mono {
+  margin-left: auto;
+}
+
+/* The waitlist's own page (/lista-de-espera): the last frame of the journey, still. */
+.lw-single {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.lw-single .lw-nav {
+  justify-content: space-between;
+}
+.lw-single-body {
+  margin-top: auto;
+  padding: 0 var(--lw-pad) 6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  max-width: 44rem;
+}
+.lw-single-body h1 {
+  font: 600 clamp(2.5rem, 5vw, 4rem) / 1.04 var(--font-display);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.lw-single-body p:not(.label-mono) {
+  font-size: 1.1rem;
+  line-height: 1.55;
+  color: var(--lw-ink-soft);
+  margin: 0;
+}
+.lw-single-body .label-mono {
+  color: var(--lw-ink-dim);
+}
+.lw-single-world .lw-world-poster {
+  object-position: 50% 40%;
+}
+.lw-single-world .lw-scrim {
+  background: rgb(5 5 5 / 0.6);
+}
+
+/* No 3D: the same page with a still of each moment. */
+.no-3d .lw-ar,
+.no-3d .lw-hud,
+.no-3d .lw-letterbox,
+.no-3d .lw-rail,
+.no-3d .lw-progress {
+  display: none;
+}
+.no-3d .lw-scrim {
+  background: linear-gradient(180deg, rgb(5 5 5 / 0.45) 0%, rgb(5 5 5 / 0.78) 42%);
+}
+/* The page scrolls under the menu here, so the menu carries its own ground. */
+.no-3d .lw-topbar {
+  background: rgb(5 5 5 / 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--lw-glass-border);
+}
+.no-3d .lw-step {
+  min-height: auto;
+  padding: 2.5rem var(--lw-pad);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1.25rem;
+  max-width: 72rem;
+  margin: 0 auto;
+}
+.no-3d .lw-still {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 0.625rem;
+}
+.no-3d .lw-card {
+  opacity: 1;
+  transform: none;
+  transition: none;
+  max-width: none;
+}
+.no-3d .lw-card h2 {
+  font-size: 2rem;
+  text-wrap: balance;
+}
+.no-3d .lw-calls li {
+  opacity: 1;
+}
+.no-3d .lw-step-end {
+  padding-bottom: 4rem;
+}
+
+/* With both buttons the menu is tight on a small laptop: it closes up before anything is dropped. */
+@media (min-width: 64rem) and (max-width: 74.9375rem) {
+  .lw-nav-full .lw-logo {
+    margin-right: 0.75rem;
+  }
+  .lw-nav-full .lw-links {
+    gap: 1rem;
+    font-size: 0.875rem;
+  }
+  .lw-nav-full .lw-btn {
+    padding-inline: 0.75rem;
+  }
+}
+/* On a phone the waitlist button leaves no room for both languages: only the other one shows.
+   Below 22.5rem the button itself goes, since the first screen already carries the same action. */
+@media (max-width: 26rem) {
+  .lw-nav-full .lw-lang a[aria-current] {
+    display: none;
+  }
+  .lw-nav-full .lw-logo svg {
+    height: 1.125rem;
+  }
+}
+@media (max-width: 22.4375rem) {
+  .lw-nav-waitlist {
+    display: none;
+  }
+  .lw-nav-full .lw-lang a[aria-current] {
+    display: inline;
+  }
+  .lw-nav-full .lw-logo svg {
+    height: 1.375rem;
+  }
+}
+@media (max-width: 63.9375rem) {
+  .landing {
+    --lw-pad: 1.25rem;
+  }
+  .lw-nav {
+    padding: 0.75rem var(--lw-pad);
+  }
+  .lw-links,
+  .lw-nav-secondary {
+    display: none;
+  }
+  .lw-logo {
+    flex: 1;
+    margin-right: 0;
+  }
+  .lw-logo svg {
+    height: 1.375rem;
+  }
+  .lw-nav .lw-btn {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+  }
+  .lw-nav {
+    gap: 0.5rem;
+  }
+  .lw-lang {
+    margin-right: 0;
+  }
+  .lw-hero-body {
+    padding-bottom: 2.5rem;
+  }
+  .lw-hero-cta {
+    flex-direction: column;
+  }
+  .lw-plans {
+    grid-template-columns: 1fr;
+  }
+  .lw-step-wide {
+    padding-right: var(--lw-pad);
+  }
+  .lw-row {
+    flex-direction: column;
+  }
+  .lw-after {
+    flex-direction: column;
+    align-items: flex-start;
+    padding-bottom: 3.5rem;
+  }
+  .lw-after > .label-mono {
+    margin-left: 0;
+  }
+  .lw-single-body {
+    padding-bottom: 3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #lw-canvas,
+  .lw-world-poster,
+  .lw-card,
+  .lw-rail a span,
+  .lw-rail a i,
+  .lw-calls li {
+    transition: none;
+  }
+}

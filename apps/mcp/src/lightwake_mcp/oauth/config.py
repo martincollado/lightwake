@@ -39,6 +39,12 @@ class OAuthConfig:
         return f"{self.public_url}/captures"
 
     @property
+    def mobile_resource(self) -> str:
+        """Audience of the native app's tokens: `/v1/mobile` and the captures it keeps using
+        (ADR-049). Neither the MCP nor the rest of the API accepts it."""
+        return f"{self.public_url}/mobile"
+
+    @property
     def resource_metadata_url(self) -> str:
         return f"{self.public_url}/.well-known/oauth-protected-resource/mcp"
 

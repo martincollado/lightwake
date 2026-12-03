@@ -81,6 +81,7 @@ from lightwake_domain.schemas import ChangeIn, ProposalIn
 from lightwake_domain.services import entitlements, generations, proposals
 from lightwake_domain.services import spend as spend_svc
 from lightwake_domain.services.common import audit, get_project
+from lightwake_domain.services.drone_briefing import DroneSource
 from lightwake_domain.services.tides import TideSource
 from lightwake_domain.services.weather import WeatherSource
 
@@ -127,6 +128,9 @@ class Runtime:
     # one, or when it has no network, those tools answer «check» and never a figure.
     tide_source: Callable[[], TideSource] | None = None
     weather_source: Callable[[], WeatherSource] | None = None
+    # Source of the Aerset drone briefing (ADR-047). Without one, or with the integration or the
+    # instance switch off, the tool answers «check» and never a figure.
+    drone_source: Callable[[], DroneSource] | None = None
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     # The Lens UI (e.g. https://llm.example.com): the owner gets a link to a turn's trace. Empty = none.
     lens_ui_url: str = ""
@@ -171,6 +175,10 @@ def _enabled(ws_settings: dict[str, Any]) -> bool:
     return ws_settings.get("assistant_enabled") is not False
 
 
+#: USD per million tokens: (input, output) or (input, output, cached input)
+TokenPrice = tuple[Decimal, Decimal] | tuple[Decimal, Decimal, Decimal]
+
+
 def _price(ws_settings: dict[str, Any]) -> tuple[Decimal, Decimal] | None:
     """USD per million tokens (input, output), from the workspace settings. No built-in prices:
     they change and are not verified here; without them a call is recorded with no cost."""
@@ -183,7 +191,7 @@ def _price(ws_settings: dict[str, Any]) -> tuple[Decimal, Decimal] | None:
     return None
 
 
-def _model_price(model: Any, specialist: str) -> tuple[Decimal, Decimal] | None:
+def _model_price(model: Any, specialist: str) -> TokenPrice | None:
     """A model that knows its own price (Gemini on Vertex, ADR-033); the workspace setting wins."""
     own = getattr(model, "price_per_mtok", None)
     return own(specialist) if callable(own) else None
@@ -893,7 +901,7 @@ class _Prepared:
     model: SpecialistModel
     request: ModelRequest
     findings: list[Finding]
-    price: tuple[Decimal, Decimal] | None
+    price: TokenPrice | None
     mode: str = "chat"
     locale: str = "es"
     #: the user's message of this turn. It is NOT stored until the gateway accepts it
@@ -1122,12 +1130,26 @@ def _guardrail_failed(exc: BaseException) -> bool:
 guardrail_reason = guardrails.reason
 
 
-def _cost(price: tuple[Decimal, Decimal] | None, reply: ModelReply) -> Decimal | None:
+def tokens_cost(
+    price: TokenPrice, input_tokens: int, output_tokens: int, cached_tokens: int = 0
+) -> Decimal:
+    """USD of a call: `cached_tokens` (a part of `input_tokens`) at the cached price when the price
+    has one (the Vertex table: 5 % of input), else at the input price (a workspace's own two-number
+    price says nothing of the cache, so it never comes out low)."""
+    cached = min(max(cached_tokens, 0), input_tokens)
+    cached_price = price[2] if len(price) > 2 else price[0]
+    return (
+        Decimal(input_tokens - cached) * price[0]
+        + Decimal(cached) * cached_price
+        + Decimal(output_tokens) * price[1]
+    ) / Decimal(1_000_000)
+
+
+def _cost(price: TokenPrice | None, reply: ModelReply) -> Decimal | None:
     if price is None or not (reply.input_tokens or reply.output_tokens):
         return None
-    return (
-        (Decimal(reply.input_tokens) * price[0] + Decimal(reply.output_tokens) * price[1])
-        / Decimal(1_000_000)
+    return tokens_cost(
+        price, reply.input_tokens, reply.output_tokens, reply.cached_tokens
     ).quantize(Decimal("0.0001"))
 
 
@@ -1430,6 +1452,7 @@ async def _record_failure(
                 model=prep.model.name,
                 input_tokens=tally.input_tokens,
                 output_tokens=tally.output_tokens,
+                cached_tokens=tally.cached_tokens,
             )
             await _store_message(
                 session,
@@ -1501,6 +1524,7 @@ async def _persist_stopped(
         model=prep.model.name,
         input_tokens=tally.input_tokens,
         output_tokens=tally.output_tokens,
+        cached_tokens=tally.cached_tokens,
     )
     async with workspace_scope(factory, actor.workspace_id) as session:
         msg = await _store_message(

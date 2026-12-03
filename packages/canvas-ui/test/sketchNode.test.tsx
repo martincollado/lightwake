@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CanvasUiContext, type CanvasUiContextValue } from "../src/context";
 import { defaultMessages } from "../src/i18n";
 import { SAVE_DEBOUNCE_MS, SketchBody } from "../src/nodes/SketchNode";
-import type { SketchContent } from "../src/sketch/model";
+import { applyChange, diffSketch, type SketchContent } from "../src/sketch/model";
 import { forgetPen } from "../src/sketch/pen";
 import type { CanvasNode } from "../src/types";
 
@@ -33,7 +33,8 @@ const sketchNode = (content: unknown = stored): CanvasNode => ({
 
 interface HarnessProps {
   node?: CanvasNode;
-  save?: (id: string, c: SketchContent) => Promise<void>;
+  /** Resolving to nothing means the server stored exactly what was sent. */
+  save?: (id: string, c: SketchContent, base: SketchContent) => Promise<SketchContent | void>;
   canDraw?: boolean;
   startEditing?: boolean;
   selected?: boolean;
@@ -60,7 +61,7 @@ function Harness({
       onEdit?.(id);
       setEditing(id);
     },
-    onSaveSketch: save,
+    onSaveSketch: save ? async (id, c, base) => (await save(id, c, base)) ?? c : undefined,
     canDrawSketch: canDraw,
   };
   return (
@@ -69,6 +70,13 @@ function Harness({
     </CanvasUiContext.Provider>
   );
 }
+
+/** Saves the way the server does: the change since `base`, applied to `base` (edits go last). */
+const serverSave = () =>
+  vi.fn(async (_id: string, c: SketchContent, base: SketchContent) => ({
+    ...applyChange(base, diffSketch(base, c)),
+    title: c.title.trim(),
+  }));
 
 let rectSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -161,6 +169,61 @@ describe("drawing", () => {
     expect(drawn.p).toEqual([200, 300, 20, 260, 320, 80, 330, 350, 90]);
   });
 
+  it("sends what changed since the stored drawing and shows the strokes the server merged in", async () => {
+    const theirs = { c: "destructive" as const, w: 6, p: [600, 600, 50, 700, 650, 50] };
+    const save = vi.fn(async (_id: string, c: SketchContent, base: SketchContent) => {
+      expect(base).toEqual(stored); // measured from what the board had
+      return { ...c, strokes: [stored.strokes[0], theirs, ...c.strokes.slice(1)] } as SketchContent;
+    });
+    render(<Harness startEditing save={save} />);
+    penStroke([
+      [200, 300, 0.5],
+      [260, 320, 0.5],
+    ]);
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(livePaths()).toHaveLength(3); // stored, theirs and mine
+  });
+
+  it("someone else's save joins the open page and undo leaves it alone", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<Harness startEditing save={save} />);
+    penStroke([
+      [200, 300, 0.5],
+      [260, 320, 0.5],
+    ]);
+    const theirs = { c: "destructive" as const, w: 6, p: [600, 600, 50, 700, 650, 50] };
+    rerender(
+      <Harness
+        startEditing
+        save={save}
+        node={sketchNode({ ...stored, strokes: [...stored.strokes, theirs] })}
+      />,
+    );
+    expect(livePaths()).toHaveLength(3); // stored, theirs and mine (not saved yet)
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(livePaths()).toHaveLength(2); // mine went, theirs stayed
+  });
+
+  it("undo never jams on a step that changes nothing (two identical dots)", () => {
+    render(<Harness startEditing save={vi.fn().mockResolvedValue(undefined)} />);
+    penStroke([[500, 500, 0.5]]);
+    penStroke([[500, 500, 0.5]]);
+    expect(livePaths()).toHaveLength(3);
+    const undoButton = screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement;
+    fireEvent.click(undoButton);
+    expect(livePaths()).toHaveLength(1); // only the stored stroke
+    expect(undoButton.disabled).toBe(true);
+  });
+
+  it("the title being typed keeps its trailing space when the server answers trimmed", async () => {
+    render(<Harness startEditing save={serverSave()} />);
+    const title = screen.getByRole("textbox", { name: "Sketch title" });
+    fireEvent.change(title, { target: { value: "Pier " } });
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    expect(title).toHaveValue("Pier ");
+  });
+
   it("uses the coalesced samples of a fast stroke", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     render(<Harness startEditing save={save} />);
@@ -221,6 +284,139 @@ describe("eraser and undo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(livePaths()).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+  });
+
+  it("each tool stores its kind and width; the pen stores none", async () => {
+    const save = serverSave();
+    render(<Harness startEditing save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "Highlighter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Width: Thick" }));
+    penStroke([
+      [200, 300, 0.5],
+      [300, 300, 0.5],
+      [400, 300, 0.5],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Pen" }));
+    penStroke([
+      [200, 400, 0.5],
+      [300, 400, 0.5],
+    ]);
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const content = save.mock.calls[0]?.[1] as SketchContent;
+    expect(content.strokes[1]).toMatchObject({ t: "highlighter", w: 36 });
+    expect(content.strokes[2]).not.toHaveProperty("t");
+    expect(content.strokes[2]?.w).toBe(10);
+  });
+
+  it("a shape is dragged out as one closed stroke; the area eraser cuts strokes", async () => {
+    const save = serverSave();
+    render(<Harness startEditing save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Rectangle" }));
+    fireEvent.pointerDown(surface(), ptr("mouse", 500, 400));
+    fireEvent.pointerMove(surface(), ptr("mouse", 700, 600));
+    fireEvent.pointerUp(surface(), ptr("mouse", 700, 600, { buttons: 0 }));
+    expect(livePaths()).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Area eraser" }));
+    fireEvent.pointerDown(surface(), ptr("mouse", 600, 400));
+    fireEvent.pointerUp(surface(), ptr("mouse", 600, 400, { buttons: 0 }));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const content = save.mock.calls.at(-1)?.[1] as SketchContent;
+    const shapes = content.strokes.filter((s) => s.t === "shape");
+    // the rectangle, cut through its top side, is one open piece now
+    expect(shapes).toHaveLength(1);
+    const p = shapes[0]?.p ?? [];
+    expect(p.slice(0, 2)).not.toEqual(p.slice(-3, -1));
+  });
+
+  it("a fast eraser swipe still catches a line it jumps over between two samples", async () => {
+    const save = serverSave();
+    render(<Harness startEditing save={save} />);
+    penStroke([
+      [200, 500, 0.5],
+      [500, 500, 0.5],
+      [800, 500, 0.5],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Area eraser" }));
+    // one move from well above the line to well below it: no sample lands near the line
+    fireEvent.pointerDown(surface(), ptr("mouse", 500, 300));
+    fireEvent.pointerMove(surface(), ptr("mouse", 500, 700));
+    fireEvent.pointerUp(surface(), ptr("mouse", 500, 700, { buttons: 0 }));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const content = save.mock.calls.at(-1)?.[1] as SketchContent;
+    // the line is cut in two where the swipe crossed it
+    const pieces = content.strokes.filter((s) => s.p[1] === 500);
+    expect(pieces).toHaveLength(2);
+  });
+
+  it("the lasso takes strokes, moves them and deletes them", async () => {
+    const save = serverSave();
+    render(<Harness startEditing save={save} />);
+    penStroke([
+      [600, 500, 0.5],
+      [700, 500, 0.5],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Lasso" }));
+    fireEvent.pointerDown(surface(), ptr("mouse", 550, 450));
+    for (const [x, y] of [
+      [750, 450],
+      [750, 550],
+      [550, 550],
+    ]) {
+      fireEvent.pointerMove(surface(), ptr("mouse", x as number, y as number));
+    }
+    fireEvent.pointerUp(surface(), ptr("mouse", 550, 550, { buttons: 0 }));
+    expect(screen.getByTestId("sketch-selection")).toBeInTheDocument();
+    fireEvent.pointerDown(surface(), ptr("mouse", 650, 500));
+    fireEvent.pointerMove(surface(), ptr("mouse", 650, 600));
+    fireEvent.pointerUp(surface(), ptr("mouse", 650, 600, { buttons: 0 }));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const moved = save.mock.calls.at(-1)?.[1] as SketchContent;
+    expect(moved.strokes.at(-1)?.p.slice(0, 2)).toEqual([600, 600]);
+    fireEvent.click(screen.getByRole("button", { name: "Delete selection" }));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    expect((save.mock.calls.at(-1)?.[1] as SketchContent).strokes).toHaveLength(1);
+  });
+
+  it("a save arriving mid-drag of the lasso never removes the other person's strokes", async () => {
+    const save = serverSave();
+    const { rerender } = render(<Harness startEditing save={save} />);
+    penStroke([
+      [600, 500, 0.5],
+      [700, 500, 0.5],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Lasso" }));
+    fireEvent.pointerDown(surface(), ptr("mouse", 550, 450));
+    for (const [x, y] of [
+      [750, 450],
+      [750, 550],
+      [550, 550],
+    ]) {
+      fireEvent.pointerMove(surface(), ptr("mouse", x as number, y as number));
+    }
+    fireEvent.pointerUp(surface(), ptr("mouse", 550, 550, { buttons: 0 }));
+    fireEvent.pointerDown(surface(), ptr("mouse", 650, 500));
+    fireEvent.pointerMove(surface(), ptr("mouse", 650, 550));
+    const theirs = { c: "destructive" as const, w: 6, p: [100, 600, 50, 200, 650, 50] };
+    rerender(
+      <Harness
+        startEditing
+        save={save}
+        node={sketchNode({ ...stored, strokes: [...stored.strokes, theirs] })}
+      />,
+    );
+    fireEvent.pointerMove(surface(), ptr("mouse", 650, 600));
+    fireEvent.pointerUp(surface(), ptr("mouse", 650, 600, { buttons: 0 }));
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const [, sent, base] = save.mock.calls.at(-1) as [string, SketchContent, SketchContent];
+    const change = diffSketch(base, sent);
+    expect(change.remove_strokes).not.toContainEqual(theirs);
+    expect(sent.strokes).toContainEqual(theirs);
   });
 
   it("the pen's own eraser (buttons 32) erases without changing tool", () => {
@@ -515,6 +711,29 @@ describe("text", () => {
     expect((await savedOf(save)).texts[0]?.t).toBe("new");
   });
 
+  it("a save that reorders the texts while another box is open never edits the wrong text", async () => {
+    const save = serverSave();
+    const two = {
+      ...stored,
+      texts: [
+        { x: 300, y: 381, s: 16, c: "fg", t: "first" },
+        { x: 300, y: 581, s: 16, c: "fg", t: "second" },
+      ],
+    } as SketchContent;
+    render(<Harness node={sketchNode(two)} startEditing save={save} />);
+    pickText();
+    clickAt(310, 390);
+    fireEvent.change(field(), { target: { value: "first 2" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    clickAt(310, 590); // opens "second" before the save lands
+    expect(field()).toHaveValue("second");
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS)); // stored order: second, first 2
+    fireEvent.change(field(), { target: { value: "second 2" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    const out = await savedOf(save);
+    expect(out.texts.map((t) => t.t).sort()).toEqual(["first 2", "second 2"]);
+  });
+
   it("an empty box that is never typed in leaves nothing behind, and Esc ends the box only", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     const onEdit = vi.fn();
@@ -531,7 +750,7 @@ describe("text", () => {
 describe("paper and ink", () => {
   it("offers five inks (no amber) and a paper menu with four papers; the choice is stored as a token", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
-    render(<Harness startEditing save={save} />);
+    render(<Harness startEditing save={save} node={sketchNode({ ...stored, style: "classic" })} />);
     const inks = within(screen.getByRole("group", { name: "Ink colour" }));
     expect(inks.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
       "Black",
@@ -541,7 +760,7 @@ describe("paper and ink", () => {
       "Violet",
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Paper" }));
-    expect(screen.getByText(/does not change colour/)).toBeInTheDocument();
+    expect(screen.getByText(/the strokes stay as they are/)).toBeInTheDocument();
     for (const name of ["Paper", "Ivory", "Flat blue", "Light grey"]) {
       expect(within(screen.getByRole("dialog")).getByRole("button", { name })).toBeInTheDocument();
     }
@@ -549,6 +768,47 @@ describe("paper and ink", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
     expect((save.mock.calls.at(-1)?.[1] as SketchContent).paper).toBe("ivory");
+  });
+
+  it("with no style of its own a sketch follows the theme: slate in dark, notebook in light", () => {
+    const { unmount } = render(<Harness startEditing save={vi.fn()} />);
+    expect(surface().parentElement?.dataset.sketchStyle).toBe("slate");
+    const inks = within(screen.getByRole("group", { name: "Ink colour" }));
+    expect(inks.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Chalk",
+      "Red",
+      "Blue",
+      "Green",
+      "Violet",
+      "Amber",
+    ]);
+    unmount();
+    document.documentElement.dataset.theme = "light";
+    try {
+      render(<Harness startEditing save={vi.fn()} />);
+      expect(surface().parentElement?.dataset.sketchStyle).toBe("notebook");
+    } finally {
+      delete document.documentElement.dataset.theme;
+    }
+  });
+
+  it("the style picker stores the style and recolours without touching a stroke", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<Harness startEditing save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "Paper" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("button", { name: "Film slate" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(dialog.getByRole("button", { name: "Graphite" })).toBeInTheDocument(); // slate papers
+    fireEvent.click(dialog.getByRole("button", { name: "Notebook ink" }));
+    expect(surface().parentElement?.dataset.sketchStyle).toBe("notebook");
+    expect(dialog.getByRole("button", { name: "White" })).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS));
+    const out = save.mock.calls.at(-1)?.[1] as SketchContent;
+    expect(out.style).toBe("notebook");
+    expect(out.strokes).toEqual(stored.strokes);
   });
 
   it("changing the ink only colours the strokes drawn afterwards", async () => {

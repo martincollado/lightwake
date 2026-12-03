@@ -11,8 +11,10 @@ import { batchEs } from './batch.es.ts';
 import { briefEs } from './brief.es.ts';
 import { collabEs } from './collab.es.ts';
 import { deletesEs } from './deletes.es.ts';
+import { droneBriefingEs } from './droneBriefing.es.ts';
 import { gearEs } from './gear.es.ts';
 import { helpEs } from './help.es.ts';
+import { landingEs } from './landing.es.ts';
 import { legalEs } from './legal.es.ts';
 import { liveEs } from './live.es.ts';
 import { onboardingEs } from './onboarding.es.ts';
@@ -2020,6 +2022,7 @@ export const es = {
   },
   settings: settingsEs,
   account: accountEs,
+  landing: landingEs,
   legal: legalEs,
   help: helpEs,
   gear: gearEs,
@@ -2034,6 +2037,7 @@ export const es = {
   onboarding: onboardingEs,
   sitesEdit: sitesEditEs,
   siteTides: siteTidesEs,
+  droneBriefing: droneBriefingEs,
   shotSites: shotSitesEs,
   scouting: scoutingEs,
   studio: studioEs,

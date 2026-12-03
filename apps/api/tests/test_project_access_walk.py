@@ -47,6 +47,23 @@ ALLOWLIST: dict[str, str] = {
     "/healthz": "liveness probe, no data",
     "/v1/share/{token}": "public client link: its own token, unchanged semantics (ADR-038 §1)",
     "/v1/share/{token}/frames/{code}": "public client link: its own token",
+    # the native app's routes take only its own token (ADR-049); their per-project access is
+    # walked with that token in test_mobile.py
+    **{
+        path: "native app route: mobile token only (test_mobile.py)"
+        for path in (
+            "/v1/mobile/workspaces",
+            "/v1/mobile/projects",
+            "/v1/mobile/projects/{ref}/shots",
+            "/v1/mobile/projects/{ref}/sites",
+            "/v1/mobile/projects/{ref}/notes",
+            "/v1/mobile/projects/{ref}/notes/{node_id}",
+            "/v1/mobile/projects/{ref}/photos",
+            "/v1/mobile/projects/{ref}/images/{asset_id}",
+            "/v1/mobile/projects/{ref}/sketches",
+            "/v1/mobile/projects/{ref}/sketches/{node_id}",
+        )
+    },
 }
 
 # Path parameters that are not project data (workspace-level things), by name -> why.
@@ -531,7 +548,12 @@ async def test_a_project_viewer_who_is_a_workspace_editor_cannot_write_anywhere_
     spec = app.openapi()
     failures, checked = [], 0
     for path, method, op in _operations(spec):
-        if "{ref}" not in path or method == "GET" or path in READ_ONLY_POSTS:
+        if (
+            "{ref}" not in path
+            or method == "GET"
+            or path in READ_ONLY_POSTS
+            or path.startswith("/v1/mobile/")  # mobile token only: walked in test_mobile.py
+        ):
             continue
         kwargs = _build_request(spec, visible, path, method, op)
         if kwargs is None:
