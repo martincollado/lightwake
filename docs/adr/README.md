@@ -86,3 +86,4 @@ dependencias va por PR directo.
 | [048](ADR-048-cloud-multiempresa-facturacion-y-backoffice.md) | Lightwake Cloud: multiempresa, facturación con Stripe y backoffice, fuera de la base | aceptado |
 | [049](ADR-049-permiso-lightwake-mobile-para-la-app-nativa.md) | Permiso `lightwake:mobile` para la app nativa (amplía ADR-044) | propuesto |
 | [050](ADR-050-landing-publica-y-estudio-en-su-subdominio.md) | Landing pública en el ápex (activada por host) y estudio en su subdominio | propuesto |
+| [051](ADR-051-acceso-de-revision-para-las-tiendas.md) | Acceso de revisión para las tiendas (código de un solo uso para la cuenta de pruebas) | aceptado |
