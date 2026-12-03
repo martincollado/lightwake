@@ -141,6 +141,9 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       SMTP_URL: ${SMTP_URL:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      REVIEW_LOGIN_EMAIL: ${REVIEW_LOGIN_EMAIL:-}
+      REVIEW_LOGIN_CODE_SHA256: ${REVIEW_LOGIN_CODE_SHA256:-}
+      REVIEW_LOGIN_EXPIRES: ${REVIEW_LOGIN_EXPIRES:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
       api: { condition: service_started }

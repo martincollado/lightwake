@@ -176,3 +176,7 @@ spec:
             - { name: GOOGLE_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: GOOGLE_CLIENT_SECRET, optional: true } } }
             - { name: SMTP_URL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_URL, optional: true } } }
             - { name: SMTP_FROM, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_FROM, optional: true } } }
+            # Store-review sign-in (ADR-051): off unless all three are in the secret store.
+            - { name: REVIEW_LOGIN_EMAIL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: REVIEW_LOGIN_EMAIL, optional: true } } }
+            - { name: REVIEW_LOGIN_CODE_SHA256, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: REVIEW_LOGIN_CODE_SHA256, optional: true } } }
+            - { name: REVIEW_LOGIN_EXPIRES, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: REVIEW_LOGIN_EXPIRES, optional: true } } }
