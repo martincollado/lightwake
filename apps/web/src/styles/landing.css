@@ -1025,7 +1025,16 @@
 .lw-links a {
   white-space: nowrap;
 }
+/* Even without the waitlist (pro: one button, the blog link) the nav was ~40px short at 1024px: tighter
+   padding and gap and a smaller logo, as the waitlist nav below does over a wider range. */
 @media (min-width: 64rem) and (max-width: 79.9375rem) {
+  .lw-nav {
+    padding-inline: 1.5rem;
+    gap: 0.5rem;
+  }
+  .lw-logo svg {
+    height: 1.375rem;
+  }
   .lw-logo {
     margin-right: 0.75rem;
   }
