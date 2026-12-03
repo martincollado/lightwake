@@ -1,0 +1,61 @@
+---
+import { authBaseUrl } from '../../lib/config.ts';
+import { LOCALES } from '../../lib/i18n/index.ts';
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The frame every blog page shares (B1/B2/B5): the landing's menu with «Blog» as the current page,
+// the language switch (it changes the frame; the articles are published in Spanish) and the footer
+// with the legal links, help and the feed.
+import Logo from '../brand/Logo.astro';
+import LegalLinks from '../layout/LegalLinks.astro';
+
+interface Props {
+  /** Where the language switch lands; the blog's home unless a page needs otherwise. */
+  langPath?: string;
+}
+const { langPath = '/blog' } = Astro.props;
+const { t, locale } = Astro.locals;
+const l = t.landing;
+const b = t.blog;
+const signInUrl = `${authBaseUrl().replace(/\/+$/, '')}/entrar`;
+---
+
+<header class="lw-blog-top">
+  <nav class="lw-nav" aria-label={l.nav.label}>
+    <a class="lw-logo" href="/"><Logo class="h-7 w-auto" /></a>
+    <span class="lw-links">
+      <a href="/#guion">{l.nav.how}</a>
+      <a href="/#sitios">{l.nav.reality}</a>
+      <a href="/#claude">{l.nav.claude}</a>
+      <a href="/blog" aria-current="page">{b.nav}</a>
+    </span>
+    <span class="lw-lang label-mono" role="group" aria-label={l.nav.language}>
+      {
+        LOCALES.map((code) => (
+          <a
+            href={`${langPath}?lang=${code}`}
+            hreflang={code}
+            lang={code}
+            aria-label={l.nav.languages[code]}
+            aria-current={code === locale ? 'true' : undefined}
+          >
+            {code}
+          </a>
+        ))
+      }
+    </span>
+    <a class="lw-btn lw-btn-primary" href={signInUrl}>{l.nav.signIn}</a>
+  </nav>
+</header>
+
+<slot />
+
+<footer class="lw-after">
+  <Logo class="h-6 w-auto" />
+  <span class="lw-after-links">
+    <a href="/blog">{b.nav}</a>
+    <a href="/ayuda">{l.footer.help}</a>
+    <a href="/blog/rss.xml" type="application/rss+xml">{b.rss}</a>
+  </span>
+  <LegalLinks />
+  <span class="label-mono">lightwake · Santander</span>
+</footer>

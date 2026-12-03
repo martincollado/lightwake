@@ -32,6 +32,19 @@ export const landingHost = (): string | null => env('LANDING_HOST') ?? null;
 export const cloudUrl = (): string | null => env('CLOUD_URL')?.trim().replace(/\/+$/, '') || null;
 
 /**
+ * The blog of the landing host: a PUBLIC Sanity dataset read with no credential (the operator's
+ * console writes it; this web only reads). `BLOG_SANITY_PROJECT_ID` unset, or malformed: the
+ * instance has no blog and `/blog` is a 404. A self-hosted instance carries none by default.
+ */
+export const blogSanity = (): { projectId: string; dataset: string } | null => {
+  const projectId = env('BLOG_SANITY_PROJECT_ID')?.trim() ?? '';
+  const dataset = env('BLOG_SANITY_DATASET')?.trim() || 'production';
+  if (!/^[a-z0-9]{4,16}$/.test(projectId) || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(dataset))
+    return null;
+  return { projectId, dataset };
+};
+
+/**
  * Public origin of the landing, for its canonical address and share image. Behind a proxy the
  * request does not carry it, so it is the landing host with the scheme of the studio.
  */

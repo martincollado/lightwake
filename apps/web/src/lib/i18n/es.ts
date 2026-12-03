@@ -8,6 +8,7 @@ import { accountDeletionEs } from './accountDeletion.es.ts';
 import { audioGenEs } from './audioGen.es.ts';
 import { audioPlayEs } from './audioPlay.es.ts';
 import { batchEs } from './batch.es.ts';
+import { blogEs } from './blog.es.ts';
 import { briefEs } from './brief.es.ts';
 import { collabEs } from './collab.es.ts';
 import { deletesEs } from './deletes.es.ts';
@@ -2027,6 +2028,7 @@ export const es = {
   settings: settingsEs,
   account: accountEs,
   landing: landingEs,
+  blog: blogEs,
   legal: legalEs,
   help: helpEs,
   gear: gearEs,
