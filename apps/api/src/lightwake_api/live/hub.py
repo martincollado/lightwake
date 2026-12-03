@@ -30,7 +30,7 @@ import asyncpg
 import structlog
 
 from lightwake_domain import live
-from lightwake_domain.auth import clean_label
+from lightwake_domain.auth import MAX_AGENT_PEER_CHARS, clean_label
 
 log = structlog.get_logger()
 
@@ -59,6 +59,7 @@ MAX_ACTIVITY_LABEL_CHARS = 120
 MAX_ACTIVITY_TARGETS = 20
 AGENT_STATUSES = frozenset({"working", "idle"})
 AGENT_PEER_PREFIX = "agent:"
+MAX_AGENTS_PER_ROOM = 32
 
 Send = Callable[[str], Awaitable[None]]
 Close = Callable[[int], Awaitable[None]]
@@ -561,7 +562,7 @@ class Hub:
         agent = event.get("agent")
         if isinstance(agent, dict) and isinstance(agent.get("peer"), str):
             message["agent"] = {
-                "peer": agent["peer"][:MAX_ID_CHARS],
+                "peer": agent["peer"][:MAX_AGENT_PEER_CHARS],
                 "name": _clean_text(agent.get("name"), MAX_AGENT_NAME_CHARS) or "Agent",
             }
         for peer in list(self.rooms.get(room, {}).values()):
@@ -617,8 +618,11 @@ class Hub:
         if info.get("kind") == "agent":
             # ADR-052: the only door for `activity` and `kind=agent` is a beacon from a server
             # process (this channel). Rebuilt field by field; wears its person's current colour.
-            if not peer_id.startswith(AGENT_PEER_PREFIX):
+            if not peer_id.startswith(AGENT_PEER_PREFIX) or len(peer_id) > MAX_AGENT_PEER_CHARS:
                 return
+            agents_here = sum(1 for r in remotes.values() if r.info.get("kind") == "agent")
+            if peer_id not in remotes and agents_here >= MAX_AGENTS_PER_ROOM:
+                return  # one grant cannot fill a room with made-up sessions
             taken = self.colors_in(*room).get(str(info.get("user")))
             cleaned = clean_agent_info(info, peer_id, taken)
             if cleaned is None:

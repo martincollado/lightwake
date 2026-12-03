@@ -9,6 +9,7 @@ import uuid
 from lightwake_api.live.hub import (
     CLOSE_ACCESS_CHANGED,
     CLOSE_TRY_AGAIN,
+    MAX_AGENTS_PER_ROOM,
     MAX_SELECTION,
     Hub,
     HubConfig,
@@ -523,4 +524,18 @@ async def test_an_event_forwards_the_agent_that_made_it():
     first, second = wire.of("event")
     assert first["agent"] == {"peer": "agent:g1:s1", "name": "N" * 40}
     assert "agent" not in second
+    await hub.stop()
+
+
+async def test_agent_peer_ids_are_bounded_and_one_room_cannot_be_filled_with_agents():
+    hub = Hub()
+    _, wire = peer(hub, "here")
+    hub.on_presence(json.dumps(beacon("agent:g:" + "s" * 200)))  # longer than any real peer id
+    for n in range(MAX_AGENTS_PER_ROOM + 5):
+        hub.on_presence(json.dumps(beacon(f"agent:g:{n}")))
+    await settle()
+    assert len(wire.of("joined")) == MAX_AGENTS_PER_ROOM
+    hub.on_presence(json.dumps(beacon("agent:g:0", status="idle")))  # a known one still updates
+    await settle()
+    assert wire.of("presence")[-1]["state"]["activity"]["status"] == "idle"
     await hub.stop()

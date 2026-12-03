@@ -22,29 +22,58 @@ import structlog
 from lightwake_domain.agent_presence import MAX_TARGETS, BeaconPublisher, build_beacon
 from lightwake_domain.auth import Actor
 from lightwake_domain.db import workspace_scope
-from lightwake_domain.persistence.models import AuthUser, Member
-from lightwake_domain.services.common import get_project
+from lightwake_domain.errors import DomainError
+from lightwake_domain.persistence.models import AuthUser, Member, Project
+from lightwake_domain.services.common import get_project, get_shot_by_code
 
 log = structlog.get_logger(__name__)
 
-# What the people see (Spanish, the app's default; the key is the stable part). Counts and codes
-# are filled in by `describe`, nothing else goes in.
-LABELS: dict[str, str] = {
-    "read_project": "Leyendo el proyecto",
-    "read_shot": "Leyendo el plano {code}",
-    "read_script": "Leyendo el guion",
-    "work_project": "Trabajando en el proyecto",
-    "write_shot": "Escribiendo la ficha de {code}",
-    "write_shots": "Escribiendo {n} planos",
-    "move_shots": "Moviendo {n} planos",
-    "write_script": "Escribiendo el guion",
-    "reality": "Revisando la realidad de {code}",
-    "canvas_place": "Colocando {n} nodos en el lienzo",
-    "canvas_move": "Moviendo {n} nodos",
-    "canvas_remove": "Quitando {n} nodos del lienzo",
-    "canvas_layout": "Ordenando el lienzo",
+# What the people see: a catalogue by key, Spanish and English (ADR-021, like the consent pages).
+# The beacon carries the Spanish phrase (the app's default language). Counts and codes are filled
+# in by `describe`; nothing else ever goes in.
+DEFAULT_LOCALE = "es"
+LABELS: dict[str, dict[str, str]] = {
+    "es": {
+        "read_project": "Leyendo el proyecto",
+        "read_shot": "Leyendo el plano {code}",
+        "read_script": "Leyendo el guion",
+        "work_project": "Trabajando en el proyecto",
+        "write_shot": "Escribiendo la ficha de {code}",
+        "write_shots": "Escribiendo {n} planos",
+        "write_shots.one": "Escribiendo 1 plano",
+        "move_shots": "Moviendo {n} planos",
+        "move_shots.one": "Moviendo 1 plano",
+        "write_script": "Escribiendo el guion",
+        "reality": "Revisando la realidad de {code}",
+        "canvas_place": "Colocando {n} nodos en el lienzo",
+        "canvas_place.one": "Colocando 1 nodo en el lienzo",
+        "canvas_move": "Moviendo {n} nodos",
+        "canvas_move.one": "Moviendo 1 nodo",
+        "canvas_remove": "Quitando {n} nodos del lienzo",
+        "canvas_remove.one": "Quitando 1 nodo del lienzo",
+        "canvas_layout": "Ordenando el lienzo",
+    },
+    "en": {
+        "read_project": "Reading the project",
+        "read_shot": "Reading shot {code}",
+        "read_script": "Reading the script",
+        "work_project": "Working on the project",
+        "write_shot": "Writing the sheet of {code}",
+        "write_shots": "Writing {n} shots",
+        "write_shots.one": "Writing 1 shot",
+        "move_shots": "Moving {n} shots",
+        "move_shots.one": "Moving 1 shot",
+        "write_script": "Writing the script",
+        "reality": "Checking the reality of {code}",
+        "canvas_place": "Placing {n} nodes on the canvas",
+        "canvas_place.one": "Placing 1 node on the canvas",
+        "canvas_move": "Moving {n} nodes",
+        "canvas_move.one": "Moving 1 node",
+        "canvas_remove": "Removing {n} nodes from the canvas",
+        "canvas_remove.one": "Removing 1 node from the canvas",
+        "canvas_layout": "Laying out the canvas",
+    },
 }
-_ONE = {"{n} planos": "1 plano", "{n} nodos": "1 nodo"}
 
 # a shot code ("1.1"), a voice code ("V5"): short and plain, so model text never rides along
 _CODE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-_]{0,15}$")
@@ -54,12 +83,10 @@ _UUID = re.compile(r"^[0-9a-fA-F-]{36}$")
 Described = tuple[str, list[str]]
 
 
-def _text(key: str, **values: object) -> str:
-    template = LABELS[key]
-    if values.get("n") == 1:
-        for many, one in _ONE.items():
-            template = template.replace(many, one)
-    return template.format(**values)
+def _text(key: str, locale: str = DEFAULT_LOCALE, **values: object) -> str:
+    catalogue = LABELS[locale]
+    template = catalogue.get(f"{key}.one") if values.get("n") == 1 else None
+    return (template or catalogue[key]).format(**values)
 
 
 def _items(args: dict[str, Any], key: str) -> list[Any]:
@@ -197,12 +224,34 @@ class AgentPresence(Middleware):
         except Exception:
             log.warning("agent_presence.prepare_failed", tool=tool, exc_info=True)
         if scene is not None:
-            await self._beacon(scene, "working", tool, label, targets)
+            await self._beacon(scene, "working", tool, label, await self._rows(scene, targets))
         try:
             return await call_next(context)
         finally:
-            if scene is not None:
-                await self._beacon(scene, "idle", tool, label, targets)
+            if scene is not None:  # again: a shot the tool just created has a row id now
+                await self._beacon(scene, "idle", tool, label, await self._rows(scene, targets))
+
+    async def _rows(self, scene: Scene, targets: list[str]) -> list[str]:
+        """Targets as ROW ids (what the room's events and selections use): shot codes become the
+        shot's id; uuids pass; what cannot be found is dropped."""
+        try:
+            if all(_UUID.match(t) for t in targets):
+                return targets
+            out: list[str] = []
+            async with workspace_scope(self.app_factory, scene.actor.workspace_id) as session:
+                project = await session.get(Project, scene.project_id)
+                for target in targets:
+                    if _UUID.match(target):
+                        out.append(target)
+                    elif project is not None:
+                        try:
+                            out.append(str((await get_shot_by_code(session, project, target)).id))
+                        except DomainError:
+                            continue
+            return out
+        except Exception:
+            log.warning("agent_presence.targets_failed", exc_info=True)
+            return []
 
     async def _beacon(
         self, scene: Scene, status: str, tool: str, label: str, targets: list[str]

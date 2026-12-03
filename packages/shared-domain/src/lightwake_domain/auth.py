@@ -21,6 +21,8 @@ def rank(role: Role) -> int:
 
 
 MAX_AGENT_CLIENT_CHARS = 40
+MAX_AGENT_SESSION_CHARS = 24  # the MCP session id is a client header: kept short
+MAX_AGENT_PEER_CHARS = 80  # "agent:" + a uuid + ":" + a session, with room
 AgentKind = Literal["mcp", "assistant", "worker"]
 
 
@@ -52,7 +54,9 @@ class AgentRef:
         """The presence peer id: `agent:<grant or token>:<session or na>`. Two Claude of one person
         are two peers; one Claude does not duplicate between calls."""
         credential = self.grant_id or self.token_id or "api"
-        return f"agent:{credential}:{clean_label(self.session or '', 64) or 'na'}"
+        return (
+            f"agent:{credential}:{clean_label(self.session or '', MAX_AGENT_SESSION_CHARS) or 'na'}"
+        )
 
 
 @dataclass(frozen=True)

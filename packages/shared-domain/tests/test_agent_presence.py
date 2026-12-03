@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from lightwake_domain import live
 from lightwake_domain.agent_presence import BeaconPublisher, build_beacon
-from lightwake_domain.auth import Actor, AgentRef
+from lightwake_domain.auth import MAX_AGENT_PEER_CHARS, Actor, AgentRef
 from lightwake_domain.persistence.models import AuditEntry
 from lightwake_domain.services.common import audit
 from lightwake_domain.testing import database_urls
@@ -106,3 +106,9 @@ async def test_the_audit_keeps_its_actor_format_and_puts_the_agent_in_the_detail
     assert by_agent.detail["n"] == "3"
     assert by_agent.detail["agent"] == {"kind": "mcp", "client": "Claude", "peer": "agent:g1:s1"}
     assert by_person.actor == "web:u-owner" and "agent" not in by_person.detail
+
+
+def test_a_client_session_header_cannot_make_the_peer_id_long():
+    agent = AgentRef(kind="mcp", client="Claude", grant_id=str(uuid.uuid4()), session="s" * 500)
+    assert len(agent.peer_id) <= MAX_AGENT_PEER_CHARS
+    assert _beacon(agent=agent)["peer"] == agent.peer_id  # the event and the beacon say the same
