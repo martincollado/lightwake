@@ -136,6 +136,23 @@ async def session_user(
         return row.userId, token
 
 
+async def session_still_valid(
+    token: str, owner_factory: async_sessionmaker[AsyncSession], expected: Actor
+) -> bool:
+    """Is the session `token` still the same person in the same workspace? Always reads the
+    database (the 15 s actor cache is neither read nor written), for a long-lived socket that must
+    notice a sign-out, an expiry or a revocation from another device. A session that was moved to
+    another workspace no longer matches the socket's actor. An unpinned session (no choice yet)
+    still matches. Never raises for a wrong session: the answer is False."""
+    async with owner_scope(owner_factory) as session:
+        row = (
+            await session.execute(select(AuthSession).where(AuthSession.token == token))
+        ).scalar_one_or_none()
+    if row is None or row.expiresAt <= datetime.now(UTC) or row.userId != expected.user_id:
+        return False
+    return row.active_workspace_id in (None, expected.workspace_id)
+
+
 async def actor_for(
     request: HTTPConnection,
     owner_factory: async_sessionmaker[AsyncSession],

@@ -49,6 +49,14 @@ class Settings(BaseSettings):
     live_heartbeat_s: float = Field(default=25.0, gt=0)
     live_idle_timeout_s: float = Field(default=70.0, gt=0)
     live_max_message_bytes: int = Field(default=8192, ge=256)
+    # A socket re-checks its session this often (sign-out, expiry, revocation from another device).
+    live_session_recheck_s: float = Field(default=60.0, gt=0)
+    # At most this many sockets per person in one API process, across projects.
+    live_max_sockets_per_user: int = Field(default=16, ge=1)
+    # Inbound messages per second a peer may sustain (token bucket) and the burst it may spend at
+    # once; beyond that the socket is closed (1008).
+    live_max_messages_per_s: float = Field(default=50.0, gt=0)
+    live_message_burst: int = Field(default=100, ge=1)
     # Share presence (cursors) between API replicas through NOTIFY. Off: only people on the same
     # replica see each other's cursors (data events always reach every replica).
     live_presence_fanout: bool = True

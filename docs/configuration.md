@@ -193,6 +193,10 @@ others changed meanwhile, read from the audit trail: that is the Â«Reconnected Â
 | `LIVE_HEARTBEAT_S` | api | Default `25`. The server sends a JSON ping this often; a pong (or any message) keeps the socket alive. It is below the 30 s idle timeout common in load balancers and far below Envoy's default, so no proxy setting is needed. |
 | `LIVE_IDLE_TIMEOUT_S` | api | Default `70`. A socket that sent nothing for this long is closed as dead (the client reconnects and refetches). |
 | `LIVE_MAX_MESSAGE_BYTES` | api | Default `8192`. A bigger client message closes the socket (1009). |
+| `LIVE_SESSION_RECHECK_S` | api | Default `60`. An open socket re-reads its session from the database this often (the 15 s actor cache is bypassed); a sign-out, an expiry, a revocation from another device or a move to another workspace closes it with 4401. A database error is retried on the next tick, never taken as a verdict. |
+| `LIVE_MAX_SOCKETS_PER_USER` | api | Default `16`. Sockets one person may hold open in one API process across projects; the next one is closed with 4429 before it joins the room. |
+| `LIVE_MAX_MESSAGES_PER_S` | api | Default `50`. Inbound messages per second a peer may sustain (token bucket); beyond it the socket is closed with 1008. A normal client sends about 10 presence updates a second at most. |
+| `LIVE_MESSAGE_BURST` | api | Default `100`. How many messages a peer may send at once before the rate above applies. |
 | `LIVE_PRESENCE_FANOUT` | api | Default `true`. Share cursors between API replicas through `NOTIFY lightwake_presence`. With `false`, people on different replicas do not see each other's cursors (data events always reach every replica). |
 
 How it fits together:

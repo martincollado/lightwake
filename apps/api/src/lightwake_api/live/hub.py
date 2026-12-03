@@ -38,6 +38,9 @@ log = structlog.get_logger()
 CLOSE_GOING_AWAY = 1001
 CLOSE_TOO_BIG = 1009
 CLOSE_TRY_AGAIN = 1013
+CLOSE_POLICY = 1008
+# Too many sockets for one person in this process: final for the browser, like 4401.
+CLOSE_TOO_MANY = 4429
 CLOSE_UNAUTHENTICATED = 4401
 CLOSE_FORBIDDEN = 4403
 CLOSE_NOT_FOUND = 4404
@@ -292,6 +295,10 @@ class Hub:
                 out[user] = color
         out |= {p.info.user: p.info.color for p in self.rooms.get(room, {}).values()}
         return out
+
+    def sockets_of(self, user: str) -> int:
+        """Sockets of one person (auth user id) joined in this process, across every room."""
+        return sum(p.info.user == user for peers in self.rooms.values() for p in peers.values())
 
     def join(self, peer: Peer) -> None:
         room = (peer.workspace_id, peer.project_id)

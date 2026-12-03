@@ -9,7 +9,13 @@ row-level security, so the hub only forwards what names this workspace and this 
 Failure modes the browser can tell apart (it does not retry the 44xx ones):
 - a bad `Origin` is refused at the handshake (HTTP 403): a page of another site must not be able
   to open a socket with the visitor's cookie;
-- 4401 not signed in, 4403 may not see the project, 4404 no such project (or live turned off).
+- 4401 not signed in, 4403 may not see the project, 4404 no such project (or live turned off);
+- 4401 again, later: the session the socket was opened with was signed out, expired, revoked from
+  another device or moved to another workspace (re-checked every `LIVE_SESSION_RECHECK_S`);
+- 4429 too many sockets for this person in this process (`LIVE_MAX_SOCKETS_PER_USER`), refused
+  before joining the room;
+- 1008 the peer sent more than `LIVE_MAX_MESSAGES_PER_S` messages a second, sustained (token
+  bucket with a `LIVE_MESSAGE_BURST` allowance).
 
 Client to server (JSON text frames, at most `LIVE_MAX_MESSAGE_BYTES`):
   {"type":"presence","cursor":{"x","y"}|null,"selection":["<node id>"…],
@@ -19,18 +25,22 @@ Server to client: hello, joined, left, presence, event, resync, ping, pong (see 
 """
 
 import asyncio
+import contextlib
 import re
+import time
 import uuid
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 import structlog
 
-from lightwake_api.auth import actor_for
+from lightwake_api.auth import actor_for, drop_cached_token, session_still_valid, token_from
 from lightwake_api.live.hub import (
     CLOSE_FORBIDDEN,
     CLOSE_NOT_FOUND,
+    CLOSE_POLICY,
     CLOSE_TOO_BIG,
+    CLOSE_TOO_MANY,
     CLOSE_UNAUTHENTICATED,
     MAX_IMAGE_CHARS,
     MAX_NAME_CHARS,
@@ -64,6 +74,40 @@ def origin_allowed(ws: WebSocket, settings: Settings) -> bool:
     if origin in settings.allowed_live_origins:
         return True
     return settings.dev_auth_bypass and _LOCAL.match(origin) is not None
+
+
+class TokenBucket:
+    """`rate` messages a second sustained, `burst` at once."""
+
+    def __init__(self, rate: float, burst: int) -> None:
+        self.rate, self.burst = rate, float(burst)
+        self.tokens, self.at = float(burst), time.monotonic()
+
+    def take(self) -> bool:
+        now = time.monotonic()
+        self.tokens = min(self.burst, self.tokens + (now - self.at) * self.rate)
+        self.at = now
+        if self.tokens < 1.0:
+            return False
+        self.tokens -= 1.0
+        return True
+
+
+async def _watch_session(ws: WebSocket, state, token: str, actor, interval: float) -> None:
+    """Closes the socket (4401) once its session is no longer valid. A database hiccup is not a
+    verdict: the next tick asks again."""
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            valid = await session_still_valid(token, state.owner_factory, actor)
+        except Exception:  # infrastructure error: retry on the next tick
+            log.warning("live.session_recheck_failed", exc_info=True)
+            continue
+        if not valid:
+            drop_cached_token(token)  # a reconnect must not ride the 15 s actor cache
+            with contextlib.suppress(RuntimeError):
+                await ws.close(code=CLOSE_UNAUTHENTICATED)
+            return
 
 
 def _short(value: str | None, limit: int) -> str | None:
@@ -129,15 +173,30 @@ async def project_live(ws: WebSocket, ref: str) -> None:
         send=ws.send_text,
         close=lambda code: ws.close(code=code),
     )
-    hub.join(peer)
+    if hub.sockets_of(actor.user_id) >= settings.live_max_sockets_per_user:
+        await ws.close(code=CLOSE_TOO_MANY)
+        return
+    hub.join(peer)  # no await since the count above: the cap cannot be raced
+    bucket = TokenBucket(settings.live_max_messages_per_s, settings.live_message_burst)
+    token = token_from(ws)
+    watcher: asyncio.Task | None = None
+    if token and not (settings.dev_auth_bypass and token == "dev-bypass-token"):
+        watcher = asyncio.create_task(
+            _watch_session(ws, state, token, actor, settings.live_session_recheck_s)
+        )
     try:
         while True:
             async with asyncio.timeout(settings.live_idle_timeout_s + settings.live_heartbeat_s):
                 text = await ws.receive_text()
+            if not bucket.take():
+                await ws.close(code=CLOSE_POLICY)
+                return
             if hub.receive(peer, text) is not None:
                 await ws.close(code=CLOSE_TOO_BIG)
                 return
     except WebSocketDisconnect, TimeoutError, RuntimeError:
         pass  # gone, idle or already closed by the hub
     finally:
+        if watcher is not None:
+            watcher.cancel()
         hub.leave(peer)
