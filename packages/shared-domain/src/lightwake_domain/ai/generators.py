@@ -8,7 +8,7 @@ Nothing here is called by default, and tests never reach the network.
 """
 
 import base64
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 import io
 import json
@@ -19,7 +19,8 @@ import wave
 
 from lightwake_domain.ai import gemini_models, music_models
 from lightwake_domain.ai.endpoints import GeminiEndpoint
-from lightwake_domain.ai.transport import HttpRequest, ProviderError, Transport
+from lightwake_domain.ai.gateway_scope import gateway_call_id, gateway_cost
+from lightwake_domain.ai.transport import HttpRequest, HttpResponse, ProviderError, Transport
 from lightwake_domain.errors import ValidationError
 
 
@@ -128,7 +129,19 @@ class _HttpGenerator:
         response = await self._transport(self.build_request(params))
         if not response.ok:
             raise ProviderError("generation provider error", status=response.status)
-        return self.parse(response.body, response.status)
+        return with_gateway_cost(self.parse(response.body, response.status), response)
+
+
+def with_gateway_cost(result: GenerationResult, response: HttpResponse) -> GenerationResult:
+    """The result with the cost the LiteLLM gateway reported, when it reported one (its own price
+    list x what was generated), and its call id for reconciling. Other providers send neither."""
+    cost = gateway_cost(response.headers)
+    if cost is None:
+        return result
+    ids = dict(result.external_ids)
+    if (call_id := gateway_call_id(response.headers)) is not None:
+        ids["litellm_call_id"] = call_id
+    return replace(result, actual_cost=cost, external_ids=ids)
 
 
 class GeminiImage(_HttpGenerator):
@@ -324,7 +337,7 @@ class LyriaMusic(_HttpGenerator):
             )
         if not response.ok:
             raise ProviderError("generation provider error", status=response.status)
-        return self.parse(response.body, response.status)
+        return with_gateway_cost(self.parse(response.body, response.status), response)
 
     def parse(self, response_body: bytes, status: int) -> GenerationResult:
         try:
