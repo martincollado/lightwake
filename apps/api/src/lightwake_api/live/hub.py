@@ -30,6 +30,7 @@ import asyncpg
 import structlog
 
 from lightwake_domain import live
+from lightwake_domain.auth import clean_label
 
 log = structlog.get_logger()
 
@@ -46,12 +47,18 @@ CLOSE_ACCESS_CHANGED = 4000
 
 # How many colours the clients have for people (`--presence-1` … `--presence-8`, DESIGN.md §6f); the
 # server only picks the index (0..7), so no colour value lives here.
-PEER_COLORS = 8
+PEER_COLORS = live.PEER_COLORS
+color_of = live.color_of
 PRESENCE_MIN_INTERVAL_S = 0.1  # about 10 updates a second per person
 MAX_SELECTION = 50
 MAX_ID_CHARS = 64
 MAX_NAME_CHARS = 80
 MAX_IMAGE_CHARS = 512
+MAX_AGENT_NAME_CHARS = 40
+MAX_ACTIVITY_LABEL_CHARS = 120
+MAX_ACTIVITY_TARGETS = 20
+AGENT_STATUSES = frozenset({"working", "idle"})
+AGENT_PEER_PREFIX = "agent:"
 
 Send = Callable[[str], Awaitable[None]]
 Close = Callable[[int], Awaitable[None]]
@@ -66,6 +73,9 @@ class HubConfig:
     max_queue: int = 256
     send_timeout_s: float = 10.0
     presence_ttl_s: float = 70.0
+    # An agent (ADR-052) has no socket and no heartbeat: its beacons come with each tool call, so
+    # it leaves the room this long after the last one. The client shows «waiting» after ~30 s.
+    agent_ttl_s: float = 120.0
     presence_fanout: bool = True
 
 
@@ -89,19 +99,6 @@ class PeerInfo:
             "image": self.image,
             "color": self.color,
         }
-
-
-def color_of(identity: str) -> int:
-    """The colour a person STARTS from: a stable hash of their id (DESIGN.md §6f).
-
-    FNV-1a over the member id, exactly what the web's `colorSlot` (`lib/access.ts`) does for the
-    avatars of the sharing dialog and the teams screens (slot = index + 1), so a person has the same
-    colour there and here unless somebody else in the room already took it (next free, `pick_color`).
-    """
-    h = 0x811C9DC5
-    for ch in identity:
-        h = ((h ^ ord(ch)) * 0x01000193) & 0xFFFFFFFF
-    return h % PEER_COLORS
 
 
 def pick_color(identity: str, user: str, taken: dict[str, int]) -> int:
@@ -200,6 +197,61 @@ def clean_state(raw: object) -> dict[str, Any]:
     return out
 
 
+def _clean_text(value: object, limit: int) -> str:
+    """Text a remote process chose (a client name, a label): printable, no angle brackets, trimmed.
+    It is shown as text by the clients, never as HTML."""
+    return clean_label(value, limit) if isinstance(value, str) else ""
+
+
+def clean_activity(raw: object) -> dict[str, Any] | None:
+    """The shape of `state.activity` an agent's beacon may carry (ADR-052), else None."""
+    if not isinstance(raw, dict) or raw.get("status") not in AGENT_STATUSES:
+        return None
+    targets = raw.get("targets")
+    return {
+        "status": raw["status"],
+        "tool": _clean_text(raw.get("tool"), 64),
+        "label": _clean_text(raw.get("label"), MAX_ACTIVITY_LABEL_CHARS),
+        "targets": [
+            t[:MAX_ID_CHARS]
+            for t in (targets if isinstance(targets, list) else [])[:MAX_ACTIVITY_TARGETS]
+            if isinstance(t, str) and t
+        ],
+    }
+
+
+def clean_agent_info(raw: dict[str, Any], peer_id: str, color: int | None) -> dict[str, Any] | None:
+    """The `info` of an agent beacon, rebuilt field by field so nothing else gets through."""
+    user = raw.get("user")
+    behalf = raw.get("onBehalfOf")
+    agent = raw.get("agent")
+    if not isinstance(user, str) or not isinstance(behalf, dict) or not isinstance(agent, dict):
+        return None
+    member = behalf.get("member")
+    beacon_color = raw.get("color")
+    if color is None:
+        color = beacon_color if isinstance(beacon_color, int) else color_of(user)
+    return {
+        "peer": peer_id,
+        "kind": "agent",
+        "name": _clean_text(raw.get("name"), MAX_AGENT_NAME_CHARS) or "Agent",
+        "agent": {
+            "kind": agent.get("kind")
+            if agent.get("kind") in ("mcp", "assistant", "worker")
+            else "mcp",
+            "client": _clean_text(agent.get("client"), MAX_AGENT_NAME_CHARS) or "Agent",
+        },
+        "onBehalfOf": {
+            "user": user[:MAX_ID_CHARS],
+            "member": member[:MAX_ID_CHARS] if isinstance(member, str) else None,
+            "name": _clean_text(behalf.get("name"), MAX_NAME_CHARS) or "?",
+        },
+        "user": user[:MAX_ID_CHARS],
+        "color": int(color) % PEER_COLORS,
+        "image": None,
+    }
+
+
 @dataclass
 class Peer:
     """One joined socket. `send` and `close` are the socket's own coroutines."""
@@ -287,6 +339,10 @@ class Hub:
         room = (workspace_id, project_id)
         out: dict[str, int] = {}
         for r in self.remotes.get(room, {}).values():
+            if (
+                r.info.get("kind") == "agent"
+            ):  # an agent wears its person's colour, it never takes one
+                continue
             user, color = r.info.get("user"), r.info.get("color")
             if isinstance(user, str) and isinstance(color, int):
                 out[user] = color
@@ -502,6 +558,12 @@ class Hub:
             "by": event.get("by"),
             "via": event.get("via"),
         }
+        agent = event.get("agent")
+        if isinstance(agent, dict) and isinstance(agent.get("peer"), str):
+            message["agent"] = {
+                "peer": agent["peer"][:MAX_ID_CHARS],
+                "name": _clean_text(agent.get("name"), MAX_AGENT_NAME_CHARS) or "Agent",
+            }
         for peer in list(self.rooms.get(room, {}).values()):
             self._enqueue(peer, message)
 
@@ -547,13 +609,27 @@ class Hub:
             if not remotes:
                 self.remotes.pop(room, None)
             return
-        info, state = body.get("info"), clean_state(body.get("state"))
+        info, raw_state = body.get("info"), body.get("state")
         if not isinstance(info, dict):
             return
+        state = clean_state(raw_state)  # a person: never an `activity`
+        ttl = self.config.presence_ttl_s
+        if info.get("kind") == "agent":
+            # ADR-052: the only door for `activity` and `kind=agent` is a beacon from a server
+            # process (this channel). Rebuilt field by field; wears its person's current colour.
+            if not peer_id.startswith(AGENT_PEER_PREFIX):
+                return
+            taken = self.colors_in(*room).get(str(info.get("user")))
+            cleaned = clean_agent_info(info, peer_id, taken)
+            if cleaned is None:
+                return
+            info, ttl = cleaned, self.config.agent_ttl_s
+            activity = clean_activity(
+                raw_state.get("activity") if isinstance(raw_state, dict) else None
+            )
+            state = {"activity": activity} if activity else {}
         existing = remotes.get(peer_id)
-        remote = Remote(
-            info=info, state=state, expires=time.monotonic() + self.config.presence_ttl_s
-        )
+        remote = Remote(info=info, state=state, expires=time.monotonic() + ttl)
         remotes[peer_id] = remote
         if existing is None:
             for p in locals_:
@@ -572,18 +648,22 @@ class Hub:
             for peer in list(peers.values()):
                 self._enqueue(peer, {"type": "resync"})
 
+    def sweep(self, now: float | None = None) -> None:
+        """Drops the remote peers (people on other replicas, agents) whose beacons stopped."""
+        now = time.monotonic() if now is None else now
+        for room, remotes in list(self.remotes.items()):
+            for peer_id, remote in list(remotes.items()):
+                if remote.expires <= now:
+                    del remotes[peer_id]
+                    for p in self.rooms.get(room, {}).values():
+                        self._enqueue(p, {"type": "left", "peer": peer_id})
+            if not remotes:
+                self.remotes.pop(room, None)
+
     async def _sweep_loop(self) -> None:
         while not self._stopping.is_set():
             await asyncio.sleep(5)
-            now = time.monotonic()
-            for room, remotes in list(self.remotes.items()):
-                for peer_id, remote in list(remotes.items()):
-                    if remote.expires <= now:
-                        del remotes[peer_id]
-                        for p in self.rooms.get(room, {}).values():
-                            self._enqueue(p, {"type": "left", "peer": peer_id})
-                if not remotes:
-                    self.remotes.pop(room, None)
+            self.sweep()
 
     async def _listen_loop(self) -> None:
         """One LISTEN connection per process, reconnecting with backoff."""

@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     # Share presence (cursors) between API replicas through NOTIFY. Off: only people on the same
     # replica see each other's cursors (data events always reach every replica).
     live_presence_fanout: bool = True
+    #: seconds an agent (ADR-052) stays in the room after its last beacon
+    live_agent_ttl_s: float = Field(default=120.0, gt=0)
     mcp_api_key: str | None = None
     # The OAuth server's public origin and signing key, the SAME variables as the MCP's so one
     # Secret serves both. The API only verifies the capture tokens it issued (ADR-044); without

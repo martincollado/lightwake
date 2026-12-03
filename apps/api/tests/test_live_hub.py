@@ -3,6 +3,7 @@
 
 import asyncio
 import json
+import time
 import uuid
 
 from lightwake_api.live.hub import (
@@ -360,3 +361,166 @@ async def test_a_notification_reaches_only_that_members_sockets_in_any_room_of_t
         [got] = wire.of("event")
         assert got["kind"] == live.NOTIFICATION and got["ids"] == [str(note)]
     assert someone.of("event") == [] and elsewhere.of("event") == []
+
+
+# ── agents in the room (ADR-052) ────────────────────────────────────────────
+
+
+def beacon(peer_id="agent:g1:s1", *, status="working", ws=WS, project=P1, **info) -> dict:
+    return {
+        "inst": "mcp-1", "ws": str(ws), "project": str(project), "peer": peer_id, "op": "state",
+        "info": {
+            "peer": peer_id, "kind": "agent", "name": "Claude",
+            "agent": {"kind": "mcp", "client": "Claude"},
+            "onBehalfOf": {"user": "nora", "member": "m1", "name": "Nora"},
+            "user": "nora", "color": 5, "image": None,
+        } | info,
+        "state": {"activity": {"status": status, "tool": "move_shots", "label": "Moviendo 3 planos",
+                               "targets": ["1.1", "1.2"]}},
+    }  # fmt: skip
+
+
+async def test_an_agent_beacon_joins_updates_and_leaves_with_its_activity():
+    hub = Hub()
+    _, wire = peer(hub, "here")
+    hub.on_presence(json.dumps(beacon()))
+    await settle()
+    joined = wire.of("joined")[0]["peer"]
+    assert joined["kind"] == "agent" and joined["name"] == "Claude"
+    assert joined["onBehalfOf"] == {"user": "nora", "member": "m1", "name": "Nora"}
+    assert joined["state"]["activity"] == {
+        "status": "working", "tool": "move_shots", "label": "Moviendo 3 planos",
+        "targets": ["1.1", "1.2"],
+    }  # fmt: skip
+    hub.on_presence(json.dumps(beacon(status="idle")))
+    await settle()
+    assert wire.of("presence")[-1]["state"]["activity"]["status"] == "idle"
+    _, late = peer(hub, "late")
+    await settle()
+    assert [p["peer"] for p in late.of("hello")[0]["peers"]] == ["here", "agent:g1:s1"]
+    hub.on_presence(json.dumps(beacon() | {"op": "left"}))
+    await settle()
+    assert wire.of("left")[-1]["peer"] == "agent:g1:s1"
+    await hub.stop()
+
+
+async def test_an_agent_beacon_is_rebuilt_trimmed_and_cleaned():
+    hub = Hub()
+    _, wire = peer(hub, "here")
+    dirty = beacon(name="<script>" + "N" * 100, evil="x", image="http://x/y.png")
+    dirty["info"]["agent"]["client"] = "C" * 100
+    dirty["state"]["activity"] |= {
+        "label": "L" * 500,
+        "targets": [str(i) for i in range(40)],
+        "secret": 1,
+    }
+    dirty["state"]["cursor"] = {"x": 1, "y": 2}
+    hub.on_presence(json.dumps(dirty))
+    await settle()
+    got = wire.of("joined")[0]["peer"]
+    assert len(got["name"]) == 40 and "<" not in got["name"]
+    assert len(got["agent"]["client"]) == 40
+    assert got["image"] is None and "evil" not in got
+    assert len(got["state"]["activity"]["label"]) == 120
+    assert len(got["state"]["activity"]["targets"]) == 20
+    assert set(got["state"]["activity"]) == {"status", "tool", "label", "targets"}
+    assert "cursor" not in got["state"]  # an agent has no mouse
+    await hub.stop()
+
+
+async def test_a_bad_agent_beacon_is_ignored():
+    hub = Hub()
+    _, wire = peer(hub, "here")
+    hub.on_presence(json.dumps(beacon(peer_id="someone-else")))  # not an `agent:` peer id
+    hub.on_presence(
+        json.dumps(beacon("agent:x:na") | {"state": {"activity": {"status": "dancing"}}})
+    )
+    bad = beacon("agent:y:na")
+    del bad["info"]["onBehalfOf"]
+    hub.on_presence(json.dumps(bad))
+    await settle()
+    joined = wire.of("joined")
+    assert [j["peer"]["peer"] for j in joined] == ["agent:x:na"]
+    assert joined[0]["peer"]["state"] == {}  # no valid activity, none shown
+    await hub.stop()
+
+
+async def test_an_agent_wears_the_colour_its_person_has_in_the_room():
+    hub = Hub()
+    p, _ = peer(hub, "nora")  # a person: user "nora", colour 0
+    _, wire = peer(hub, "other")
+    hub.on_presence(json.dumps(beacon(color=5)))
+    await settle()
+    assert wire.of("joined")[0]["peer"]["color"] == p.info.color == 0
+    assert set(hub.colors_in(WS, P1)) == {"nora", "other"}  # an agent never takes a colour itself
+    await hub.stop()
+
+
+async def test_agents_leave_after_their_own_shorter_ttl():
+    hub = Hub(HubConfig(presence_ttl_s=1000, agent_ttl_s=0.01))
+    _, wire = peer(hub, "here")
+    person = {"inst": "x", "ws": str(WS), "project": str(P1), "peer": "far", "op": "state",
+              "info": {"peer": "far", "name": "Far", "user": "u", "color": 1}, "state": {}}  # fmt: skip
+    hub.on_presence(json.dumps(person))
+    hub.on_presence(json.dumps(beacon()))
+    await settle()
+    hub.sweep()
+    await settle()
+    assert [f["peer"] for f in wire.of("left")] == ["agent:g1:s1"]  # the person stays
+    assert set(hub.remotes[(WS, P1)]) == {"far"}
+    hub.sweep(time.monotonic() + 2000)
+    assert hub.remotes == {}
+    await hub.stop()
+
+
+async def test_the_default_agent_ttl_is_two_minutes_and_a_beacon_renews_it():
+    assert HubConfig().agent_ttl_s == 120.0
+    hub = Hub()
+    hub.on_presence(json.dumps(beacon()))
+    first = hub.remotes[(WS, P1)]["agent:g1:s1"].expires
+    await asyncio.sleep(0.02)
+    hub.on_presence(json.dumps(beacon(status="idle")))
+    assert hub.remotes[(WS, P1)]["agent:g1:s1"].expires > first
+    await hub.stop()
+
+
+async def test_a_browser_cannot_send_activity_nor_pass_as_an_agent():
+    hub = Hub()
+    liar, _ = peer(hub, "liar")
+    _, watcher = peer(hub, "watcher")
+    forged = {
+        "type": "presence", "kind": "agent", "name": "Claude", "info": {"kind": "agent"},
+        "activity": {"status": "working", "label": "Hecho por Claude", "targets": ["1.1"]},
+        "state": {"activity": {"status": "working"}, "kind": "agent"},
+        "cursor": {"x": 1, "y": 2},
+    }  # fmt: skip
+    assert hub.receive(liar, json.dumps(forged)) is None
+    await settle()
+    assert "activity" not in liar.state and "kind" not in liar.state
+    assert liar.state == {"cursor": {"x": 1.0, "y": 2.0}}
+    assert "activity" not in watcher.of("presence")[-1]["state"]
+    assert (
+        "kind" not in liar.info.public()
+    )  # who a socket is comes from the server, never the client
+    assert "activity" not in clean_state({"activity": {"status": "working"}, "cursor": None})
+    # and a person beacon from another replica cannot smuggle an activity either
+    person = {"inst": "x", "ws": str(WS), "project": str(P1), "peer": "far", "op": "state",
+              "info": {"peer": "far", "name": "Far", "user": "u", "color": 1},
+              "state": {"activity": {"status": "working"}, "cursor": {"x": 3, "y": 4}}}  # fmt: skip
+    hub.on_presence(json.dumps(person))
+    await settle()
+    assert hub.remotes[(WS, P1)]["far"].state == {"cursor": {"x": 3.0, "y": 4.0}}
+    await hub.stop()
+
+
+async def test_an_event_forwards_the_agent_that_made_it():
+    hub = Hub()
+    _, wire = peer(hub, "here")
+    raw = json.loads(event()) | {"agent": {"peer": "agent:g1:s1", "name": "N" * 100, "x": 1}}
+    hub.on_event(json.dumps(raw))
+    hub.on_event(event())
+    await settle()
+    first, second = wire.of("event")
+    assert first["agent"] == {"peer": "agent:g1:s1", "name": "N" * 40}
+    assert "agent" not in second
+    await hub.stop()
