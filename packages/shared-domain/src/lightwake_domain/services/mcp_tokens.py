@@ -19,7 +19,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lightwake_domain.auth import Actor
+from lightwake_domain.auth import Actor, AgentRef
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import NotFoundError, ValidationError
 from lightwake_domain.persistence.models import McpToken, Member
@@ -143,5 +143,9 @@ async def verify(session: AsyncSession, token: str) -> Actor | None:
     if row.last_used_at is None or now - row.last_used_at > _TOUCH_EVERY:
         row.last_used_at = now
     return Actor(
-        workspace_id=row.workspace_id, user_id=row.user_id, role=Role(member.role), via="mcp"
+        workspace_id=row.workspace_id,
+        user_id=row.user_id,
+        role=Role(member.role),
+        via="mcp",
+        agent=AgentRef(kind="mcp", client="API", token_id=str(row.id)),
     )

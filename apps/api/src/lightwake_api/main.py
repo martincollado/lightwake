@@ -117,6 +117,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                 idle_timeout_s=settings.live_idle_timeout_s,
                 max_message_bytes=settings.live_max_message_bytes,
                 presence_fanout=settings.live_presence_fanout,
+                agent_ttl_s=settings.live_agent_ttl_s,
             )
         )
         hub.on_access_event = _drop_cached_actors

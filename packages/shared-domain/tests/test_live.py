@@ -243,3 +243,25 @@ async def test_access_revoked_is_an_event_of_the_same_channel(scope, owner, hear
     assert event["kind"] == live.ACCESS_REVOKED
     assert event["ids"] == [str(member)]
     assert event["project"] is None
+
+
+async def test_an_agent_event_names_the_agent_and_a_person_event_does_not(scope, owner, heard):
+    from dataclasses import replace
+
+    from lightwake_domain.auth import AgentRef
+
+    slug = await _project(scope, owner)
+    await _settle()
+    heard.drain()
+    agent = AgentRef(kind="mcp", client="Claude", grant_id="g-1", session="s-9")
+    async with scope(replace(owner, via="mcp", agent=agent)) as s:
+        await svc.upsert_shots(s, owner, slug, [ShotIn(code="1.1", what="Uno")])
+        await live.emit(s, None, live.PROJECT, None, replace(owner, via="mcp", agent=agent))
+    by_agent = [await heard.next(), await heard.next()]
+    assert {e["agent"]["peer"] for e in by_agent if "agent" in e} == {"agent:g-1:s-9"}
+    explicit = next(e for e in by_agent if e["kind"] == live.PROJECT)
+    assert explicit["agent"] == {"peer": "agent:g-1:s-9", "name": "Claude"}
+    assert explicit["via"] == "mcp"
+    async with scope(owner) as s:
+        await svc.upsert_shots(s, owner, slug, [ShotIn(code="1.2", what="Dos")])
+    assert "agent" not in await heard.next()

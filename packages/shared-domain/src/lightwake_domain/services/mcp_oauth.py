@@ -16,7 +16,7 @@ Security choices, in short:
 import base64
 from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 import hashlib
 import hmac
@@ -29,7 +29,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from lightwake_domain import oauth_tokens
-from lightwake_domain.auth import Actor
+from lightwake_domain.auth import Actor, AgentRef
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import DomainError, ForbiddenError
 from lightwake_domain.persistence.models import AuthUser, Workspace
@@ -542,4 +542,10 @@ async def actor_for_grant(
     if actor.workspace_id != grant.workspace_id:
         return None
     scopes = cap_scopes(token_scopes, actor.role)
-    return (actor, scopes) if scopes else None
+    if not scopes:
+        return None
+    client = await session.get(McpOAuthClient, grant.client_id)  # who the person consented to
+    agent = AgentRef(
+        kind="mcp", client=client.client_name if client else "", grant_id=str(grant.id)
+    )
+    return replace(actor, agent=agent), scopes

@@ -15,11 +15,13 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 import hashlib
 import html
+import json
 import re
 import secrets
 from urllib.parse import parse_qs, urlsplit
 import uuid
 
+import asyncpg
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.exceptions import ToolError
@@ -28,6 +30,7 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lightwake_domain import live
 from lightwake_domain.persistence.models import AuthSession, AuthUser, Member
 from lightwake_domain.persistence.oauth_models import McpOAuthClient, McpOAuthGrant
 from lightwake_domain.services import mcp_oauth
@@ -952,3 +955,26 @@ async def test_consent_is_bound_to_the_workspace_it_showed(http, engines):
     async with AsyncSession(engines) as s:
         code = (await s.execute(select(McpOAuthCode))).scalar_one()
         assert code.workspace_id == second_id
+
+
+async def test_an_oauth_grant_acts_as_the_client_that_was_registered(http, mcp_client, make_user):
+    """ADR-052: the grant's `client_name` is the agent's name, and its id is in the peer id."""
+    _uid, session = await make_user("owner", name="Nora")
+    heard: list[dict] = []
+    conn = await asyncpg.connect(OWNER_URL.replace("+asyncpg", ""))
+    await conn.add_listener(
+        live.PRESENCE_CHANNEL, lambda _c, _p, _ch, payload: heard.append(json.loads(payload))
+    )
+    try:
+        tokens = await connect_user(http, session, name="Cursor <b>Agent</b>")
+        async with mcp_client(tokens["access_token"]) as c:
+            slug = (await c.call_tool("create_project", {"data": {"title": "Grant"}})).data["slug"]
+            await c.call_tool("view_project", {"project": slug})
+        await asyncio.sleep(0.2)
+    finally:
+        await conn.close()
+    working = next(b for b in heard if b["state"]["activity"]["status"] == "working")
+    assert working["info"]["name"] == "Cursor bAgent/b"  # cleaned, never HTML
+    assert working["info"]["onBehalfOf"]["name"] == "Nora"
+    prefix, grant, session_id = working["peer"].split(":")
+    assert prefix == "agent" and uuid.UUID(grant) and session_id == "na"
