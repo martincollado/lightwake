@@ -1,0 +1,107 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Landing · blog archive (B1). Articles come from Sanity (BLOG_SANITY_PROJECT_ID), written from the
+// operator console. Off the landing host, or with no blog configured, it is not a page.
+//   ?categoria=<slug>  only that category (the chips show only categories that have articles)
+//   ?page=<n>          older articles
+// «Nothing published» is a 200 with its own state; «Sanity could not be read» is a 503.
+import '../../styles/landing.css';
+import '../../styles/blog.css';
+import BlogChrome from '../../components/blog/BlogChrome.astro';
+import BlogState from '../../components/blog/BlogState.astro';
+import PostCard from '../../components/blog/PostCard.astro';
+import Base from '../../layouts/Base.astro';
+import { isSlug, listPosts, PAGE_SIZE, usedCategories } from '../../lib/blog/sanity.ts';
+import { archiveHref, pageParam } from '../../lib/blog/view.ts';
+import { blogSanity, landingOrigin } from '../../lib/config.ts';
+import { fmt } from '../../lib/i18n/index.ts';
+
+const sanity = blogSanity();
+if (!Astro.locals.landing || !sanity) return new Response(null, { status: 404 });
+
+const { t } = Astro.locals;
+const b = t.blog;
+const { url } = Astro;
+const rawCategory = url.searchParams.get('categoria') ?? '';
+const category = isSlug(rawCategory) ? rawCategory : '';
+const page = pageParam(url.searchParams.get('page'));
+
+const [posts, categories] = await Promise.all([
+  listPosts(sanity, { page, category }),
+  usedCategories(sanity),
+]);
+const origin = landingOrigin() ?? url.origin;
+const canonical = `${origin}${archiveHref({ category, page })}`;
+
+const down = !posts.ok || !categories.ok;
+const items = posts.ok ? posts.data.items : [];
+const total = posts.ok ? posts.data.total : 0;
+const chips = categories.ok ? categories.data : [];
+const empty = !down && total === 0 && !category && page === 1;
+// A category with no articles, or a page past the end, is not the blog: back to its first page.
+if (!down && items.length === 0 && !empty) return Astro.redirect('/blog');
+
+if (down) {
+  Astro.response.status = 503;
+  Astro.response.headers.set('retry-after', '120');
+  Astro.response.headers.set('cache-control', 'no-store');
+}
+const [featured, ...rest] = page === 1 ? items : [undefined, ...items];
+const hasOlder = page * PAGE_SIZE < total;
+const title = page > 1 ? `${b.metaTitle} · ${fmt(b.page, { n: page })}` : b.metaTitle;
+---
+
+<Base title={title} description={b.metaDescription} theme="dark">
+  <Fragment slot="head">
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" type="application/rss+xml" title={b.feedTitle} href="/blog/rss.xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={b.metaTitle} />
+    <meta property="og:description" content={b.metaDescription} />
+    <meta property="og:url" content={canonical} />
+    {down && <meta name="robots" content="noindex" />}
+  </Fragment>
+  <div class="landing lw-blog">
+    <BlogChrome>
+      <main class="lw-blog-main">
+        {
+          down ? (
+            <BlogState kicker={b.kicker} title={b.downTitle} body={b.downBody} cta={b.downCta} href={archiveHref({ category, page })} />
+          ) : empty ? (
+            <BlogState kicker={b.kicker} title={b.emptyTitle} body={b.emptyBody} cta={b.emptyCta} href="/#guion" />
+          ) : (
+            <>
+              <header class="lw-blog-head">
+                <p class="label-mono">{b.kicker}</p>
+                <h1>{b.title}</h1>
+                <p>{b.lead}</p>
+              </header>
+              {featured && <PostCard post={featured} featured level={2} />}
+              {chips.length > 0 && (
+                <nav class="lw-chips" aria-label={b.filters}>
+                  <a href="/blog" aria-current={category ? undefined : 'page'}>{b.all}</a>
+                  {chips.map((chip) => (
+                    <a href={archiveHref({ category: chip.slug })} aria-current={chip.slug === category ? 'page' : undefined} lang="es">
+                      {chip.title}
+                    </a>
+                  ))}
+                </nav>
+              )}
+              {rest.length > 0 && (
+                <div class="lw-post-grid">
+                  {rest.map((post) => post && <PostCard post={post} />)}
+                </div>
+              )}
+              {(hasOlder || page > 1) && (
+                <nav class="lw-blog-pages" aria-label={fmt(b.page, { n: page })}>
+                  {page > 1 && <a class="lw-btn lw-btn-ghost" href={archiveHref({ category, page: page - 1 })}>← {b.newer}</a>}
+                  {hasOlder && <a class="lw-btn lw-btn-ghost" href={archiveHref({ category, page: page + 1 })}>{b.older} →</a>}
+                </nav>
+              )}
+            </>
+          )
+        }
+      </main>
+    </BlogChrome>
+  </div>
+</Base>

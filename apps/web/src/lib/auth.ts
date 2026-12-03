@@ -19,6 +19,7 @@ import { Pool } from 'pg';
 import { AUTH_RATE_LIMIT, admissionHooks, mayCreateUser, trustedProxies } from './admission.ts';
 import { authBaseUrl, env } from './config.ts';
 import { githubCredentials, googleCredentials, oidcCredentials, smtpConfig } from './providers.ts';
+import { isReservedTestEmail, reviewLogin, reviewLoginConfig } from './reviewLogin.ts';
 
 function createAuth() {
   const connectionString = env('WEB_DATABASE_URL');
@@ -31,6 +32,7 @@ function createAuth() {
   const oidc = oidcCredentials();
   const smtp = smtpConfig();
   const transport = smtp ? nodemailer.createTransport(smtp.url) : null;
+  const review = reviewLoginConfig();
   const pool = new Pool({ connectionString, connectionTimeoutMillis: 5000 });
   // PostgreSQL may close idle connections (a CNPG switchover sends 57P01 to every client). Without a
   // listener `pg` re-emits that as an unhandled 'error' event and Node kills the web process (seen in
@@ -60,6 +62,8 @@ function createAuth() {
       ...(github ? { github } : {}),
     },
     plugins: [
+      // Store-review sign-in for one reserved-domain account (ADR-051); absent unless configured.
+      ...(review ? [reviewLogin(review)] : []),
       // Google One Tap and the official Google button (same client ID). The session is created by
       // the same path as the redirect flow, so the membership check of the middleware applies equally.
       ...(google ? [oneTap({ clientId: google.clientId })] : []),
@@ -85,6 +89,8 @@ function createAuth() {
                 // Mail only addresses that could get a login (or already have one): the form must
                 // not become a way to send mail from this instance to anyone. Same answer either
                 // way, so it tells nobody which addresses are known.
+                // Reserved test domains (the store-review account, ADR-051, signs in with its code) get no mail.
+                if (isReservedTestEmail(email)) return;
                 if (!(await knownOrAdmissible(pool, email))) return;
                 await transport.sendMail({
                   from: smtp.from,

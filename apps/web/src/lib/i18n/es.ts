@@ -8,6 +8,7 @@ import { accountDeletionEs } from './accountDeletion.es.ts';
 import { audioGenEs } from './audioGen.es.ts';
 import { audioPlayEs } from './audioPlay.es.ts';
 import { batchEs } from './batch.es.ts';
+import { blogEs } from './blog.es.ts';
 import { briefEs } from './brief.es.ts';
 import { collabEs } from './collab.es.ts';
 import { deletesEs } from './deletes.es.ts';
@@ -154,6 +155,10 @@ export const es = {
     emailPlaceholder: 'tu@example.com',
     sendLink: 'Enviar el enlace',
     linkSent: 'Revisa tu correo: te hemos enviado el enlace para entrar.',
+    reviewCodeLabel: 'Código de revisión',
+    reviewCodeHint: 'El código que viene en las instrucciones de revisión de la tienda.',
+    reviewSignIn: 'Entrar',
+    reviewCodeWrong: 'El código no es válido o ha caducado.',
     inviteOnly: 'Solo por invitación',
     instanceLine: 'Instancia de {name} · solo por invitación',
     noProviders: 'Esta instancia no tiene ningún método de acceso configurado.',
@@ -2023,6 +2028,7 @@ export const es = {
   settings: settingsEs,
   account: accountEs,
   landing: landingEs,
+  blog: blogEs,
   legal: legalEs,
   help: helpEs,
   gear: gearEs,

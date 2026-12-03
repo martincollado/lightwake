@@ -21,6 +21,27 @@ export interface LoginLabels {
   /** Error box labels, already formatted ("Status · Email not allowed"). */
   failedLabel: string;
   notAllowedLabel: string;
+  /** Store-review sign-in (ADR-051): the code step shown only to the configured review account. */
+  reviewCodeLabel: string;
+  reviewCodeHint: string;
+  reviewSignIn: string;
+  reviewCodeWrong: string;
+}
+
+/** POST to a Better Auth endpoint of this origin; null when it does not exist or fails. */
+async function postAuth(path: string, body: unknown): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await fetch(`/api/auth${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
 }
 
 // lucide v1 ships no brand icons: the GitHub mark (Octicons "mark-github", MIT) inline, sized like them.
@@ -68,6 +89,8 @@ export default function LoginPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [showEmail, setShowEmail] = useState(false);
   const [email, setEmail] = useState('');
+  const [reviewStep, setReviewStep] = useState(false);
+  const [code, setCode] = useState('');
   const [message, setMessage] = useState<{
     tone: 'ok' | 'error';
     text: string;
@@ -165,6 +188,31 @@ export default function LoginPanel({
               onSubmit={(event) => {
                 event.preventDefault();
                 run('magic_link', async () => {
+                  if (reviewStep) {
+                    const signed = await postAuth('/review-login/sign-in', {
+                      email,
+                      code,
+                      callbackURL,
+                    });
+                    if (signed?.ok === true && typeof signed.redirect === 'string') {
+                      window.location.assign(signed.redirect);
+                      return undefined;
+                    }
+                    setMessage({
+                      tone: 'error',
+                      text: labels.reviewCodeWrong,
+                      label: labels.failedLabel,
+                    });
+                    setBusy(null);
+                    return undefined;
+                  }
+                  // The store-review account (ADR-051) types a code instead of getting a link.
+                  const check = await postAuth('/review-login/check', { email });
+                  if (check?.code === true) {
+                    setReviewStep(true);
+                    setBusy(null);
+                    return undefined;
+                  }
                   const result = await authClient.signIn.magicLink({ email, callbackURL });
                   if (!result.error) {
                     setMessage({ tone: 'ok', text: labels.linkSent });
@@ -184,11 +232,36 @@ export default function LoginPanel({
                   className={fieldClass}
                   placeholder={labels.emailPlaceholder}
                   value={email}
+                  readOnly={reviewStep}
                   onChange={(event) => setEmail(event.target.value)}
                 />
               </div>
+              {reviewStep && (
+                <div>
+                  <Label htmlFor="login-review-code">{labels.reviewCodeLabel}</Label>
+                  <Input
+                    id="login-review-code"
+                    type="text"
+                    required
+                    autoFocus
+                    autoComplete="one-time-code"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    className={fieldClass}
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                    aria-describedby="login-review-hint"
+                  />
+                  <p
+                    id="login-review-hint"
+                    className="text-fg-muted mt-[calc(6*var(--k,1px))] text-[length:calc(12*var(--k,1px))]"
+                  >
+                    {labels.reviewCodeHint}
+                  </p>
+                </div>
+              )}
               <Button type="submit" className={fieldClass} disabled={busy === 'magic_link'}>
-                {labels.sendLink}
+                {reviewStep ? labels.reviewSignIn : labels.sendLink}
               </Button>
             </form>
           )}

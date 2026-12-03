@@ -1020,14 +1020,46 @@
   padding-bottom: 4rem;
 }
 
-/* With both buttons the menu is tight on a small laptop: it closes up before anything is dropped. */
-@media (min-width: 64rem) and (max-width: 74.9375rem) {
-  .lw-nav-full .lw-logo {
+/* A link never breaks onto two lines: on a small laptop the menu closes up first, and with both
+   buttons (or the blog link) it closes up further, before anything is dropped. */
+.lw-links a {
+  white-space: nowrap;
+}
+@media (min-width: 64rem) and (max-width: 79.9375rem) {
+  .lw-logo {
     margin-right: 0.75rem;
   }
-  .lw-nav-full .lw-links {
+  .lw-links {
     gap: 1rem;
     font-size: 0.875rem;
+  }
+}
+/* With the waitlist (sign-in AND waitlist buttons, the sound switch, the blog link) a laptop
+   has up to ~200px too few: the nav closes up its padding and gaps, the logo shrinks and the sound switch
+   keeps only its bars (its aria-label still names it), so no button is pushed off the screen.
+   Measured: up to 90rem the full Spanish nav does not fit at the default spacing. */
+@media (min-width: 64rem) and (max-width: 89.9375rem) {
+  .lw-nav-full {
+    padding-inline: 1.5rem;
+    gap: 0.5rem;
+  }
+  .lw-nav-full .lw-logo {
+    margin-right: 0.5rem;
+  }
+  .lw-nav-full .lw-logo svg {
+    height: 1.375rem;
+  }
+  .lw-nav-full .lw-sound {
+    margin-right: 0;
+  }
+  .lw-nav-full .lw-sound-label {
+    display: none;
+  }
+}
+@media (min-width: 64rem) and (max-width: 74.9375rem) {
+  .lw-nav-full .lw-links {
+    gap: 0.625rem;
+    font-size: 0.8125rem;
   }
   .lw-nav-full .lw-btn {
     padding-inline: 0.75rem;

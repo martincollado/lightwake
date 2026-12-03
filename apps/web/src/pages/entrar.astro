@@ -112,6 +112,10 @@ const deleted = Astro.url.searchParams.get('deleted') === '1';
                 notAllowedLabel: fmt(t.login.errorLabel, {
                   reason: t.login.errors.not_allowed.title,
                 }),
+                reviewCodeLabel: t.login.reviewCodeLabel,
+                reviewCodeHint: t.login.reviewCodeHint,
+                reviewSignIn: t.login.reviewSignIn,
+                reviewCodeWrong: t.login.reviewCodeWrong,
               }}
             />
           ) : (

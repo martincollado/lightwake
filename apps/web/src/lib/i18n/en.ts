@@ -6,6 +6,7 @@ import { accountDeletionEn } from './accountDeletion.en.ts';
 import { audioGenEn } from './audioGen.en.ts';
 import { audioPlayEn } from './audioPlay.en.ts';
 import { batchEn } from './batch.en.ts';
+import { blogEn } from './blog.en.ts';
 import { briefEn } from './brief.en.ts';
 import { collabEn } from './collab.en.ts';
 import { deletesEn } from './deletes.en.ts';
@@ -153,6 +154,10 @@ export const en: Messages = {
     emailPlaceholder: 'you@example.com',
     sendLink: 'Send the link',
     linkSent: 'Check your email: we sent you the sign-in link.',
+    reviewCodeLabel: 'Review code',
+    reviewCodeHint: 'The code in the store review instructions.',
+    reviewSignIn: 'Sign in',
+    reviewCodeWrong: 'The code is not valid or has expired.',
     inviteOnly: 'Invitation only',
     instanceLine: '{name} instance · invitation only',
     noProviders: 'This instance has no sign-in method configured.',
@@ -2009,6 +2014,7 @@ export const en: Messages = {
   settings: settingsEn,
   account: accountEn,
   landing: landingEn,
+  blog: blogEn,
   legal: legalEn,
   help: helpEn,
   gear: gearEn,

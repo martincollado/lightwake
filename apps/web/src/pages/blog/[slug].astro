@@ -1,0 +1,168 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Landing · one article (B2). Published in Spanish only: the article carries `lang="es"` whatever
+// the frame's language, and there is no English route, alternate or hreflang to promise one.
+// A slug that is not published is a real 404; Sanity unreadable is a 503.
+import '../../styles/landing.css';
+import '../../styles/blog.css';
+import BlogChrome from '../../components/blog/BlogChrome.astro';
+import BlogState from '../../components/blog/BlogState.astro';
+import PostCard from '../../components/blog/PostCard.astro';
+import Base from '../../layouts/Base.astro';
+import { avatarSrc, coverSet, coverSrc } from '../../lib/blog/image.ts';
+import { toHtml, toText } from '../../lib/blog/portableText.ts';
+import { getPost, isSlug } from '../../lib/blog/sanity.ts';
+import { postDate, readingMinutes } from '../../lib/blog/view.ts';
+import { blogSanity, landingOrigin } from '../../lib/config.ts';
+import { fmt } from '../../lib/i18n/index.ts';
+
+const sanity = blogSanity();
+if (!Astro.locals.landing || !sanity) return new Response(null, { status: 404 });
+
+const { t, locale } = Astro.locals;
+const b = t.blog;
+const slug = Astro.params.slug;
+const read = isSlug(slug) ? await getPost(sanity, slug) : ({ ok: true, data: { post: null, more: [] } } as const);
+const post = read.ok ? read.data.post : null;
+const more = read.ok ? read.data.more : [];
+
+if (!read.ok) {
+  Astro.response.status = 503;
+  Astro.response.headers.set('retry-after', '120');
+  Astro.response.headers.set('cache-control', 'no-store');
+} else if (!post) {
+  Astro.response.status = 404;
+}
+// No shared cache header on purpose: the frame follows the reader's language cookie, so a public
+// cache would hand one reader's language to the next.
+
+const origin = landingOrigin() ?? Astro.url.origin;
+const canonical = post ? `${origin}/blog/${post.slug}` : '';
+const description = post ? (post.excerpt?.trim() || toText(post.body).slice(0, 160)) : '';
+const cover = post?.cover?.alt.trim() ? coverSet(post.cover.url, 2400) : null;
+const ogImage = post?.cover ? coverSrc(post.cover.url, 1200, 80) : null;
+const minutes = post ? readingMinutes(post) : null;
+const avatar = post?.author ? avatarSrc(post.author.image, 72) : null;
+const body = post ? toHtml(post.body) : '';
+const category = post?.categories[0];
+const title = post ? `${post.title} · ${t.common.appName}` : !read.ok ? b.downTitle : b.missingTitle;
+---
+
+<Base title={title} description={description || undefined} theme="dark">
+  <Fragment slot="head">
+    {
+      post ? (
+        <>
+          <link rel="canonical" href={canonical} />
+          <meta property="og:type" content="article" />
+          <meta property="og:title" content={post.title} />
+          {description && <meta property="og:description" content={description} />}
+          <meta property="og:url" content={canonical} />
+          <meta property="og:locale" content="es_ES" />
+          {ogImage && <meta property="og:image" content={ogImage} />}
+          {ogImage && post.cover && <meta property="og:image:alt" content={post.cover.alt} />}
+          <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+          <meta property="article:published_time" content={post.publishedAt} />
+        </>
+      ) : (
+        <meta name="robots" content="noindex" />
+      )
+    }
+    <link rel="alternate" type="application/rss+xml" title={b.feedTitle} href="/blog/rss.xml" />
+  </Fragment>
+  <div class="landing lw-blog">
+    <BlogChrome>
+      <main class="lw-blog-main">
+        {
+          !read.ok ? (
+            <BlogState kicker={b.kicker} title={b.downTitle} body={b.downBody} cta={b.downCta} href={`/blog/${slug ?? ''}`} />
+          ) : !post ? (
+            <BlogState kicker={b.kicker} title={b.missingTitle} body={b.missingBody} cta={b.missingCta} href="/blog" />
+          ) : (
+            <>
+              <article class="lw-article" lang="es">
+                <header class="lw-article-head">
+                  <nav class="label-mono lw-crumbs" aria-label={b.breadcrumb} lang={locale}>
+                    <a href="/blog">{b.nav}</a>
+                    {category && (
+                      <>
+                        <span aria-hidden="true"> / </span>
+                        <a href={`/blog?categoria=${category.slug}`} lang="es">{category.title}</a>
+                      </>
+                    )}
+                  </nav>
+                  <h1>{post.title}</h1>
+                  {post.excerpt && <p class="lw-article-lead">{post.excerpt}</p>}
+                  <p class="label-mono lw-article-meta">
+                    {avatar && post.author && <img class="lw-avatar" src={avatar} alt="" width="36" height="36" />}
+                    {[
+                      post.author?.name,
+                      postDate(post.publishedAt, 'es'),
+                      minutes && fmt(t.blog.minutesLong, { n: minutes }),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                  {locale !== 'es' && <p class="lw-article-note" lang={locale}>{b.onlySpanish}</p>}
+                </header>
+                {cover && post.cover && (
+                  <figure class="lw-article-cover">
+                    <img
+                      src={cover.src}
+                      srcset={cover.srcset}
+                      sizes="100vw"
+                      width={cover.width}
+                      height={cover.height}
+                      alt={post.cover.alt}
+                      fetchpriority="high"
+                      decoding="async"
+                    />
+                  </figure>
+                )}
+                <div class="lw-prose" set:html={body} />
+                <footer class="lw-article-foot" lang={locale}>
+                  {post.categories.length > 0 && (
+                    <ul class="lw-tags">
+                      {post.categories.map((c) => (
+                        <li><a href={`/blog?categoria=${c.slug}`} lang="es">{c.title}</a></li>
+                      ))}
+                    </ul>
+                  )}
+                  <button class="lw-btn lw-btn-ghost" type="button" data-copy-link={canonical} data-copied={b.copied} hidden>
+                    {b.copyLink}
+                  </button>
+                </footer>
+              </article>
+              {more.length > 0 && (
+                <section class="lw-more" aria-labelledby="lw-more-title">
+                  <h2 id="lw-more-title">{b.keepReading}</h2>
+                  <div class="lw-post-grid">
+                    {more.map((p) => <PostCard post={p} level={3} />)}
+                  </div>
+                  <p><a class="lw-post-more" href="/blog">{b.allBlog}</a></p>
+                </section>
+              )}
+            </>
+          )
+        }
+      </main>
+    </BlogChrome>
+  </div>
+  <script>
+    // «Copiar enlace»: shown only where the clipboard API exists, so it never sits there dead.
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-link]')) {
+      if (!navigator.clipboard) continue;
+      button.hidden = false;
+      const label = button.textContent ?? '';
+      button.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(button.dataset.copyLink ?? location.href);
+          button.textContent = button.dataset.copied ?? label;
+          setTimeout(() => (button.textContent = label), 2000);
+        } catch {
+          // A refused clipboard leaves the label as it was; the address bar still has the link.
+        }
+      });
+    }
+  </script>
+</Base>
