@@ -81,6 +81,10 @@ async def instance_workspace(session: AsyncSession, name: str = "Workspace") -> 
 
 #: Roles that take an editor seat (ADR-046); viewers and clients are free in every edition.
 SEAT_ROLES = (Role.OWNER, Role.EDITOR)
+#: Reserved test domains (RFC 2606/6761). An account under one of them (the store-review account,
+#: ADR-051) is invented: it may not bring anybody in, so it stays alone with invented data and the
+#: instance never mails a real address on its behalf.
+RESERVED_SUFFIXES = (".test", ".invalid", ".example")
 
 
 async def _is_member_email(session: AsyncSession, workspace_id: uuid.UUID, email: str) -> bool:
@@ -384,6 +388,9 @@ async def invite(
     workspace with `role`, accepting can put the person in a team and/or on a project with
     `project_role` (default: editor, capped by `role` when they act). Owner only."""
     actor.admin()
+    me = await access.member_of(session, actor)
+    if me is not None and me.email.strip().lower().endswith(RESERVED_SUFFIXES):
+        raise ForbiddenError("this account cannot invite anyone (ADR-051)")
     if actor.via == "scim" and role == Role.OWNER:
         raise ForbiddenError("an identity provider cannot make an owner")
     if role in SEAT_ROLES and not await _is_member_email(session, actor.workspace_id, email):

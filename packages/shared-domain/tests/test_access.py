@@ -407,3 +407,27 @@ async def test_the_system_actor_the_worker_runs_as_sees_and_writes_every_project
         assert {p.slug for p in await svc.list_projects(s, system)} >= {alpha, theirs}
         for slug in (alpha, theirs):
             assert (await get_project(s, system, slug, Role.EDITOR)).slug == slug
+
+
+async def test_a_store_review_account_cannot_invite_anybody(scope, owner, engines, member_of):
+    """ADR-051: the store-review account (reserved test domain) is an owner on Free, so the seat
+    limit does not stop a viewer invitation; the account itself is refused, by any role."""
+    from sqlalchemy import update
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from lightwake_domain.persistence.models import Member
+
+    reviewer = await member_of(owner, Role.OWNER, "reviewer")
+    async with AsyncSession(engines[0]) as s, s.begin():
+        await s.execute(
+            update(Member)
+            .where(Member.user_id == "reviewer")
+            .values(email="revision@demo.lightwake.test")
+        )
+    async with scope(reviewer) as s:
+        for role in (Role.VIEWER, Role.EDITOR):
+            with pytest.raises(ForbiddenError, match="cannot invite"):
+                await workspaces.invite(s, reviewer, "someone@example.org", role)
+    async with scope(owner) as s:  # anybody else still invites
+        inv, _ = await workspaces.invite(s, owner, "someone@example.org", Role.VIEWER)
+        assert inv.email == "someone@example.org"

@@ -8,6 +8,10 @@ with no copy of this file in it):
                    demostración"), owner of it. Idempotent.
     check EMAIL    exits 0 only if the login exists and is alone in every workspace it belongs to;
                    `review_login.sh mint` runs it before writing a code.
+    revoke EMAIL   signs the account out everywhere: its sessions, its OAuth grants (the extension,
+                   the app, MCP clients: their tokens die with the grant) and its MCP tokens.
+                   `review_login.sh mint` runs it too, so a new code leaves no old way in; run it on
+                   its own when a review is over.
     delete EMAIL   the account and its workspace, through the same path as a person deleting theirs.
 
 Unlike `test_login_pod.py` (staging only) this one may run on production: it is how the instance
@@ -23,18 +27,21 @@ from datetime import UTC, datetime
 import secrets
 import sys
 
-from sqlalchemy import select
+from sqlalchemy import delete as sql_delete
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_api.settings import get_settings
 from lightwake_domain.db import make_engine, make_sessionmaker, owner_scope
 from lightwake_domain.enums import Role
-from lightwake_domain.persistence.models import AuthUser, Member, Workspace
+from lightwake_domain.persistence.models import AuthSession, AuthUser, McpToken, Member, Workspace
+from lightwake_domain.persistence.oauth_models import McpOAuthGrant
 from lightwake_domain.services.accounts import delete_account
 
 TEST_SUFFIXES = (".test", ".invalid", ".example")
 ACCOUNT_NAME = "Revisión de tiendas"
 WORKSPACE_NAME = "Estudio de demostración"
+ACTIONS = {"create", "check", "revoke", "delete"}
 
 
 def _check_email(email: str) -> str:
@@ -97,6 +104,28 @@ async def check(session: AsyncSession, email: str) -> str:
     return f"ok {email} is alone in its workspace"
 
 
+async def revoke(session: AsyncSession, email: str) -> str:
+    user = await _user(session, email)
+    if user is None:
+        return f"no login {email}: nothing to revoke"
+    now = datetime.now(UTC)
+    sessions = await session.execute(sql_delete(AuthSession).where(AuthSession.userId == user.id))
+    grants = await session.execute(
+        update(McpOAuthGrant)
+        .where(McpOAuthGrant.user_id == user.id, McpOAuthGrant.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    tokens = await session.execute(
+        update(McpToken)
+        .where(McpToken.user_id == user.id, McpToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    return (
+        f"revoked {email}: {sessions.rowcount} sessions, {grants.rowcount} OAuth grants,"
+        f" {tokens.rowcount} MCP tokens"
+    )
+
+
 async def delete(session: AsyncSession, email: str) -> str:
     user = await _user(session, email)
     if user is None:
@@ -110,13 +139,15 @@ async def main(action: str, email: str) -> None:
     engine = make_engine(get_settings().owner_database_url, pool_size=1)
     try:
         async with owner_scope(make_sessionmaker(engine)) as session:
-            out = await {"create": create, "check": check, "delete": delete}[action](session, email)
+            out = await {"create": create, "check": check, "revoke": revoke, "delete": delete}[
+                action
+            ](session, email)
     finally:
         await engine.dispose()
     print(out)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in {"create", "check", "delete"}:
-        sys.exit("usage: python - create|check|delete EMAIL < scripts/review_login_pod.py")
+    if len(sys.argv) != 3 or sys.argv[1] not in ACTIONS:
+        sys.exit("usage: python - create|check|revoke|delete EMAIL < scripts/review_login_pod.py")
     asyncio.run(main(sys.argv[1], sys.argv[2]))

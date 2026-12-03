@@ -6,6 +6,8 @@
 #   scripts/review_login.sh mint      a new code: checks the account is alone, then writes
 #                                     $REVIEW_CODE_FILE (the code, for the store's review notes) and
 #                                     $REVIEW_ENV_FILE (REVIEW_LOGIN_* for the web app's secret store)
+#   scripts/review_login.sh revoke    sign the account out everywhere (sessions, OAuth grants, MCP
+#                                     tokens); mint does it too, delete removes them with the account
 #   scripts/review_login.sh delete    the account and its workspace
 #
 # Environment (or a release.env, see scripts/release.env.example): KUBE_CONTEXT, REVIEW_NAMESPACE
@@ -22,16 +24,17 @@ EMAIL="${REVIEW_EMAIL:?set REVIEW_EMAIL (an address under .test, .invalid or .ex
 DAYS="${REVIEW_DAYS:-90}"
 CODE_FILE="${REVIEW_CODE_FILE:-${TMPDIR:-/tmp}/lightwake-review.code}"
 ENV_FILE="${REVIEW_ENV_FILE:-${TMPDIR:-/tmp}/lightwake-review.env}"
-action="${1:?usage: $0 create|mint|delete}"
+action="${1:?usage: $0 create|mint|revoke|delete}"
 
 pod="$(kubectl --context "$KUBE_CONTEXT" -n "$NS" get pods -l app.kubernetes.io/name=api \
   --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')"
 run() { kubectl --context "$KUBE_CONTEXT" -n "$NS" exec -i "$pod" -- python - "$@" < "$here/review_login_pod.py"; }
 
 case "$action" in
-  create|delete) run "$action" "$EMAIL" ;;
+  create|revoke|delete) run "$action" "$EMAIL" ;;
   mint)
     run check "$EMAIL"
+    run revoke "$EMAIL"  # a new code leaves no old session or token behind
     set +x  # the code must not reach a trace
     umask 077
     rm -f -- "$CODE_FILE" "$ENV_FILE"
@@ -54,5 +57,5 @@ for path, text in (
 print(f"code written to {code_file}; REVIEW_LOGIN_* (until {expires}) to {env_file}")
 PY
     ;;
-  *) echo "usage: $0 create|mint|delete" >&2; exit 2 ;;
+  *) echo "usage: $0 create|mint|revoke|delete" >&2; exit 2 ;;
 esac
