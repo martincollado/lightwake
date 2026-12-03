@@ -646,3 +646,71 @@ async def test_a_refusal_under_the_lock_undoes_the_redaction(client, db):
     assert (await db.get(Comment, note_id)).body == f"@[Ana]({mine})"
     assert await _count(db, AuthVerification) == 1
     assert await _count(db, Job, Job.kind == "send_email") == 2
+
+
+class _RevokingMetering:
+    """A metering with the optional `revoke_gateway_key` companion. Remembers whether each
+    workspace was already gone from the database when it was asked (the deletion had committed)."""
+
+    def __init__(self, answers: dict[uuid.UUID, bool | Exception] | None = None) -> None:
+        self.answers = answers or {}
+        self.asked: list[uuid.UUID] = []
+        self.gone_when_asked: list[bool] = []
+
+    async def revoke_gateway_key(self, workspace_id: uuid.UUID) -> bool:
+        self.asked.append(workspace_id)
+        engine = create_async_engine(OWNER)
+        async with AsyncSession(engine) as s:
+            left = await _count(s, Workspace, Workspace.id == workspace_id)
+        await engine.dispose()
+        self.gone_when_asked.append(left == 0)
+        answer = self.answers.get(workspace_id, True)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+async def test_the_gateway_key_of_each_deleted_workspace_is_revoked_after_the_commit(client, db):
+    shared = await _instance(db)
+    one = await _workspace(db, "Ana one")
+    two = await _workspace(db, "Ana two")
+    ana = await _person(db, "ana", {one: Role.OWNER, two: Role.OWNER, shared: Role.EDITOR})
+    await _person(db, "ben", {shared: Role.EDITOR})
+    meter = get_extensions().metering = _RevokingMetering()
+    assert (await _delete(client, ana, "ana@example.org")).status_code == 204
+    assert set(meter.asked) == {one, two} and len(meter.asked) == 2
+    assert meter.gone_when_asked == [True, True]  # asked after the commit, never inside it
+
+
+async def test_a_failing_or_refused_revoke_never_fails_the_deletion(client, db):
+    shared = await _instance(db)
+    one = await _workspace(db, "Ana one")
+    two = await _workspace(db, "Ana two")
+    three = await _workspace(db, "Ana three")
+    ana = await _person(
+        db, "ana", {one: Role.OWNER, two: Role.OWNER, three: Role.OWNER, shared: Role.EDITOR}
+    )
+    await _person(db, "ben", {shared: Role.EDITOR})
+    meter = get_extensions().metering = _RevokingMetering(
+        {one: RuntimeError("gateway down"), two: False}
+    )
+    assert (await _delete(client, ana, "ana@example.org")).status_code == 204
+    assert set(meter.asked) == {one, two, three}  # one failure does not stop the others
+    db.expire_all()
+    assert await _count(db, AuthUser, AuthUser.id == "u-ana") == 0
+
+
+async def test_a_refused_deletion_revokes_nothing(client, db):
+    await _workspace(db, "Another company")
+    meter = get_extensions().metering = _RevokingMetering()
+    assert (await _delete(client, {}, "dev@localhost")).status_code == 409
+    assert meter.asked == []
+
+
+async def test_community_without_the_companion_deletes_as_before(client, db):
+    ws = await _instance(db)
+    await db.commit()
+    assert not hasattr(get_extensions().metering, "revoke_gateway_key")
+    assert (await _delete(client, {}, "dev@localhost")).status_code == 204
+    db.expire_all()
+    assert await _count(db, Workspace, Workspace.id == ws) == 0

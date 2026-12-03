@@ -22,6 +22,7 @@ import structlog
 from lightwake_domain import gear as rules
 from lightwake_domain import gear_catalog, gear_enrich
 from lightwake_domain.ai import tracing
+from lightwake_domain.ai.gateway_scope import GatewayCall, use_gateway
 from lightwake_domain.ai.generators import GenerationResult
 from lightwake_domain.auth import Actor
 from lightwake_domain.db import workspace_scope
@@ -34,7 +35,7 @@ from lightwake_domain.schemas import (
     GearModelProposalIn,
     GearModelReviewIn,
 )
-from lightwake_domain.services import generations, jobs, provider_keys
+from lightwake_domain.services import entitlements, generations, jobs, provider_keys
 from lightwake_domain.services.common import audit
 
 if TYPE_CHECKING:  # a runtime import would be circular (specs_researchers -> assistant -> exchange)
@@ -443,9 +444,17 @@ async def enrichment_status(
 # ── The worker's side ───────────────────────────────────────────────────────
 
 
-def _result_of(r: Any) -> GenerationResult:
+def _result_of(r: Any, call: GatewayCall | None = None) -> GenerationResult:
+    """The generation's result. When the gateway priced every response of the call, its total is
+    the actual cost (so `finish_run` settles it) and its call id the external id; otherwise the
+    researcher's own estimate stays."""
+    cost, ids = r.actual_cost, {}
+    if call is not None and (total := call.total()) is not None:
+        cost = total
+        if call.call_ids:
+            ids["litellm_call_id"] = call.call_ids[0]
     return GenerationResult(
-        content=b"", mime="application/json", actual_cost=r.actual_cost, model=r.model
+        content=b"", mime="application/json", actual_cost=cost, model=r.model, external_ids=ids
     )
 
 
@@ -512,12 +521,15 @@ async def run_enrichment(
         estimated_cost=gen.estimated_cost,
         cost_unit=gen.cost_unit,
     ) as span:
+        # the workspace's own gateway key, if the edition gives one; the instance key otherwise
+        call = await entitlements.gateway_call(actor.workspace_id, str(actor.user_id))
         try:
-            result = await researcher.research(
-                str(params.get("query", "")),
-                params.get("category"),
-                str(params.get("mode", "specs")),
-            )
+            with use_gateway(call):
+                result = await researcher.research(
+                    str(params.get("query", "")),
+                    params.get("category"),
+                    str(params.get("mode", "specs")),
+                )
         except Exception as exc:  # recorded, not raised: the failure must survive the transaction
             error = f"{type(exc).__name__}: {exc}"
             span.set(**{"error.type": type(exc).__name__})
@@ -526,7 +538,7 @@ async def run_enrichment(
             s,
             actor,
             generation_id,
-            _result_of(result) if result else None,
+            _result_of(result, call) if result else None,
             error,
             span.trace_id,
         )
