@@ -75,7 +75,10 @@ class GatewayCall:
         self.responses += 1
         if (call_id := gateway_call_id(headers)) is not None:
             self.call_ids.append(call_id)
-        cost = gateway_cost(headers)
+        # a streamed body is still being written when the headers go out: whatever cost header it
+        # carries is not the cost of what follows, so it never counts as priced
+        streamed = (_header(headers, "content-type") or "").startswith("text/event-stream")
+        cost = None if streamed else gateway_cost(headers)
         if cost is not None:
             self.priced += 1
             self.cost += cost

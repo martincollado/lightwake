@@ -170,6 +170,12 @@ async def settle(self, workspace_id: uuid.UUID, reference: str, actual_cost: Dec
   `request_id` its `x-litellm-call-id`; otherwise the provider's own figure. Best effort: an
   exception is logged (`ai_settle_failed`) and the estimate stays charged. Must be idempotent and a
   no-op for a reference never charged or refunded. A failed run is refunded, never settled.
+- **On any instance with `AI_BACKEND=litellm`, with or without the companions**, the gateway's
+  cost is the actual cost: of image and Lyria generations (what the spend panel shows), and of an
+  assistant turn or brief whose responses were all priced, which then no longer uses
+  `assistant_price_per_mtok` (the workspace's price per million tokens stays the estimate and the
+  fallback). The native calls also carry the tag `lightwake`, so a gateway policy attached by that
+  tag now applies to them too.
 - Assistant turns and briefs need no `settle`: they are reported once as settled usage, and with a
   gateway that priced every response of the turn, the cost reported is the gateway's total
   instead of the price table's. A streamed response carries no cost header, so a turn with one

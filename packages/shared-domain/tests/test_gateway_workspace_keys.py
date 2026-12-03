@@ -106,6 +106,39 @@ def test_a_call_is_priced_only_when_every_response_carried_a_cost():
     assert call.total() is None
 
 
+def test_a_streamed_response_is_never_priced_even_with_a_header():
+    call = GatewayCall(WS)
+    call.record(
+        {"content-type": "text/event-stream; charset=utf-8", "x-litellm-response-cost": "0.0"}
+    )
+    assert call.total() is None and call.responses == 1 and call.priced == 0
+
+
+def test_an_assistant_turn_is_charged_the_gateway_total_when_complete():
+    from lightwake_domain.assistant.model import ModelReply
+    from lightwake_domain.assistant.service import _cost
+
+    price = (Decimal(100), Decimal(400))  # USD per million tokens: the table would say 0.0005
+    reply = ModelReply(text="ok", input_tokens=1, output_tokens=1)
+    assert _cost(price, reply) == Decimal("0.0005")
+    call = GatewayCall(WS)
+    call.record({"x-litellm-response-cost": "0.00012"})
+    call.record({"x-litellm-response-cost": "0.00003"})
+    assert _cost(price, reply, call) == Decimal("0.0002")  # the gateway's 0.00015, 4 decimals
+    call.record({})  # one unpriced round: back to the table
+    assert _cost(price, reply, call) == Decimal("0.0005")
+
+
+def test_a_brief_is_charged_the_gateway_total_when_complete():
+    from lightwake_domain.assistant.brief import Tally, _cost
+
+    price = (Decimal(100), Decimal(400))
+    call = GatewayCall(WS)
+    call.record({"x-litellm-response-cost": "0.0031"})
+    assert _cost(price, Tally(input_tokens=1, output_tokens=1, gateway=call)) == Decimal("0.0031")
+    assert _cost(price, Tally(input_tokens=1, output_tokens=1)) == Decimal("0.0005")
+
+
 def test_the_metadata_never_names_workspace_id():
     """LiteLLM refuses a body field called `workspace_id` (a client-side credential to it)."""
     assert GatewayCall(WS).metadata() == {"lw_workspace": str(WS)}
