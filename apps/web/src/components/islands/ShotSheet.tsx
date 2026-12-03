@@ -323,7 +323,7 @@ function ShotSheetInner({
   }
 
   const changedBy = client?.lastChangedBy(['shots', 'project', 'snapshots', 'proposals']) ?? null;
-  const staleWho = live.peers.find((p) => p.user === changedBy) ?? null;
+  const staleWho = live.peers.find((p) => p.kind === 'person' && p.user === changedBy) ?? null;
   const staleLabels: Record<string, string> = {
     what: t.what,
     text: t.text,

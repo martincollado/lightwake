@@ -17,6 +17,10 @@ const person = (user: string): LivePeer => ({
   image: null,
   color: 0,
   state: {},
+  kind: 'person',
+  agent: null,
+  onBehalfOf: null,
+  activityAt: null,
 });
 const snap = (over: Partial<ReturnType<typeof initialSnapshot>>) => ({
   ...initialSnapshot(),

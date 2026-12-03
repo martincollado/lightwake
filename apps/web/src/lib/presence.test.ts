@@ -3,15 +3,25 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { LivePeer } from './live.ts';
 import {
+  AGENT_IDLE_MS,
   activityOf,
+  agentIdle,
+  agentLine,
+  agentsOf,
+  behalfFirstName,
   describeActivity,
   editorsByField,
   firstName,
+  followKey,
   initials,
+  isAgent,
+  lowerFirst,
   onSheet,
   people,
   presenceVar,
+  roster,
   stackOf,
+  stackRoster,
   summarizeChanges,
 } from './presence.ts';
 
@@ -23,6 +33,10 @@ const peer = (user: string, state: LivePeer['state'] = {}, color = 0): LivePeer 
   image: null,
   color,
   state,
+  kind: 'person',
+  agent: null,
+  onBehalfOf: null,
+  activityAt: null,
 });
 
 const copy = {
@@ -115,4 +129,116 @@ test('the stack shows you first, four at most, and counts the rest for «+n»', 
   assert.deepEqual(stackOf(p('me'), [p('me'), p('a')]), { shown: [p('me'), p('a')], rest: 0 });
   assert.deepEqual(stackOf(null, [p('a')]), { shown: [p('a')], rest: 0 });
   assert.equal(stackOf(p('me'), ['a', 'b', 'c'].map(p)).rest, 0);
+});
+
+const agent = (
+  id: string,
+  over: Partial<LivePeer> = {},
+  activity: LivePeer['state']['activity'] = {
+    status: 'working',
+    tool: 'move',
+    label: 'Moviendo 3 planos',
+    targets: ['a', 'b', 'c'],
+  },
+): LivePeer => ({
+  peer: `agent:${id}:s`,
+  user: 'u-lucia',
+  member: null,
+  name: 'Claude',
+  image: null,
+  color: 4,
+  state: { activity },
+  kind: 'agent',
+  agent: { kind: 'mcp', client: 'Claude' },
+  onBehalfOf: { user: 'u-lucia', member: null, name: 'Lucía Ferrer' },
+  activityAt: 1000,
+  ...over,
+});
+
+test('an agent is not a person: it neither hides nor is hidden by the person it acts for', () => {
+  const lucia = peer('u-lucia');
+  assert.deepEqual(
+    people([agent('1'), lucia]).map((p) => p.peer),
+    [lucia.peer],
+  );
+  assert.deepEqual(
+    agentsOf([lucia, agent('1'), agent('1'), agent('2')]).map((p) => p.peer),
+    ['agent:1:s', 'agent:2:s'],
+  );
+  assert.equal(isAgent(agent('1')), true);
+  assert.equal(isAgent(lucia), false);
+});
+
+test('the list is you, then the agents, then the other people; your own agent stays', () => {
+  const me = peer('u-me');
+  const ana = peer('u-ana');
+  const bo = peer('u-bo');
+  const mine = agent('mine', { user: 'u-me' });
+  const hers = agent('hers');
+  const order = roster(me, [ana, mine, bo, hers]).map((p) => p.peer);
+  assert.deepEqual(order, [me.peer, mine.peer, hers.peer, ana.peer, bo.peer]);
+  // another tab of you is still not listed twice
+  assert.equal(roster(me, [peer('u-me'), ana]).length, 2);
+  // without «you» yet
+  assert.deepEqual(
+    roster(null, [ana, hers]).map((p) => p.peer),
+    [hers.peer, ana.peer],
+  );
+});
+
+test('the stack takes the first four of the roster and counts the rest', () => {
+  const all = ['a', 'b', 'c', 'd', 'e', 'f'];
+  assert.deepEqual(stackRoster(all, 4), { shown: ['a', 'b', 'c', 'd'], rest: 2 });
+  assert.deepEqual(stackRoster(['a'], 4), { shown: ['a'], rest: 0 });
+});
+
+test('following an agent uses its peer id, a person their user', () => {
+  assert.equal(followKey(agent('1')), 'agent:1:s');
+  assert.equal(followKey(peer('u-ana')), 'u-ana');
+});
+
+test('an agent is waiting when it says so, never spoke, or is quiet for 30 s', () => {
+  const a = agent('1');
+  assert.equal(agentIdle(a, 1000 + AGENT_IDLE_MS - 1), false);
+  assert.equal(agentIdle(a, 1000 + AGENT_IDLE_MS), true);
+  assert.equal(
+    agentIdle(agent('1', {}, { status: 'idle', tool: '', label: '', targets: [] }), 1001),
+    true,
+  );
+  assert.equal(agentIdle(agent('1', { activityAt: null }), 1001), true);
+});
+
+const agentCopy = {
+  working: 'Trabajando',
+  workingOn: 'Trabajando · {n} elementos',
+  workingOnOne: 'Trabajando · 1 elemento',
+  idle: 'En espera',
+};
+
+test('the line under an agent: working with how many, or waiting', () => {
+  assert.equal(agentLine(agent('1'), 2000, agentCopy), 'Trabajando · 3 elementos');
+  assert.equal(
+    agentLine(
+      agent('1', {}, { status: 'working', tool: 't', label: 'x', targets: ['a', 'a'] }),
+      2000,
+      agentCopy,
+    ),
+    'Trabajando · 1 elemento',
+  );
+  assert.equal(
+    agentLine(
+      agent('1', {}, { status: 'working', tool: 't', label: 'x', targets: [] }),
+      2000,
+      agentCopy,
+    ),
+    'Trabajando',
+  );
+  assert.equal(agentLine(agent('1'), 99_000, agentCopy), 'En espera');
+});
+
+test('whom it acts for is a first name, and the notice line starts in lower case', () => {
+  assert.equal(behalfFirstName(agent('1')), 'Lucía');
+  assert.equal(behalfFirstName(peer('u')), null);
+  assert.equal(lowerFirst('Comprobando permisos de 3 planos'), 'comprobando permisos de 3 planos');
+  assert.equal(lowerFirst(''), '');
 });

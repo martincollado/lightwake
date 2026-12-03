@@ -367,3 +367,111 @@ test('a new socket tells again where the view is', () => {
   clock.advance(PRESENCE_INTERVAL_MS * 2);
   assert.deepEqual(last().sent.at(-1), { type: 'presence', viewport: { x: 1, y: 2, zoom: 1 } });
 });
+
+const agentInfo = (id: string, extra: object = {}) => ({
+  peer: `agent:${id}:s1`,
+  kind: 'agent',
+  name: 'Claude',
+  agent: { kind: 'mcp', client: 'Claude' },
+  onBehalfOf: { user: 'u-lucia', member: null, name: 'Lucía Ferrer' },
+  user: 'u-lucia',
+  color: 4,
+  image: null,
+  ...extra,
+});
+
+test('an agent arrives as a peer with its kind, its person and its activity', () => {
+  const { client, last, hello } = setup();
+  client.retain();
+  hello(undefined, [
+    agentInfo('g1', {
+      state: { activity: { status: 'working', tool: 'move', label: 'Moviendo', targets: ['a'] } },
+    }),
+  ]);
+  const [a] = client.getSnapshot().peers;
+  assert.equal(a?.kind, 'agent');
+  assert.equal(a?.onBehalfOf?.name, 'Lucía Ferrer');
+  assert.deepEqual(a?.agent, { kind: 'mcp', client: 'Claude' });
+  assert.equal(a?.state.activity?.label, 'Moviendo');
+  assert.notEqual(a?.activityAt, null);
+  last().serve({ type: 'joined', peer: agentInfo('g2') });
+  assert.equal(client.getSnapshot().peers[1]?.activityAt, null); // no beacon yet
+});
+
+test('a peer without kind is a person, as before', () => {
+  const { client, hello } = setup();
+  client.retain();
+  hello(undefined, [other('bo')]);
+  const [bo] = client.getSnapshot().peers;
+  assert.equal(bo?.kind, 'person');
+  assert.equal(bo?.agent, null);
+  assert.equal(bo?.onBehalfOf, null);
+});
+
+test('presence of an agent replaces its activity and stamps the beacon time', () => {
+  const { client, clock, last, hello } = setup();
+  client.retain();
+  hello(undefined, [agentInfo('g1')]);
+  clock.advance(5000);
+  last().serve({
+    type: 'presence',
+    peer: 'agent:g1:s1',
+    state: { activity: { status: 'working', tool: 't', label: 'Leyendo', targets: ['n1', 'n2'] } },
+  });
+  const a = client.getSnapshot().peers[0];
+  assert.equal(a?.state.activity?.label, 'Leyendo');
+  assert.equal(a?.activityAt, clock.now());
+  last().serve({ type: 'presence', peer: 'agent:g1:s1', state: { cursor: { x: 1, y: 1 } } });
+  assert.equal(client.getSnapshot().peers[0]?.activityAt, clock.now()); // unrelated state: kept
+});
+
+test('wire strings are bounded plain text: a long label, 40 targets, a non-string target', () => {
+  const { client, hello } = setup();
+  client.retain();
+  hello(undefined, [
+    agentInfo('g1', {
+      name: 'x'.repeat(100),
+      state: {
+        activity: {
+          status: 'weird',
+          tool: 't',
+          label: '<img src=x onerror=alert(1)>'.repeat(30),
+          targets: [...Array.from({ length: 40 }, (_, i) => `n${i}`), 7, null],
+        },
+      },
+    }),
+  ]);
+  const a = client.getSnapshot().peers[0];
+  assert.equal(a?.name.length, 40);
+  assert.equal(a?.state.activity?.status, 'idle');
+  assert.equal(a?.state.activity?.label.length, 200);
+  assert.equal(a?.state.activity?.targets.length, 20);
+});
+
+test('a data event may carry the agent that caused it', () => {
+  const { client, last, hello } = setup();
+  client.retain();
+  hello();
+  const seen: LiveEvent[] = [];
+  client.onEvent((e) => seen.push(e));
+  last().serve({
+    type: 'event',
+    id: '1',
+    kind: 'shots',
+    ids: ['s1'],
+    by: 'u-lucia',
+    via: 'mcp',
+    agent: { peer: 'agent:g1:s1', name: 'Claude' },
+  });
+  last().serve({ type: 'event', id: '2', kind: 'shots', ids: null, by: 'u', via: null });
+  assert.deepEqual(seen[0]?.agent, { peer: 'agent:g1:s1', name: 'Claude' });
+  assert.equal(seen[1]?.agent, null);
+});
+
+test('following an agent is keyed by its peer id', () => {
+  const { client, hello } = setup();
+  client.retain();
+  hello(undefined, [agentInfo('g1')]);
+  client.setFollowing('agent:g1:s1');
+  assert.equal(client.getSnapshot().following, 'agent:g1:s1');
+});
