@@ -25,7 +25,7 @@ export function normalizeInstance(input: string): string | null {
   return url.origin;
 }
 
-/** `https://lightwake.app` -> `lightwake.app`, for display. */
+/** `https://studio.lightwake.app` -> `studio.lightwake.app`, for display. */
 export function instanceHost(origin: string): string {
   try {
     return new URL(origin).host;
