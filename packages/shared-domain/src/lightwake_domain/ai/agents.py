@@ -28,6 +28,7 @@ import json
 import os
 from typing import Any, Final
 
+import httpx2
 from pydantic_ai import (
     Agent,
     ModelAPIError,
@@ -48,6 +49,7 @@ from lightwake_domain.ai import guardrails, mcp_tools, tracing
 from lightwake_domain.ai.assistant import AssistantInput, sanitize_changes
 from lightwake_domain.ai.endpoints import LiteLLMGateway, VertexConfig
 from lightwake_domain.ai.gateway_features import ManagedPrompt
+from lightwake_domain.ai.gateway_scope import current_call
 from lightwake_domain.ai.transport import GuardrailBlockedError, GuardrailFailedError, ProviderError
 from lightwake_domain.ai.vocabulary import DEFAULT_MODEL as CLAUDE_MODEL
 from lightwake_domain.ai.vocabulary import TOOLS, build_system, canvas_variables
@@ -134,10 +136,12 @@ class ModelChoice:
             }
             tags = ["lightwake"] + ([f"specialist:{meta.specialist}"] if meta.specialist else [])
             # an empty id would be a filter value in the gateway's logs: leave it out
+            call = current_call()
             out["extra_body"] = {
                 "metadata": {
                     "app": "lightwake",
                     **{k: v for k, v in ids.items() if v},
+                    **(call.metadata() if call is not None else {}),
                     "tags": tags,
                 },
                 # prompt_id / prompt_variables / guardrails: built once, by `run_agent`
@@ -149,6 +153,29 @@ class ModelChoice:
 def bare_id(model_id: str) -> str:
     """`vertex_ai/gemini-4-argon` is `gemini-4-argon` to the price table."""
     return model_id.rsplit("/", 1)[-1]
+
+
+async def _workspace_key(request: httpx2.Request) -> None:
+    """The workspace's own virtual key, when the call runs inside a `use_gateway` scope that has
+    one: one client per model serves every workspace, the key is swapped per request."""
+    call = current_call()
+    if call is not None and call.key:
+        request.headers["Authorization"] = f"Bearer {call.key}"
+
+
+async def _record_cost(response: httpx2.Response) -> None:
+    """Tallies the cost the gateway reported (headers only: the body is not read here)."""
+    call = current_call()
+    if call is not None:
+        call.record(response.headers)
+
+
+def gateway_http_client() -> httpx2.AsyncClient:
+    """The HTTP client of the gateway's OpenAI route: per-request key and cost tally."""
+    return httpx2.AsyncClient(
+        timeout=TIMEOUT_S,
+        event_hooks={"request": [_workspace_key], "response": [_record_cost]},
+    )
 
 
 @lru_cache(maxsize=16)
@@ -165,6 +192,7 @@ def litellm_choice(gateway: LiteLLMGateway, model_id: str) -> ModelChoice:
         api_key=gateway.api_key,
         max_retries=0,
         timeout=TIMEOUT_S,
+        http_client=gateway_http_client(),
     )
     return ModelChoice(
         model=OpenAIChatModel(name, provider=OpenAIProvider(openai_client=client)),

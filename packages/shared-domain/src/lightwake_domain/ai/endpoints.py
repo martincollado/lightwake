@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Final, Literal, Protocol
 
 from lightwake_domain.ai.gateway_features import GatewayFeatures
+from lightwake_domain.ai.gateway_scope import current_call
 from lightwake_domain.ai.transport import HttpRequest, HttpResponse, Transport
 from lightwake_domain.errors import ValidationError
 
@@ -164,8 +165,19 @@ class VertexConfig:
             key = self.gateway.api_key
 
             async def send_gateway(request: HttpRequest) -> HttpResponse:
-                headers = {**request.headers, "x-litellm-api-key": f"Bearer {key}"}
-                return await transport(replace(request, headers=headers))
+                # the workspace's own key when an edition gave it one (`gateway_scope`)
+                call = current_call()
+                headers = {
+                    **request.headers,
+                    "x-litellm-api-key": f"Bearer {(call and call.key) or key}",
+                    "x-litellm-tags": "lightwake",
+                }
+                if call is not None and call.user:
+                    headers["x-litellm-end-user-id"] = call.user
+                response = await transport(replace(request, headers=headers))
+                if call is not None:
+                    call.record(response.headers)
+                return response
 
             return send_gateway
 

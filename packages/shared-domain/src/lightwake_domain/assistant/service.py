@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from lightwake_domain import criteria, exchange
 from lightwake_domain.ai import guardrails
 from lightwake_domain.ai.assistant import UPDATE_STRIPPED, sanitize_changes
+from lightwake_domain.ai.gateway_scope import GatewayCall, use_gateway
 from lightwake_domain.ai.lens import LensFeedback
 from lightwake_domain.assistant import mentions as mentions_mod
 from lightwake_domain.assistant import messages, structure
@@ -912,6 +913,8 @@ class _Prepared:
     user_at: datetime | None = None
     #: the turn an edit or retry replaces: marked superseded once the new one is accepted
     replaces: tuple[uuid.UUID, ...] = ()
+    #: the gateway scope of the turn (key of the workspace, cost the gateway reported)
+    gateway: GatewayCall | None = None
 
 
 def _today_line(now: datetime) -> str:
@@ -1145,7 +1148,13 @@ def tokens_cost(
     ) / Decimal(1_000_000)
 
 
-def _cost(price: TokenPrice | None, reply: ModelReply) -> Decimal | None:
+def _cost(
+    price: TokenPrice | None, reply: ModelReply, gateway: GatewayCall | None = None
+) -> Decimal | None:
+    """What the turn cost: the gateway's own figure when every response of the turn carried one
+    (a cache hit costs 0), else our price table x the tokens."""
+    if gateway is not None and (real := gateway.total()) is not None:
+        return real.quantize(Decimal("0.0001"))
     if price is None or not (reply.input_tokens or reply.output_tokens):
         return None
     return tokens_cost(
@@ -1277,7 +1286,7 @@ async def _store_message(
     clock. Shared by an answer, a stopped turn and a failure that had already spent tokens. The
     user's message is stored with it, in the same transaction (`_begin_turn`)."""
     await _begin_turn(session, actor, prep)
-    cost = _cost(prep.price, reply)
+    cost = _cost(prep.price, reply, prep.gateway)
     sha = prep.request.digest()
     msg = AssistantMessage(
         workspace_id=actor.workspace_id,
@@ -1670,7 +1679,9 @@ async def send_message(
         if prep.mode == structure.MODE_FROM_SENTENCE:
             yield _step("structuring", loc)
         yield _step("drafting", loc)
-        model_task = asyncio.create_task(prep.model.reply(prep.request))
+        prep.gateway = await entitlements.gateway_call(actor.workspace_id, str(actor.user_id))
+        with use_gateway(prep.gateway):  # the task copies the context: its calls use the scope
+            model_task = asyncio.create_task(prep.model.reply(prep.request))
         try:
             async for event in _drain(model_task, queue):
                 yield event
