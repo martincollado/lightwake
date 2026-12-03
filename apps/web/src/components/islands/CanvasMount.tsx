@@ -4,6 +4,7 @@
 // Canvas first (Pen E40a/E40b): it fills the Board layout; the board sidebar, the Sitios complement
 // and the shot inspector float over it, and the canvas keeps clear of them through `insets`.
 import {
+  type AgentWrite,
   type CanvasHandle,
   type CanvasPeer,
   defaultMessages,
@@ -95,12 +96,22 @@ export default function CanvasMount({ slug, locale, copy, emptyProject, collab }
   const lastPeers = useRef<CanvasPeer[]>([]);
   const peers = useMemo<CanvasPeer[]>(() => {
     if (live.status === 'reconnecting') return lastPeers.current;
-    const next = live.peers.map((p) => ({
+    const next: CanvasPeer[] = live.peers.map((p) => ({
       id: p.peer,
       user: p.user,
       name: p.name,
       image: p.image,
       color: p.color,
+      // an agent (ADR-052) has no mouse: the canvas puts its cursor on the nodes it touches
+      ...(p.kind === 'agent'
+        ? {
+            agent: {
+              behalf: p.onBehalfOf?.name || null,
+              activity: p.state.activity ?? null,
+              updatedAt: p.activityAt ?? 0,
+            },
+          }
+        : {}),
       cursor: p.state.cursor ?? null,
       selection: p.state.selection ?? [],
       viewport: p.state.viewport ?? null,
@@ -109,6 +120,19 @@ export default function CanvasMount({ slug, locale, copy, emptyProject, collab }
     lastPeers.current = next;
     return next;
   }, [live.peers, live.status]);
+  // An agent's data event (ADR-052): the card text that changes next is revealed as typed and signed.
+  const [agentWrite, setAgentWrite] = useState<AgentWrite | null>(null);
+  const livePeers = useRef(live.peers);
+  livePeers.current = live.peers;
+  useEffect(() => {
+    if (!liveClient) return;
+    return liveClient.onEvent((event) => {
+      const who = event.agent;
+      if (!who) return;
+      const behalf = livePeers.current.find((p) => p.peer === who.peer)?.onBehalfOf?.name ?? null;
+      setAgentWrite({ at: Date.now(), name: who.name, behalf });
+    });
+  }, [liveClient]);
   const messages = useMemo(() => defaultMessages(locale), [locale]);
   const base = `/p/${enc(slug)}`;
   const board = useMemo(() => boardCopy(locale), [locale]);
@@ -365,6 +389,7 @@ export default function CanvasMount({ slug, locale, copy, emptyProject, collab }
       <div ref={mountRef} data-canvas-mount={slug} className="relative h-full w-full">
         <ProjectCanvas
           peers={peers}
+          agentWrite={agentWrite}
           followingUser={live.following}
           onFollowChange={(user) => liveClient?.setFollowing(user)}
           onPresence={(patch) => liveClient?.sendPresence(patch)}
