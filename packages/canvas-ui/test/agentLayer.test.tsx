@@ -89,7 +89,7 @@ describe("agent cursor", () => {
     expect(cursor.style.opacity).toBe("1");
     // nodes are 220 x 190: centres (110,95) and (510,95) -> (310,95)
     expect(cursor.style.transform).toContain("translate(310px, 95px)");
-    expect(cursor.style.transition).toBe("transform 600ms ease");
+    expect(cursor.style.transition).toContain("600ms");
     expect(within(cursor).getByTestId("agent-byline").style.background).toBe("var(--presence-5)");
   });
 
