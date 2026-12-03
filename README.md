@@ -29,7 +29,7 @@
 
 ## Estado actual: 28 de noviembre de 2026
 
-**En producción** en `https://lightwake.app` (público desde el 26 nov 2026): api 1.13.0, web 1.11.1, mcp 0.22.0 y worker 0.22.1 (versión por servicio, ADR-035). Colaborativa desde la 0.9.0 (ADR-038). El asistente corre sobre Pydantic AI a través de LiteLLM (ADR-040) y sus trazas van a Lens por la misma pasarela (adenda de ADR-040), con valoración y guardarraíles visibles en la interfaz (ADR-042). El detalle y lo pendiente están en [Estado al 28 nov 2026](#estado-al-28-nov-2026).
+**En producción** en `https://studio.lightwake.app` (público desde el 26 nov 2026 en el ápex; desde el 3 dic 2026 el estudio vive en `studio.` y `lightwake.app` es la landing, ADR-050): api 1.13.0, web 1.11.1, mcp 0.22.0 y worker 0.22.1 (versión por servicio, ADR-035). Colaborativa desde la 0.9.0 (ADR-038). El asistente corre sobre Pydantic AI a través de LiteLLM (ADR-040) y sus trazas van a Lens por la misma pasarela (adenda de ADR-040), con valoración y guardarraíles visibles en la interfaz (ADR-042). El detalle y lo pendiente están en [Estado al 28 nov 2026](#estado-al-28-nov-2026).
 ---
 
 ## 0. Contexto del proyecto

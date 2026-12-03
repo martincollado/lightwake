@@ -56,8 +56,8 @@ pnpm run lint:check && pnpm run typecheck && pnpm run test && pnpm run build
 ## Connect it to your instance
 
 1. Click the toolbar button. The first screen says **Connect**. The address under the button is the
-   instance (`lightwake.app` by default); click it to type another one, for example your own
-   server's. It must be `https://` (plain `http://` only for `localhost` and `127.0.0.1`).
+   instance (`studio.lightwake.app` by default: the studio origin, not the `lightwake.app` landing);
+   click it to type another one, for example your own server's. It must be `https://` (plain `http://` only for `localhost` and `127.0.0.1`).
 2. Click **Connect**. The browser asks for permission to talk to that address; that is the only
    permission the extension asks for besides the ones listed in the manifest. A normal tab opens on
    Lightwake. If you are already signed in you only see the consent screen; accept it and the tab
