@@ -145,7 +145,7 @@ class UsageMetering(Protocol):
 
 #### Optional companions: a gateway key per workspace and the real cost
 
-Two methods a metering may add (an older one without them still satisfies the protocol, and the
+Three methods a metering may add (an older one without them still satisfies the protocol, and the
 base then behaves as Community: the instance's single gateway key, nothing settled). Read with
 `getattr` by `services.entitlements`.
 
@@ -153,6 +153,7 @@ base then behaves as Community: the instance's single gateway key, nothing settl
 async def gateway_key(self, workspace_id: uuid.UUID) -> str | None
 async def settle(self, workspace_id: uuid.UUID, reference: str, actual_cost: Decimal,
                  cost_unit: str, request_id: str | None) -> None
+async def revoke_gateway_key(self, workspace_id: uuid.UUID) -> bool
 ```
 
 - **`gateway_key`**: the LiteLLM virtual key the instance-served AI of this workspace must use, so
@@ -170,6 +171,11 @@ async def settle(self, workspace_id: uuid.UUID, reference: str, actual_cost: Dec
   `request_id` its `x-litellm-call-id`; otherwise the provider's own figure. Best effort: an
   exception is logged (`ai_settle_failed`) and the estimate stays charged. Must be idempotent and a
   no-op for a reference never charged or refunded. A failed run is refunded, never settled.
+- **`revoke_gateway_key`**: called for each workspace an account deletion removed, AFTER the
+  deletion committed (`services.entitlements.revoke_gateway_keys`). Idempotent: `True` when nothing
+  is left (revoked, or the workspace never had a key), `False` when the gateway refused and an
+  edition-side prune must retry. Best effort: `False` is logged as `ai_gateway_revoke_pending`, an
+  exception as `ai_gateway_revoke_failed`; neither fails the deletion.
 - **On any instance with `AI_BACKEND=litellm`, with or without the companions**, the gateway's
   cost is the actual cost: of image and Lyria generations (what the spend panel shows), and of an
   assistant turn or brief whose responses were all priced, which then no longer uses

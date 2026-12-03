@@ -275,3 +275,9 @@ class UsageMetering(Protocol):
     # own figure). Called after the run completes, best effort; must be idempotent and a no-op
     # for a reference that was never charged or was refunded. `request_id` is the gateway's call
     # id, for reconciling with its spend logs.
+    #
+    # `async def revoke_gateway_key(workspace_id: uuid.UUID) -> bool`: the workspace was deleted
+    # (account deletion), so its gateway virtual key must go. Called after the deletion committed,
+    # best effort. Idempotent; True when nothing is left (revoked, or it never had a key), False
+    # when the gateway refused and an edition-side prune must retry. An exception is logged
+    # (`ai_gateway_revoke_failed`), False as `ai_gateway_revoke_pending`; neither fails the deletion.
