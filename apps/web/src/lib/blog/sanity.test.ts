@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getPost, isSlug, listPosts, query } from './sanity.ts';
+import { getPost, isSlug, listPosts, minuteNow, query } from './sanity.ts';
 
-const sanity = { projectId: 'gwp113nm', dataset: 'production' };
+const sanity = { projectId: 'demo1234', dataset: 'production' };
 
 function fake(response: () => Response | Promise<Response>) {
   const calls: URL[] = [];
@@ -20,13 +20,14 @@ test('queries the API CDN with JSON-encoded parameters and no token', async () =
   assert.deepEqual(read, { ok: true, data: { items: [], total: 0 } });
   const url = calls[0];
   assert.ok(url);
-  assert.equal(url.host, 'gwp113nm.apicdn.sanity.io');
+  assert.equal(url.host, 'demo1234.apicdn.sanity.io');
   assert.equal(url.pathname, '/v2024-01-01/data/query/production');
   assert.equal(url.searchParams.get('$category'), '"casos"');
   assert.equal(url.searchParams.get('$from'), '10');
   // only what is published and dated now or earlier
   assert.match(url.searchParams.get('query') ?? '', /!\(_id in path\("drafts\.\*\*"\)\)/);
-  assert.match(url.searchParams.get('query') ?? '', /publishedAt <= now\(\)/);
+  assert.match(url.searchParams.get('query') ?? '', /publishedAt <= \$now/);
+  assert.match(url.searchParams.get('$now') ?? '', /^"\d{4}-\d\d-\d\dT\d\d:\d\d:00\.000Z"$/);
 });
 
 test('a failure is told apart from an empty answer', async () => {
@@ -56,6 +57,10 @@ test('a missing article is a null post, not a failure', async () => {
 
 test('isSlug accepts what the console writes and nothing else', () => {
   assert.ok(isSlug('marea-baja-2'));
-  for (const bad of [undefined, '', 'Marea', 'a--b', '-a', 'a b', '../x', 'a'.repeat(121)])
+  for (const bad of [undefined, '', 'Marea', 'a--b', '-a', 'a b', '../x', 'a'.repeat(201)])
     assert.equal(isSlug(bad), false, String(bad));
+});
+
+test('now is the current minute, so the CDN cache key turns every minute', () => {
+  assert.equal(minuteNow(new Date('2026-12-03T14:22:59.999Z')), '2026-12-03T14:22:00.000Z');
 });

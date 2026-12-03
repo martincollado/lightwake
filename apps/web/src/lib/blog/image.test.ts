@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { avatarSrc, coverSet, coverSrc } from './image.ts';
 
-const asset = 'https://cdn.sanity.io/images/gwp113nm/production/abc-4000x3000.jpg';
+const asset = 'https://cdn.sanity.io/images/demo1234/production/abc-4000x3000.jpg';
 
 test('a 16:9 crop resized and re-encoded on the CDN', () => {
   assert.equal(coverSrc(asset, 800), `${asset}?w=800&h=450&fit=crop&auto=format&q=75`);

@@ -28,6 +28,7 @@ export const blogEn: typeof blogEs = {
   copied: 'Link copied',
   onlySpanish: 'This article is only available in Spanish.',
   rss: 'RSS',
+  signature: 'Lightwake · AGPL-3.0',
   emptyTitle: 'Nothing published yet',
   emptyBody: 'We are writing the first shoot notes. Meanwhile, you can see how Lightwake works.',
   emptyCta: 'See how it works',

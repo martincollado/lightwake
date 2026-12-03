@@ -1,5 +1,5 @@
 ---
-import { authBaseUrl } from '../../lib/config.ts';
+import { authBaseUrl, cloudUrl } from '../../lib/config.ts';
 import { LOCALES } from '../../lib/i18n/index.ts';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The frame every blog page shares (B1/B2/B5): the landing's menu with «Blog» as the current page,
@@ -16,6 +16,8 @@ const { langPath = '/blog' } = Astro.props;
 const { t, locale } = Astro.locals;
 const l = t.landing;
 const b = t.blog;
+// The landing's seventh chapter is the prices with a plans service, the open-source pitch without.
+const pricing = cloudUrl() !== null;
 const signInUrl = `${authBaseUrl().replace(/\/+$/, '')}/entrar`;
 ---
 
@@ -26,6 +28,7 @@ const signInUrl = `${authBaseUrl().replace(/\/+$/, '')}/entrar`;
       <a href="/#guion">{l.nav.how}</a>
       <a href="/#sitios">{l.nav.reality}</a>
       <a href="/#claude">{l.nav.claude}</a>
+      <a href={pricing ? '/#precios' : '/#codigo-abierto'}>{pricing ? l.nav.pricing : l.nav.openSource}</a>
       <a href="/blog" aria-current="page">{b.nav}</a>
     </span>
     <span class="lw-lang label-mono" role="group" aria-label={l.nav.language}>
@@ -57,5 +60,5 @@ const signInUrl = `${authBaseUrl().replace(/\/+$/, '')}/entrar`;
     <a href="/blog/rss.xml" type="application/rss+xml">{b.rss}</a>
   </span>
   <LegalLinks />
-  <span class="label-mono">lightwake · Santander</span>
+  <span class="label-mono">{b.signature}</span>
 </footer>

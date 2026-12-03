@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The blog's reader: GROQ over Sanity's API CDN, with no credential (the dataset is public; the
-// operator console writes it, ADR-064 / B12). Only what is published AND dated now or earlier is
+// operator console writes it; Cloud edition, ADR-048). Only what is published AND dated now or earlier is
 // ever asked for: a draft or a scheduled article is not a page here.
 //
 // Every call answers `{ ok: false }` instead of throwing when Sanity cannot be read, so the pages
@@ -31,9 +31,21 @@ export type PostCard = {
 export type Author = { name: string; image: string | null };
 export type Post = PostCard & { body: unknown[]; author: Author | null };
 
-/** What is public: published (not a draft), with a slug, dated now or earlier. */
+/**
+ * What is public: published (not a draft), with a slug, dated now or earlier. «Now» travels as
+ * `$now`, rounded down to the minute, instead of GROQ's `now()`: the API CDN keys its cache on the
+ * URL, so a scheduled article appears within a minute of its time instead of whenever a cached
+ * answer computed before it happens to expire.
+ */
 const LIVE =
-  '_type == "post" && !(_id in path("drafts.**")) && defined(slug.current) && defined(publishedAt) && publishedAt <= now()';
+  '_type == "post" && !(_id in path("drafts.**")) && defined(slug.current) && defined(publishedAt) && publishedAt <= $now';
+
+/** The current minute as an ISO string, the `$now` every query of the blog compares with. */
+export function minuteNow(at: Date = new Date()): string {
+  const minute = new Date(at);
+  minute.setUTCSeconds(0, 0);
+  return minute.toISOString();
+}
 
 const CARD = `
   title,
@@ -61,6 +73,8 @@ export async function query<T>(
     `https://${sanity.projectId}.apicdn.sanity.io/v${API_VERSION}/data/query/${sanity.dataset}`,
   );
   url.searchParams.set('query', groq);
+  if (groq.includes('$now') && !('now' in params))
+    url.searchParams.set('$now', JSON.stringify(minuteNow()));
   // Parameters travel JSON-encoded as `$name`: never interpolated into the query (GROQ injection).
   for (const [key, value] of Object.entries(params))
     url.searchParams.set(`$${key}`, JSON.stringify(value));
@@ -135,4 +149,4 @@ export function allPosts(sanity: Sanity, fetcher?: typeof fetch): Promise<Read<P
 
 /** A slug as the console writes them; anything else is not looked up at all. */
 export const isSlug = (value: string | undefined): value is string =>
-  !!value && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 120;
+  !!value && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 200;

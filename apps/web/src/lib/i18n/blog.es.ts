@@ -26,6 +26,7 @@ export const blogEs = {
   copied: 'Enlace copiado',
   onlySpanish: 'Este artículo solo está en español.',
   rss: 'RSS',
+  signature: 'Lightwake · AGPL-3.0',
   emptyTitle: 'Todavía no hay nada publicado',
   emptyBody:
     'Estamos escribiendo las primeras notas de rodaje. Mientras tanto, puedes ver cómo funciona Lightwake.',
