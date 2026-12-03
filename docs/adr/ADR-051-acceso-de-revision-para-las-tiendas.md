@@ -1,6 +1,6 @@
 # ADR-051 — Acceso de revisión para las tiendas
 
-- **Estado**: aceptado por el dueño (3 dic 2026)
+- **Estado**: propuesto (3 dic 2026). Martin aprobó la pantalla E1j y el PR; la decisión queda pendiente de que la acepte.
 - **Fecha**: 2026-12-03
 - **Relacionado**: ADR-005 (Better Auth), ADR-044 y ADR-049 (captura, extensión y app nativa), ADR-050 (estudio en `studio.`)
 
@@ -21,6 +21,8 @@ Un **código de revisión** para UNA cuenta, solo en `apps/web`, apagado por def
 5. **Dominio reservado**: el correo tiene que ser `.test`, `.invalid` o `.example`. Ningún correo sale hacia él y nunca puede ser el de una persona real.
 6. **Sola en su espacio**: se comprueba al acuñar el código (el rol de base de datos de la web no ve miembros de otros espacios). La API sigue decidiendo pertenencia y rol en cada petición, como para cualquier sesión.
 7. **Caducidad y rotación**: el código deja de valer en `REVIEW_LOGIN_EXPIRES`. Un `mint` nuevo lo sustituye en cuanto la web tiene el hash nuevo.
+8. **Sesiones cortas y revocables**: la sesión que abre el código dura un día y no se renueva (como «no recordarme»), así que no sobrevive a la caducidad más de un día. `mint` y `revoke` cierran todas las sesiones de la cuenta y revocan sus concesiones OAuth (extensión, app, clientes MCP: sus tokens mueren con la concesión) y sus tokens MCP; `delete` se las lleva con la cuenta. Cuando acaba una revisión se ejecuta `revoke`.
+9. **No invita a nadie**: una cuenta de dominio reservado no puede crear invitaciones (por la web, la API ni el MCP), con cualquier rol. En Free el límite de plazas no bastaba: un lector no ocupa plaza, y la invitación se mandaría por correo a una dirección real.
 
 En Cloud el espacio demo queda en el plan Free (un editor, sin créditos de IA). Como propietaria, la cuenta puede invitar y borrarse (Apple exige poder borrar la cuenta); si un revisor la borra o la ensucia, se recrea con `create` y se acuña otro código.
 

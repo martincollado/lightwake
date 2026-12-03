@@ -8,7 +8,10 @@
  * - It never creates a user: the account must already exist (scripts/review_login.sh create).
  * - Only the SHA-256 of the code is configured; the code itself is minted by the operator's script
  *   into a private file and never stored by the instance.
- * - It stops working at `REVIEW_LOGIN_EXPIRES` (and when the variables are removed).
+ * - It stops working at `REVIEW_LOGIN_EXPIRES` (and when the variables are removed). Its sessions
+ *   last one day and are never refreshed; `review_login.sh mint` and `revoke` end them (and the
+ *   account's OAuth grants) at once.
+ * - The account cannot invite anybody (lightwake_domain.services.workspaces.invite).
  * - Rate limited (5 per minute per address) and every attempt is logged (never the code).
  * - The email must be under a reserved test domain (.test, .invalid, .example), so mail to it can
  *   never reach anyone and it can never be a real person's login.
@@ -118,9 +121,11 @@ export function reviewLogin(config: ReviewLoginConfig) {
             console.warn('review-login: refused (the account does not exist)');
             throw new APIError('UNAUTHORIZED');
           }
-          const session = await ctx.context.internalAdapter.createSession(found.user.id);
+          // "Don't remember me": the session lasts one day and is never refreshed, so it cannot
+          // outlive the code by more than a day (mint and revoke end it at once).
+          const session = await ctx.context.internalAdapter.createSession(found.user.id, true);
           if (!session) throw new APIError('INTERNAL_SERVER_ERROR');
-          await setSessionCookie(ctx, { session, user: found.user });
+          await setSessionCookie(ctx, { session, user: found.user }, true);
           console.info('review-login: signed in');
           return ctx.json({
             ok: true,
