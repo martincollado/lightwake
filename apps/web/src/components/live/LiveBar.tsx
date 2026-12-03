@@ -5,7 +5,7 @@
 import { Loader, Pencil, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmt, type Messages } from '../../lib/i18n/index.ts';
-import { affects, isOthers } from '../../lib/liveMap.ts';
+import { affects, isOthers, raisesPill } from '../../lib/liveMap.ts';
 import type { NavKey } from '../../lib/nav.ts';
 import { summarizeChanges } from '../../lib/presence.ts';
 import ConnectionBadge from './ConnectionBadge.tsx';
@@ -18,6 +18,8 @@ interface ChangeEvent {
   kind: string;
   ids: string[] | null;
   by: string | null;
+  /** The agent's name when one made it (ADR-052). */
+  agent: string | null;
 }
 
 interface Changes {
@@ -53,11 +55,17 @@ export default function LiveBar({
     if (!client) return;
     const offEvent = client.onEvent((event) => {
       const me = client.getSnapshot().you?.user ?? null;
-      if (affects(page, event.kind) && isOthers(event, me))
+      if (raisesPill(page, event.kind) && isOthers(event, me))
         setChanges((c) => ({
           events: [
             ...(c?.events ?? []),
-            { n: ++seq.current, kind: event.kind, ids: event.ids, by: event.by },
+            {
+              n: ++seq.current,
+              kind: event.kind,
+              ids: event.ids,
+              by: event.by,
+              agent: event.agent?.name ?? null,
+            },
           ].slice(-200),
           resync: c?.resync ?? 0,
         }));
@@ -80,7 +88,7 @@ export default function LiveBar({
         setChanges((c) => ({
           events: [
             ...(c?.events ?? []),
-            ...kinds.map((kind) => ({ n: ++seq.current, kind, ids: null, by: null })),
+            ...kinds.map((kind) => ({ n: ++seq.current, kind, ids: null, by: null, agent: null })),
           ].slice(-200),
           resync: c?.resync ?? 0,
         }));
@@ -161,7 +169,9 @@ export default function LiveBar({
             {refreshing ? copy.pill.refreshing : copy.pill.changes}
           </span>
           {!refreshing ? (
-            <span className="label-mono">{editing ? copy.pill.editStays : meta.join(' · ')}</span>
+            <span className="text-fg-muted text-sm">
+              {editing ? copy.pill.editStays : meta.join(' · ')}
+            </span>
           ) : null}
           {!refreshing ? (
             <button
