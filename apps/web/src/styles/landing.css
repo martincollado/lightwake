@@ -1025,7 +1025,16 @@
 .lw-links a {
   white-space: nowrap;
 }
+/* Even without the waitlist (pro: one button, the blog link) the nav was ~40px short at 1024px: tighter
+   padding and gap and a smaller logo, as the waitlist nav below does over a wider range. */
 @media (min-width: 64rem) and (max-width: 79.9375rem) {
+  .lw-nav {
+    padding-inline: 1.5rem;
+    gap: 0.5rem;
+  }
+  .lw-logo svg {
+    height: 1.375rem;
+  }
   .lw-logo {
     margin-right: 0.75rem;
   }
@@ -1037,8 +1046,8 @@
 /* With the waitlist (sign-in AND waitlist buttons, the sound switch, the blog link) a laptop
    has up to ~200px too few: the nav closes up its padding and gaps, the logo shrinks and the sound switch
    keeps only its bars (its aria-label still names it), so no button is pushed off the screen.
-   Measured: up to 90rem the full Spanish nav does not fit at the default spacing. */
-@media (min-width: 64rem) and (max-width: 89.9375rem) {
+   Measured: up to ~1500px (Spanish, 1440px is 52px short) it does not fit at the default spacing. */
+@media (min-width: 64rem) and (max-width: 99.9375rem) {
   .lw-nav-full {
     padding-inline: 1.5rem;
     gap: 0.5rem;

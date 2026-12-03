@@ -30,6 +30,18 @@ export const liveEs = {
     inSheet: '{n} en esta ficha',
     editingSheet: '{name} está editando esta ficha',
     editingField: '{name} está editando',
+    agent: {
+      avatarOf: '{name}, agente de {behalf}',
+      of: 'de {name}',
+      working: 'Trabajando',
+      workingOn: 'Trabajando · {n} elementos',
+      workingOnOne: 'Trabajando · 1 elemento',
+      idle: 'En espera',
+      noticeTitle: '{name} está trabajando en este proyecto',
+      noticeLine: 'De {behalf} · {what}',
+      noticeNoBehalf: '{what}',
+      noticeOpen: 'Ver quién está en el proyecto',
+    },
     activity: {
       canvas: 'Lienzo',
       canvasPart: 'Lienzo · Parte {part}',

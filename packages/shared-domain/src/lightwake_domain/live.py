@@ -26,6 +26,19 @@ from lightwake_domain.auth import Actor
 CHANNEL = "lightwake_live"
 PRESENCE_CHANNEL = "lightwake_presence"
 
+# How many colours the clients have for people (`--presence-1` ... `--presence-8`, DESIGN.md §6f).
+PEER_COLORS = 8
+
+
+def color_of(identity: str) -> int:
+    """The colour a person STARTS from: FNV-1a over their member id, exactly what the web's
+    `colorSlot` does. The hub and the agents' beacons (ADR-052) share it."""
+    h = 0x811C9DC5
+    for ch in identity:
+        h = ((h ^ ord(ch)) * 0x01000193) & 0xFFFFFFFF
+    return h % PEER_COLORS
+
+
 # Past this many ids a payload could near Postgres' 8000-byte limit: `ids` becomes null, which
 # tells the client "something of this kind changed, ask again for the list".
 MAX_IDS = 50
@@ -119,6 +132,8 @@ def build_payload(
         "by": actor.user_id,
         "via": actor.via,
     }
+    if actor.agent is not None:  # ADR-052: which agent made the change
+        body["agent"] = {"peer": actor.agent.peer_id, "name": actor.agent.client}
     raw = json.dumps(body, separators=(",", ":"))
     if len(raw.encode()) > MAX_PAYLOAD_BYTES:
         body["ids"] = None

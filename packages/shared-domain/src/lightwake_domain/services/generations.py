@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from lightwake_domain import live
 from lightwake_domain.ai import tracing
+from lightwake_domain.ai.gateway_scope import use_gateway
 from lightwake_domain.ai.generators import GenerationResult, Generator
 from lightwake_domain.auth import Actor
 from lightwake_domain.db import workspace_scope
@@ -323,6 +324,15 @@ async def finish_run(
     gen.actual_cost = result.actual_cost if result.actual_cost is not None else gen.estimated_cost
     gen.model = result.model or gen.model
     audit(session, actor, "generation.completed", str(gen.id), cost=gen.actual_cost)
+    if result.actual_cost is not None:
+        # the real cost replaces the estimate charged at approval (a no-op where nothing was charged)
+        await entitlements.settle_generation(
+            workspace_id=actor.workspace_id,
+            generation_id=gen.id,
+            actual_cost=result.actual_cost,
+            cost_unit=gen.cost_unit,
+            request_id=(result.external_ids or {}).get("litellm_call_id"),
+        )
     await _announce(session, actor, [gen])
     return gen
 
@@ -342,8 +352,11 @@ async def _call_provider(
         estimated_cost=gen.estimated_cost,
         cost_unit=gen.cost_unit,
     ) as span:
+        # the workspace's own gateway key, if the edition gives one; the instance key otherwise
+        call = await entitlements.gateway_call(actor.workspace_id, str(actor.user_id))
         try:
-            result = await provider.generate(params)
+            with use_gateway(call):
+                result = await provider.generate(params)
         except Exception as exc:  # recorded, not raised: the failure must survive the transaction
             span.set(**{"error.type": type(exc).__name__})
             return None, f"{type(exc).__name__}: {exc}", span.trace_id

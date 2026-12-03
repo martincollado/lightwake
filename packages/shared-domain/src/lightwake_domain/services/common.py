@@ -4,6 +4,7 @@
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
+import json
 import re
 import unicodedata
 import uuid
@@ -112,9 +113,18 @@ def audit(
     (structlog in Community). The sink is called now, before commit; it never breaks the caller."""
     who = f"{actor.via}:{actor.user_id}"
     text = {k: str(v) for k, v in detail.items()}
+    stored: dict[str, object] = dict(text)
+    if actor.agent is not None:  # ADR-052: `actor` keeps its format, the agent rides in the detail
+        agent = {
+            "kind": actor.agent.kind,
+            "client": actor.agent.client,
+            "peer": actor.agent.peer_id,
+        }
+        stored["agent"] = agent
+        text["agent"] = json.dumps(agent, separators=(",", ":"))
     session.add(
         AuditEntry(
-            workspace_id=actor.workspace_id, actor=who, action=action, target=target, detail=text
+            workspace_id=actor.workspace_id, actor=who, action=action, target=target, detail=stored
         )
     )
     try:

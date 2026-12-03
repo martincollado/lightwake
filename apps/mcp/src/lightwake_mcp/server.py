@@ -17,16 +17,16 @@ import uuid
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from pydantic import ValidationError as PydanticValidationError
 from pydantic_core import to_jsonable_python
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from lightwake_domain import criteria as criteria_mod
 from lightwake_domain import exchange, guide
 from lightwake_domain import sun as sun_mod
+from lightwake_domain.agent_presence import BeaconPublisher
 from lightwake_domain.ai.endpoints import VertexConfig
 from lightwake_domain.ai.specs_researchers import default_researcher
 from lightwake_domain.ai.transport import Transport, no_network
@@ -104,6 +104,7 @@ from lightwake_domain.services import weather as weather_svc
 from lightwake_domain.services.audio import MixSettingsIn, MusicPieceIn, VoiceTakeIn
 from lightwake_domain.services.common import get_project, shot_code
 from lightwake_domain.storage import Storage
+from lightwake_mcp.presence import AgentPresence, request_actor
 from lightwake_mcp.scopes import (
     ADMIN_ONLY,
     READ_ONLY,
@@ -168,11 +169,8 @@ async def dump_all(session: AsyncSession, objs: list[Any]) -> list[dict[str, Any
 
 
 def _actor() -> Actor:
-    try:
-        actor = get_http_request().state.actor
-    except Exception as exc:  # no HTTP request: not authenticated
-        raise ToolError("unauthorized: no authenticated request") from exc
-    if not isinstance(actor, Actor):
+    actor = request_actor()  # the agent on it also carries the MCP session id
+    if actor is None:
         raise ToolError("unauthorized: no authenticated actor")
     return actor
 
@@ -197,6 +195,11 @@ def build_server(
     secrets_key: str = "",
     gear_photo_network_enabled: bool = False,
 ) -> FastMCP:
+    # ADR-052: beacons need an engine of their own (autocommit); a factory without one just has none
+    bind = getattr(app_factory, "kw", {}).get("bind")
+    presence_middleware = (
+        [AgentPresence(app_factory, BeaconPublisher(bind))] if isinstance(bind, AsyncEngine) else []
+    )
     mcp = FastMCP(
         "lightwake",
         instructions=(
@@ -231,7 +234,7 @@ def build_server(
             "and cannot be done here. Never spend without it; enrich_gear_model likewise only "
             "BUDGETS the app's paid search."
         ),
-        middleware=[DomainErrors(), ScopeGuard(), McpEntitlement()],
+        middleware=[DomainErrors(), ScopeGuard(), McpEntitlement(), *presence_middleware],
     )
 
     @asynccontextmanager

@@ -20,7 +20,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from lightwake_domain.auth import Actor
+from lightwake_domain.auth import Actor, AgentRef
 from lightwake_domain.db import owner_scope
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ForbiddenError
@@ -94,7 +94,13 @@ class Authenticator:
         if self.api_key and hmac.compare_digest(token.encode(), self.api_key.encode()):
             async with owner_scope(self.owner_factory) as session:
                 ws = await instance_workspace(session, self.workspace_name)
-                return Actor(workspace_id=ws.id, user_id="mcp-api-key", role=Role.OWNER, via="mcp")
+                return Actor(
+                    workspace_id=ws.id,
+                    user_id="mcp-api-key",
+                    role=Role.OWNER,
+                    via="mcp",
+                    agent=AgentRef(kind="mcp", client="API", token_id="api-key"),
+                )
 
         if user_tokens.is_user_token(token):  # per-user token: checked every time, never cached
             actor = await user_tokens.actor_for_user_token(self.owner_factory, token)
@@ -132,7 +138,11 @@ class Authenticator:
             if row[0].active_workspace_id != member.workspace_id:  # keep what it resolved to
                 await pin_session(session, token, member.user_id, member.workspace_id)
         actor = Actor(
-            workspace_id=member.workspace_id, user_id=member.user_id, role=member.role, via="mcp"
+            workspace_id=member.workspace_id,
+            user_id=member.user_id,
+            role=member.role,
+            via="mcp",
+            agent=AgentRef(kind="mcp", client="API", token_id=f"session-{member.user_id}"),
         )
         if len(self._cache) > 500:
             self._cache.clear()

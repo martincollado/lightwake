@@ -100,7 +100,10 @@ export default function LiveBar({
 
   const summary = useMemo(
     () =>
-      summarizeChanges(changes?.events ?? [], (u) => live.peers.find((p) => p.user === u)?.name),
+      summarizeChanges(
+        changes?.events ?? [],
+        (u) => live.peers.find((p) => p.kind === 'person' && p.user === u)?.name,
+      ),
     [changes, live.peers],
   );
   const editing = Boolean(live.you?.state.editing);
@@ -187,7 +190,7 @@ export default function LiveBar({
             pageLabel={pageLabel}
             canFollow={page === 'canvas'}
             following={live.following}
-            onFollow={(user) => client?.setFollowing(user)}
+            onFollow={(key) => client?.setFollowing(key)}
           />
         </div>
       ) : null}

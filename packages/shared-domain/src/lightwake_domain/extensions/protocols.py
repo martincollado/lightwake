@@ -260,3 +260,18 @@ class UsageMetering(Protocol):
         that was refused is approved later with the same `generation:<id>` references): a refund
         must not leave a "already charged" marker that makes the new charge free."""
         ...
+
+    # -- Optional companions (not part of the protocol: an implementation without them still
+    # satisfies it, and the base then behaves as Community). Read by `services.entitlements`.
+    #
+    # `async def gateway_key(workspace_id: uuid.UUID) -> str | None`: the LiteLLM virtual key the
+    # instance-served AI of this workspace must use, or None for the instance's single key. Asked
+    # before each unit of AI work (a generation run, an assistant turn), so cache it. An exception
+    # is logged and the instance key is used.
+    #
+    # `async def settle(workspace_id: uuid.UUID, reference: str, actual_cost: Decimal,
+    # cost_unit: str, request_id: str | None) -> None`: the real cost of a generation that `charge`
+    # took at approval is now known (the gateway's `x-litellm-response-cost`, or the provider's
+    # own figure). Called after the run completes, best effort; must be idempotent and a no-op
+    # for a reference that was never charged or was refunded. `request_id` is the gateway's call
+    # id, for reconciling with its spend logs.

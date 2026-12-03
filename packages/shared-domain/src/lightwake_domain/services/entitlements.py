@@ -25,6 +25,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
 
+from lightwake_domain.ai.gateway_scope import GatewayCall
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import ProjectStatus
 from lightwake_domain.errors import EntitlementDeniedError
@@ -256,4 +257,44 @@ async def meter_settled_usage(
             workspace_id=str(workspace_id),
             generation_id=str(generation_id),
             code=result.code,
+        )
+
+
+async def gateway_call(workspace_id: uuid.UUID, user: str | None = None) -> GatewayCall:
+    """The gateway scope of one unit of AI work for `workspace_id` (enter it with
+    `ai.gateway_scope.use_gateway`). The key is the edition's per-workspace one when its metering
+    has the optional `gateway_key(workspace_id)` companion and answers one; otherwise None, so the
+    instance key is used (Community, or Cloud without an issuer). A failing companion is logged and
+    the instance key is used: the metering still charges the work, only the gateway's per-workspace
+    cap and figures are lost for it."""
+    ask = getattr(get_extensions().metering, "gateway_key", None)
+    key: str | None = None
+    if ask is not None:
+        try:
+            key = await ask(workspace_id) or None
+        except Exception:
+            _log.exception("ai_gateway_key_failed", workspace_id=str(workspace_id))
+    return GatewayCall(workspace_id=workspace_id, key=key, user=user)
+
+
+async def settle_generation(
+    *,
+    workspace_id: uuid.UUID,
+    generation_id: uuid.UUID,
+    actual_cost: Decimal,
+    cost_unit: str,
+    request_id: str | None,
+) -> None:
+    """Tells the metering the real cost of a generation charged at approval, when its metering has
+    the optional `settle` companion (Community has none: nothing to settle). Best effort: the
+    outcome of the run is already recorded, so a failure is logged and the estimate stays charged.
+    """
+    settle = getattr(get_extensions().metering, "settle", None)
+    if settle is None:
+        return
+    try:
+        await settle(workspace_id, _reference(generation_id), actual_cost, cost_unit, request_id)
+    except Exception:
+        _log.exception(
+            "ai_settle_failed", workspace_id=str(workspace_id), generation_id=str(generation_id)
         )

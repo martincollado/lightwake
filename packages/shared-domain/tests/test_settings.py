@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Workspace settings (E20) and per-user MCP tokens."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -8,7 +9,7 @@ import pytest
 from sqlalchemy import text
 
 from lightwake_domain import sun
-from lightwake_domain.auth import Actor
+from lightwake_domain.auth import Actor, AgentRef
 from lightwake_domain.enums import ChecklistKind, Role
 from lightwake_domain.errors import ForbiddenError, NotFoundError, ValidationError
 from lightwake_domain.persistence.models import AuthUser, Member, Workspace
@@ -156,7 +157,9 @@ async def test_tokens_are_hashed_listed_own_only_and_verified(engines, scope, ow
     owner_engine, _ = engines
     async with AsyncSession(owner_engine) as s, s.begin():
         actor = await mcp_tokens.verify(s, token)
-        assert actor == Actor(
+        assert actor is not None
+        assert actor.agent == AgentRef(kind="mcp", client="API", token_id=str(row.id))
+        assert replace(actor, agent=None) == Actor(
             workspace_id=owner.workspace_id, user_id="alice", role=Role.EDITOR, via="mcp"
         )
         assert await mcp_tokens.verify(s, token + "x") is None

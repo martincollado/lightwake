@@ -1,7 +1,9 @@
 # ADR-051 — Acceso de revisión para las tiendas
 
-- **Estado**: propuesto (3 dic 2026). Martin aprobó la pantalla E1j y el PR; la decisión queda pendiente de que la acepte.
+- **Estado**: aceptado
 - **Fecha**: 2026-12-03
+- **Aceptado el / por**: 2026-12-03, propietario
+- **Evidencia**: lightwake#71 y #72; ensayo en stg (código bueno 200, erróneo 401, sexto intento 429; sesión de un día sin renovación; `review_login.sh revoke` efectivo en ≤ 60 s)
 - **Relacionado**: ADR-005 (Better Auth), ADR-044 y ADR-049 (captura, extensión y app nativa), ADR-050 (estudio en `studio.`)
 
 ## Contexto

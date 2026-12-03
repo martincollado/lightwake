@@ -8,7 +8,7 @@ The base (Community, AGPL) asks six small interfaces (plus one hook for API rout
 | --- | --- | --- |
 | `Edition` | Which edition runs, static limits (`max_workspaces`, `editor_seats`, `features`) | `community`, 1 workspace, 5 editor seats, no `ee` features |
 | `Entitlements` | `editor_seat_limit`, `allows`, `account_deletion_blockers`, `active_project_limit`, `storage_limit_bytes`, `capability` | Seats and `allows` answer from `Edition`; nothing holds back an account deletion; projects, storage and capabilities are unlimited / allowed |
-| `UsageMetering` | `charge(AIUsage)`, `refund(workspace_id, reference)` for paid AI | Charges nothing |
+| `UsageMetering` | `charge(AIUsage)`, `refund(workspace_id, reference)` for paid AI; optional `gateway_key`, `settle` | Charges nothing |
 | `AuthProviders` | `methods()`: allowed sign-in method ids | Google, GitHub, OIDC, magic link (no SAML, no SCIM) |
 | `AuditSink` | `emit(AuditRecord)` for every audited action | structlog logger `lightwake.audit` |
 | `WorkspaceProvisioning` | `create_workspace(session, actor, name)` | Only an owner creates one; the instance never holds more than the edition's limit or `MAX_WORKSPACES`, whichever is lower (by default: the first workspace only, then `WorkspaceLimitError`) |
@@ -142,6 +142,44 @@ class UsageMetering(Protocol):
   gate of the budget, cap and policy checks, but a later failure before the commit (the live event,
   the gear job being queued) rolls the approval back and leaves the charge until the retry, which is
   idempotent per reference. Nothing refunds it by itself.
+
+#### Optional companions: a gateway key per workspace and the real cost
+
+Two methods a metering may add (an older one without them still satisfies the protocol, and the
+base then behaves as Community: the instance's single gateway key, nothing settled). Read with
+`getattr` by `services.entitlements`.
+
+```python
+async def gateway_key(self, workspace_id: uuid.UUID) -> str | None
+async def settle(self, workspace_id: uuid.UUID, reference: str, actual_cost: Decimal,
+                 cost_unit: str, request_id: str | None) -> None
+```
+
+- **`gateway_key`**: the LiteLLM virtual key the instance-served AI of this workspace must use, so
+  the gateway caps and measures each workspace apart (Cloud mints one per workspace). Asked once per
+  unit of AI work (a generation run, an assistant turn, a brief), so cache it. `None` keeps the
+  instance key. An exception is logged (`ai_gateway_key_failed`) and the instance key is used: the
+  work is still charged by `charge`, only the gateway's per-workspace cap and figures are lost.
+- The key travels in a context variable (`ai.gateway_scope.use_gateway`), not through the
+  factories: the native routes (`VertexConfig.bind`) and the OpenAI client of the assistant
+  (`agents.gateway_http_client`) read it per request. Inside a scope the base also sends the opaque
+  user id (`x-litellm-end-user-id` or `user`) and the workspace id in metadata as `lw_workspace`
+  (LiteLLM refuses a body field named `workspace_id`).
+- **`settle`**: called after a generation run completes, with the real cost. Through the gateway it
+  is its `x-litellm-response-cost` (its price list x what was generated; 0 for a cache hit) and
+  `request_id` its `x-litellm-call-id`; otherwise the provider's own figure. Best effort: an
+  exception is logged (`ai_settle_failed`) and the estimate stays charged. Must be idempotent and a
+  no-op for a reference never charged or refunded. A failed run is refunded, never settled.
+- **On any instance with `AI_BACKEND=litellm`, with or without the companions**, the gateway's
+  cost is the actual cost: of image and Lyria generations (what the spend panel shows), and of an
+  assistant turn or brief whose responses were all priced, which then no longer uses
+  `assistant_price_per_mtok` (the workspace's price per million tokens stays the estimate and the
+  fallback). The native calls also carry the tag `lightwake`, so a gateway policy attached by that
+  tag now applies to them too.
+- Assistant turns and briefs need no `settle`: they are reported once as settled usage, and with a
+  gateway that priced every response of the turn, the cost reported is the gateway's total
+  instead of the price table's. A streamed response carries no cost header, so a turn with one
+  falls back to the price table.
 
 ## Editor seats
 
