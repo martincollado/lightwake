@@ -38,7 +38,6 @@ export const liveEn: typeof liveEs = {
       workingOn: 'Working · {n} items',
       workingOnOne: 'Working · 1 item',
       idle: 'Waiting',
-      noTarget: 'Has not touched anything yet',
       noticeTitle: '{name} is working on this project',
       noticeLine: 'For {behalf} · {what}',
       noticeNoBehalf: '{what}',

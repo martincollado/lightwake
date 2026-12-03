@@ -37,7 +37,6 @@ export const liveEs = {
       workingOn: 'Trabajando · {n} elementos',
       workingOnOne: 'Trabajando · 1 elemento',
       idle: 'En espera',
-      noTarget: 'Aún no ha tocado nada',
       noticeTitle: '{name} está trabajando en este proyecto',
       noticeLine: 'De {behalf} · {what}',
       noticeNoBehalf: '{what}',
