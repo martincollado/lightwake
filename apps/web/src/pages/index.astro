@@ -182,38 +182,41 @@ const tabs = [
                 </h2>
                 <p class="text-fg-muted mt-1 text-sm">{project.subtitle ?? t.projects.noSubtitle}</p>
               </div>
-              <div class="flex flex-wrap items-center gap-3 @2xl:shrink-0">
-                {facts.get(project.slug)?.stage && (
-                  <div class="flex flex-col items-start gap-1.5">
-                    <span class="border-accent bg-accent-soft inline-flex items-center rounded-md border px-3 py-1.5 text-sm">
+              {/* Stage and guide share one row, so the stage pill lines up with the button on every card;
+                  the reality warnings sit under that row, right-aligned on a wide card. */}
+              <div class="flex flex-col gap-1.5 @2xl:shrink-0 @2xl:items-end">
+                <div class="flex flex-wrap items-center gap-3">
+                  {facts.get(project.slug)?.stage && (
+                    <span class="border-accent bg-accent-soft inline-flex h-10 items-center rounded-md border px-3 text-sm">
                       {fmt(t.projects.stageLine, {
                         number: facts.get(project.slug)?.number ?? '',
                         stage: enumLabel(t.enums.stage, facts.get(project.slug)?.stage),
                       })}
                     </span>
-                    {(facts.get(project.slug)?.toCheck || facts.get(project.slug)?.noCoords) ? (
-                      <span class="text-warn text-xs">
-                        {[
-                          facts.get(project.slug)?.toCheck
-                            ? fmt(t.projects.toCheck, { n: facts.get(project.slug)?.toCheck ?? 0 })
-                            : null,
-                          facts.get(project.slug)?.noCoords
-                            ? fmt(t.projects.noCoords, { n: facts.get(project.slug)?.noCoords ?? 0 })
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    ) : null}
-                  </div>
-                )}
-                <a
-                  href={`/p/${encodeURIComponent(project.slug)}/guia`}
-                  class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm"
-                >
-                  <Smartphone className="size-4" aria-hidden="true" />
-                  {t.projects.openGuide}
-                </a>
+                  )}
+                  <a
+                    href={`/p/${encodeURIComponent(project.slug)}/guia`}
+                    class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm"
+                  >
+                    <Smartphone className="size-4" aria-hidden="true" />
+                    {t.projects.openGuide}
+                  </a>
+                </div>
+                {facts.get(project.slug)?.stage &&
+                (facts.get(project.slug)?.toCheck || facts.get(project.slug)?.noCoords) ? (
+                  <p class="text-warn text-xs">
+                    {[
+                      facts.get(project.slug)?.toCheck
+                        ? fmt(t.projects.toCheck, { n: facts.get(project.slug)?.toCheck ?? 0 })
+                        : null,
+                      facts.get(project.slug)?.noCoords
+                        ? fmt(t.projects.noCoords, { n: facts.get(project.slug)?.noCoords ?? 0 })
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                ) : null}
               </div>
             </div>
           </article>
