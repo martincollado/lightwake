@@ -6,11 +6,70 @@ import type { LivePeer } from './live.ts';
 export const presenceVar = (index: number): string =>
   `var(--presence-${((((Math.trunc(index) || 0) % 8) + 8) % 8) + 1})`;
 
-/** One entry per PERSON (two tabs of one person are one), in order of arrival. */
+export const isAgent = (p: Pick<LivePeer, 'kind'>): boolean => p.kind === 'agent';
+
+/**
+ * One entry per PERSON (two tabs of one person are one), in order of arrival. An agent is never a
+ * person: its `user` is the one it acts for, and must not hide that person (or be hidden by them).
+ */
 export function people(peers: readonly LivePeer[]): LivePeer[] {
   const seen = new Set<string>();
-  return peers.filter((p) => !seen.has(p.user) && Boolean(seen.add(p.user)));
+  return peers.filter((p) => !isAgent(p) && !seen.has(p.user) && Boolean(seen.add(p.user)));
 }
+
+/** The agents of the room, once each (an agent is one peer, never merged by user). */
+export function agentsOf(peers: readonly LivePeer[]): LivePeer[] {
+  const seen = new Set<string>();
+  return peers.filter((p) => isAgent(p) && !seen.has(p.peer) && Boolean(seen.add(p.peer)));
+}
+
+/**
+ * Who «Ahora en el proyecto» lists, in order: you, then the agents, then the other people. Your own
+ * agent is not you: it stays in the list. The header count is this list's length.
+ */
+export function roster(me: LivePeer | null, peers: readonly LivePeer[]): LivePeer[] {
+  const others = people(peers).filter((p) => p.user !== me?.user);
+  return [...(me ? [me] : []), ...agentsOf(peers), ...others];
+}
+
+/** What follow is keyed by: a person's user, or an agent's peer id (its user is someone else). */
+export const followKey = (p: Pick<LivePeer, 'kind' | 'peer' | 'user'>): string =>
+  isAgent(p) ? p.peer : p.user;
+
+/** An agent with no beacon for this long (or one that says `idle`) is waiting. */
+export const AGENT_IDLE_MS = 30_000;
+
+/** Waiting: it said so, it never said anything, or it has been quiet for 30 s. */
+export function agentIdle(p: Pick<LivePeer, 'state' | 'activityAt'>, now: number): boolean {
+  const a = p.state.activity;
+  return !a || a.status === 'idle' || p.activityAt === null || now - p.activityAt >= AGENT_IDLE_MS;
+}
+
+export interface AgentLineCopy {
+  working: string;
+  workingOn: string; // {n}
+  workingOnOne: string;
+  idle: string;
+}
+
+/** The line under an agent's name: «Trabajando · 3 elementos» or «En espera». */
+export function agentLine(
+  p: Pick<LivePeer, 'state' | 'activityAt'>,
+  now: number,
+  copy: AgentLineCopy,
+): string {
+  if (agentIdle(p, now)) return copy.idle;
+  const n = new Set(p.state.activity?.targets ?? []).size;
+  if (n === 0) return copy.working;
+  return n === 1 ? copy.workingOnOne : copy.workingOn.replace('{n}', String(n));
+}
+
+/** «Lucía» out of «Lucía Ferrer»: how an agent says whom it acts for. */
+export const behalfFirstName = (p: Pick<LivePeer, 'onBehalfOf'>): string | null =>
+  p.onBehalfOf?.name ? firstName(p.onBehalfOf.name) : null;
+
+/** «comprobando permisos de 3 planos» out of «Comprobando permisos de 3 planos». */
+export const lowerFirst = (s: string): string => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
 export { initialsOf as initials } from './access.ts';
 
@@ -119,6 +178,12 @@ export function stackOf<T extends { user: string }>(
   max = 4,
 ): { shown: T[]; rest: number } {
   const everyone = [...(me ? [me] : []), ...others.filter((p) => p.user !== me?.user)];
+  const shown = everyone.slice(0, max);
+  return { shown, rest: everyone.length - shown.length };
+}
+
+/** The avatars of the stack out of an ordered roster: at most `max` and how many are left for «+n». */
+export function stackRoster<T>(everyone: readonly T[], max = 4): { shown: T[]; rest: number } {
   const shown = everyone.slice(0, max);
   return { shown, rest: everyone.length - shown.length };
 }

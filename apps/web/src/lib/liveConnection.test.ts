@@ -17,6 +17,10 @@ const person = (user: string): LivePeer => ({
   image: null,
   color: 0,
   state: {},
+  kind: 'person',
+  agent: null,
+  onBehalfOf: null,
+  activityAt: null,
 });
 const snap = (over: Partial<ReturnType<typeof initialSnapshot>>) => ({
   ...initialSnapshot(),
@@ -75,4 +79,13 @@ test('editing is blocked only once offline for long or without access', () => {
   assert.equal(blocksEditing({ kind: 'denied' }), true);
   assert.equal(blocksEditing({ kind: 'reconnecting', attempt: 3 }), false);
   assert.equal(blocksEditing({ kind: 'live', people: 2 }), false);
+});
+
+test('«En vivo · n» counts people, not the agents that act for them', () => {
+  const agent: LivePeer = { ...person('u-lucia'), peer: 'agent:1:s', kind: 'agent' };
+  const view = connectionView(
+    snap({ status: 'open', you: person('u-me'), peers: [person('u-ana'), agent] }),
+    0,
+  );
+  assert.deepEqual(view, { kind: 'live', people: 2 });
 });

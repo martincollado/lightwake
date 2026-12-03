@@ -31,6 +31,18 @@ export const liveEn: typeof liveEs = {
     inSheet: '{n} on this sheet',
     editingSheet: '{name} is editing this sheet',
     editingField: '{name} is editing',
+    agent: {
+      avatarOf: '{name}, agent of {behalf}',
+      of: 'for {name}',
+      working: 'Working',
+      workingOn: 'Working · {n} items',
+      workingOnOne: 'Working · 1 item',
+      idle: 'Waiting',
+      noticeTitle: '{name} is working on this project',
+      noticeLine: 'For {behalf} · {what}',
+      noticeNoBehalf: '{what}',
+      noticeOpen: 'See who is in the project',
+    },
     activity: {
       canvas: 'Canvas',
       canvasPart: 'Canvas · Part {part}',

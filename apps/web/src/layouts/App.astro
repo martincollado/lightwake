@@ -9,6 +9,7 @@ import type { EntityRef, Screen } from '../components/assistant/assistantModel.t
 import { screenFor } from '../components/assistant/assistantScreen.ts';
 import NotificationBell from '../components/collab/NotificationBell';
 import Sidebar from '../components/layout/Sidebar.astro';
+import AgentNoticeMount from '../components/live/AgentNoticeMount';
 import LiveBar from '../components/live/LiveBar';
 import type { NavKey } from '../lib/nav.ts';
 import { shellCopy } from '../lib/shell.ts';
@@ -116,6 +117,11 @@ const shell = shellCopy(locale);
            themselves out by the width of THIS box (container queries: `@3xl:`, `@4xl:`; 1rem is 19.2px here, so @3xl = 922px, @4xl = 1075px), never by
            the viewport, because the sidebar and the assistant panel take 280 + 400 px of it. Long
            prose opts into a readable width with `page-prose`. -->
+      {
+        project && active && (
+          <AgentNoticeMount client:load slug={project.slug} copy={t.live} nav={t.nav} className="mx-6 mt-4" />
+        )
+      }
       <main class="page-body @container min-w-0 flex-1 px-6 py-8 md:px-10"><slot /></main>
     </div>
     <AssistantPanel client:load copy={t.assistant} quality={t.quality} locale={locale} />

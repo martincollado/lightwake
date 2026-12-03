@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createContext, useContext } from "react";
+import type { AgentWrite } from "./agentWrite";
 import { defaultMessages, type Locale, type Messages } from "./i18n";
 import type { SketchContent } from "./sketch/model";
 
@@ -30,6 +31,8 @@ export interface CanvasUiContextValue {
     content: SketchContent,
     base: SketchContent,
   ) => Promise<SketchContent>;
+  /** The latest data events agents caused (ADR-052), for the typing reveal of card text. */
+  agentWrites?: readonly AgentWrite[];
   /** False without `onSaveSketch` (the host cannot save a drawing). */
   canDrawSketch?: boolean;
 }

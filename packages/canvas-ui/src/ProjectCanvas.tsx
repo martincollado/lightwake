@@ -22,8 +22,17 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  AgentActivityStrip,
+  AgentCursors,
+  AgentHalos,
+  useActionLogs,
+  useClock,
+} from "./AgentLayer";
 import { AnchoredWindow } from "./AnchoredWindow";
 import { AskBar, type AskFailure, askFailureOf } from "./AskBar";
+import { agentPeers, centroid, SLIDE_MS, targetIndex } from "./agents";
+import type { AgentWrite } from "./agentWrite";
 import type { CanvasApi } from "./api";
 import { BatchBar } from "./BatchBar";
 import {
@@ -56,6 +65,7 @@ import type { RjNode } from "./nodes/shell";
 import {
   FollowBanner,
   FollowFrame,
+  followKeyOf,
   PeerCursors,
   PeerMinimapViews,
   PeerMoves,
@@ -141,8 +151,10 @@ export interface ProjectCanvasProps {
   peers?: readonly CanvasPeer[];
   /** What the local person shows to others (cursor, selection, viewport). The host throttles it. */
   onPresence?: (patch: LocalPresence) => void;
+  /** The latest data events agents caused (ADR-052): card text they change is revealed as typed. */
+  agentWrites?: readonly AgentWrite[];
   /**
-   * The person being followed (a `CanvasPeer.user`), controlled by the host so its header list can
+   * Who is followed: a person's `CanvasPeer.user`, or an agent's peer `id` (`followKeyOf`); controlled by the host so its header list can
    * start it («Seguir») and the canvas can end it (Esc, a pan, they leave). Omit for the canvas to
    * keep it on its own.
    */
@@ -201,6 +213,8 @@ const REFERENCE_GAP = 40;
 const FIT_AFTER_BOARD_MS = 250;
 /** React Flow's MiniMap default height: the zoom legend sits above it, never under. */
 const MINIMAP_HEIGHT_PX = 150;
+/** The strip of an agent sits above the ask bar (about 72 px high plus its padding). */
+const ASK_CLEARANCE_PX = 96;
 /** Height the floating ask bar takes at the bottom of the canvas. */
 const BOTTOM_OVERLAY_PX = 150;
 const edgeTypes = { rj: ShotEdge };
@@ -225,6 +239,21 @@ const VIEWPORT_SEND_MS = 100;
 const prefersMotion = () =>
   typeof window.matchMedia === "function" &&
   !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** False below 768 px (a phone): no agent cursors there, only the host's notice (ADR-052). */
+function useWideScreen(): boolean {
+  const query = "(min-width: 768px)";
+  const get = () => typeof window.matchMedia !== "function" || window.matchMedia(query).matches;
+  const [wide, setWide] = useState(get);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(query);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  return wide;
+}
 
 function Inner(props: ProjectCanvasProps) {
   const { api, locale, canvasName, getAssetUrl = (id: string) => id, moveDebounceMs = 400 } = props;
@@ -609,8 +638,8 @@ function Inner(props: ProjectCanvasProps) {
   // Following: the view of that person is ours until we move by hand, press Esc, or toggle. If they
   // leave, the banner says so and lets go by itself after FOLLOW_GONE_MS.
   const followed = followingUser
-    ? (peers.find((p) => p.user === followingUser && p.viewport) ??
-      peers.find((p) => p.user === followingUser))
+    ? (peers.find((p) => followKeyOf(p) === followingUser && p.viewport) ??
+      peers.find((p) => followKeyOf(p) === followingUser))
     : undefined;
   const lastFollowed = useRef<CanvasPeer | null>(null);
   if (followed) lastFollowed.current = followed;
@@ -637,6 +666,24 @@ function Inner(props: ProjectCanvasProps) {
       { duration: prefersMotion() ? 200 : 0 },
     );
   }, [fvp?.x, fvp?.y, fvp?.zoom, rf]);
+
+  // An agent's targets are node ids or the ids of the rows the nodes stand for (a shot's id).
+  const agentTargets = useMemo(
+    () => targetIndex(nodes.map((n) => ({ id: n.id, ref: n.data.node.ref }))),
+    [nodes],
+  );
+  const agentBox = (id: string) => nodeBox(agentTargets.get(id) ?? id);
+  // Following an agent: the view goes to the middle of what it touches (it has no view of its own).
+  const agentPoint = followed?.agent
+    ? centroid(followed.agent.activity?.targets ?? [], agentBox)
+    : null;
+  useEffect(() => {
+    if (!agentPoint) return;
+    void rf.setCenter(agentPoint.x, agentPoint.y, {
+      zoom: rf.getZoom(),
+      duration: prefersMotion() ? SLIDE_MS : 0,
+    });
+  }, [agentPoint?.x, agentPoint?.y, rf]);
 
   const lastViewportSent = useRef(0);
   const sendViewport = (vp: Viewport, force: boolean) => {
@@ -699,6 +746,7 @@ function Inner(props: ProjectCanvasProps) {
   partAtRef.current = partAt;
   /** «la Parte 2 al 82 %»: where the followed person's view is. */
   const followSees = (() => {
+    if (followed?.agent) return followed.agent.activity?.label || null;
     const v = followed?.viewport;
     if (!v || v.zoom <= 0) return null;
     const pct = String(Math.round(v.zoom * 100));
@@ -709,6 +757,11 @@ function Inner(props: ProjectCanvasProps) {
   })();
 
   const compact = zoom < COMPACT_ZOOM;
+  // Live agents (ADR-052): their pointers and strip are for wide screens; a phone gets the host's notice.
+  const agents = useMemo(() => agentPeers(peers), [peers]);
+  const agentNow = useClock(agents.length > 0);
+  const agentLogs = useActionLogs(agents);
+  const agentCursorsOn = useWideScreen();
   // Sketches are drawn wherever the host can save them: desktops, tablets and phones.
   const canDrawSketch = !!api.saveSketch || !!api.mergeSketch;
   const [editingSketch, setEditingSketch] = useState<string | null>(null);
@@ -751,6 +804,7 @@ function Inner(props: ProjectCanvasProps) {
       canDrawSketch,
       onConvertNoteToShot: props.onConvertNoteToShot,
       onOpenShot: props.onOpenShot,
+      agentWrites: props.agentWrites,
       onEdgeHover: setHoverEdge,
       onRemoveEdge: (id: string) => {
         setSelectedEdge(null);
@@ -766,6 +820,7 @@ function Inner(props: ProjectCanvasProps) {
       getAssetUrl,
       props.onConvertNoteToShot,
       props.onOpenShot,
+      props.agentWrites,
       api,
       refresh,
       editingSketch,
@@ -1425,6 +1480,21 @@ function Inner(props: ProjectCanvasProps) {
                   <PeerMoves peers={peers} messages={messages} labelOf={nodeLabel} box={nodeBox} />
                   <PeerSelectionLabels peers={peers} box={nodeBox} />
                   <PeerCursors peers={peers} messages={messages} animate={prefersMotion()} />
+                  {agents.length > 0 && (
+                    <>
+                      <AgentHalos agents={agents} box={agentBox} now={agentNow} />
+                      {agentCursorsOn && (
+                        <AgentCursors
+                          agents={agents}
+                          box={agentBox}
+                          rects={nodes.flatMap((n) => nodeBox(n.id) ?? [])}
+                          messages={messages}
+                          animate={prefersMotion()}
+                          now={agentNow}
+                        />
+                      )}
+                    </>
+                  )}
                 </>
               )}
               {(props.commentPins?.length || props.commentDraft) && (
@@ -1472,6 +1542,18 @@ function Inner(props: ProjectCanvasProps) {
                 />
               )}
             </ReactFlow>
+          )}
+
+          {agentCursorsOn && agents.length > 0 && (
+            <AgentActivityStrip
+              agents={agents}
+              logs={agentLogs}
+              followKey={followingUser}
+              messages={messages}
+              now={agentNow}
+              left={inset.left + 15}
+              bottom={inset.bottom + 15 + ASK_CLEARANCE_PX}
+            />
           )}
 
           {followingUser && lastFollowed.current && (

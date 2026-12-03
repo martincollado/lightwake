@@ -7,7 +7,18 @@ import type { ProjectChanges } from './collab.ts';
 import { type LiveArea, pickRefreshers } from './liveMap.ts';
 import { type Clock, createThrottle, realClock } from './liveThrottle.ts';
 
+/** What a live agent says it is doing (ADR-052). Plain text from the wire, never HTML. */
+export interface AgentActivity {
+  status: 'working' | 'idle';
+  tool: string;
+  label: string;
+  /** Node ids (at most 20). */
+  targets: string[];
+}
+
 export interface PeerState {
+  /** Only an agent has one (ADR-052). */
+  activity?: AgentActivity | null;
   cursor?: { x: number; y: number } | null;
   selection?: string[];
   viewport?: { x: number; y: number; zoom: number } | null;
@@ -38,6 +49,14 @@ export interface LivePeer {
   /** Index 0..7 into the person colours (`--presence-1` … `--presence-8`), chosen by the server. */
   color: number;
   state: PeerState;
+  /** `agent` for Claude and the like (ADR-052); an old peer without `kind` is a person. */
+  kind: 'person' | 'agent';
+  /** The client behind an agent (`{kind: 'mcp', client: 'Claude'}`); null for people. */
+  agent: { kind: string; client: string } | null;
+  /** The person an agent acts for; its colour is theirs. Null for people. */
+  onBehalfOf: { user: string; member: string | null; name: string } | null;
+  /** Local clock (ms) of the last beacon with an `activity`; null before one arrives. */
+  activityAt: number | null;
 }
 
 export interface LiveEvent {
@@ -47,6 +66,8 @@ export interface LiveEvent {
   ids: string[] | null;
   by: string | null;
   via: string | null;
+  /** The agent that caused it (ADR-052), when one did. */
+  agent: { peer: string; name: string } | null;
 }
 
 export type LiveStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'denied';
@@ -64,7 +85,7 @@ export interface LiveSnapshot {
   reconnectedAt: number | null;
   /** The server refused or dropped the person AFTER the socket had worked (access removed). */
   deniedAfterOpen: boolean;
-  /** The person (`LivePeer.user`) whose view this page follows (canvas), or null. */
+  /** Whose view this page follows (canvas), or null: a person's `user`, or an agent's `peer` id (`followKey`). */
   following: string | null;
   /**
    * What other people changed while this socket was down (the count in «RECONECTADO · 3 CAMBIOS
@@ -383,9 +404,10 @@ export class LiveClient {
         const hb = Number(msg.heartbeat_s);
         if (Number.isFinite(hb) && hb > 0) this.heartbeatMs = hb * 1000;
         this.armWatchdog();
-        const you = asPeer(msg.you);
+        const now = this.clock.now();
+        const you = asPeer(msg.you, now);
         const peers = (Array.isArray(msg.peers) ? msg.peers : [])
-          .map(asPeer)
+          .map((raw) => asPeer(raw, now))
           .filter((p): p is LivePeer => p !== null);
         // a new socket is a new peer with an empty state: say again what we were doing, and keep
         // «typing in a sheet» in our own entry so the page's guards (the pill) do not forget it
@@ -413,7 +435,7 @@ export class LiveClient {
         break;
       }
       case 'joined': {
-        const peer = asPeer(msg.peer);
+        const peer = asPeer(msg.peer, this.clock.now());
         if (peer)
           this.set({ peers: [...this.snapshot.peers.filter((p) => p.peer !== peer.peer), peer] });
         break;
@@ -422,10 +444,18 @@ export class LiveClient {
         this.set({ peers: this.snapshot.peers.filter((p) => p.peer !== msg.peer) });
         break;
       case 'presence': {
-        const state = (msg.state ?? {}) as PeerState;
+        const state = cleanState(msg.state);
+        const now = this.clock.now();
         this.set({
           peers: this.snapshot.peers.map((p) =>
-            p.peer === msg.peer ? { ...p, state: { ...p.state, ...state } } : p,
+            p.peer === msg.peer
+              ? {
+                  ...p,
+                  state: { ...p.state, ...state },
+                  // «en espera» counts from the last beacon with an activity
+                  activityAt: 'activity' in state ? now : p.activityAt,
+                }
+              : p,
           ),
         });
         break;
@@ -437,6 +467,7 @@ export class LiveClient {
           ids: Array.isArray(msg.ids) ? msg.ids.map(String) : null,
           by: typeof msg.by === 'string' ? msg.by : null,
           via: typeof msg.via === 'string' ? msg.via : null,
+          agent: asEventAgent(msg.agent),
         };
         if (event.by !== (this.snapshot.you?.user ?? null)) {
           this.lastByKind.set(event.kind, { by: event.by, at: this.clock.now() });
@@ -500,8 +531,8 @@ export class LiveClient {
   }
 
   /** Follow (or, with null, stop following) a person's view; shared by every island of the page. */
-  setFollowing(user: string | null): void {
-    if (this.snapshot.following !== user) this.set({ following: user });
+  setFollowing(key: string | null): void {
+    if (this.snapshot.following !== key) this.set({ following: key });
   }
 
   /** Tells the others where you are: throttled to ~10 a second, the last state always goes out. */
@@ -528,18 +559,69 @@ function validChanges(raw: unknown): ProjectChanges | null {
   };
 }
 
-function asPeer(raw: unknown): LivePeer | null {
+const MAX_TARGETS = 20;
+const text = (v: unknown, max: number): string => String(v ?? '').slice(0, max);
+
+/** `activity` of an agent, as plain text and bounded; anything that does not fit is dropped. */
+export function asActivity(raw: unknown): AgentActivity | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  return {
+    status: r.status === 'working' ? 'working' : 'idle',
+    tool: text(r.tool, 80),
+    label: text(r.label, 200),
+    targets: (Array.isArray(r.targets) ? r.targets : [])
+      .filter((t): t is string => typeof t === 'string')
+      .slice(0, MAX_TARGETS),
+  };
+}
+
+/** A state patch off the wire: `activity` is checked, the rest passes as before. */
+function cleanState(raw: unknown): PeerState {
+  const state = (raw && typeof raw === 'object' ? { ...raw } : {}) as PeerState;
+  if ('activity' in state) state.activity = asActivity(state.activity);
+  return state;
+}
+
+function asEventAgent(raw: unknown): LiveEvent['agent'] {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  return typeof r.peer === 'string' ? { peer: r.peer, name: text(r.name, 40) || '?' } : null;
+}
+
+export function asPeer(raw: unknown, now: number = Date.now()): LivePeer | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.peer !== 'string') return null;
+  const state = cleanState(r.state);
+  const isAgent = r.kind === 'agent';
+  const agent =
+    r.agent && typeof r.agent === 'object' ? (r.agent as Record<string, unknown>) : null;
+  const behalf =
+    r.onBehalfOf && typeof r.onBehalfOf === 'object'
+      ? (r.onBehalfOf as Record<string, unknown>)
+      : null;
   return {
     peer: r.peer,
     user: String(r.user ?? ''),
     member: typeof r.member === 'string' ? r.member : null,
-    name: String(r.name ?? '?'),
+    name: isAgent ? text(r.name ?? '?', 40) : String(r.name ?? '?'),
     image: typeof r.image === 'string' ? r.image : null,
     color: Number.isInteger(r.color) ? Number(r.color) % 8 : 0,
-    state: (r.state && typeof r.state === 'object' ? r.state : {}) as PeerState,
+    state,
+    kind: isAgent ? 'agent' : 'person',
+    agent: isAgent
+      ? { kind: text(agent?.kind ?? 'mcp', 20), client: text(agent?.client ?? r.name ?? '?', 40) }
+      : null,
+    onBehalfOf:
+      isAgent && behalf
+        ? {
+            user: String(behalf.user ?? ''),
+            member: typeof behalf.member === 'string' ? behalf.member : null,
+            name: text(behalf.name, 80),
+          }
+        : null,
+    activityAt: state.activity ? now : null,
   };
 }
 

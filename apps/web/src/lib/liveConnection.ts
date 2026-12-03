@@ -44,7 +44,8 @@ export function connectionView(
   if (snap.status === 'open') {
     if (snap.reconnectedAt !== null && now - snap.reconnectedAt < RECONNECTED_FOR_MS)
       return { kind: 'reconnected', changes: snap.missed?.count ?? null };
-    const people = new Set(snap.peers.map((p) => p.user));
+    // «En vivo · n» counts people: an agent shares the user of the person it acts for (ADR-052)
+    const people = new Set(snap.peers.filter((p) => p.kind !== 'agent').map((p) => p.user));
     if (snap.you) people.add(snap.you.user);
     return { kind: 'live', people: Math.max(1, people.size) };
   }

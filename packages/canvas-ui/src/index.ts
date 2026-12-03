@@ -3,6 +3,18 @@ import "./styles.css";
 
 export { AnchoredWindow, placeWindow, WINDOW_WIDTH, type WindowPlacement } from "./AnchoredWindow";
 export { AskBar, type AskBarProps, type AskFailure, askFailureOf } from "./AskBar";
+export {
+  ACTIVITY_LOG_MAX,
+  type ActionEntry,
+  AGENT_IDLE_MS,
+  type AgentPeer,
+  agentPeers,
+  centroid,
+  isAgentIdle,
+  isAgentPeer,
+  pushAction,
+} from "./agents";
+export type { AgentWrite } from "./agentWrite";
 export type { CanvasApi, CanvasEvent } from "./api";
 export { BatchBar, type BatchBarProps } from "./BatchBar";
 export { type BoardOverview, boardOverview, isBoardProposal } from "./board";
@@ -35,7 +47,7 @@ export {
 } from "./i18n";
 export { createMoveBatcher, type Move, type MoveBatcher } from "./moveBatcher";
 export * from "./nodes";
-export { FollowBanner, initials, presenceColor, uniquePeers } from "./Presence";
+export { FollowBanner, followKeyOf, initials, presenceColor, uniquePeers } from "./Presence";
 export {
   type CanvasHandle,
   ProjectCanvas,

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useAgentTyping } from "../agentWrite";
 import { useCanvasUi } from "../context";
 import { FrameImage } from "../FrameImage";
 import { formatRange, photoLine } from "../format";
 import { REALITY_COLOR, RealityBadge } from "../RealityBadge";
 import type { CanvasNode, ShotData } from "../types";
+import { WrittenBy } from "../WrittenBy";
 import { Handles, NodeShell, type RjNodeProps } from "./shell";
 
 export function ShotCardView({ node, selected }: { node: CanvasNode; selected?: boolean }) {
   const { compact, getAssetUrl, messages, onOpenShot } = useCanvasUi();
   const shot = node.data as ShotData;
   const color = REALITY_COLOR[shot.reality];
+  const what = useAgentTyping(shot.what, node);
 
   if (compact) {
     // Semantic zoom: code + reality colour stripe only.
@@ -58,8 +61,9 @@ export function ShotCardView({ node, selected }: { node: CanvasNode; selected?: 
         </button>
       </div>
       <p title={shot.what} className="line-clamp-2 shrink-0 px-3 pt-2 text-[12px] leading-snug">
-        {shot.what}
+        {what.shown}
       </p>
+      <WrittenBy by={what.by} />
       <div className="mt-auto flex shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-3">
         <RealityBadge reality={shot.reality} />
         {time && (
