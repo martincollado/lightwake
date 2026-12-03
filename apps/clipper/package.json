@@ -1,6 +1,6 @@
 {
   "name": "lightwake-clipper",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Lightwake browser clipper: send a page, an image or a selection to References",
   "license": "AGPL-3.0-or-later",
