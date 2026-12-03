@@ -8,7 +8,6 @@ import { fmt, type Messages } from '../../lib/i18n/index.ts';
 import { affects, isOthers } from '../../lib/liveMap.ts';
 import type { NavKey } from '../../lib/nav.ts';
 import { summarizeChanges } from '../../lib/presence.ts';
-import AgentNotice from './AgentNotice.tsx';
 import ConnectionBadge from './ConnectionBadge.tsx';
 import PresenceStack from './PresenceStack.tsx';
 import { useConnection, useLive } from './useLive.ts';
@@ -182,9 +181,6 @@ export default function LiveBar({
         copy={copy.connection}
         onRetry={() => client?.retryNow()}
       />
-      {avatars && live.status === 'open' ? (
-        <AgentNotice me={live.you} peers={live.peers} copy={copy.presence} pageLabel={pageLabel} />
-      ) : null}
       {avatars && live.status === 'open' ? (
         <div className="max-md:hidden">
           <PresenceStack

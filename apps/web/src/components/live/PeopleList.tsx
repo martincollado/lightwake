@@ -51,9 +51,8 @@ export default function PeopleList({
         const line = agent
           ? agentLine(p, now, copy.agent)
           : describeActivity(activityOf(p), copy.activity, pageLabel);
-        const hasView = agent
-          ? (p.state.activity?.targets.length ?? 0) > 0
-          : Boolean(p.state.viewport);
+        // an agent can always be followed: the canvas stays put until it points at something
+        const hasView = agent || Boolean(p.state.viewport);
         const behalf = p.onBehalfOf?.name ?? null;
         return (
           <li
@@ -113,7 +112,7 @@ export default function PeopleList({
                 type="button"
                 aria-pressed={followed}
                 aria-label={followed ? copy.unfollow : fmt(copy.followName, { name: p.name })}
-                title={hasView ? undefined : agent ? copy.agent.noTarget : copy.noView}
+                title={hasView ? undefined : copy.noView}
                 disabled={!hasView && !followed}
                 onClick={() => onFollow?.(followed ? null : key)}
                 className="border-control-border text-fg hover:bg-surface-2 focus-visible:ring-accent inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[0.8125rem] outline-none focus-visible:ring-2 disabled:opacity-50"

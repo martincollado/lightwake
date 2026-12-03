@@ -121,7 +121,7 @@ export default function CanvasMount({ slug, locale, copy, emptyProject, collab }
     return next;
   }, [live.peers, live.status]);
   // An agent's data event (ADR-052): the card text that changes next is revealed as typed and signed.
-  const [agentWrite, setAgentWrite] = useState<AgentWrite | null>(null);
+  const [agentWrites, setAgentWrites] = useState<AgentWrite[]>([]);
   const livePeers = useRef(live.peers);
   livePeers.current = live.peers;
   useEffect(() => {
@@ -130,7 +130,14 @@ export default function CanvasMount({ slug, locale, copy, emptyProject, collab }
       const who = event.agent;
       if (!who) return;
       const behalf = livePeers.current.find((p) => p.peer === who.peer)?.onBehalfOf?.name ?? null;
-      setAgentWrite({ at: Date.now(), name: who.name, behalf });
+      const at = Date.now();
+      // the last few: several rows can change one after the other, each card looks for its own
+      setAgentWrites((all) =>
+        [
+          ...all.filter((w) => at - w.at < 5000),
+          { at, name: who.name, behalf, ids: event.ids },
+        ].slice(-20),
+      );
     });
   }, [liveClient]);
   const messages = useMemo(() => defaultMessages(locale), [locale]);
@@ -389,7 +396,7 @@ export default function CanvasMount({ slug, locale, copy, emptyProject, collab }
       <div ref={mountRef} data-canvas-mount={slug} className="relative h-full w-full">
         <ProjectCanvas
           peers={peers}
-          agentWrite={agentWrite}
+          agentWrites={agentWrites}
           followingUser={live.following}
           onFollowChange={(user) => liveClient?.setFollowing(user)}
           onPresence={(patch) => liveClient?.sendPresence(patch)}

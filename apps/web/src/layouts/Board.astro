@@ -21,6 +21,7 @@ import NotificationBell from '../components/collab/NotificationBell';
 import BoardSidebar from '../components/layout/BoardSidebar.astro';
 import { NAV_ICONS } from '../components/layout/navIcons.ts';
 import StateBox from '../components/layout/StateBox.astro';
+import AgentNoticeMount from '../components/live/AgentNoticeMount';
 import LiveBar from '../components/live/LiveBar';
 import type { ApiError } from '../lib/api.ts';
 import { NAV_GROUPS, type NavKey, navHref } from '../lib/nav.ts';
@@ -130,6 +131,7 @@ const landing = NAV_GROUPS.map((group) => ({
       </div>
       <h1 class="font-display mt-4 text-2xl">{project.title}</h1>
       <p class="text-fg-muted mt-1 text-sm">{shell.mobileIntro}</p>
+      <AgentNoticeMount client:load slug={slug} copy={t.live} nav={t.nav} className="mt-4" />
       <nav aria-label={shell.mobileNavLabel} class="mt-5 flex flex-col gap-4">
         {
           landing.map((group) => (

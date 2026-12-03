@@ -20,11 +20,13 @@ export default function AgentNotice({
   peers,
   copy,
   pageLabel,
+  className = '',
 }: {
   me: LivePeer | null;
   peers: readonly LivePeer[];
   copy: Messages['live']['presence'];
   pageLabel: (page: string) => string | undefined;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -43,14 +45,15 @@ export default function AgentNotice({
   return (
     <div
       data-testid="agent-notice"
-      className="border-border bg-surface basis-full rounded-lg border md:hidden"
+      role="status"
+      className={`border-border bg-surface rounded-lg border md:hidden ${className}`}
       style={{ borderColor: presenceVar(working.color) }}
     >
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={copy.agent.noticeOpen}
+        title={copy.agent.noticeOpen}
         onClick={() => setOpen((v) => !v)}
         className="focus-visible:ring-accent flex w-full items-center gap-3 rounded-lg p-3 text-left outline-none focus-visible:ring-2"
       >
