@@ -6,6 +6,7 @@ import {
   agentPeers,
   agoOf,
   centroid,
+  eventTouches,
   fallbackPoint,
   isAgentIdle,
   isAgentPeer,
@@ -13,8 +14,9 @@ import {
   pushAction,
   recordActivity,
   stripAgent,
+  targetIndex,
 } from "../src/agents";
-import { isAgentChange, typedPrefix, typingDuration, WRITE_WINDOW_MS } from "../src/agentWrite";
+import { agentChange, typedPrefix, typingDuration, WRITE_WINDOW_MS } from "../src/agentWrite";
 import type { CanvasAgent, CanvasPeer } from "../src/types";
 
 const person = (id: string): CanvasPeer => ({
@@ -90,6 +92,10 @@ describe("idle after 30 s", () => {
     expect(isReadTool("get_project")).toBe(true);
     expect(isReadTool("check_permissions")).toBe(true);
     expect(isReadTool("move_shots")).toBe(false);
+    // it goes by the first word, not by a word in the middle
+    expect(isReadTool("save_view")).toBe(false);
+    expect(isReadTool("set_checklist")).toBe(false);
+    expect(isReadTool("get")).toBe(true);
   });
   it("says «ahora», seconds and minutes", () => {
     expect(agoOf(2000, 1000)).toEqual({ kind: "now" });
@@ -144,11 +150,43 @@ describe("typing reveal rules", () => {
     expect(typedPrefix("abcd", 200, 400)).toBe("ab");
     expect(typedPrefix("abcd", 400, 400)).toBe("abcd");
   });
+  const write = (over = {}) => ({ at: 1000, name: "Claude", behalf: "Lucía", ids: null, ...over });
   it("only a change that follows a recent agent event counts", () => {
-    const write = { at: 1000, name: "Claude", behalf: "Lucía" };
-    expect(isAgentChange("old", "new", write, 2000)).toBe(true);
-    expect(isAgentChange("same", "same", write, 2000)).toBe(false);
-    expect(isAgentChange("old", "new", null, 2000)).toBe(false);
-    expect(isAgentChange("old", "new", write, 1000 + WRITE_WINDOW_MS + 1)).toBe(false);
+    expect(agentChange("old", "new", [write()], 2000)?.name).toBe("Claude");
+    expect(agentChange("same", "same", [write()], 2000)).toBeNull();
+    expect(agentChange("old", "new", [], 2000)).toBeNull();
+    expect(agentChange("old", "new", undefined, 2000)).toBeNull();
+    expect(agentChange("old", "new", [write()], 1000 + WRITE_WINDOW_MS + 1)).toBeNull();
+    expect(WRITE_WINDOW_MS).toBeLessThanOrEqual(5000);
+  });
+  it("a card the event does not name is not signed, so a person's own edit stays theirs", () => {
+    const named = write({ ids: ["row-1"] });
+    expect(agentChange("a", "b", [named], 2000, { id: "n1", ref: "row-1" })).not.toBeNull();
+    expect(agentChange("a", "b", [named], 2000, { id: "row-1", ref: null })).not.toBeNull();
+    expect(agentChange("a", "b", [named], 2000, { id: "n2", ref: "row-2" })).toBeNull();
+    expect(agentChange("a", "b", [named], 2000)).toBeNull();
+    // the latest of several matching events is the one that signs
+    const two = [write({ at: 1500, name: "Cursor" }), write({ at: 1200, name: "Claude" })];
+    expect(agentChange("a", "b", two, 2000)?.name).toBe("Cursor");
+  });
+});
+
+describe("targets: node ids or the rows they stand for", () => {
+  const nodes = [
+    { id: "n1", ref: "shot-row-1" },
+    { id: "n2", ref: null },
+    { id: "shot-row-1", ref: "other" },
+  ];
+  it("maps a row id to its node, and a node id to itself, the exact node id winning", () => {
+    const idx = targetIndex(nodes);
+    expect(idx.get("n2")).toBe("n2");
+    expect(idx.get("other")).toBe("shot-row-1");
+    expect(idx.get("shot-row-1")).toBe("shot-row-1");
+    expect(idx.get("nobody")).toBeUndefined();
+    expect(targetIndex([{ id: "n1", ref: "r" }]).get("r")).toBe("n1");
+  });
+  it("an event naming the whole kind touches every node", () => {
+    expect(eventTouches(null, undefined)).toBe(true);
+    expect(eventTouches([], { id: "a" })).toBe(false);
   });
 });

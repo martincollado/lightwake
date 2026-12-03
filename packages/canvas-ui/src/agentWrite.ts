@@ -2,6 +2,7 @@
 // The typing reveal (ADR-052): when an agent writes the text of a card, the new text appears as if it
 // were typed (at most 1.2 s) with «Escrito por Claude (de Lucía)». Only for the text of node cards.
 import { useLayoutEffect, useRef, useState } from "react";
+import { eventTouches } from "./agents";
 import { useCanvasUi } from "./context";
 
 /** A data event of an agent reached the page at `at` (wall clock, ms). */
@@ -9,10 +10,12 @@ export interface AgentWrite {
   at: number;
   name: string;
   behalf: string | null;
+  /** The rows or nodes the event names; null when it names the whole kind. */
+  ids: string[] | null;
 }
 
 /** The text change that follows an agent event must show up within this window to count as its. */
-export const WRITE_WINDOW_MS = 15_000;
+export const WRITE_WINDOW_MS = 5000;
 /** The reveal never lasts longer than this. */
 export const TYPING_MAX_MS = 1200;
 /** How long «Escrito por …» stays under the card. */
@@ -27,16 +30,22 @@ export function typedPrefix(text: string, elapsed: number, total: number): strin
   return chars.slice(0, Math.floor((chars.length * Math.max(0, elapsed)) / total)).join("");
 }
 
-/** Whether a change of text is an agent's: an agent event arrived recently, and the text did change. */
-export function isAgentChange(
+/**
+ * The agent event that explains a change of text, or null: the text did change, an agent event
+ * arrived a moment ago and it names this node (or its row), so a person's own edit is never signed.
+ */
+export function agentChange(
   prev: string,
   next: string,
-  write: AgentWrite | null | undefined,
+  writes: readonly AgentWrite[] | null | undefined,
   now: number,
-): boolean {
-  return (
-    Boolean(write) && prev !== next && next !== "" && now - (write?.at ?? 0) <= WRITE_WINDOW_MS
+  node?: { id: string; ref?: string | null },
+): AgentWrite | null {
+  if (prev === next || next === "") return null;
+  const hits = (writes ?? []).filter(
+    (w) => now - w.at <= WRITE_WINDOW_MS && eventTouches(w.ids, node),
   );
+  return hits.reduce<AgentWrite | null>((best, w) => (!best || w.at >= best.at ? w : best), null);
 }
 
 const reducedMotion = () =>
@@ -45,8 +54,11 @@ const reducedMotion = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** `shown` is what to paint; `by` is set while the attribution should be visible. */
-export function useAgentTyping(text: string): { shown: string; by: AgentWrite | null } {
-  const { agentWrite } = useCanvasUi();
+export function useAgentTyping(
+  text: string,
+  node?: { id: string; ref?: string | null },
+): { shown: string; by: AgentWrite | null } {
+  const { agentWrites } = useCanvasUi();
   const prev = useRef(text);
   const [run, setRun] = useState<{ start: number; total: number } | null>(null);
   const [by, setBy] = useState<AgentWrite | null>(null);
@@ -55,14 +67,15 @@ export function useAgentTyping(text: string): { shown: string; by: AgentWrite | 
   useLayoutEffect(() => {
     const before = prev.current;
     prev.current = text;
-    if (!isAgentChange(before, text, agentWrite, Date.now())) return;
-    setBy(agentWrite ?? null);
+    const write = agentChange(before, text, agentWrites, Date.now(), node);
+    if (!write) return;
+    setBy(write);
     if (reducedMotion()) {
       setRun(null);
       return;
     }
     setRun({ start: Date.now(), total: typingDuration(Array.from(text).length) });
-  }, [text, agentWrite]);
+  }, [text, agentWrites, node?.id, node?.ref]);
 
   useLayoutEffect(() => {
     if (!run) return;

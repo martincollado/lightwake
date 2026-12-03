@@ -12,7 +12,7 @@ export function ShotCardView({ node, selected }: { node: CanvasNode; selected?: 
   const { compact, getAssetUrl, messages, onOpenShot } = useCanvasUi();
   const shot = node.data as ShotData;
   const color = REALITY_COLOR[shot.reality];
-  const what = useAgentTyping(shot.what);
+  const what = useAgentTyping(shot.what, node);
 
   if (compact) {
     // Semantic zoom: code + reality colour stripe only.

@@ -8,12 +8,12 @@ export function Ctx({
   children,
   locale = "en",
   compact = false,
-  agentWrite,
+  agentWrites,
 }: {
   children: ReactNode;
   locale?: Locale;
   compact?: boolean;
-  agentWrite?: CanvasUiContextValue["agentWrite"];
+  agentWrites?: CanvasUiContextValue["agentWrites"];
 }) {
   const value: CanvasUiContextValue = {
     locale,
@@ -21,7 +21,7 @@ export function Ctx({
     compact,
     tool: "select",
     getAssetUrl: (id) => `/assets/${id}`,
-    agentWrite,
+    agentWrites,
   };
   return <CanvasUiContext.Provider value={value}>{children}</CanvasUiContext.Provider>;
 }

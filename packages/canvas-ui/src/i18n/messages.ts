@@ -168,6 +168,7 @@ export interface Messages {
   };
   agent: {
     byline: string; // "{name}", "{behalf}"
+    idle: string;
     idleLabel: string; // "{ago}"
     stripTitle: string; // "{name}"
     stripToggle: string;

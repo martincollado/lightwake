@@ -232,19 +232,49 @@ describe("following an agent", () => {
   });
 });
 
+describe("targets by row id", () => {
+  it("puts the cursor and the halo on the node that stands for a row an agent names", async () => {
+    media({});
+    const view: CanvasView = {
+      ...VIEW,
+      nodes: [
+        shotNode({ id: "a", x: 0, y: 0, ref: "shot-row-1" }, { code: "1.1" }),
+        shotNode({ id: "b", x: 400, y: 0, ref: "shot-row-2" }, { code: "1.2" }),
+      ],
+    };
+    const p = claude(
+      {},
+      { activity: { status: "working", tool: "t", label: "x", targets: ["shot-row-2"] } },
+    );
+    render(<ProjectCanvas api={makeApi(() => view)} locale="en" peers={[p]} />);
+    const halo = await screen.findByTestId("agent-halo");
+    expect(halo.style.left).toBe("400px"); // the box of node b
+    expect((await screen.findByTestId("agent-cursor")).style.transform).toContain(", 95px)"); // y of node b
+  });
+
+  it("an agent that has said nothing yet waits, plainly, without counting from 1970", async () => {
+    media({});
+    const p = claude({}, { updatedAt: 0, activity: null });
+    render(<ProjectCanvas api={makeApi(() => VIEW)} locale="en" peers={[p]} />);
+    expect(await screen.findByTestId("agent-action")).toHaveTextContent(/^Waiting$/);
+  });
+});
+
 describe("typing reveal", () => {
-  const write = () => ({ at: Date.now(), name: "Claude", behalf: "Lucía" });
-  const card = (what: string, agentWrite: ReturnType<typeof write> | null) => (
-    <Ctx agentWrite={agentWrite}>
-      <ShotCardView node={shotNode({}, { what })} />
+  const write = (ids: string[] | null = null) => [
+    { at: Date.now(), name: "Claude", behalf: "Lucía", ids },
+  ];
+  const card = (what: string, agentWrites: ReturnType<typeof write>, ref = "row-1") => (
+    <Ctx agentWrites={agentWrites}>
+      <ShotCardView node={shotNode({ ref }, { what })} />
     </Ctx>
   );
 
   it("types the new text of a card after an agent event and says who wrote it", async () => {
     media({});
-    const { rerender } = render(card("old text", write()));
+    const { rerender } = render(card("old text", write(["row-1"])));
     expect(screen.queryByTestId("agent-written-by")).toBeNull();
-    rerender(card("a brand new sentence written by the agent", write()));
+    rerender(card("a brand new sentence written by the agent", write(["row-1"])));
     // typed: the whole sentence is not there on the first frame
     expect(screen.queryByText("a brand new sentence written by the agent")).toBeNull();
     expect(screen.getByTestId("agent-written-by")).toHaveTextContent(
@@ -265,10 +295,18 @@ describe("typing reveal", () => {
     expect(screen.getByTestId("agent-written-by")).toBeInTheDocument();
   });
 
-  it("does nothing when nobody (no agent) changed it", () => {
+  it("leaves a card alone when the agent event names other rows (a person's own edit)", () => {
     media({});
-    const { rerender } = render(card("old text", null));
-    rerender(card("brand new", null));
+    const { rerender } = render(card("old text", write(["row-9"])));
+    rerender(card("brand new", write(["row-9"])));
+    expect(screen.getByText("brand new")).toBeInTheDocument();
+    expect(screen.queryByTestId("agent-written-by")).toBeNull();
+  });
+
+  it("does nothing when there is no agent event at all", () => {
+    media({});
+    const { rerender } = render(card("old text", []));
+    rerender(card("brand new", []));
     expect(screen.getByText("brand new")).toBeInTheDocument();
     expect(screen.queryByTestId("agent-written-by")).toBeNull();
   });

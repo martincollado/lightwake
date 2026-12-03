@@ -31,8 +31,8 @@ export interface CanvasUiContextValue {
     content: SketchContent,
     base: SketchContent,
   ) => Promise<SketchContent>;
-  /** The last data event an agent caused (ADR-052), for the typing reveal of card text. */
-  agentWrite?: AgentWrite | null;
+  /** The latest data events agents caused (ADR-052), for the typing reveal of card text. */
+  agentWrites?: readonly AgentWrite[];
   /** False without `onSaveSketch` (the host cannot save a drawing). */
   canDrawSketch?: boolean;
 }

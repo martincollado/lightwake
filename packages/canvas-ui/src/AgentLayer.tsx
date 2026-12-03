@@ -128,8 +128,11 @@ export function AgentCursors({
         const idle = isAgentIdle(p.agent, now);
         const color = presenceColor(p);
         const { Icon, spin } = activityIcon(p, idle);
+        // an agent that has not said anything yet has no «hace …» to count from
         const label = idle
-          ? format(m.idleLabel, { ago: agoText(agoOf(now, p.agent.updatedAt), m) })
+          ? p.agent.updatedAt > 0
+            ? format(m.idleLabel, { ago: agoText(agoOf(now, p.agent.updatedAt), m) })
+            : m.idle
           : (p.agent.activity?.label ?? "");
         return (
           <div
@@ -315,7 +318,7 @@ export function AgentActivityStrip({
       <button
         type="button"
         aria-expanded={open}
-        aria-label={m.stripToggle}
+        title={m.stripToggle}
         onClick={() => setOpen((v) => !v)}
         className="flex h-9 w-full items-center gap-2 px-3 text-left font-semibold"
       >

@@ -27,9 +27,35 @@ export function isAgentIdle(agent: Pick<CanvasAgent, "activity" | "updatedAt">, 
   return !a || a.status === "idle" || now - agent.updatedAt >= AGENT_IDLE_MS;
 }
 
-/** A tool that only looks (get, list, read, search, check …): drawn with a book, not a spinner. */
+/**
+ * A tool that only looks (get, list, read, search, check …): drawn with a book, not a spinner. The wire
+ * has no read/write flag, so this goes by the first word of the tool name (`save_view` writes).
+ */
 export const isReadTool = (tool: string) =>
-  /(^|[._\-\s])(read|get|list|search|find|view|inspect|check|describe|show)/i.test(tool);
+  /^(read|get|list|search|find|view|inspect|check|describe|show)([._\-\s]|$)/i.test(tool.trim());
+
+/**
+ * What an agent's `targets` name is a canvas node id or the id of the domain row the node stands for
+ * (a shot's id: `CanvasNode.ref`, ADR-052 «ids de los nodos o filas»). This maps both to the node id.
+ */
+export function targetIndex(
+  nodes: readonly { id: string; ref?: string | null }[],
+): Map<string, string> {
+  const byRef = new Map<string, string>();
+  for (const n of nodes) if (n.ref) byRef.set(n.ref, n.id);
+  const out = new Map(byRef);
+  for (const n of nodes) out.set(n.id, n.id); // an exact node id wins over a row id
+  return out;
+}
+
+/** Whether a data event naming `ids` (null: the whole kind) touched this node. */
+export function eventTouches(
+  ids: readonly string[] | null,
+  node: { id: string; ref?: string | null } | undefined,
+): boolean {
+  if (ids === null) return true;
+  return Boolean(node) && (ids.includes(node?.id ?? "") || (!!node?.ref && ids.includes(node.ref)));
+}
 
 interface Point {
   x: number;

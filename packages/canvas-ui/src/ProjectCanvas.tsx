@@ -31,7 +31,7 @@ import {
 } from "./AgentLayer";
 import { AnchoredWindow } from "./AnchoredWindow";
 import { AskBar, type AskFailure, askFailureOf } from "./AskBar";
-import { agentPeers, centroid, SLIDE_MS } from "./agents";
+import { agentPeers, centroid, SLIDE_MS, targetIndex } from "./agents";
 import type { AgentWrite } from "./agentWrite";
 import type { CanvasApi } from "./api";
 import { BatchBar } from "./BatchBar";
@@ -151,8 +151,8 @@ export interface ProjectCanvasProps {
   peers?: readonly CanvasPeer[];
   /** What the local person shows to others (cursor, selection, viewport). The host throttles it. */
   onPresence?: (patch: LocalPresence) => void;
-  /** The last data event an agent caused (ADR-052): card text it changes is revealed as typed. */
-  agentWrite?: AgentWrite | null;
+  /** The latest data events agents caused (ADR-052): card text they change is revealed as typed. */
+  agentWrites?: readonly AgentWrite[];
   /**
    * Who is followed: a person's `CanvasPeer.user`, or an agent's peer `id` (`followKeyOf`); controlled by the host so its header list can
    * start it («Seguir») and the canvas can end it (Esc, a pan, they leave). Omit for the canvas to
@@ -213,6 +213,8 @@ const REFERENCE_GAP = 40;
 const FIT_AFTER_BOARD_MS = 250;
 /** React Flow's MiniMap default height: the zoom legend sits above it, never under. */
 const MINIMAP_HEIGHT_PX = 150;
+/** The strip of an agent sits above the ask bar (about 72 px high plus its padding). */
+const ASK_CLEARANCE_PX = 96;
 /** Height the floating ask bar takes at the bottom of the canvas. */
 const BOTTOM_OVERLAY_PX = 150;
 const edgeTypes = { rj: ShotEdge };
@@ -665,9 +667,15 @@ function Inner(props: ProjectCanvasProps) {
     );
   }, [fvp?.x, fvp?.y, fvp?.zoom, rf]);
 
+  // An agent's targets are node ids or the ids of the rows the nodes stand for (a shot's id).
+  const agentTargets = useMemo(
+    () => targetIndex(nodes.map((n) => ({ id: n.id, ref: n.data.node.ref }))),
+    [nodes],
+  );
+  const agentBox = (id: string) => nodeBox(agentTargets.get(id) ?? id);
   // Following an agent: the view goes to the middle of what it touches (it has no view of its own).
   const agentPoint = followed?.agent
-    ? centroid(followed.agent.activity?.targets ?? [], nodeBox)
+    ? centroid(followed.agent.activity?.targets ?? [], agentBox)
     : null;
   useEffect(() => {
     if (!agentPoint) return;
@@ -796,7 +804,7 @@ function Inner(props: ProjectCanvasProps) {
       canDrawSketch,
       onConvertNoteToShot: props.onConvertNoteToShot,
       onOpenShot: props.onOpenShot,
-      agentWrite: props.agentWrite,
+      agentWrites: props.agentWrites,
       onEdgeHover: setHoverEdge,
       onRemoveEdge: (id: string) => {
         setSelectedEdge(null);
@@ -812,7 +820,7 @@ function Inner(props: ProjectCanvasProps) {
       getAssetUrl,
       props.onConvertNoteToShot,
       props.onOpenShot,
-      props.agentWrite,
+      props.agentWrites,
       api,
       refresh,
       editingSketch,
@@ -1474,11 +1482,11 @@ function Inner(props: ProjectCanvasProps) {
                   <PeerCursors peers={peers} messages={messages} animate={prefersMotion()} />
                   {agents.length > 0 && (
                     <>
-                      <AgentHalos agents={agents} box={nodeBox} now={agentNow} />
+                      <AgentHalos agents={agents} box={agentBox} now={agentNow} />
                       {agentCursorsOn && (
                         <AgentCursors
                           agents={agents}
-                          box={nodeBox}
+                          box={agentBox}
                           rects={nodes.flatMap((n) => nodeBox(n.id) ?? [])}
                           messages={messages}
                           animate={prefersMotion()}
@@ -1544,7 +1552,7 @@ function Inner(props: ProjectCanvasProps) {
               messages={messages}
               now={agentNow}
               left={inset.left + 15}
-              bottom={inset.bottom + 15}
+              bottom={inset.bottom + 15 + ASK_CLEARANCE_PX}
             />
           )}
 

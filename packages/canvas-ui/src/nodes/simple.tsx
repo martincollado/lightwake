@@ -183,7 +183,7 @@ export function InfoNode({ data, selected }: RjNodeProps) {
 export function NoteView({ node, selected }: { node: CanvasNode; selected?: boolean }) {
   const { messages, onConvertNoteToShot } = useCanvasUi();
   const text = asText(node.content);
-  const typed = useAgentTyping(text);
+  const typed = useAgentTyping(text, node);
   // a note the mobile app made with only a photo (ADR-049) has no text to show
   const placeholder = str(asRecord(node.content).asset)
     ? messages.node.photoNote

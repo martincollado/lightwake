@@ -167,6 +167,7 @@ export const en: Messages = {
   },
   agent: {
     byline: "{name} · for {behalf}",
+    idle: "Waiting",
     idleLabel: "Waiting · {ago}",
     stripTitle: "What {name} is doing",
     stripToggle: "Show or hide what it does",
