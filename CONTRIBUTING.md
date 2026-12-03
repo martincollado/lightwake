@@ -8,10 +8,11 @@ your work is released under the same license. Source files carry the header
 
 The project has an open core model (ADR-046): the Community edition is AGPL-3.0-or-later and
 the maintainers also publish other editions. For that, external contributions will need a
-Contributor License Agreement. The CLA text is being drafted by the owner with legal review
-and is **not in force yet**; no CLA bot is active. Until it is, please
-open an issue to discuss a larger change before investing time in it. When the CLA exists,
-this section will link to it and the pull request check will say what to do.
+Contributor License Agreement, and no external contribution will be merged without a signed
+one. The CLA text is being drafted by the owner with legal review and is **not in force yet**:
+there is no `CLA.md` and no CLA bot is active. Until it is, please open an issue to discuss a
+larger change before investing time in it. When the CLA exists, this section will link to it
+and the pull request check will say what to do.
 
 ## Ground rules
 

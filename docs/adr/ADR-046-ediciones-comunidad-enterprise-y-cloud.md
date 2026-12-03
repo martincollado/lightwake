@@ -1,6 +1,6 @@
 # ADR-046 — Tres ediciones: Comunidad (AGPL), Enterprise (`ee/`) y Cloud (privado)
 
-- **Estado**: aceptado (28 nov 2026) en lo que decidió el dueño: las tres ediciones, `ee/` en este repo y Cloud en un repo privado, OIDC en Comunidad, 5 asientos de editor más un add-on, y el CLA ya. Lo marcado como **propuesta** está pendiente de su visto bueno.
+- **Estado**: aceptado (28 nov 2026) en lo que decidió el dueño: las tres ediciones, `ee/` en este repo y Cloud en un repo privado, OIDC en Comunidad, 5 asientos de editor más un add-on, y que habrá CLA (todavía no está en vigor, ver «CLA»). Lo marcado como **propuesta** está pendiente de su visto bueno.
 - **Fecha**: 2026-11-28
 - **Relacionado**: ADR-002 (una instancia por equipo y espacios por fases), ADR-005 (Better Auth y SSO), ADR-020 (AGPL-3.0), ADR-023 (autohospedable), ADR-024 (claves de IA por espacio), ADR-047 (integraciones), ADR-048 (Cloud)
 - **Sustituye en parte**: ADR-002 («no hay cobros, planes ni Stripe en el código») y las reglas de CLAUDE.md que prohibían planes, Stripe, cuotas, back office y multiempresa
@@ -72,7 +72,7 @@ La API y la web preguntan siempre a estos puntos; ningún `if edition == ...` re
 
 ### CLA
 
-Para poder licenciar comercialmente código aportado por otros, **toda contribución externa firma un CLA** (Contributor License Agreement) antes de fusionarse: `CLA.md` en la raíz y un bot en los PRs. Hoy Martin es el único autor; se pone ya, antes de publicar el repo. El texto del CLA lo revisa un abogado antes de aceptar la primera contribución externa.
+Para poder licenciar comercialmente código aportado por otros, **toda contribución externa tendrá que firmar un CLA** (Contributor License Agreement) antes de fusionarse. Está decidido que habrá CLA; **todavía no está en vigor**: no existe `CLA.md`, no hay bot en los PRs y `CONTRIBUTING.md` dice lo mismo. Hoy Martin es el único autor. El texto lo redacta el dueño con revisión legal, y hasta que exista se pide a quien quiera aportar un cambio grande que abra antes una incidencia. Cuando el texto esté listo se añadirá `CLA.md` en la raíz, se activará el bot y se actualizará `CONTRIBUTING.md`; ninguna contribución externa se fusiona sin CLA firmado.
 
 ## Alternativas descartadas
 
