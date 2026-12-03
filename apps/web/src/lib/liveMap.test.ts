@@ -10,6 +10,7 @@ import {
   type LiveArea,
   PAGE_KINDS,
   pickRefreshers,
+  raisesPill,
 } from './liveMap.ts';
 import { FakeClock } from './liveTestKit.ts';
 import { NAV_GROUPS } from './nav.ts';
@@ -123,4 +124,17 @@ test('comment threads and the bell refresh on their own events', () => {
   assert.ok(!areaAffected('notifications', 'canvas'));
   assert.ok(affects('summary', 'comments'));
   assert.ok(!affects('summary', 'notification'), 'the bell is not a page change');
+});
+
+test('the canvas raises no pill for what it already redraws, other pages still ask', () => {
+  // the board refetches shots, notes and the canvas itself on every event: nothing to ask for
+  for (const kind of ['shots', 'canvas', 'parts', 'locations', 'brief'])
+    assert.equal(raisesPill('canvas', kind), false, kind);
+  // a row the page lists but the board does not redraw still asks
+  assert.equal(affects('canvas', 'gear'), true);
+  assert.equal(raisesPill('canvas', 'gear'), true);
+  // the shots table is server-rendered around its island: the pill stays
+  assert.equal(raisesPill('shots', 'shots'), true);
+  assert.equal(raisesPill('canvas', 'exports'), false);
+  assert.equal(raisesPill(undefined, 'shots'), false);
 });

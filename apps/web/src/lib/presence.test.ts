@@ -116,6 +116,17 @@ test('the change pill counts distinct shots and names each author once', () => {
   assert.deepEqual(out, { shots: 3, names: ['Iker', 'Nora'] });
 });
 
+test('an agent acting as this same person is named by itself in the change pill', () => {
+  const out = summarizeChanges(
+    [
+      { kind: 'shots', ids: ['a'], by: 'me', agent: 'Claude Code (lightwake)' },
+      { kind: 'shots', ids: ['b'], by: 'me', agent: 'Claude Code (lightwake)' },
+    ],
+    () => undefined, // the person is me: not among the others
+  );
+  assert.deepEqual(out, { shots: 2, names: ['Claude Code (lightwake)'] });
+});
+
 test('the stack shows you first, four at most, and counts the rest for «+n»', () => {
   const p = (user: string) => ({ user });
   const six = ['a', 'b', 'c', 'd', 'e'].map(p);
