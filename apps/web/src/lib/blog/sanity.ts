@@ -33,18 +33,22 @@ export type Post = PostCard & { body: unknown[]; author: Author | null };
 
 /**
  * What is public: published (not a draft), with a slug, dated now or earlier. «Now» travels as
- * `$now`, rounded down to the minute, instead of GROQ's `now()`: the API CDN keys its cache on the
- * URL, so a scheduled article appears within a minute of its time instead of whenever a cached
- * answer computed before it happens to expire.
+ * `$now`, the END of the current minute, instead of GROQ's `now()`: the API CDN keys its cache on
+ * the URL, so a scheduled article appears within a minute of its time instead of whenever a cached
+ * answer computed before it happens to expire. Rounded up, not down: publishing stamps the second
+ * (15:09:05), and rounding down would hide an article the console just called published until the
+ * minute turns. The price is that a scheduled one may show up to a minute early. Both sides go
+ * through `dateTime()`: as plain strings `…:00Z` sorts after `…:00.000Z` and an offset compares wrong.
  */
 const LIVE =
-  '_type == "post" && !(_id in path("drafts.**")) && defined(slug.current) && defined(publishedAt) && publishedAt <= $now';
+  '_type == "post" && !(_id in path("drafts.**")) && defined(slug.current) && defined(publishedAt) && dateTime(publishedAt) <= dateTime($now)';
 
-/** The current minute as an ISO string, the `$now` every query of the blog compares with. */
+/** The start of the next minute as an ISO string, the `$now` every query of the blog compares with. */
 export function minuteNow(at: Date = new Date()): string {
   const minute = new Date(at);
   minute.setUTCSeconds(0, 0);
-  return minute.toISOString();
+  minute.setUTCMinutes(minute.getUTCMinutes() + 1);
+  return minute.toISOString().replace('.000Z', 'Z');
 }
 
 const CARD = `

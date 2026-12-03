@@ -26,8 +26,8 @@ test('queries the API CDN with JSON-encoded parameters and no token', async () =
   assert.equal(url.searchParams.get('$from'), '10');
   // only what is published and dated now or earlier
   assert.match(url.searchParams.get('query') ?? '', /!\(_id in path\("drafts\.\*\*"\)\)/);
-  assert.match(url.searchParams.get('query') ?? '', /publishedAt <= \$now/);
-  assert.match(url.searchParams.get('$now') ?? '', /^"\d{4}-\d\d-\d\dT\d\d:\d\d:00\.000Z"$/);
+  assert.match(url.searchParams.get('query') ?? '', /dateTime\(publishedAt\) <= dateTime\(\$now\)/);
+  assert.match(url.searchParams.get('$now') ?? '', /^"\d{4}-\d\d-\d\dT\d\d:\d\d:00Z"$/);
 });
 
 test('a failure is told apart from an empty answer', async () => {
@@ -61,6 +61,9 @@ test('isSlug accepts what the console writes and nothing else', () => {
     assert.equal(isSlug(bad), false, String(bad));
 });
 
-test('now is the current minute, so the CDN cache key turns every minute', () => {
-  assert.equal(minuteNow(new Date('2026-12-03T14:22:59.999Z')), '2026-12-03T14:22:00.000Z');
+test('now is the end of the current minute, so the CDN cache key turns every minute', () => {
+  assert.equal(minuteNow(new Date('2026-12-03T14:22:59.999Z')), '2026-12-03T14:23:00Z');
+  // an article stamped at 14:22:05 is visible at 14:22:06, not only from 14:23
+  assert.ok('2026-12-03T14:22:05Z' <= minuteNow(new Date('2026-12-03T14:22:06Z')));
+  assert.equal(minuteNow(new Date('2026-12-31T23:59:30Z')), '2027-01-01T00:00:00Z');
 });
