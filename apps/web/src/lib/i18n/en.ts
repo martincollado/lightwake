@@ -6,6 +6,7 @@ import { accountDeletionEn } from './accountDeletion.en.ts';
 import { audioGenEn } from './audioGen.en.ts';
 import { audioPlayEn } from './audioPlay.en.ts';
 import { batchEn } from './batch.en.ts';
+import { blogEn } from './blog.en.ts';
 import { briefEn } from './brief.en.ts';
 import { collabEn } from './collab.en.ts';
 import { deletesEn } from './deletes.en.ts';
@@ -2013,6 +2014,7 @@ export const en: Messages = {
   settings: settingsEn,
   account: accountEn,
   landing: landingEn,
+  blog: blogEn,
   legal: legalEn,
   help: helpEn,
   gear: gearEn,

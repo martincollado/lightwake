@@ -13,6 +13,7 @@ import LegalLinks from '../components/layout/LegalLinks.astro';
 import Base from '../layouts/Base.astro';
 import {
   authBaseUrl,
+  blogSanity,
   cloudUrl,
   landingAudioUrl,
   landingAudioVoice,
@@ -33,6 +34,8 @@ const l = t.landing;
 const studio = authBaseUrl().replace(/\/+$/, '');
 const signInUrl = `${studio}/entrar`;
 
+// The blog link shows only where the blog is a page (BLOG_SANITY_PROJECT_ID set).
+const blog = blogSanity() !== null;
 const cloud = cloudUrl();
 const catalogue = cloud ? await fetchCatalogue(cloud) : null;
 const pricing = pricingView(catalogue, l.pricing, locale);
@@ -69,6 +72,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
     <link rel="canonical" href={canonical} />
     {LOCALES.map((code) => <link rel="alternate" hreflang={code} href={`${origin}/?lang=${code}`} />)}
     <link rel="alternate" hreflang="x-default" href={`${origin}/`} />
+    {blog && <link rel="alternate" type="application/rss+xml" title={t.blog.feedTitle} href="/blog/rss.xml" />}
     <meta property="og:type" content="website" />
     <meta property="og:title" content={l.metaTitle} />
     <meta property="og:description" content={l.metaDescription} />
@@ -134,6 +138,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
           <a href="#sitios" data-jump="2">{l.nav.reality}</a>
           <a href="#claude" data-jump="6">{l.nav.claude}</a>
           <a href={`#${seventh}`} data-jump="7">{pricing ? l.nav.pricing : l.nav.openSource}</a>
+          {blog && <a href="/blog">{t.blog.nav}</a>}
         </span>
         {
           audio && (
@@ -398,6 +403,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
     <footer class="lw-after">
       <Logo class="h-6 w-auto" />
       <span class="lw-after-links">
+        {blog && <a href="/blog">{t.blog.nav}</a>}
         <a href="/ayuda">{l.footer.help}</a>
         <a href={SOURCE_URL} rel="noopener">{l.footer.source}</a>
       </span>

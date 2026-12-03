@@ -1,0 +1,20 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The blog's three states (B5): nothing published yet (200), Sanity unreadable (503) and an article
+// that does not exist (404). Each says what happened and offers one way on.
+interface Props {
+  kicker: string;
+  title: string;
+  body: string;
+  cta: string;
+  href: string;
+}
+const { kicker, title, body, cta, href } = Astro.props;
+---
+
+<section class="lw-blog-state">
+  <p class="label-mono">{kicker}</p>
+  <h1>{title}</h1>
+  <p>{body}</p>
+  <p><a class="lw-btn lw-btn-primary" href={href}>{cta}</a></p>
+</section>

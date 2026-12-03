@@ -20,6 +20,9 @@ const LANDING_PREFIXES = [
   '/manifest.webmanifest',
   '/icons',
   '/robots.txt',
+  // The blog (Sanity, read-only), its feed and the sitemap of the public pages.
+  '/blog',
+  '/sitemap.xml',
 ];
 
 /** Old public links that never existed in the studio (the mobile app's privacy link). */

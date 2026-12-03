@@ -1,0 +1,52 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// One article in the archive: the cover cropped 16:9 on Sanity's CDN, the meta line, the title and
+// the excerpt. `featured` is the large card at the top (image beside the text on wide screens).
+// A post without a usable cover gets no image at all: never a framed placeholder.
+import { coverSet } from '../../lib/blog/image.ts';
+import type { PostCard } from '../../lib/blog/sanity.ts';
+import { postDate, readingMinutes } from '../../lib/blog/view.ts';
+import { fmt } from '../../lib/i18n/index.ts';
+
+interface Props {
+  post: PostCard;
+  featured?: boolean;
+  /** Heading level: the featured card sits under the page h1, the grid under a section h2. */
+  level?: 2 | 3;
+}
+const { post, featured = false, level = 2 } = Astro.props;
+const { t, locale } = Astro.locals;
+const b = t.blog;
+const cover = post.cover?.alt.trim() ? coverSet(post.cover.url, featured ? 1600 : 800) : null;
+const minutes = readingMinutes(post);
+const meta = [post.categories[0]?.title, postDate(post.publishedAt, locale), minutes && fmt(b.minutes, { n: minutes })]
+  .filter(Boolean)
+  .join(' · ');
+const Heading = `h${level}` as 'h2' | 'h3';
+const href = `/blog/${post.slug}`;
+---
+
+<article class:list={['lw-post-card', featured && 'lw-post-featured']}>
+  {
+    cover && post.cover && (
+      <a class="lw-post-cover" href={href} tabindex="-1" aria-hidden="true">
+        <img
+          src={cover.src}
+          srcset={cover.srcset}
+          sizes={featured ? '(min-width: 64rem) 50vw, 100vw' : '(min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw'}
+          width={cover.width}
+          height={cover.height}
+          alt={post.cover.alt}
+          loading={featured ? 'eager' : 'lazy'}
+          decoding="async"
+        />
+      </a>
+    )
+  }
+  <div class="lw-post-text">
+    {meta && <p class="label-mono lw-post-meta">{meta}</p>}
+    <Heading class="lw-post-title" lang="es"><a href={href}>{post.title}</a></Heading>
+    {post.excerpt && <p class="lw-post-excerpt" lang="es">{post.excerpt}</p>}
+    {featured && <a class="lw-post-more" href={href}>{b.readArticle} →</a>}
+  </div>
+</article>

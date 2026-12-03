@@ -44,6 +44,10 @@ test('the landing serves its own short list', () => {
     '/landing/depth.png',
     '/favicon.svg',
     '/robots.txt',
+    '/blog',
+    '/blog/marea-baja',
+    '/blog/rss.xml',
+    '/sitemap.xml',
   ])
     assert.deepEqual(on(path), { kind: 'landing' }, path);
 });
@@ -51,6 +55,7 @@ test('the landing serves its own short list', () => {
 test('a prefix only matches whole segments', () => {
   assert.equal(on('/legalese').kind, 'redirect');
   assert.equal(on('/ayudante').kind, 'redirect');
+  assert.equal(on('/blogs').kind, 'redirect');
 });
 
 test('studio pages go to the studio with a 301, path and query kept', () => {
