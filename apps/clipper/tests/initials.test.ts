@@ -11,6 +11,11 @@ describe('initials', () => {
     expect(initials('Lucía', 'es')).toBe('L');
     expect(initials('   ', 'es')).toBe('');
   });
+  it('skips punctuation and words without letters', () => {
+    expect(initials('Pruebas (agentes)', 'es')).toBe('PA');
+    expect(initials('«Ana» — Ruiz', 'es')).toBe('AR');
+    expect(initials('(', 'es')).toBe('');
+  });
   it('does not split a letter made of two code units', () => {
     expect(initials('𝒜da Ruiz', 'en')).toBe('𝒜R');
   });
