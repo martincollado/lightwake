@@ -3,7 +3,7 @@
 // select, the node they move with its ghost, their view on the minimap, and the follow frame and
 // banner. The avatar stack and the «Ahora en el proyecto» list live in the host's header.
 import { Panel, useViewportStore, ViewportPortal } from "@xyflow/react";
-import { Move } from "lucide-react";
+import { Move, Sparkles } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { format, type Messages } from "./i18n";
 import type { CanvasPeer } from "./types";
@@ -11,6 +11,13 @@ import type { CanvasPeer } from "./types";
 /** The CSS colour of a person: wire index 0..7 -> the host's `--presence-1` … `--presence-8`. */
 export const presenceColor = (peer: Pick<CanvasPeer, "color">) =>
   `var(--presence-${Math.min(7, Math.max(0, Math.trunc(peer.color) || 0)) + 1})`;
+
+/**
+ * What «following» is keyed by: a person (two tabs are one), or the peer id of an agent, whose user is
+ * the person it acts for and so says nothing about it.
+ */
+export const followKeyOf = (p: Pick<CanvasPeer, "id" | "user" | "agent">) =>
+  p.agent ? p.id : p.user;
 
 /** One entry per peer id (the host may repeat a socket while it reconnects). */
 export function uniquePeers(peers: readonly CanvasPeer[]): CanvasPeer[] {
@@ -94,6 +101,7 @@ export function PeerCursors({
   return (
     <ViewportPortal>
       {uniquePeers(peers).map((p) => {
+        if (p.agent) return null; // an agent's pointer is the centre of its targets (AgentLayer)
         if (!p.cursor) {
           seen.current.delete(p.id);
           return null;
@@ -370,7 +378,7 @@ export function FollowBanner({
   right,
   onStop,
 }: {
-  peer: Pick<CanvasPeer, "name" | "image" | "color">;
+  peer: Pick<CanvasPeer, "name" | "image" | "color" | "agent">;
   messages: Messages;
   /** What they are looking at, already formatted; null while they have no view. */
   sees: string | null;
@@ -382,6 +390,7 @@ export function FollowBanner({
 }) {
   const m = messages.presence;
   const c = presenceColor(peer);
+  const agent = peer.agent ?? null;
   return (
     <div
       className="pointer-events-none absolute z-30 flex justify-center"
@@ -395,10 +404,12 @@ export function FollowBanner({
       >
         <span
           aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-[11px] font-semibold"
+          className={`flex size-8 shrink-0 items-center justify-center overflow-hidden text-[11px] font-semibold ${agent ? "rounded-[8px]" : "rounded-full"}`}
           style={{ background: c, color: "var(--presence-fg)" }}
         >
-          {peer.image ? (
+          {agent ? (
+            <Sparkles size={16} data-testid="follow-agent-avatar" />
+          ) : peer.image ? (
             <img
               src={peer.image}
               alt=""
@@ -415,7 +426,14 @@ export function FollowBanner({
           ) : (
             <>
               <span className="font-semibold">
-                {format(m.following, { name: firstName(peer.name) })}
+                {agent
+                  ? agent.behalf
+                    ? format(messages.agent.followingAgent, {
+                        name: peer.name,
+                        behalf: firstName(agent.behalf),
+                      })
+                    : format(m.following, { name: peer.name })
+                  : format(m.following, { name: firstName(peer.name) })}
               </span>
               {sees ? <span className="text-[var(--fg-muted)]"> · {sees}</span> : null}
             </>

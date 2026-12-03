@@ -166,6 +166,19 @@ export interface Messages {
     avatarOf: string; // "{name}"
     cursorOf: string; // "{name}"
   };
+  agent: {
+    byline: string; // "{name}", "{behalf}"
+    idleLabel: string; // "{ago}"
+    stripTitle: string; // "{name}"
+    stripToggle: string;
+    followingAgent: string; // "{name}", "{behalf}"
+    cursorOf: string; // "{name}", "{behalf}"
+    now: string;
+    secondsAgo: string; // "{n}"
+    minutesAgo: string; // "{n}"
+    writtenBy: string; // "{name}", "{behalf}"
+    writtenByNoBehalf: string; // "{name}"
+  };
   ask: {
     label: string;
     contextBoard: string;

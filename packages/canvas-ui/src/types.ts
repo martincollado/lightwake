@@ -193,6 +193,24 @@ export interface InfoContent {
   status?: string;
 }
 
+/** What a live agent says it is doing (ADR-052): a ready-made sentence and the node ids it touches. */
+export interface AgentActivity {
+  status: "working" | "idle";
+  tool: string;
+  label: string;
+  /** Canvas node ids (at most 20). */
+  targets: string[];
+}
+
+/** The agent half of a peer (ADR-052): who it acts for and what it is doing. Plain text only. */
+export interface CanvasAgent {
+  /** Full name of the person it acts for (shown as a first name); null when the server did not say. */
+  behalf: string | null;
+  activity: AgentActivity | null;
+  /** Wall clock (ms) of the last beacon, for «en espera» after 30 s of silence. */
+  updatedAt: number;
+}
+
 /** One socket of someone else in the same project (two tabs of one person are two peers). ADR-038. */
 export interface CanvasPeer {
   id: string;
@@ -203,6 +221,8 @@ export interface CanvasPeer {
   image: string | null;
   /** 0..7 -> `var(--presence-<n+1>)` (DESIGN.md §6f; defined by the host, also in tokens.css). */
   color: number;
+  /** Present on an agent (ADR-052); people have none. */
+  agent?: CanvasAgent | null;
   /** Flow coordinates. */
   cursor: { x: number; y: number } | null;
   /** Canvas node ids. */

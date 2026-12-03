@@ -2,6 +2,7 @@
 
 import { useViewport } from "@xyflow/react";
 import { ExternalLink, File as FileIcon, FileText, MapPin, Mic, ShieldCheck } from "lucide-react";
+import { useAgentTyping } from "../agentWrite";
 import { useCanvasUi } from "../context";
 import { FrameImage } from "../FrameImage";
 import { asRecord, asText, str } from "../format";
@@ -14,6 +15,7 @@ import type {
   Reality,
   VoiceBlockData,
 } from "../types";
+import { WrittenBy } from "../WrittenBy";
 import { Handles, MonoLabel, NodeShell, type RjNodeProps } from "./shell";
 
 /** Part group: dashed frame (6/4) with the part label. Shots sit on top of it. */
@@ -181,6 +183,7 @@ export function InfoNode({ data, selected }: RjNodeProps) {
 export function NoteView({ node, selected }: { node: CanvasNode; selected?: boolean }) {
   const { messages, onConvertNoteToShot } = useCanvasUi();
   const text = asText(node.content);
+  const typed = useAgentTyping(text);
   // a note the mobile app made with only a photo (ADR-049) has no text to show
   const placeholder = str(asRecord(node.content).asset)
     ? messages.node.photoNote
@@ -203,8 +206,9 @@ export function NoteView({ node, selected }: { node: CanvasNode; selected?: bool
         </span>
       )}
       <p className="line-clamp-12 whitespace-pre-wrap text-[12px] leading-snug">
-        {text || placeholder}
+        {text ? typed.shown : placeholder}
       </p>
+      <WrittenBy by={typed.by} />
       {onConvertNoteToShot && !node.proposal && (
         <button
           type="button"
