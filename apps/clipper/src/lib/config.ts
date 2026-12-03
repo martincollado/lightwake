@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/** The hosted instance. Self-hosters type their own origin on the sign-in screen. */
-export const DEFAULT_INSTANCE = 'https://lightwake.app';
+/** The hosted instance: the studio origin, which is also the OAuth issuer. `lightwake.app` is the
+ * public landing (ADR-050) and only redirects, and a redirected discovery document fails the issuer
+ * check. Self-hosters type their own origin on the sign-in screen. */
+export const DEFAULT_INSTANCE = 'https://studio.lightwake.app';
 
 /** The capture-only scope of ADR-044: it implies nothing and nothing implies it. */
 export const SCOPE = 'lightwake:capture';

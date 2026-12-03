@@ -163,6 +163,11 @@ not retried: see the `send_email` jobs' result in the `jobs` table or the worker
 - **claude.ai and Claude Desktop (OAuth connector)**: with `MCP_JWT_SECRET` set, add a custom
   connector at `https://<PUBLIC_HOST>/mcp`. The discovery metadata is served (verified); the full
   consent flow with a real client is **unverified**. OAuth needs https in production.
+- **With a landing host** (`LANDING_HOST`, ADR-050): connectors, the clipper and the mobile app use
+  the studio origin (`PUBLIC_URL`, the issuer), not the landing host. The landing redirects (308),
+  but a client that checks the issuer rejects the redirected discovery document. The hosted
+  instance works the same way: studio at `https://studio.lightwake.app`, landing at
+  `https://lightwake.app`.
 
 ### The Mac runner
 
