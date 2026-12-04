@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Threads on a sheet (DESIGN.md §6g · E77a/b): a marker next to each field (the thread count, a
 // check when resolved, a dashed «+» on a field with none), the 276 px thread card next to it, and
-// «HILOS EN ESTA FICHA · n» under the sheet listing the threads of every field. The same thread
+// «Hilos en esta ficha · n» under the sheet listing the threads of every field. The same thread
 // shows on the canvas pin of the shot: it belongs to the row, not to the place it is read.
 import { CircleCheck, MessageSquare, MessageSquarePlus } from 'lucide-react';
 import {
@@ -268,7 +268,7 @@ export function FieldMarker({ field }: { field: string }) {
   );
 }
 
-/** «HILOS EN ESTA FICHA · n»: every thread of the sheet, whichever field it hangs from. */
+/** «Hilos en esta ficha · n»: every thread of the sheet, whichever field it hangs from. */
 export function SheetThreadList({
   controller: c,
   fields,

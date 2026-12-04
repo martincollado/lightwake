@@ -103,8 +103,8 @@ const partLine = shot
     {
       shot && (
         <>
-          {/* Deleting is a screen action, as on the site sheet: out of the sheet's body, never
-              beside the action just pressed; on a phone it lands in the «⋯» menu (DESIGN.md §6). */}
+          {/* On a phone deleting lands in the «⋯» menu; from md up it closes the sheet's column
+              instead, so the top bar keeps one row (DESIGN.md §6). */}
           <DeleteRows
             client:only="react"
             slug={slug}
@@ -114,7 +114,7 @@ const partLine = shot
             redirect={`${base}/planos`}
             canEdit={canEdit}
             copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
-            className="max-md:order-last"
+            className="max-md:order-last md:hidden"
           />
           <a
             href={`${base}/lienzo`}
@@ -298,6 +298,23 @@ const partLine = shot
             </p>
             {/* The sheet's threads close the column (portalled here by ShotSheet). */}
             <div id="shot-threads" class="border-border border-t pt-5 empty:hidden"></div>
+            {
+              canEdit && (
+                <div class="border-border hidden border-t pt-5 md:block">
+                  <DeleteRows
+                    client:only="react"
+                    slug={slug}
+                    kind="shots"
+                    refs={[shot.code]}
+                    name={shot.code}
+                    redirect={`${base}/planos`}
+                    canEdit={canEdit}
+                    copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
+                    label={fmt(t.deletes.kinds.shots.title, { name: shot.code })}
+                  />
+                </div>
+              )
+            }
           </div>
         </div>
         </>

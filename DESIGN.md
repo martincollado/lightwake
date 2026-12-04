@@ -147,7 +147,7 @@ Hay seis botones componente en el `.pen` (marco «00b · Botones · jerarquía y
 - **Línea** (borde `control-border` con icono): navegación y barras, como «Abrir en el lienzo», anterior y siguiente.
 - **Enlace** (texto `fg` con icono, subrayado al pasar): la acción de la cabecera de una sección, como «Aplicar un kit».
 - **Discreto** (solo texto `fg-muted`): cancelar o descartar.
-- **Peligro** (borde y texto `destructive`): acciones destructivas, nunca junto a la acción que se acaba de pulsar. Borrar la fila que enseña la pantalla es una acción de pantalla: va en la barra superior (en el móvil, en el menú «⋯»), como en las fichas del sitio y del plano.
+- **Peligro** (borde y texto `destructive`): acciones destructivas, nunca junto a la acción que se acaba de pulsar. Borrar la fila que enseña la pantalla es una acción de pantalla: en la ficha del sitio va en la barra superior; en la ficha del plano, cuya barra ya va llena, cierra la columna en escritorio (filete y «Borrar el plano 1.1»). En el móvil, en las dos, va en el menú «⋯».
 
 Tamaños: 40 px por defecto. Junto a un campo, el botón tiene la misma altura que el campo (nunca el de 32 px al lado de un select de 40). Estados: hover, foco (anillo `accent`), deshabilitado (50 %) y ocupado (`loader` y el verbo en gerundio, «Guardando…»). La etiqueta no se parte nunca: es la fila la que envuelve o el campo el que encoge, y hay que aguantar el inglés y un 30 % más (§8b).
 

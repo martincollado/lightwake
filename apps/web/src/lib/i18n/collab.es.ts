@@ -139,7 +139,7 @@ export const collabEs = {
     },
   },
   sheet: {
-    threadsHere: 'HILOS EN ESTA FICHA · {n}',
+    threadsHere: 'Hilos en esta ficha · {n}',
     comment: 'Comentar este campo',
     openThread: 'Ver el hilo de este campo ({n})',
     resolvedThread: 'Hilo resuelto en este campo',

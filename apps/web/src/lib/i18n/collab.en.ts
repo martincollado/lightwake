@@ -140,7 +140,7 @@ export const collabEn: typeof collabEs = {
     },
   },
   sheet: {
-    threadsHere: 'THREADS ON THIS SHEET · {n}',
+    threadsHere: 'Threads on this sheet · {n}',
     comment: 'Comment on this field',
     openThread: 'See the thread of this field ({n})',
     resolvedThread: 'Resolved thread on this field',
