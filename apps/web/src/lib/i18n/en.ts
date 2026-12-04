@@ -333,7 +333,8 @@ export const en: Messages = {
     locations: 'Locations',
     noCoords: 'No coordinates',
     resolveCoords: 'Resolve coordinates',
-    resolveCoordsSoon: 'Resolving coordinates arrives in phase 3. Ask Claude for now.',
+    resolveCoordsHint:
+      'Opens the sites map with this shot highlighted so you can set the coordinates.',
     sunTitle: '{date} · {place}',
     sunNoCoords: 'Without coordinates there is no exact sun.',
     tide: 'Tide: IHM table prediction when a port is near; otherwise check it.',

@@ -242,15 +242,14 @@ const partLine = shot
                   </div>
                   {location.notes ? <p class="text-fg-muted mt-2 text-xs">{location.notes}</p> : null}
                   {location.lat == null || location.lon == null ? (
-                    <button
-                      type="button"
-                      disabled
-                      title={t.shot.resolveCoordsSoon}
-                      class="border-control-border mt-3 inline-flex h-9 items-center gap-2 rounded-md border px-4 text-sm opacity-60"
+                    <a
+                      href={`${base}/sitios?shots=${encodeURIComponent(code)}`}
+                      title={t.shot.resolveCoordsHint}
+                      class="border-control-border hover:bg-surface-2 mt-3 inline-flex h-9 items-center gap-2 rounded-md border px-4 text-sm"
                     >
                       <LocateFixed className="size-4" aria-hidden="true" />
                       {t.shot.resolveCoords}
-                    </button>
+                    </a>
                   ) : null}
                 </section>
               ))
