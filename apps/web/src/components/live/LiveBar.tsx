@@ -165,11 +165,11 @@ export default function LiveBar({
           ) : (
             <RefreshCw className="text-accent size-4" aria-hidden="true" />
           )}
-          <span className="font-display text-sm font-semibold">
+          <span className="font-display whitespace-nowrap text-sm font-semibold">
             {refreshing ? copy.pill.refreshing : copy.pill.changes}
           </span>
           {!refreshing ? (
-            <span className="text-fg-muted text-sm">
+            <span className="text-fg-muted max-w-[16rem] truncate whitespace-nowrap text-sm">
               {editing ? copy.pill.editStays : meta.join(' · ')}
             </span>
           ) : null}
