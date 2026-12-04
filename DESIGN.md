@@ -73,6 +73,7 @@ No cambian con el tema, porque representan cosas del mundo:
 | Stock (V2) | `#7A4A1E`, con borde `#C9772B` |
 | Tramo sin música | `#FF6467` al 20 % con borde discontinuo |
 | Fondo del modo cabina (estudio de voz, propuesta) | `#000000` |
+| Marcas de las integraciones (Ajustes → Integraciones, Pen E99a) | Los colores de cada dueño, dentro de su propio azulejo con fondo (`apps/web/src/assets/integrations/`): una marca no se recolorea, y el azulejo la hace legible en claro y en oscuro |
 | Texto sobre imagen o sobre una pista | `#FAFAFA` |
 | Fotograma de respaldo (imagen ausente o rota), en claro y en oscuro | `#0A0A0A`, rótulo `#FAFAFA` al 50 % |
 | Estilos del boceto (tres, Pen E99e/E99f; elección del dueño 2026-12-02: «las 3 con un selector de estilos») | Los mismos nombres de papel y tinta pintados con otro juego de colores. El boceto guarda `style` (`classic`, `notebook`, `slate`) solo cuando alguien lo elige en el menú Papel; sin `style` sigue al tema del lienzo: **Tinta de cuaderno** en claro y **Pizarra de rodaje** en oscuro. Cambiar de estilo recolorea todo el boceto y no toca ningún trazo. El PNG lleva el papel del estilo; el SVG va sin papel, con las tintas del estilo |

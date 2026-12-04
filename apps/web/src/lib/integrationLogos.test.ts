@@ -32,10 +32,10 @@ test('every mark is a square tile of plain shapes, with nothing that runs or loa
     const svg = readFileSync(`${dir}${id}.svg`, 'utf8');
     const box = svg.match(/^<svg [^>]*viewBox="0 0 (\d+) (\d+)"/);
     assert.ok(box && box[1] === box[2], `${id}: square tile`);
-    assert.doesNotMatch(svg, /<script|<foreignObject|\son\w+=/i, `${id}: no script`);
+    assert.doesNotMatch(svg, /<script|<foreignObject|\son\w+\s*=/i, `${id}: no script`);
     // Links only to shapes in the same file or to an embedded raster: Pexels' official icon is a
     // PNG and Gemini's official SVG paints its gradient with a JPEG.
-    for (const [, href = ''] of svg.matchAll(/href="([^"]*)"/g)) {
+    for (const [, , href = ''] of svg.matchAll(/href\s*=\s*(["'])(.*?)\1/g)) {
       assert.ok(
         href.startsWith('#') || /^data:image\/(png|jpeg);base64,/.test(href),
         `${id}: no external href (${href.slice(0, 40)})`,
