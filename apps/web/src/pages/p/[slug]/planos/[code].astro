@@ -11,6 +11,7 @@ import ShotGear from '../../../../components/islands/ShotGear';
 import ShotSheet from '../../../../components/islands/ShotSheet';
 import StateBox from '../../../../components/layout/StateBox.astro';
 import { SunBar } from '../../../../components/SunBar';
+import { buttonVariants } from '../../../../components/ui/button.tsx';
 import WeatherCard from '../../../../components/WeatherCard.astro';
 import Project from '../../../../layouts/Project.astro';
 import { formatDate, formatRange, shotLength, todayIn } from '../../../../lib/format.ts';
@@ -102,6 +103,19 @@ const partLine = shot
     {
       shot && (
         <>
+          {/* Deleting is a screen action, as on the site sheet: out of the sheet's body, never
+              beside the action just pressed; on a phone it lands in the «⋯» menu (DESIGN.md §6). */}
+          <DeleteRows
+            client:only="react"
+            slug={slug}
+            kind="shots"
+            refs={[shot.code]}
+            name={shot.code}
+            redirect={`${base}/planos`}
+            canEdit={canEdit}
+            copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
+            className="max-md:order-last"
+          />
           <a
             href={`${base}/lienzo`}
             title={t.shot.openInCanvas}
@@ -198,18 +212,6 @@ const partLine = shot
               }}
             />
 
-            <DeleteRows
-              client:only="react"
-              slug={slug}
-              kind="shots"
-              refs={[shot.code]}
-              name={shot.code}
-              redirect={`${base}/planos`}
-              canEdit={canEdit}
-              copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
-              className="self-start"
-            />
-
             <ShotGear
               client:only="react"
               slug={slug}
@@ -245,7 +247,7 @@ const partLine = shot
                     <a
                       href={`${base}/sitios?shots=${encodeURIComponent(code)}`}
                       title={t.shot.resolveCoordsHint}
-                      class="border-control-border hover:bg-surface-2 mt-3 inline-flex h-9 items-center gap-2 rounded-md border px-4 text-sm"
+                      class={buttonVariants({ variant: 'secondary', className: 'mt-3' })}
                     >
                       <LocateFixed className="size-4" aria-hidden="true" />
                       {t.shot.resolveCoords}
@@ -294,6 +296,8 @@ const partLine = shot
               <Waves className="size-4 shrink-0" aria-hidden="true" />
               {t.shot.tide}
             </p>
+            {/* The sheet's threads close the column (portalled here by ShotSheet). */}
+            <div id="shot-threads" class="border-border border-t pt-5 empty:hidden"></div>
           </div>
         </div>
         </>

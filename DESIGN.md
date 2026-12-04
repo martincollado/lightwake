@@ -31,6 +31,7 @@ Son variables del `.pen` con tema `mode`: `dark`, que es el de por defecto, y `l
 | `fg-muted` | `#A1A1A1` | `#6F6F6F` | Texto de apoyo. Es el suelo: sin alfa encima |
 | `border` | `#262626` | `#E5E5E5` | Filetes y bordes de tarjeta |
 | `control-border` | `#717171` | `#868686` | Borde de una acción o un campo (3:1) |
+| `secondary` / `secondary-hover` | `#2A2A2A` / `#363636` | `#EBEBEB` / `#DEDEDE` | Relleno del botón secundario: lo que un campo no tiene (aprobado el 4 dic 2026) |
 | `primary` / `primary-fg` | `#E5E5E5` / `#171717` | `#171717` / `#FAFAFA` | La acción primaria, que se invierte con el tema |
 | `accent` | `#4FB6BF` | `#0E6B75` | **El único acento**: azul petróleo, la marea |
 | `accent-soft` | `#0F2A2D` | `#E3F2F3` | Fondo de lo seleccionado o actual |
@@ -139,12 +140,18 @@ El lienzo (`packages/canvas-ui`) se queda en px: sus nodos se colocan en JS con 
 
 ### Jerarquía de acciones
 
-Hay cuatro botones componente en el `.pen`:
+Hay seis botones componente en el `.pen` (marco «00b · Botones · jerarquía y estados», aprobado por Martin el 4 dic 2026). Son las variantes estándar del botón de shadcn:
 
 - **Primario** (relleno `primary`): UNO por pantalla o sección mayor.
-- **Línea** (borde `control-border` con icono): las acciones de apoyo.
+- **Secundario** (relleno `secondary`, sin borde, con icono): la acción de apoyo dentro de una tarjeta o junto a un campo, por ejemplo «Nuevo sitio», «Guardar la realidad», «Añadir equipo» o «Comentar este campo». Un campo es transparente y lleva borde `control-border`; el relleno es lo que hace que el botón no se lea como otro campo.
+- **Línea** (borde `control-border` con icono): navegación y barras, como «Abrir en el lienzo», anterior y siguiente.
+- **Enlace** (texto `fg` con icono, subrayado al pasar): la acción de la cabecera de una sección, como «Aplicar un kit».
 - **Discreto** (solo texto `fg-muted`): cancelar o descartar.
-- **Peligro** (borde y texto `destructive`): acciones destructivas, nunca junto a la acción que se acaba de pulsar.
+- **Peligro** (borde y texto `destructive`): acciones destructivas, nunca junto a la acción que se acaba de pulsar. Borrar la fila que enseña la pantalla es una acción de pantalla: va en la barra superior (en el móvil, en el menú «⋯»), como en las fichas del sitio y del plano.
+
+Tamaños: 40 px por defecto. Junto a un campo, el botón tiene la misma altura que el campo (nunca el de 32 px al lado de un select de 40). Estados: hover, foco (anillo `accent`), deshabilitado (50 %) y ocupado (`loader` y el verbo en gerundio, «Guardando…»). La etiqueta no se parte nunca: es la fila la que envuelve o el campo el que encoge, y hay que aguantar el inglés y un 30 % más (§8b).
+
+**Secciones de una ficha** (E8u): cada sección mayor (Sitio de rodaje, Realidad, Equipo, Hilos) lleva un título en Space Grotesk 15/600 con su icono (`SectionHeading`) y, si tiene una acción propia, esta va a la derecha del título. Los rótulos mono de 10 px quedan para los campos de dentro.
 
 El nombre accesible es verbo más destino («Abrir la ficha»), y el icono va con `aria-hidden`.
 
@@ -493,7 +500,7 @@ Sale de la fase 7 (README §11): que un proyecto vacío no intimide. Capturas en
 
 | Componente | Variantes | Uso |
 |---|---|---|
-| Botón | primario, línea, discreto y peligro | Acciones |
+| Botón | primario, secundario, línea, enlace, discreto y peligro | Acciones |
 | Insignia de realidad | `estado`: seguro, permiso, comprobar y cambiado | Fichas, tabla, lienzo, mapa |
 | Chip de permiso | — | Entidad y estado del permiso |
 | Tarjeta de plano | — | Lienzo, tablero, búsquedas |

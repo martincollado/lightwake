@@ -3,7 +3,18 @@
 // and for a drone the regime line and the conflicts at the shoot date. A kit EXPANDS when applied:
 // the shot keeps its pieces, so editing the kit later does not touch it. The camera text field of
 // the shot sheet stays as it was: it says the framing or the movement; this says what rolls it.
-import { Briefcase, Check, CircleAlert, CircleX, Info, Plus, Search, X } from 'lucide-react';
+import {
+  Briefcase,
+  Check,
+  CircleAlert,
+  CircleX,
+  Info,
+  Package,
+  PackagePlus,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useState } from 'react';
 import { browserApi } from '../../lib/api.ts';
@@ -27,6 +38,7 @@ import { CategoryIcon } from '../gear/GearBadges.tsx';
 import { errorText } from '../gear/gearUi.ts';
 import { Button } from '../ui/button.tsx';
 import { Input } from '../ui/input.tsx';
+import { SectionHeading } from '../ui/SectionHeading.tsx';
 
 export type ShotGearCopy = Pick<Messages, 'gear' | 'common' | 'errors' | 'dayPlan' | 'enums'>;
 
@@ -146,15 +158,12 @@ export default function ShotGear({
           )}
         >
           <div className="flex items-center justify-between gap-3">
-            <h2 className="label-mono">{plural(locale, t.title, items.length)}</h2>
+            <SectionHeading icon={Package}>{plural(locale, t.title, items.length)}</SectionHeading>
             {canEdit ? (
-              <button
-                type="button"
-                onClick={() => openPicker(true)}
-                className="text-sm text-fg-muted hover:text-fg"
-              >
+              <Button variant="link" size="sm" className="-mr-2" onClick={() => openPicker(true)}>
+                <PackagePlus aria-hidden="true" />
                 {t.applyKit}
-              </button>
+              </Button>
             ) : null}
           </div>
 
@@ -209,8 +218,8 @@ export default function ShotGear({
 
           {canEdit ? (
             <Button
-              variant="outline"
-              className="mt-3 w-full justify-start"
+              variant="secondary"
+              className="mt-4"
               disabled={busy}
               onClick={() => openPicker(false)}
             >

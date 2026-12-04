@@ -4,7 +4,15 @@
 // «HILOS EN ESTA FICHA · n» under the sheet listing the threads of every field. The same thread
 // shows on the canvas pin of the shot: it belongs to the row, not to the place it is read.
 import { CircleCheck, MessageSquare, MessageSquarePlus } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   type AnchorKind,
   fieldMarkers,
@@ -15,7 +23,9 @@ import {
 import { fmt } from '../../lib/i18n/index.ts';
 import { cn } from '../../lib/utils.ts';
 import { PersonAvatar } from '../access/Avatar.tsx';
+import { Button } from '../ui/button.tsx';
 import { Select } from '../ui/input';
+import { SectionHeading } from '../ui/SectionHeading.tsx';
 import { type CollabCopy, errorText, type Viewer } from './shared.ts';
 import ThreadView from './ThreadView.tsx';
 import { useThreads } from './useThreads.ts';
@@ -157,11 +167,19 @@ export function SheetThread({
     c.draftField !== null
       ? field === undefined || c.draftField === field
       : current !== null && (field === undefined || (current.anchor.field ?? '') === field);
+  // A field's thread opens at its marker, high in the sheet, even when it was asked for from the
+  // list at the end of the column: bring it into view (a no-op when it is already there).
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!mine) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box.current?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
+  }, [mine]);
   if (!mine) return null;
   const fieldKey = c.draftField !== null ? c.draftField : (current?.anchor.field ?? '');
   const where = fieldKey ? `${c.where} · ${c.fieldLabel(fieldKey)}` : c.where;
   return (
-    <div className="absolute top-full right-0 z-30 mt-2">
+    <div ref={box} className="absolute top-full right-0 z-30 mt-2">
       <ThreadView
         copy={c.copy}
         locale={c.locale}
@@ -268,11 +286,11 @@ export function SheetThreadList({
       className="relative flex flex-col gap-3"
       data-testid="sheet-threads"
     >
-      <h3 className="label-mono text-[0.6875rem]">
+      <SectionHeading icon={MessageSquare}>
         {fmt(c.copy.sheet.threadsHere, { n: live.length })}
-      </h3>
+      </SectionHeading>
       {live.length === 0 ? <p className="text-fg-muted text-sm">{c.copy.thread.empty}</p> : null}
-      <ul className="divide-border border-border divide-y rounded-lg border">
+      <ul className="divide-border border-border divide-y rounded-lg border empty:hidden">
         {[...live, ...archived].map((t) => {
           const first = t.comments.find((x) => !x.deleted) ?? t.comments[0];
           return (
@@ -318,12 +336,14 @@ export function SheetThreadList({
         })}
       </ul>
       {fields.length > 0 ? (
-        <div className="flex items-center gap-2">
+        // The field and its action share a row with room for both; on a phone they stack, and the
+        // label never breaks over two lines (DESIGN.md §6).
+        <div className="flex flex-col gap-2 @sm:flex-row @sm:items-center">
           <Select
             aria-label={c.copy.sheet.comment}
             value={pick}
             onChange={(e) => setPick(e.target.value)}
-            className="border-control-border bg-surface text-fg focus-visible:ring-accent h-9 rounded-md border px-2.5 text-sm outline-none focus-visible:ring-2"
+            className="min-w-0 @sm:flex-1"
           >
             <option value="">{c.copy.sheet.general}</option>
             {fields.map((f) => (
@@ -332,14 +352,14 @@ export function SheetThreadList({
               </option>
             ))}
           </Select>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            className="self-start @sm:self-auto"
             onClick={() => c.startDraft(pick)}
-            className="border-control-border hover:bg-surface-2 focus-visible:ring-accent inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm outline-none focus-visible:ring-2"
           >
-            <MessageSquarePlus className="size-4" aria-hidden="true" />
+            <MessageSquarePlus aria-hidden="true" />
             {c.copy.sheet.comment}
-          </button>
+          </Button>
         </div>
       ) : null}
       <SheetThreadAnchor controller={c} />

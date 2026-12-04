@@ -4,7 +4,7 @@
 // in the same step. Every change is the link API of the site sheet (`PUT/DELETE locations/{id}/shots/{code}`)
 // and the state shown is always re-read from the server. The page's sun and weather cards were
 // computed for the old site, so a change offers a reload instead of reloading under the reader.
-import { Plus, X } from 'lucide-react';
+import { MapPin, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import { fmt, type Messages } from '../../lib/i18n/index.ts';
@@ -21,6 +21,7 @@ import { emptyDraft, type SiteDraft } from '../../lib/siteForm.ts';
 import type { SiteLocation } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { Label, Select } from '../ui/input.tsx';
+import { SectionHeading } from '../ui/SectionHeading.tsx';
 import { SiteFormDialog, saveSite } from './SiteForm.tsx';
 
 export type ShotSitePickerCopy = Pick<Messages, 'shotSites' | 'sitesEdit' | 'common' | 'errors'>;
@@ -135,7 +136,7 @@ export default function ShotSitePicker({ slug, code, canEdit, copy, onSites }: P
       aria-label={t.heading}
       aria-busy={busy}
     >
-      <h2 className="label-mono">{t.heading}</h2>
+      <SectionHeading icon={MapPin}>{t.heading}</SectionHeading>
 
       {locations === null && !loadFailed ? (
         <p role="status" className="mt-2 text-sm text-fg-muted">
@@ -188,8 +189,8 @@ export default function ShotSitePicker({ slug, code, canEdit, copy, onSites }: P
         <div className="mt-3 flex flex-col gap-4">
           <div>
             <Label htmlFor="f-site-primary">{t.primary}</Label>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="min-w-0 flex-1 basis-56">
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
                 <Select
                   id="f-site-primary"
                   value={current.primary?.id ?? ''}
@@ -205,8 +206,7 @@ export default function ShotSitePicker({ slug, code, canEdit, copy, onSites }: P
                 </Select>
               </div>
               <Button
-                variant="outline"
-                size="sm"
+                variant="secondary"
                 disabled={busy}
                 aria-label={t.newSitePrimaryLabel}
                 onClick={() => openDialog('primary')}
@@ -252,8 +252,8 @@ export default function ShotSitePicker({ slug, code, canEdit, copy, onSites }: P
                 ))}
               </ul>
             )}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="min-w-0 flex-1 basis-56">
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
                 <Select
                   id="f-site-alt"
                   aria-label={t.addAlternative}
@@ -270,8 +270,7 @@ export default function ShotSitePicker({ slug, code, canEdit, copy, onSites }: P
                 </Select>
               </div>
               <Button
-                variant="outline"
-                size="sm"
+                variant="secondary"
                 disabled={busy}
                 aria-label={t.newSiteAlternativeLabel}
                 onClick={() => openDialog('alternative')}
