@@ -92,7 +92,8 @@ from a directory you mount.
 | Variable | Used by | Description |
 | --- | --- | --- |
 | `LEGAL_DIR` | web | Absolute path of a directory with the documents, as seen by the web container. Empty or unset = no legal pages and no links (every `/legal/*` is a 404). Read on each request, so changing a file needs no restart. |
-| `CONTACT_EMAIL` | web | Address people write to about their account, shown by the account deletion dialog (Account › Profile) when something stands in the way. Unset = no address is shown. |
+| `CONTACT_EMAIL` | web | Address people write to about their account, shown by the account deletion dialog (Account › Profile) when something stands in the way, by the public help and by Account › Support on an instance without a support desk. Unset = no address is shown. |
+| `SUPPORT_DESK` | web | `true` on an edition with a support desk (Cloud). Only the PUBLIC help reads it, to offer «My requests» and «Write to support» to someone not signed in yet (they go through sign-in and come back). Signed-in pages ask the API (`GET /v1/support`). Unset = the help shows `CONTACT_EMAIL`. |
 
 Files are `<LEGAL_DIR>/<doc>.<locale>.md`: `doc` in lowercase letters and digits with single
 hyphens (`terminos`, `privacidad`, `cookies`, `aviso-legal`) and `locale` `es` or `en`. The page

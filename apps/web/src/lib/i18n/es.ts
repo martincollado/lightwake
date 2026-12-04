@@ -28,6 +28,7 @@ import { sitesEditEs } from './sitesEdit.es.ts';
 import { siteTidesEs } from './siteTides.es.ts';
 import { spaceKeysEs } from './spaceKeys.es.ts';
 import { studioEs } from './studio.es.ts';
+import { supportEs } from './support.es.ts';
 
 export const es = {
   common: {
@@ -2029,6 +2030,7 @@ export const es = {
   },
   settings: settingsEs,
   account: accountEs,
+  support: supportEs,
   landing: landingEs,
   blog: blogEs,
   legal: legalEs,

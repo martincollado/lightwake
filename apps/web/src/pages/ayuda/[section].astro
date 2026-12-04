@@ -8,7 +8,7 @@ import HelpFallback from '../../components/help/HelpFallback.astro';
 import HelpIcon from '../../components/help/HelpIcon.astro';
 import HelpLayout from '../../components/help/HelpLayout.astro';
 import { sectionIcon } from '../../components/help/sectionIcons.ts';
-import { contactEmail } from '../../lib/config.ts';
+import { contactEmail, supportDesk } from '../../lib/config.ts';
 import { CONTACT_SECTION } from '../../lib/help.ts';
 import { fmt } from '../../lib/i18n/index.ts';
 
@@ -92,7 +92,8 @@ const contactBody = email ? h.contact.withEmail : h.contact.withoutEmail;
           )
         }
 
-        {!isContact && <HelpFallback class="mt-12" />}
+        {/* the contact page offers the desk too, when there is one (E101f) */}
+        {(!isContact || supportDesk()) && <HelpFallback class="mt-12" />}
       </div>
     </div>
   </main>

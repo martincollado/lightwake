@@ -1,0 +1,107 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E103a / M103a · «Mis consultas»: a table on a wide container, cards on a phone. A row with an
+// unread answer carries the dot and the accent wash; opening it marks it read (the thread's GET).
+import { relativeTime } from '../../lib/collab.ts';
+import { listBadge, type SupportTicket } from '../../lib/support.ts';
+import { cn } from '../../lib/utils.ts';
+import SupportBadge from './SupportBadge.tsx';
+
+interface Props {
+  tickets: SupportTicket[];
+}
+const { tickets } = Astro.props;
+const { t, locale } = Astro.locals;
+const s = t.support;
+const now = new Date();
+const rows = tickets.map((ticket) => ({
+  ticket,
+  badge: listBadge(ticket),
+  href: `/cuenta/soporte/${encodeURIComponent(ticket.id)}`,
+  when: relativeTime(ticket.last_activity_at, now, locale),
+}));
+---
+
+<div class="@container/tickets">
+  {/* wide: a table */}
+  <div class="border-border hidden overflow-hidden rounded-lg border @2xl/tickets:block">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-surface-2 text-fg-muted">
+        <tr>
+          <th scope="col" class="px-5 py-3 font-normal">{s.columns.ticket}</th>
+          <th scope="col" class="w-[18%] px-5 py-3 font-normal">{s.columns.kind}</th>
+          <th scope="col" class="w-[20%] px-5 py-3 font-normal">{s.columns.status}</th>
+          <th scope="col" class="w-[16%] px-5 py-3 font-normal">{s.columns.activity}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          rows.map(({ ticket, badge, href, when }) => (
+            <tr
+              data-testid="support-ticket"
+              data-unread={ticket.unread}
+              class={cn(
+                'border-border hover:bg-surface-2/60 relative border-t',
+                ticket.unread ? 'bg-accent-soft' : 'bg-surface',
+              )}
+            >
+              <td class="px-5 py-3.5">
+                <a href={href} class="focus-visible:ring-accent flex items-start gap-2.5 outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset">
+                  {ticket.unread && (
+                    <span class="bg-accent mt-1.5 size-2 shrink-0 rounded-full">
+                      <span class="sr-only">{s.unread}</span>
+                    </span>
+                  )}
+                  <span class="min-w-0">
+                    <span class={cn('block break-words text-[0.9375rem]', ticket.unread ? 'font-semibold' : 'font-medium')}>
+                      {ticket.subject}
+                    </span>
+                    {ticket.preview && <span class="text-fg-muted mt-0.5 block truncate">{ticket.preview}</span>}
+                  </span>
+                </a>
+              </td>
+              <td class="text-fg-muted px-5 py-3.5">{s.kinds[ticket.kind]}</td>
+              <td class="px-5 py-3.5">
+                <SupportBadge badge={badge} label={s.badges[badge]} />
+              </td>
+              <td class="text-fg-muted px-5 py-3.5 font-mono text-[0.8125rem]">{when}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  {/* phone: cards */}
+  <ul class="flex flex-col gap-3 @2xl/tickets:hidden">
+    {
+      rows.map(({ ticket, badge, href, when }) => (
+        <li>
+          <a
+            href={href}
+            data-testid="support-ticket-card"
+            class={cn(
+              'focus-visible:ring-accent border-border block rounded-lg border p-4 outline-none focus-visible:ring-2',
+              ticket.unread ? 'bg-accent-soft' : 'bg-surface',
+            )}
+          >
+            <span class="flex items-start gap-2.5">
+              {ticket.unread && (
+                <span class="bg-accent mt-2 size-2 shrink-0 rounded-full">
+                  <span class="sr-only">{s.unread}</span>
+                </span>
+              )}
+              <span class="min-w-0 text-[1.0625rem] font-medium break-words">{ticket.subject}</span>
+            </span>
+            <span class="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <SupportBadge badge={badge} label={s.badges[badge]} />
+              <span class="text-fg-muted font-mono text-[0.75rem] tracking-[1px] uppercase">
+                {s.shortKinds[ticket.kind]} · {when}
+              </span>
+            </span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</div>

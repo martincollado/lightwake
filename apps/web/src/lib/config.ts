@@ -79,3 +79,10 @@ export const instanceName = (): string | null => env('INSTANCE_NAME') ?? null;
 
 /** Where people write to the operator (e.g. to ask for their account to be deleted); none by default. */
 export const contactEmail = (): string | null => env('CONTACT_EMAIL') ?? null;
+
+/**
+ * This instance's studio has a support desk (the Cloud edition). Only the PUBLIC help reads it, to
+ * offer «Escribir a soporte» to someone who is not signed in yet; a signed-in page asks the API
+ * (`GET /v1/support`), which is the source of truth. Off by default: Community has no desk.
+ */
+export const supportDesk = (): boolean => env('SUPPORT_DESK') === 'true';

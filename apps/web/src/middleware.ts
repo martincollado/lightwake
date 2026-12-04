@@ -17,6 +17,7 @@ import {
 } from './lib/navModel.ts';
 import { hasSessionCookie, parseTheme, THEME_COOKIE, wantsAccountLanguage } from './lib/prefs.ts';
 import { serverApi } from './lib/server-api.ts';
+import { returnsAfterSignIn } from './lib/support.ts';
 import type { ProjectSummary } from './lib/types.ts';
 import type { WorkspaceItem } from './lib/workspaces.ts';
 
@@ -284,7 +285,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   if (!user)
     return context.redirect(
-      path === BRIEF_PATH ? `/entrar?next=${encodeURIComponent(BRIEF_PATH)}` : '/entrar',
+      path === BRIEF_PATH
+        ? `/entrar?next=${encodeURIComponent(BRIEF_PATH)}`
+        : returnsAfterSignIn(path)
+          ? `/entrar?next=${encodeURIComponent(path + url.search)}`
+          : '/entrar',
     );
 
   try {

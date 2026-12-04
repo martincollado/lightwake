@@ -44,6 +44,13 @@ import type {
   GearModelSheet,
   ModelReviewBody,
 } from './gearEnrich.ts';
+import type {
+  SupportDesk,
+  SupportKind,
+  SupportMessage,
+  SupportThread,
+  SupportTicket,
+} from './support.ts';
 import type { TemplateEntry, TemplateOptionsBody } from './templates.ts';
 import type {
   CoordinatesPatch,
@@ -534,6 +541,19 @@ export function createApi(options: ApiOptions) {
     markAllNotificationsRead: () =>
       json<{ marked: number }>('/v1/notifications/read-all', send('POST')),
     notificationPrefs: () => json<NotificationPref[]>('/v1/notifications/prefs'),
+    supportDesk: () => json<SupportDesk>('/v1/support'),
+    supportTickets: () => json<SupportTicket[]>('/v1/support/tickets'),
+    openSupportTicket: (data: {
+      kind: SupportKind;
+      subject: string;
+      body: string;
+      path: string | null;
+      locale: 'es' | 'en';
+    }) => json<SupportTicket>('/v1/support/tickets', send('POST', data)),
+    /** Opening a thread marks staff's answers as read. */
+    supportThread: (id: string) => json<SupportThread>(`/v1/support/tickets/${seg(id)}`),
+    replySupport: (id: string, body: string) =>
+      json<SupportMessage>(`/v1/support/tickets/${seg(id)}/messages`, send('POST', { body })),
     setNotificationPref: (kind: string, patch: { in_app?: boolean; email?: boolean }) =>
       json<NotificationPref>(`/v1/notifications/prefs/${seg(kind)}`, send('PUT', patch)),
     approveRequest: (id: string) =>

@@ -88,6 +88,7 @@ export function accountHubLines(input: AccountHubInput, t: Hub, locale: FormatLo
     preferences: { text: `${LOCALE_NAMES[input.locale]} · ${input.themeLabel}` },
     notifications: { text: t.notifications },
     mcp: input.tokenCount === null ? null : { text: plural(locale, t.tokens, input.tokenCount) },
+    support: { text: t.support },
     plan: { text: t.plan },
   };
 }

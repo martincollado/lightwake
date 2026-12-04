@@ -41,6 +41,9 @@ export const helpEn: typeof helpEs = {
     breadcrumb: 'Breadcrumb',
   },
   fallback: {
+    withDesk: 'Write to us from here: we answer in the bell and by email.',
+    myTickets: 'My requests',
+    write: 'Write to support',
     title: 'Can’t find what you are looking for?',
     withEmail: 'Tell us what you were trying to do and write to us.',
     withoutEmail: 'This instance does not publish a contact address: tell whoever runs it.',

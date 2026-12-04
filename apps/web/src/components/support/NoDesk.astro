@@ -1,0 +1,30 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// An instance without a support desk (Community): the instance's own contact address, if it has one.
+import { CircleHelp, Mail } from 'lucide-react';
+import { contactEmail } from '../../lib/config.ts';
+import { fmt } from '../../lib/i18n/index.ts';
+
+const { t } = Astro.locals;
+const s = t.support.noDesk;
+const email = contactEmail();
+---
+
+<div class="bg-surface border-border flex max-w-3xl gap-4 rounded-lg border p-6" data-testid="support-no-desk">
+  <CircleHelp className="text-fg-muted mt-0.5 size-5 shrink-0" aria-hidden="true" />
+  <div class="min-w-0">
+    <p class="font-medium">{s.title}</p>
+    <p class="text-fg-muted mt-1 text-sm">{email ? fmt(s.withEmail, { email }) : s.withoutEmail}</p>
+    {
+      email && (
+        <a
+          href={`mailto:${email}`}
+          class="border-control-border hover:bg-surface-2 focus-visible:ring-accent mt-4 inline-flex min-h-10 max-w-full items-center gap-2 rounded-md border px-3 text-sm outline-none focus-visible:ring-2"
+        >
+          <Mail className="size-4" aria-hidden="true" />
+          <span class="min-w-0 break-all">{email}</span>
+        </a>
+      )
+    }
+  </div>
+</div>

@@ -23,6 +23,7 @@ export const settingsEs = {
     spendNoCap: '{spent}, sin tope',
     tokens: { one: '{n} activo', other: '{n} activos' },
     notifications: 'Menciones y respuestas',
+    support: 'Lo que has escrito al equipo de soporte',
     plan: 'Tu plan y los créditos de IA',
     people: { one: '{n} persona', other: '{n} personas' },
     invitations: { one: '{n} invitación', other: '{n} invitaciones' },

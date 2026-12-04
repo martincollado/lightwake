@@ -1,0 +1,47 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E103b · Cuenta → Soporte → Nueva consulta. `?desde=` is the page the person came from (the help,
+// a project page): it goes with the ticket so staff need not ask. A signed-out person reaches this
+// page through Entrar and comes back (middleware: `returnsAfterSignIn`).
+import SettingsShell from '../../../components/layout/SettingsShell.astro';
+import StateBox from '../../../components/layout/StateBox.astro';
+import NewTicketForm from '../../../components/support/NewTicketForm';
+import NoDesk from '../../../components/support/NoDesk.astro';
+import App from '../../../layouts/App.astro';
+import { load } from '../../../lib/server-api.ts';
+import { fromPath, SUPPORT_HOME } from '../../../lib/support.ts';
+
+const { t, locale, api, me } = Astro.locals;
+const s = t.support;
+const desk = await load(() => api.supportDesk());
+const available = desk.data?.available === true;
+const from = fromPath(Astro.url.searchParams.get('desde'));
+const context = {
+  path: from,
+  workspace: me?.workspace.name ?? '',
+  role: me ? t.enums.role[me.role] : '',
+};
+---
+
+<App
+  title={s.form.title}
+  account
+  project={null}
+  crumbs={[
+    { label: t.account.breadcrumb, href: '/cuenta' },
+    { label: s.title, href: SUPPORT_HOME },
+    { label: s.form.title },
+  ]}
+>
+  <SettingsShell area="account" current="support" title={s.form.title} description={s.form.intro}>
+    {
+      desk.error ? (
+        <StateBox error={desk.error} />
+      ) : !available ? (
+        <NoDesk />
+      ) : (
+        <NewTicketForm client:only="react" copy={s} locale={locale} context={context} cancelHref={from ?? SUPPORT_HOME} />
+      )
+    }
+  </SettingsShell>
+</App>

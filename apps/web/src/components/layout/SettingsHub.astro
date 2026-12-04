@@ -10,6 +10,7 @@ import {
   CircleAlert,
   CreditCard,
   KeyRound,
+  LifeBuoy,
   ListChecks,
   SlidersHorizontal,
   Sun,
@@ -23,6 +24,7 @@ import { canSeePlan } from '../../lib/billing.ts';
 import { settingsArea } from '../../lib/settingsAreas.ts';
 import type { HubLines } from '../../lib/settingsHub.ts';
 import type { SettingsAreaId, SettingsEntry } from '../../lib/settingsNav.ts';
+import { canWriteSupport } from '../../lib/support.ts';
 
 interface Props {
   area: SettingsAreaId;
@@ -30,7 +32,7 @@ interface Props {
 }
 const { area: areaId, lines } = Astro.props;
 const { t, me } = Astro.locals;
-const area = settingsArea(areaId, t, { plan: canSeePlan(me) });
+const area = settingsArea(areaId, t, { plan: canSeePlan(me), support: canWriteSupport(me) });
 
 const icon: Record<SettingsEntry, typeof Sun> = {
   checklists: ListChecks,
@@ -44,6 +46,7 @@ const icon: Record<SettingsEntry, typeof Sun> = {
   preferences: SlidersHorizontal,
   notifications: Bell,
   mcp: Terminal,
+  support: LifeBuoy,
   plan: CreditCard,
 };
 ---
