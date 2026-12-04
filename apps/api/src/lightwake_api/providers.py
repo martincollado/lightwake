@@ -12,7 +12,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_api.settings import Settings
-from lightwake_domain import drone_briefing
+from lightwake_domain import drone_briefing, weather
 from lightwake_domain.ai.agents import AgentAssistant, claude_choice, gemini_choice
 from lightwake_domain.ai.assistant import AssistantProvider, FakeAssistant
 from lightwake_domain.ai.endpoints import GeminiEndpoint, VertexConfig, gemini_endpoint
@@ -40,6 +40,8 @@ from lightwake_domain.services import provider_keys
 
 KeyCheck = Literal["ok", "invalid", "unreachable"]
 AI_PROVIDERS = frozenset({"anthropic", "gemini", "elevenlabs"})
+#: The registry id of the Open-Meteo forecast (keyless, served by the instance).
+WEATHER_PROVIDER: Final = "openmeteo"
 
 
 def key_check_request(provider: str, api_key: str) -> HttpRequest:
@@ -101,6 +103,8 @@ def network_allowed(settings: Settings, provider: str) -> bool:
         return settings.ai_network_enabled
     if provider == "aerset":
         return settings.drones_network_enabled
+    if provider == WEATHER_PROVIDER:
+        return settings.weather_network_enabled
     return settings.references_network_enabled
 
 
@@ -136,6 +140,23 @@ async def check_aerset_key(
     return "unreachable", r.status
 
 
+async def check_weather(settings: Settings, transport: Transport) -> tuple[KeyCheck, int | None]:
+    """One forecast for the null island grid cell, on the host and key the instance is set up with
+    (free host, or the commercial one with its key). 401/403 is a refused commercial key."""
+    request = weather.build_request(
+        0, 0, base_url=settings.weather_base_url, api_key=settings.weather_api_key
+    )
+    try:
+        r = await transport(request)
+    except ProviderError:
+        return "unreachable", None
+    if 200 <= r.status < 300:
+        return "ok", r.status
+    if r.status in (401, 403):
+        return "invalid", r.status
+    return "unreachable", r.status
+
+
 async def connection_check(
     settings: Settings, provider: str, api_key: str | None, transport: Transport
 ) -> tuple[str, int | None]:
@@ -145,6 +166,8 @@ async def connection_check(
     route, so both answer with the same codes."""
     if not network_allowed(settings, provider):
         return "network_off", None
+    if provider == WEATHER_PROVIDER:
+        return await check_weather(settings, transport)
     if api_key is None:
         if settings.vertex is None or provider == "aerset":
             raise ValidationError("nothing to test: no key and no instance identity")

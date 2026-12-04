@@ -320,6 +320,14 @@ data is CC BY 4.0, so the interface and the guide show the attribution. The free
 only changes the two variables below. Nothing leaves the instance unless `WEATHER_NETWORK_ENABLED`
 is on: with it off the answer is `offline`, honestly.
 
+Open-Meteo's terms count any site or app with subscriptions or ads as commercial use, so an
+instance that sells plans needs one of its API plans: set `WEATHER_BASE_URL` to
+`https://customer-api.open-meteo.com/v1/forecast` and put the key in `WEATHER_API_KEY` (a Secret,
+never a ConfigMap). The free host allows 600 calls a minute, 5,000 an hour and 10,000 a day. One
+request asks for 11 hourly variables over 16 days, which Open-Meteo counts as more than one call.
+Settings → Integraciones lists Open-Meteo as served by the instance, says whether it runs on the
+free host or a commercial key, and «Probar conexión» asks one forecast on that host.
+
 | Variable | Used by | Description |
 | --- | --- | --- |
 | `WEATHER_NETWORK_ENABLED` | api, worker | `false` by default (dev and tests never call the provider). |

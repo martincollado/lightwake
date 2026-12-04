@@ -277,3 +277,74 @@ async def test_an_aerset_key_is_proven_without_spending_the_allowance(client):
         settings.drones_network_enabled = False
         app.dependency_overrides.pop(get_transport, None)
         await client.delete("/v1/integrations/aerset/credential")
+
+
+async def test_open_meteo_is_served_by_the_instance_with_no_key_and_says_its_plan(client, viewer):
+    """The forecast has no workspace credential: listed as the instance's, locked on, gated by
+    WEATHER_NETWORK_ENABLED, and the screen learns whether the free (non-commercial) host or a
+    commercial key is used. The key itself never comes back."""
+    from lightwake_api.main import app
+
+    settings = app.state.settings
+    om = (await client.get("/v1/integrations/openmeteo", headers=viewer)).json()
+    assert om["category"] == "weather" and om["capabilities"] == ["weather.forecast"]
+    assert om["fields"] == [] and om["origin"] == "instance"
+    assert om["enabled"] and om["configured"] and om["active"]
+    assert om["network_allowed"] is False and om["plan"] == "free"  # tests run offline
+    assert (await client.get("/v1/integrations/elevenlabs")).json()["plan"] is None
+    caps = (await client.get("/v1/integrations/capabilities")).json()["capabilities"]
+    assert "weather.forecast" not in caps
+    off = await client.put("/v1/integrations/openmeteo/state", json={"enabled": False})
+    assert off.status_code == 409  # not the workspace's to switch
+    put = await client.put("/v1/integrations/openmeteo/credential", json={"secret": "x" * 12})
+    assert put.status_code >= 400
+    try:
+        settings.weather_network_enabled = True
+        settings.weather_api_key = "om-commercial-key"
+        om = (await client.get("/v1/integrations/openmeteo")).json()
+        assert om["network_allowed"] is True and om["plan"] == "commercial"
+        assert "om-commercial-key" not in str(om)
+        caps = (await client.get("/v1/integrations/capabilities")).json()["capabilities"]
+        assert "weather.forecast" in caps
+    finally:
+        settings.weather_network_enabled = False
+        settings.weather_api_key = None
+
+
+async def test_open_meteo_test_asks_one_forecast_on_the_configured_host(client):
+    from lightwake_api.main import app
+    from lightwake_api.providers import get_transport
+    from lightwake_domain.ai.transport import HttpRequest, HttpResponse
+
+    seen: list[HttpRequest] = []
+    answer = {"status": 200}
+
+    async def fake(request: HttpRequest) -> HttpResponse:
+        seen.append(request)
+        return HttpResponse(status=answer["status"], body=b"{}")
+
+    settings = app.state.settings
+    app.dependency_overrides[get_transport] = lambda: fake
+    try:
+        off = await client.post("/v1/integrations/openmeteo/test")
+        assert off.json()["result"] == "network_off" and not seen
+        settings.weather_network_enabled = True
+        ok = await client.post("/v1/integrations/openmeteo/test")
+        assert ok.json()["result"] == "ok" and not ok.json()["saved"]
+        assert seen[-1].url.startswith("https://api.open-meteo.com/v1/forecast?")
+        assert "apikey" not in seen[-1].url
+        assert ok.json()["integration"]["last_test"]["result"] == "ok"
+        settings.weather_base_url = "https://customer-api.open-meteo.com/v1/forecast"
+        settings.weather_api_key = "om-bad-key"
+        answer["status"] = 401
+        bad = await client.post("/v1/integrations/openmeteo/test")
+        assert bad.json()["result"] == "invalid"
+        assert seen[-1].url.startswith("https://customer-api.open-meteo.com/v1/forecast?")
+        assert "apikey=om-bad-key" in seen[-1].url
+        refused = await client.post("/v1/integrations/openmeteo/test", json={"secret": "x" * 12})
+        assert refused.status_code >= 400  # nothing to paste for an instance integration
+    finally:
+        settings.weather_network_enabled = False
+        settings.weather_api_key = None
+        settings.weather_base_url = "https://api.open-meteo.com/v1/forecast"
+        app.dependency_overrides.pop(get_transport, None)

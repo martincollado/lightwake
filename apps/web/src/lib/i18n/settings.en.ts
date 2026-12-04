@@ -178,6 +178,7 @@ export const settingsEn: typeof settingsEs = {
       fieldHint:
         'Paste it from {site}. «Test connection» turns on when you paste it; it is stored encrypted.',
       instance: 'read only',
+      weather: 'no key · CC BY 4.0',
       notUsed: 'this instance uses Gemini',
       offNoKey: 'no key',
       offKey: 'key ····{last4} stored',
@@ -191,6 +192,14 @@ export const settingsEn: typeof settingsEs = {
     noneOn:
       'No integration switched on yet. What your instance provides already works; switch on the rest when you need it.',
     instanceLine: 'Read only · no key to put · {via}',
+    weatherPlan: { free: 'free, non-commercial use', commercial: "instance's commercial plan" },
+    weatherPausedSuffix: 'the weather network is off on this instance',
+    weatherPausedLine: 'The weather network is off on this instance: no forecast is asked for.',
+    weatherRejectedBody:
+      "The instance's commercial key is refused: whoever runs it has to check WEATHER_API_KEY.",
+    weatherNoAnswer: 'Meanwhile the last stored forecast is shown. Try again in a few minutes.',
+    weatherLine:
+      'Read only · no key · served by your instance · weather data by Open-Meteo.com (CC BY 4.0)',
     viaVertexWhere: 'through Vertex AI · project {project} · region {location}',
     testedToday: 'tested today at {time}',
     testedOn: 'tested on {date}',
@@ -228,6 +237,7 @@ export const settingsEn: typeof settingsEs = {
       voice: 'Voice, music and sound',
       references: 'Visual references',
       drones: 'Drones',
+      weather: 'Weather',
     },
     capabilitiesLabel: 'What it gives the workspace',
     capabilities: {
@@ -237,7 +247,8 @@ export const settingsEn: typeof settingsEs = {
       sfx: 'Effects',
       music: 'Music',
       'stock-references': 'References',
-      'drone-regulations': 'Drone rules',
+      'drones.briefing': 'Drone rules',
+      'weather.forecast': 'Forecast',
     },
     switchLabel: 'Use {provider} in this workspace',
     switchedOn: '{provider} switched on.',
@@ -394,6 +405,13 @@ export const settingsEn: typeof settingsEs = {
         short: 'Search references',
         missing: 'Ask for a free key at unsplash.com and paste it here.',
         effect: 'Reference search stops looking in Unsplash.',
+      },
+      openmeteo: {
+        name: 'Open-Meteo',
+        use: 'Hour by hour forecast (temperature, rain, wind and cloud) on the site sheet, the shot sheet and the day plan.',
+        short: 'Hourly forecast',
+        missing: 'Your instance serves it: there is no key to put.',
+        effect: 'The forecast stops showing on the site, the shot and the day plan.',
       },
       aerset: {
         name: 'Aerset',

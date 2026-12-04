@@ -12,7 +12,12 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from lightwake_api.deps import CurrentActor, Db
-from lightwake_api.providers import AppSettings, TransportDep, connection_check
+from lightwake_api.providers import (
+    WEATHER_PROVIDER,
+    AppSettings,
+    TransportDep,
+    connection_check,
+)
 from lightwake_api.settings import Settings
 from lightwake_domain.errors import ConflictError, ValidationError, VertexManagedError
 from lightwake_domain.integrations import Network, Origin
@@ -52,7 +57,17 @@ def networks(settings: Settings) -> frozenset[Network]:
         on.add(Network.REFERENCES)
     if settings.drones_network_enabled:
         on.add(Network.DRONES)
+    if settings.weather_network_enabled:
+        on.add(Network.WEATHER)
     return frozenset(on)
+
+
+def _plan(integration_id: str, settings: Settings) -> str | None:
+    """How the instance pays for what it serves without a credential: the weather forecast runs on
+    Open-Meteo's free, non-commercial host unless a commercial key is configured."""
+    if integration_id == WEATHER_PROVIDER:
+        return "commercial" if settings.weather_api_key else "free"
+    return None
 
 
 def _out(s: svc.IntegrationState, settings: Settings) -> dict[str, Any]:
@@ -71,6 +86,7 @@ def _out(s: svc.IntegrationState, settings: Settings) -> dict[str, Any]:
         "active": s.active,
         # the instance-wide switch can still silence an active integration; the screen says so
         "network_allowed": network is Network.NONE or network in networks(settings),
+        "plan": _plan(s.id, settings),
         "config": s.config,
         "last4": s.last4,
         "updated_at": s.updated_at.isoformat() if s.updated_at else None,
