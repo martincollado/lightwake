@@ -19,7 +19,11 @@ const errorKey = loginErrorKey(errorParam);
 const rawNext = Astro.url.searchParams.get('next') ?? '';
 const next = /^\/(?![/\\])[^\r\n]*$/.test(rawNext) ? rawNext : '/';
 
-if (!errorKey && (user || devBypass())) return Astro.redirect(next);
+// «Cambiar de cuenta» on the MCP consent screen: offer the providers even over a live session.
+// Signing in replaces the session; nothing is changed by opening this page.
+const switching = Astro.url.searchParams.get('cambiar') === '1' && next !== '/';
+
+if (!errorKey && !switching && (user || devBypass())) return Astro.redirect(next);
 
 const providerLabel = {
   google: t.login.withGoogle,

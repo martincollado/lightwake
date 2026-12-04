@@ -56,6 +56,10 @@ export interface NewProject {
   subtitle?: string;
   kind: ProjectKind;
   privacy: Privacy;
+  /** First day of the shoot (ISO date), when the project is born with one. */
+  shoot_from?: string;
+  /** A free note on the project. */
+  note?: string;
 }
 
 export interface Part {
@@ -572,7 +576,7 @@ export interface ProviderKeyInfo {
 /** ADR-047 · `GET /v1/integrations`: one entry per registry integration, with this workspace's state. */
 export interface IntegrationInfo {
   id: string;
-  category: 'ai_text' | 'image' | 'voice' | 'music' | 'references' | 'drones';
+  category: 'ai_text' | 'image' | 'voice' | 'music' | 'references' | 'drones' | 'weather';
   /** What it gives the workspace: `llm`, `image`, `tts`, `sfx`, `music`, `stock-references`, … */
   capabilities: string[];
   fields: { name: string; kind: 'secret' | 'text' | 'url'; required: boolean }[];
@@ -585,6 +589,9 @@ export interface IntegrationInfo {
   active: boolean;
   /** False when the instance-wide network switch silences it even if it is active. */
   network_allowed: boolean;
+  /** How the instance pays for what it serves keyless: Open-Meteo's free (non-commercial) host or
+   *  a commercial key. Null for every other integration. */
+  plan?: 'free' | 'commercial' | null;
   config: Record<string, string>;
   /** Owner only. */
   last4: string | null;
@@ -622,6 +629,21 @@ export interface McpTokenInfo {
 /** The answer to creating a token: the only time the clear `token` is ever sent. */
 export interface McpTokenCreated extends McpTokenInfo {
   token: string;
+}
+
+export interface SpaceKeyInfo {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  created_at: string;
+  last_used_at: string | null;
+  quota: { monthly: number; used: number; remaining: number; resets_at: string };
+}
+
+/** The answer to creating a space key: the only time the clear `key` is ever sent. */
+export interface SpaceKeyCreated extends SpaceKeyInfo {
+  key: string;
 }
 
 /** A shot as the location endpoints list it (E10 and E11). */

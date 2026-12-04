@@ -15,11 +15,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import criteria as criteria_mod
 from lightwake_domain import exchange
+from lightwake_domain.ai.gateway_scope import use_gateway
 from lightwake_domain.auth import Actor
 from lightwake_domain.errors import ValidationError
 from lightwake_domain.persistence.models import Proposal, Workspace
 from lightwake_domain.schemas import ChangeIn, ProposalIn
-from lightwake_domain.services import proposals, spend
+from lightwake_domain.services import entitlements, proposals, spend
 
 
 @dataclass(frozen=True)
@@ -164,16 +165,19 @@ async def ask_canvas(
     language = doc["project"].get("language") or "es"
     active = await criteria_mod.active_criteria(session, actor, language)
     findings = criteria_mod.evaluate(doc, criteria_mod.active_keys(active))
-    proposal_in = await provider.propose(
-        AssistantInput(
-            request=request,
-            doc=doc,
-            language=language,
-            criteria=active,
-            findings=findings,
-            context=context or {},
+    # the workspace's own gateway key, if the edition gives one (no cost is recorded for this call)
+    call = await entitlements.gateway_call(actor.workspace_id, str(actor.user_id))
+    with use_gateway(call):
+        proposal_in = await provider.propose(
+            AssistantInput(
+                request=request,
+                doc=doc,
+                language=language,
+                criteria=active,
+                findings=findings,
+                context=context or {},
+            )
         )
-    )
     proposal_in.changes = sanitize_changes(proposal_in.changes)
     if context:
         proposal_in.context = {**(proposal_in.context or {}), "canvas": context}

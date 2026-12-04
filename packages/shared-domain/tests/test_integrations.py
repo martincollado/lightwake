@@ -38,6 +38,10 @@ def test_registry_is_declarative_and_aerset_needs_the_owners_switch():
     assert not aerset.config_fields  # the base URL is instance config, never a workspace field
     assert "drones.briefing" in reg.all_capabilities()
     assert set(pk.PROVIDERS) == {i.id for i in reg.REGISTRY.values() if i.secret_field}
+    om = reg.REGISTRY["openmeteo"]
+    assert om.category is Category.WEATHER and om.network is Network.WEATHER
+    assert om.capabilities == {"weather.forecast"} and not om.fields  # keyless
+    assert "openmeteo" not in pk.PROVIDERS  # nothing stored in provider_keys
 
 
 async def test_owner_switches_and_the_key_survives_switching_off(scope, owner):
@@ -65,12 +69,13 @@ async def test_owner_switches_and_the_key_survives_switching_off(scope, owner):
 
 
 async def test_capabilities_not_provider_names(scope, owner):
+    ai = {Network.AI, Network.REFERENCES, Network.DRONES}  # the forecast's own switch stays off
     async with scope(owner) as s:
-        assert await svc.active_capabilities(s, owner) == frozenset()
+        assert await svc.active_capabilities(s, owner, networks=ai) == frozenset()
         with pytest.raises(ConflictError):
             await svc.require_capability(s, owner, "tts")
         await svc.set_credential(s, owner, "elevenlabs", KEY, secrets_key=SECRET)
-        assert await svc.active_capabilities(s, owner) == {"tts", "sfx", "music"}
+        assert await svc.active_capabilities(s, owner, networks=ai) == {"tts", "sfx", "music"}
         await svc.require_capability(s, owner, "tts")
         # the instance-wide network switch silences it
         assert await svc.active_capabilities(s, owner, networks={Network.REFERENCES}) == set()
@@ -80,7 +85,7 @@ async def test_capabilities_not_provider_names(scope, owner):
             "music",
         }
         await svc.set_enabled(s, owner, "elevenlabs", False)
-        assert await svc.active_capabilities(s, owner) == frozenset()
+        assert await svc.active_capabilities(s, owner, networks=ai) == frozenset()
 
 
 async def test_instance_served_gemini_needs_no_key_and_extends_capabilities(scope, owner):
@@ -290,3 +295,21 @@ async def test_instance_served_gemini_lists_its_instance_capabilities(scope, own
         assert "music" in st.capabilities
         mine = await svc.get_integration(s, owner, "gemini")
         assert "music" not in mine.capabilities
+
+
+async def test_open_meteo_is_instance_only_keyless_and_cannot_be_switched(scope, owner):
+    async with scope(owner) as s:
+        om = _by_id(await svc.list_integrations(s, owner))["openmeteo"]  # no `managed` needed
+        assert om.origin == "instance" and om.enabled and om.configured and om.active
+        assert om.network == "weather" and om.last4 is None
+        assert "weather.forecast" in await svc.active_capabilities(s, owner)
+        assert "weather.forecast" in await svc.active_capabilities(
+            s, owner, networks={Network.WEATHER}
+        )
+        assert "weather.forecast" not in await svc.active_capabilities(
+            s, owner, networks={Network.AI}
+        )
+        with pytest.raises(ConflictError):
+            await svc.set_enabled(s, owner, "openmeteo", False)
+        with pytest.raises(ValidationError):  # it takes no credential at all
+            await svc.set_credential(s, owner, "openmeteo", KEY, secrets_key=SECRET)

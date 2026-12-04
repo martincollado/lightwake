@@ -131,6 +131,12 @@ class Entitlements(Protocol):
         creating or reactivating one at the limit."""
         ...
 
+    async def space_key_monthly_limit(self, workspace_id: uuid.UUID) -> Limit:
+        """Projects per calendar month that ALL the space keys of the workspace may create together
+        (a key's own quota can only be lower). The base counts them from the keys' ledger and
+        refuses at the limit (`quota_exceeded`, HTTP 429)."""
+        ...
+
     async def storage_limit_bytes(self, workspace_id: uuid.UUID) -> Limit:
         """Bytes of uploaded files the workspace may store. The base sums `assets.bytes` and refuses
         an upload that would pass it. Generated results and derived files are never refused."""
@@ -275,3 +281,9 @@ class UsageMetering(Protocol):
     # own figure). Called after the run completes, best effort; must be idempotent and a no-op
     # for a reference that was never charged or was refunded. `request_id` is the gateway's call
     # id, for reconciling with its spend logs.
+    #
+    # `async def revoke_gateway_key(workspace_id: uuid.UUID) -> bool`: the workspace was deleted
+    # (account deletion), so its gateway virtual key must go. Called after the deletion committed,
+    # best effort. Idempotent; True when nothing is left (revoked, or it never had a key), False
+    # when the gateway refused and an edition-side prune must retry. An exception is logged
+    # (`ai_gateway_revoke_failed`), False as `ai_gateway_revoke_pending`; neither fails the deletion.

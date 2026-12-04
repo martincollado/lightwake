@@ -5,6 +5,7 @@
 import { accessEs } from './access.es.ts';
 import { accountEs } from './account.es.ts';
 import { accountDeletionEs } from './accountDeletion.es.ts';
+import { aersetBriefEs } from './aersetBrief.es.ts';
 import { audioGenEs } from './audioGen.es.ts';
 import { audioPlayEs } from './audioPlay.es.ts';
 import { batchEs } from './batch.es.ts';
@@ -25,6 +26,7 @@ import { settingsEs } from './settings.es.ts';
 import { shotSitesEs } from './shotSites.es.ts';
 import { sitesEditEs } from './sitesEdit.es.ts';
 import { siteTidesEs } from './siteTides.es.ts';
+import { spaceKeysEs } from './spaceKeys.es.ts';
 import { studioEs } from './studio.es.ts';
 
 export const es = {
@@ -2043,6 +2045,8 @@ export const es = {
   onboarding: onboardingEs,
   sitesEdit: sitesEditEs,
   siteTides: siteTidesEs,
+  aersetBrief: aersetBriefEs,
+  spaceKeys: spaceKeysEs,
   droneBriefing: droneBriefingEs,
   shotSites: shotSitesEs,
   scouting: scoutingEs,

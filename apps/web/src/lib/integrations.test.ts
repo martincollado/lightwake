@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   cardMode,
+  forecastAware,
   groupIntegrations,
   groupIsInstance,
   HEALTH_BADGE,
@@ -158,4 +159,42 @@ test('the empty state shows while none of the workspace’s own is on', () => {
   );
   assert.ok(noneSwitchedOn(off, backend));
   assert.ok(!noneSwitchedOn(registry, backend));
+});
+
+test('the forecast gets its own «Tiempo» group, after drones, and needs no key', () => {
+  const om = info('openmeteo', 'weather', {
+    origin: 'instance',
+    enabled: true,
+    configured: true,
+    active: true,
+    capabilities: ['weather.forecast'],
+    plan: 'free',
+  });
+  const groups = groupIntegrations([om, info('aerset', 'drones')]);
+  assert.deepEqual(
+    groups.map((g) => g.id),
+    ['drones', 'weather'],
+  );
+  assert.equal(cardMode(om, null), 'instance');
+  assert.equal(switchable(cardMode(om, null)), false);
+  assert.deepEqual(missingKeyIds([om], null), []);
+  const weather = groups.find((g) => g.id === 'weather');
+  assert.ok(weather);
+  assert.equal(groupIsInstance(weather, null), true);
+  assert.equal(noneSwitchedOn([om], null), true);
+});
+
+test('the forecast card has its own paused and failure lines: no AI network, no key to copy', () => {
+  assert.deepEqual(forecastAware({ capabilities: ['weather.forecast'] }), {
+    pausedSuffix: 'weatherPausedSuffix',
+    pausedLine: 'weatherPausedLine',
+    rejectedBody: 'weatherRejectedBody',
+    noAnswerKept: 'weatherNoAnswer',
+  });
+  assert.deepEqual(forecastAware({ capabilities: ['tts'] }), {
+    pausedSuffix: 'pausedSuffix',
+    pausedLine: 'pausedLine',
+    rejectedBody: 'rejectedBody',
+    noAnswerKept: 'noAnswerKept',
+  });
 });

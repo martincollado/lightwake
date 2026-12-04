@@ -51,6 +51,9 @@ class UnlimitedEntitlements:
     async def active_project_limit(self, workspace_id: uuid.UUID) -> Limit:
         return UNLIMITED
 
+    async def space_key_monthly_limit(self, workspace_id: uuid.UUID) -> Limit:
+        return UNLIMITED
+
     async def storage_limit_bytes(self, workspace_id: uuid.UUID) -> Limit:
         return UNLIMITED
 

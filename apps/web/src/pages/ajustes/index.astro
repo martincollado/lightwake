@@ -6,6 +6,7 @@
 // tokens, language) lives in Cuenta; the old `?s=tokens` redirects there.
 import { parseQuality } from '../../components/assistant/quality.ts';
 import Integrations from '../../components/islands/Integrations';
+import SpaceKeys from '../../components/islands/SpaceKeys';
 import SettingsHub from '../../components/layout/SettingsHub.astro';
 import SettingsShell from '../../components/layout/SettingsShell.astro';
 import StateBox from '../../components/layout/StateBox.astro';
@@ -46,11 +47,12 @@ const isKeys = section === 'keys';
 
 const none = { data: null, error: null };
 // The phone index also needs the summaries, so the bare URL loads what each line says.
-const [settings, projects, integrations, spend, members, invitations, today, approvals, qualityRaw] = await Promise.all([
+const [settings, projects, integrations, spaceKeys, spend, members, invitations, today, approvals, qualityRaw] = await Promise.all([
   load(() => api.settings()),
   ['checklists', 'keys', 'spend'].includes(section) ? load(() => api.projects()) : Promise.resolve(none),
   // Every member reads the state of the integrations; the key endings come to the owner only.
   isKeys ? load(() => api.integrations()) : Promise.resolve(none),
+  isKeys && isOwner ? load(() => api.spaceKeys()) : Promise.resolve(none),
   isKeys || isSpend || bare ? load(() => api.spendSummary()) : Promise.resolve(none),
   isSpend || (bare && isOwner) ? load(() => api.members()) : Promise.resolve(none),
   bare && isOwner ? load(() => api.invitations()) : Promise.resolve(none),
@@ -117,6 +119,14 @@ const hub =
               canEdit={isOwner}
               locale={locale}
               copy={copy}
+            />
+          )}
+          {section === 'keys' && isOwner && spaceKeys.data && (
+            <SpaceKeys
+              client:only="react"
+              initial={spaceKeys.data}
+              locale={locale}
+              copy={{ spaceKeys: t.spaceKeys, errors: t.errors }}
             />
           )}
 

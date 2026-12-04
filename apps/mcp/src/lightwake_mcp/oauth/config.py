@@ -3,11 +3,30 @@
 
 from dataclasses import dataclass, field
 import ipaddress
+from urllib.parse import urlsplit
 
 from lightwake_domain.ratelimit import parse_networks
 from lightwake_mcp.settings import Settings
 
 MIN_SECRET_BYTES = 32
+
+
+def normalize_origin(value: str) -> str | None:
+    """`scheme://host[:port]`, lower case, from an origin or URL; None if it has no host or
+    carries credentials."""
+    parts = urlsplit(value.strip())
+    if not parts.scheme or not parts.hostname or parts.username or parts.password:
+        return None
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    return f"{parts.scheme.lower()}://{parts.hostname.lower()}" + (f":{port}" if port else "")
+
+
+def known_origins(raw: str) -> frozenset[str]:
+    found = {normalize_origin(x) for x in raw.split(",") if x.strip()}
+    return frozenset(o for o in found if o)
 
 
 @dataclass(frozen=True)
@@ -24,6 +43,9 @@ class OAuthConfig:
     trusted_proxies: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = field(
         default_factory=lambda: parse_networks(None)
     )
+    # Exact origins whose callbacks the consent screen shows as known, besides loopback and the
+    # app's own address. Display only.
+    known_redirect_origins: frozenset[str] = frozenset()
 
     @property
     def issuer(self) -> str:
@@ -68,4 +90,5 @@ class OAuthConfig:
                 x.strip().lower() for x in settings.oauth_native_schemes.split(",") if x.strip()
             ),
             trusted_proxies=parse_networks(settings.trusted_proxies),
+            known_redirect_origins=known_origins(settings.oauth_known_redirect_origins),
         )

@@ -6,17 +6,49 @@ DEFAULT_LOCALE = "es"
 MESSAGES: dict[str, dict[str, str]] = {
     "es": {
         "consent.title": "Conectar una aplicación",
-        "consent.intro": "{client} quiere conectarse a tu espacio.",
-        "consent.signed_in_as": "Sesión iniciada como {email}",
-        "consent.redirect": "Al terminar volverás a {host}.",
-        "consent.scopes": "Podrá:",
+        "consent.label": "CONECTAR UNA APLICACIÓN",
+        "consent.caption": "CONEXIÓN · MCP",
+        "consent.intro": "{client} quiere conectarse a tu espacio",
+        "consent.name_note": (
+            "El nombre lo indica la propia aplicación. Fíjate en la dirección de retorno."
+        ),
+        "consent.account": "CUENTA",
+        "consent.switch": "Cambiar de cuenta",
+        "consent.workspace": "ESPACIO",
+        "consent.scopes": "PODRÁ",
+        "consent.sensitive": "DELICADO",
+        "consent.redirect": "AL TERMINAR VOLVERÁS A",
+        "consent.redirect.local": "Este ordenador",
+        "consent.redirect.app": "App de Lightwake",
+        "consent.redirect.known": "Dirección conocida",
+        "consent.redirect.unknown": "Dirección desconocida",
+        "consent.redirect.unknown_text": (
+            "No es tu ordenador ni una aplicación conocida de Lightwake. "
+            "Si no la reconoces, cancela."
+        ),
         "consent.warning": "Continúa solo si has empezado tú esta conexión.",
-        "consent.allow": "Permitir",
+        "consent.allow": "Permitir acceso",
         "consent.deny": "Cancelar",
-        "scope.lightwake:read": "Leer tus proyectos, planos y lienzos",
-        "scope.lightwake:write": "Crear y editar proyectos, planos y lienzos",
-        "scope.lightwake:admin": "Administrar el espacio (miembros y claves)",
-        "scope.lightwake:capture": "Guardar páginas, imágenes y notas en tus referencias",
+        "consent.footer": "Puedes quitar el acceso cuando quieras en Cuenta · Conexiones.",
+        "role.owner": "Propietario",
+        "role.editor": "Editor",
+        "role.viewer": "Lector",
+        "role.client": "Cliente",
+        "scope.lightwake:read": "Ver",
+        "scope.lightwake:read.detail": "Tus proyectos, planos, sitios y lienzos",
+        "scope.lightwake:write": "Crear y editar",
+        "scope.lightwake:write.detail": (
+            "Crear, cambiar y borrar planos, sitios, notas, lienzos y material; exportar y "
+            "crear enlaces para compartir con clientes. No puede borrar proyectos enteros."
+        ),
+        "scope.lightwake:admin": "Administrar el espacio",
+        "scope.lightwake:admin.detail": (
+            "Invitar a personas, gestionar equipos y quién entra en cada proyecto, restaurar "
+            "copias y borrar proyectos enteros, sin vuelta atrás. Dalo solo a herramientas en "
+            "las que confíes."
+        ),
+        "scope.lightwake:capture": "Guardar referencias",
+        "scope.lightwake:capture.detail": "Páginas, imágenes y notas en tus referencias",
         "scope.lightwake:mobile": (
             "Ver tus espacios, proyectos, planos y sitios\n"
             "Leer, crear, cambiar y borrar las notas del lienzo de tus proyectos (con fotos)\n"
@@ -34,17 +66,46 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     "en": {
         "consent.title": "Connect an application",
-        "consent.intro": "{client} wants to connect to your workspace.",
-        "consent.signed_in_as": "Signed in as {email}",
-        "consent.redirect": "When done you will be sent back to {host}.",
-        "consent.scopes": "It will be able to:",
+        "consent.label": "CONNECT AN APPLICATION",
+        "consent.caption": "CONNECTION · MCP",
+        "consent.intro": "{client} wants to connect to your workspace",
+        "consent.name_note": "The name is set by the application itself. Check the return address.",
+        "consent.account": "ACCOUNT",
+        "consent.switch": "Switch account",
+        "consent.workspace": "WORKSPACE",
+        "consent.scopes": "IT WILL BE ABLE TO",
+        "consent.sensitive": "SENSITIVE",
+        "consent.redirect": "WHEN DONE YOU WILL RETURN TO",
+        "consent.redirect.local": "This computer",
+        "consent.redirect.app": "Lightwake app",
+        "consent.redirect.known": "Known address",
+        "consent.redirect.unknown": "Unknown address",
+        "consent.redirect.unknown_text": (
+            "It is not your computer or a known Lightwake application. "
+            "If you don't recognise it, cancel."
+        ),
         "consent.warning": "Only continue if you started this connection.",
-        "consent.allow": "Allow",
+        "consent.allow": "Allow access",
         "consent.deny": "Cancel",
-        "scope.lightwake:read": "Read your projects, shots and canvases",
-        "scope.lightwake:write": "Create and edit projects, shots and canvases",
-        "scope.lightwake:admin": "Administer the workspace (members and keys)",
-        "scope.lightwake:capture": "Save pages, images and notes to your references",
+        "consent.footer": "You can remove access at any time in Account · Connections.",
+        "role.owner": "Owner",
+        "role.editor": "Editor",
+        "role.viewer": "Viewer",
+        "role.client": "Client",
+        "scope.lightwake:read": "View",
+        "scope.lightwake:read.detail": "Your projects, shots, sites and canvases",
+        "scope.lightwake:write": "Create and edit",
+        "scope.lightwake:write.detail": (
+            "Create, change and delete shots, sites, notes, canvases and gear; export and create "
+            "links to share with clients. It cannot delete whole projects."
+        ),
+        "scope.lightwake:admin": "Administer the workspace",
+        "scope.lightwake:admin.detail": (
+            "Invite people, manage teams and who can open each project, restore snapshots and "
+            "delete whole projects, with no way back. Only grant this to tools you trust."
+        ),
+        "scope.lightwake:capture": "Save references",
+        "scope.lightwake:capture.detail": "Pages, images and notes to your references",
         "scope.lightwake:mobile": (
             "See your workspaces, projects, shots and sites\n"
             "Read, create, change and delete the canvas notes of your projects (with photos)\n"

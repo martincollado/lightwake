@@ -282,6 +282,7 @@ the upgrade itself is refused.
 | `GEAR_PHOTO_NETWORK_ENABLED` | api, worker | `false` (default): a pasted link to a gear photo is refused. On, the worker downloads it (http/https, public addresses only, redirects re-checked, size capped at the upload limit) and keeps it only if the bytes decode as a PNG, JPEG or WebP image. |
 | `DRONES_NETWORK_ENABLED` | api | `false` (default): no workspace's Aerset key leaves the instance, even with the `aerset` integration switched on. On, the drone briefing of a location is asked to Aerset from the server, with the location's coordinates and a date only (ADR-047). Each answer spends one briefing of that studio's Aerset allowance, so answers are kept per workspace for 6 hours. |
 | `AERSET_BASE_URL` | api | `https://api.aerset.com`. Aerset's API host. Instance config, never per workspace. |
+| `AERSET_BRIEF_URL` | web | Unset (default): the instance takes no brief from Aerset and `/nuevo/brief` is a 404. Set to Aerset's API address (`https://…`; plain `http` only for localhost and `*.svc.cluster.local`): the page redeems, from the server, the opaque code Aerset's «Pensar ideas en Lightwake» button sends, shows it for confirmation and creates the project only after that (aerset#615). The address is instance config on purpose: a link can never point the server somewhere else. |
 | `DOWNLOAD_ALLOWED_HOSTS` | worker | JSON per provider, for example `{"gemini": ["storage.example.com"], "elevenlabs": ["*.cdn.example.com"]}`. The worker only downloads a provider's result from these hosts, over https, to public addresses (private, loopback and link-local addresses are refused after DNS resolution), following at most 3 redirects, each checked again. Empty (default) refuses every download. |
 
 With `AI_BACKEND=litellm`, the assistant calls `{LITELLM_BASE_URL}/v1/chat/completions` with the model `{LITELLM_MODEL_PREFIX}{model}` (for example `vertex_ai/gemini-4-argon`) through Pydantic AI; each request carries the person id as `user` and `metadata` with `project_id`, `specialist`, `person_id` and `tags` (`lightwake`, `specialist:<id>`), never an email or a name, so LiteLLM and Lens can filter by them. The OpenAI client never retries by itself (a retry would be an uncounted charge). A guardrail of the gateway that refuses a message (HTTP 400 naming the guardrail) reaches the chat as the `guardrail_blocked` error event, with its text in both catalogues; the request is refused before a model runs, so the message slot is given back unless tokens were counted. The other Gemini calls (key test, spec search with Google Search grounding, frames) go to `{LITELLM_BASE_URL}/v1beta/models/{LITELLM_MODEL_PREFIX}{model}:{method}` (the gateway's model config decides project and location), and `VERTEX_PROJECT` and `VERTEX_LOCATION` only route Lyria through the Vertex pass-through (`VERTEX_MUSIC_LOCATION` is ignored). Every model in use (`GEMINI_MODEL_*`, the frame image model `gemini-3.1-flash-image`, `lyria-002`) must be registered in LiteLLM and allowed for the key; if the gateway refuses Lyria, music generation fails with a clear error.
@@ -297,6 +298,7 @@ Heavy camera media (RAW, proxies) never goes to storage: it stays on the machine
 | `MCP_JWT_SECRET` | mcp, api | HS256 key that signs the OAuth access tokens, at least 32 bytes: `openssl rand -base64 32`. **Unset = OAuth is off** (the API key still works); there is no default. Rotating it signs every connector out. The API reads the same key to verify the capture tokens of the clipper and the mobile app (ADR-044). Env only, never on a command line. |
 | `MCP_PUBLIC_URL` | mcp, api | Public origin of the instance, no path (compose sets it from `PUBLIC_URL`). Issuer of the tokens and base of `/oauth/*`; must be https. |
 | `OAUTH_NATIVE_SCHEMES` | mcp | Comma separated private-use URI schemes a native app may use as its OAuth redirect (RFC 8252), e.g. `lightwake` for the mobile capture app. Empty (default) = only `https` and loopback redirects. |
+| `OAUTH_KNOWN_REDIRECT_ORIGINS` | mcp | Comma separated exact origins the consent screen shows as a known return address (display only: what a client may use is its registered redirect URI). Default `https://claude.ai,https://claude.com`. Loopback and the Lightwake app's address always count; any other address is shown with a warning. A browser extension (the clipper) needs its exact `https://<extension id>.chromiumapp.org`. |
 | `MCP_ACCESS_TOKEN_TTL` | mcp | Access token lifetime in seconds. Default 900. Refresh tokens last 30 days and rotate on every use. |
 | `WEB_SIGNIN_PATH` | mcp | Where the consent screen sends people who are not signed in. Default `/entrar`. |
 | `SECRETS_KEY` | api, mcp, worker | Encrypts the provider API keys stored per workspace (ADR-024). Random, `openssl rand -base64 32`. **Losing it makes stored provider keys unreadable**; back it up with the database. |
@@ -319,6 +321,14 @@ data is CC BY 4.0, so the interface and the guide show the attribution. The free
 **non-commercial use**; whoever runs an instance is responsible for theirs, and a commercial plan
 only changes the two variables below. Nothing leaves the instance unless `WEATHER_NETWORK_ENABLED`
 is on: with it off the answer is `offline`, honestly.
+
+Open-Meteo's terms count any site or app with subscriptions or ads as commercial use, so an
+instance that sells plans needs one of its API plans: set `WEATHER_BASE_URL` to
+`https://customer-api.open-meteo.com/v1/forecast` and put the key in `WEATHER_API_KEY` (a Secret,
+never a ConfigMap). The free host allows 600 calls a minute, 5,000 an hour and 10,000 a day. One
+request asks for 11 hourly variables over 16 days, which Open-Meteo counts as more than one call.
+Settings → Integraciones lists Open-Meteo as served by the instance, says whether it runs on the
+free host or a commercial key, and «Probar conexión» asks one forecast on that host.
 
 | Variable | Used by | Description |
 | --- | --- | --- |

@@ -75,6 +75,7 @@ USER_COLUMNS: dict[str, str] = {
     "members.user_id": "cascade",
     "members.email": "cascade",
     "mcp_tokens.user_id": "cascade",
+    "space_keys.user_id": "cascade",
     "mcp_oauth_grants.user_id": "cascade",
     "mcp_oauth_codes.user_id": "cascade",
     # hanging from the membership

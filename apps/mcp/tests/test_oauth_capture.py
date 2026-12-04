@@ -214,6 +214,6 @@ async def test_the_consent_screen_names_the_capture_scope(http, make_user):
         cookies=cookies(session),
     )
     assert page.status_code == 200
-    assert "Guardar páginas, imágenes y notas" in page.text or "Save pages, images" in page.text
+    assert "Guardar referencias" in page.text and "Páginas, imágenes y notas" in page.text
     assert hidden_fields(page.text)["scope"] == CAPTURE
     assert urlsplit(EXT_REDIRECT).netloc in page.text

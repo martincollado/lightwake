@@ -26,14 +26,17 @@ import { keyProblem, managedVia } from '../../lib/aiKeys.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import { type FormatLocale, formatClock } from '../../lib/format.ts';
 import { fmt, type Messages } from '../../lib/i18n/index.ts';
+import { logoOf } from '../../lib/integrationLogos.ts';
 import {
   cardMode,
+  forecastAware,
   groupIntegrations,
   HEALTH_BADGE,
   type Health,
   healthOf,
   INTEGRATION_META,
   isFailure,
+  isForecast,
   noneSwitchedOn,
   replaceIntegration,
   testedWhen,
@@ -252,6 +255,13 @@ export default function Integrations({
     const id = info.id;
     const site = INTEGRATION_META[id]?.site ?? '';
     const free = INTEGRATION_META[id]?.free ?? false;
+    // The keyless forecast the instance serves (Open-Meteo, E98a): its own lines, with its plan.
+    const forecast = isForecast(info);
+    const lines = forecastAware(info);
+    const planText = forecast
+      ? t.weatherPlan[info.plan === 'commercial' ? 'commercial' : 'free']
+      : '';
+    const logo = logoOf(id);
     const mode = cardMode(info, backend);
     const names = copyOf(id);
     const draft = drafts[id];
@@ -305,8 +315,12 @@ export default function Integrations({
           }
           body={
             <Both
-              wide={fmt(t.rejectedBody, { site })}
-              phone={fmt(t.phone.rejectedBody, { provider: names.name, site })}
+              wide={forecast ? t[lines.rejectedBody] : fmt(t.rejectedBody, { site })}
+              phone={
+                forecast
+                  ? t[lines.rejectedBody]
+                  : fmt(t.phone.rejectedBody, { provider: names.name, site })
+              }
             />
           }
         />
@@ -325,7 +339,10 @@ export default function Integrations({
             fieldOpen ? (
               t.noAnswerNothing
             ) : (
-              <Both wide={t.noAnswerKept} phone={t.phone.noAnswerKept} />
+              <Both
+                wide={t[lines.noAnswerKept]}
+                phone={forecast ? t[lines.noAnswerKept] : t.phone.noAnswerKept}
+              />
             )
           }
           action={
@@ -392,10 +409,11 @@ export default function Integrations({
 
     let footText: string;
     let mono = true;
+    const instanceLine = forecast ? t.weatherLine : fmt(t.instanceLine, { via: viaText });
     if (mode === 'instance')
       footText = paused
-        ? `${fmt(t.instanceLine, { via: viaText })} · ${t.pausedSuffix}`
-        : `${fmt(t.instanceLine, { via: viaText })}${info.last_test?.result === 'ok' && info.last_test.at ? ` · ${tested(info.last_test.at)}` : ''}`;
+        ? `${instanceLine} · ${t[lines.pausedSuffix]}`
+        : `${instanceLine}${info.last_test?.result === 'ok' && info.last_test.at ? ` · ${tested(info.last_test.at)}` : ''}`;
     else if (mode === 'not_used') {
       footText = t.notUsedLine;
       mono = false;
@@ -412,7 +430,7 @@ export default function Integrations({
       footText = t.removeFoot;
       mono = false;
     } else if (paused) {
-      footText = t.pausedLine;
+      footText = t[lines.pausedLine];
       mono = false;
     } else if (!isOwner) {
       footText = mode === 'ready' ? t.readyLine : fmt(t.askOwner, { provider: names.name });
@@ -429,7 +447,8 @@ export default function Integrations({
     // The phone card (M96) says the state in a few words beside its badge, and keeps a footer only
     // for the actions on a stored key: «Probada hoy a las 12:41 · Probar · Cambiar · Quitar».
     let phoneMeta = '';
-    if (mode === 'instance') phoneMeta = paused ? t.pausedSuffix : t.phone.instance;
+    if (mode === 'instance')
+      phoneMeta = paused ? t[lines.pausedSuffix] : forecast ? t.phone.weather : t.phone.instance;
     else if (mode === 'not_used') phoneMeta = t.phone.notUsed;
     else if (mode === 'off' && isOwner)
       phoneMeta =
@@ -620,7 +639,7 @@ export default function Integrations({
     const capabilityNames = t.capabilities as Record<string, string>;
     const dim = mode === 'off' || mode === 'unavailable' || mode === 'not_used';
     const description = mode === 'not_used' && names.notUsed ? names.notUsed : names.use;
-    const short = `${names.short ?? names.use}${free && mode !== 'instance' ? ` · ${t.free}` : ''}`;
+    const short = `${names.short ?? names.use}${free && (mode !== 'instance' || (forecast && info.plan !== 'commercial')) ? ` · ${t.free}` : ''}`;
 
     return (
       <li key={id} className="@container min-w-0">
@@ -639,7 +658,20 @@ export default function Integrations({
                 dim && 'text-fg-muted',
               )}
             >
-              {names.name.charAt(0)}
+              {logo ? (
+                <span
+                  data-slot="integration-logo"
+                  className="size-[1.375rem] bg-current @max-xl/shell:size-5"
+                  style={{
+                    maskImage: `url("${logo}")`,
+                    maskSize: 'contain',
+                    maskRepeat: 'no-repeat',
+                    maskPosition: 'center',
+                  }}
+                />
+              ) : (
+                names.name.charAt(0)
+              )}
             </span>
             <div className="min-w-0 flex-1 basis-40">
               <h4 className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
@@ -647,7 +679,11 @@ export default function Integrations({
                   {names.name}
                 </span>
                 <span className="data-mono text-fg-muted text-xs @max-xl/shell:hidden">
-                  {mode === 'instance' ? viaText.split(' · ')[0] : site}
+                  {forecast
+                    ? `${site} · ${planText}`
+                    : mode === 'instance'
+                      ? viaText.split(' · ')[0]
+                      : site}
                   {free && mode !== 'instance' ? ` · ${t.free}` : ''}
                 </span>
               </h4>
@@ -673,7 +709,7 @@ export default function Integrations({
             {/* On the phone the badge goes to its own line under the name, with a few words of state,
                 and the switch stays on the right of the name (M96a). */}
             <div className="flex items-center gap-3 @max-lg:order-last @max-lg:w-full @max-xl/shell:contents">
-              <div className="flex min-w-0 items-center gap-2 @max-xl/shell:order-last @max-xl/shell:w-full">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @max-xl/shell:order-last @max-xl/shell:w-full">
                 <StatusBadge tone={badge.tone} glyph={badge.glyph}>
                   {badge.text}
                 </StatusBadge>
@@ -708,14 +744,14 @@ export default function Integrations({
           {fieldOpen ? null : (
             <div
               className={cn(
-                'border-border flex flex-col gap-3 border-t px-5 py-3 @max-xl/shell:px-4 @lg:flex-row @lg:items-center @lg:justify-between',
+                'border-border flex flex-col gap-3 border-t px-5 py-3 @max-xl/shell:px-4 @lg:flex-row @lg:flex-wrap @lg:items-center @lg:justify-between',
                 phoneFoot === null && '@max-xl/shell:hidden',
               )}
             >
               <p
                 id={`foot-${id}`}
                 className={cn(
-                  'text-fg-muted min-w-0 text-[0.8125rem] leading-snug',
+                  'text-fg-muted min-w-0 text-[0.8125rem] leading-snug @lg:flex-[1_1_14rem]',
                   mono && 'data-mono',
                 )}
               >

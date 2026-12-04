@@ -195,6 +195,22 @@ export function areaAffected(area: LiveArea, kind: string): boolean {
   return (AREA_KINDS[area] as readonly string[]).includes(kind);
 }
 
+/**
+ * Pages that redraw by themselves: their island refetches on every live event of its area, so the
+ * «Hay cambios» pill would only ask to refresh what is already on screen. The canvas is one.
+ */
+const REDRAWN_LIVE: Partial<Record<NavKey, LiveArea>> = { canvas: 'canvas' };
+
+/**
+ * Whether a live event should raise the pill on this page: it changes something the page shows
+ * (`affects`) and the page does not already redraw it in place (`REDRAWN_LIVE`).
+ */
+export function raisesPill(page: NavKey | undefined, kind: string): boolean {
+  if (!affects(page, kind)) return false;
+  const area = page ? REDRAWN_LIVE[page] : undefined;
+  return !(area && areaAffected(area, kind));
+}
+
 /** Collapses a burst of events into one refresh per area (a 120-shot import is one reload). */
 export function createCoalescer(
   run: (areas: ReadonlySet<LiveArea>) => void,

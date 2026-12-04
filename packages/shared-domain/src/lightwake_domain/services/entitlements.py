@@ -17,7 +17,7 @@ Rules that hold for every check below:
 - Usage is counted as the app role inside the caller's workspace scope (RLS), never by a plugin.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from decimal import Decimal
 import uuid
 
@@ -82,6 +82,12 @@ async def require_project_slot(session: AsyncSession, actor: Actor) -> None:
             limit=limit.value,
             used=used,
         )
+
+
+async def space_key_monthly_limit(workspace_id: uuid.UUID) -> Limit:
+    """Projects a month all the workspace's space keys may create together (`UNLIMITED` in
+    Community and for a plugin that does not answer). The caller counts and refuses."""
+    return await _limit("space_key_monthly_limit", workspace_id)
 
 
 async def require_storage(session: AsyncSession, actor: Actor, incoming_bytes: int) -> None:
@@ -275,6 +281,26 @@ async def gateway_call(workspace_id: uuid.UUID, user: str | None = None) -> Gate
         except Exception:
             _log.exception("ai_gateway_key_failed", workspace_id=str(workspace_id))
     return GatewayCall(workspace_id=workspace_id, key=key, user=user)
+
+
+async def revoke_gateway_keys(workspace_ids: Iterable[uuid.UUID]) -> None:
+    """Revokes the gateway virtual key of each workspace that was just deleted, when the edition's
+    metering has the optional `revoke_gateway_key(workspace_id) -> bool` companion (Community has
+    none). Call it AFTER the deletion committed, never inside the transaction. Best effort: it
+    never raises, so it can never fail the deletion. A refusal (False) is logged as
+    `ai_gateway_revoke_pending` (the edition prunes and retries); an exception as
+    `ai_gateway_revoke_failed`."""
+    revoke = getattr(get_extensions().metering, "revoke_gateway_key", None)
+    if revoke is None:
+        return
+    for workspace_id in workspace_ids:
+        try:
+            done = await revoke(workspace_id)
+        except Exception:
+            _log.exception("ai_gateway_revoke_failed", workspace_id=str(workspace_id))
+            continue
+        if not done:
+            _log.warning("ai_gateway_revoke_pending", workspace_id=str(workspace_id))
 
 
 async def settle_generation(

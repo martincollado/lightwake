@@ -158,14 +158,20 @@ export interface ChangeSummary {
 
 /** The numbers of the «Hay cambios · 2 planos · Iker y Nora» pill. */
 export function summarizeChanges(
-  events: readonly { kind: string; ids: string[] | null; by: string | null }[],
+  events: readonly {
+    kind: string;
+    ids: string[] | null;
+    by: string | null;
+    /** The agent that made it (ADR-052): named by itself, even when it acts as this same person. */
+    agent?: string | null;
+  }[],
   nameOf: (user: string) => string | undefined,
 ): ChangeSummary {
   const shots = new Set<string>();
   const names: string[] = [];
   for (const e of events) {
     if (e.kind === 'shots' && e.ids) for (const id of e.ids) shots.add(id);
-    const name = e.by ? nameOf(e.by) : undefined;
+    const name = e.agent || (e.by ? nameOf(e.by) : undefined);
     if (name && !names.includes(name)) names.push(name);
   }
   return { shots: shots.size, names };

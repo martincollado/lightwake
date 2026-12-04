@@ -1,6 +1,6 @@
 # ADR-048 — Lightwake Cloud: multiempresa, facturación con Stripe y backoffice, fuera de la base
 
-- **Estado**: aceptado (28 nov 2026) en lo que decidió el dueño: Cloud multiempresa en un repo privado, Stripe y backoffice solo allí, e IA con claves propias y con créditos. Lo marcado como **propuesta** está pendiente de su visto bueno.
+- **Estado**: aceptado (28 nov 2026) en lo que decidió el dueño: Cloud multiempresa en un repo privado, Stripe y backoffice solo allí, e IA con créditos (la clave propia solo en Comunidad por ahora, ver «IA en Cloud»). Lo marcado como **propuesta** está pendiente de su visto bueno.
 - **Fecha**: 2026-11-28
 - **Relacionado**: ADR-002 (espacios por fases y RLS), ADR-013 (nada de pago sin un sí), ADR-024 (claves de IA por espacio), ADR-040 (LiteLLM), ADR-041 (CI/CD), ADR-046 (ediciones), ADR-047 (integraciones)
 
@@ -32,9 +32,11 @@ Se copia el patrón de Aerset:
 - Prueba sin tarjeta, IVA con Stripe Tax y cuentas separadas de test y live.
 - **Las cifras de precios no están en este repo**: viven en `lightwake-cloud` (la investigación de pricing del 28 nov 2026 es el punto de partida).
 
-### IA en Cloud: claves propias y créditos (las dos)
+### IA en Cloud: créditos hoy, clave propia como dirección futura
 
-- Cada espacio elige por integración (ADR-047): **su clave** (no consume créditos, como en Comunidad) o **créditos de Lightwake** (la IA la sirve la instancia por LiteLLM, ADR-040).
+**Lo que hay hoy (corregido el 2026-12-03).** La clave propia del espacio (BYOK) solo funciona en Comunidad, con `AI_BACKEND=keys`. En Cloud, con `AI_BACKEND=litellm`, la IA la sirve la instancia por LiteLLM (ADR-040) y `refused_providers` (`packages/shared-domain/src/lightwake_domain/ai/endpoints.py`) rechaza la clave Gemini del espacio con 409 `vertex_managed`. Es decir: hoy en Cloud la IA va con créditos y **no hay BYOK**. Este ADR decía antes que cada espacio elegiría entre su clave y los créditos; eso no está implementado.
+
+**Dirección futura (sin implementar, sin fecha).** La intención sigue siendo ofrecer las dos, pero con otro diseño: la clave propia va **directa al proveedor**, sin pasar por LiteLLM ni consumir créditos, y LiteLLM queda **solo para los créditos**. Es el mismo criterio que se está diseñando para Aerset. Cuando se haga, cada espacio elegirá por integración (ADR-047) entre su clave y los créditos de Lightwake, y `refused_providers` dejará de rechazar la clave del espacio en ese camino. Hasta entonces, este ADR no promete BYOK en Cloud.
 - **Propuesta** (sale de la investigación de pricing, sin aprobar): los créditos van con el plan como cuota mensual que caduca, más packs de recarga que no caducan.
 - **Medir antes de cobrar**: cada generación ya queda registrada con su coste estimado y real (CLAUDE.md, «Gasto en IA»). El consumo de créditos se calcula desde ahí, por espacio, con tope de gasto y aviso antes de agotarlo.
 - Se mantiene ADR-013: ninguna generación de pago sin el sí del usuario, también con créditos.
@@ -54,7 +56,7 @@ Se copia el patrón de Aerset:
 
 - **Facturación dentro de la base con un interruptor.** Mete Stripe en el código AGPL, que es justo lo que ADR-046 evita.
 - **Una instancia por cliente** (lo que decía ADR-002 para hospedar). Sirve para Enterprise gestionado, pero no escala para un plan gratuito o barato: Cloud es multiempresa.
-- **Solo créditos o solo claves propias.** El dueño quiere las dos: las claves propias quitan fricción a quien ya tiene cuenta y los créditos a quien no.
+- **Solo créditos o solo claves propias.** El dueño quiere las dos a medio plazo: las claves propias quitan fricción a quien ya tiene cuenta y los créditos a quien no. Hoy solo están los créditos en Cloud (ver «IA en Cloud»).
 
 ## Consecuencias
 
