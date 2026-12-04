@@ -166,7 +166,10 @@ export async function redeemBrief(
 /** The text of the new project's note: Aerset's advice with its date, never a permit. */
 export function briefNote(brief: Brief, labels: { source: string; night: string }): string {
   const lines = [`${labels.source}${brief.checkedAt ? ` (${brief.checkedAt.slice(0, 10)})` : ''}`];
+  if (brief.window) lines.push(`${brief.window.start}–${brief.window.end}`);
   if (brief.isNight) lines.push(labels.night);
+  if (brief.maxHeightM !== null) lines.push(`${brief.maxHeightM} m`);
+  if (brief.drones.length) lines.push(brief.drones.join(', '));
   for (const r of brief.restrictions) {
     lines.push(
       `- ${r.title}${r.authority ? ` · ${r.authority}` : ''}${r.status ? ` · ${r.status}` : ''}${

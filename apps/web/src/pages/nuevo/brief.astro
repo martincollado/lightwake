@@ -28,18 +28,27 @@ const stored = Astro.cookies.get(BRIEF_COOKIE)?.value;
 const code = isBriefCode(stored) ? stored : null;
 const redeemed: Redeemed = code ? await redeemBrief(code, base) : { kind: 'gone' };
 
-let failed = false;
-if (Astro.request.method === 'POST' && redeemed.kind === 'ok') {
+// The button is sent by the page script as JSON: a plain form post never gets here, because behind
+// the proxy the origin check refuses it (same reason as /lista-de-espera).
+if (Astro.request.method === 'POST') {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    });
+  if (redeemed.kind !== 'ok') return json({ error: redeemed.kind }, redeemed.kind === 'gone' ? 410 : 503);
   const brief = redeemed.brief;
-  const form = await Astro.request.formData();
-  const title = String(form.get('title') ?? '').trim().slice(0, 300) || brief.title;
+  const sent = await Astro.request.json().catch(() => null);
+  const asked = typeof sent?.title === 'string' ? sent.title.trim().slice(0, 300) : '';
+  const title = asked || brief.title;
+  const note = briefNote(brief, { source: c.noteSource, night: c.noteNight });
   try {
     const project = await api.createProject({
       title,
       kind: 'video',
       privacy: 'private',
       ...(brief.date ? { shoot_from: brief.date } : {}),
-      note: briefNote(brief, { source: c.noteSource, night: c.noteNight }),
+      note,
     });
     if (brief.place?.name) {
       // The place goes in as advice «por comprobar» with Aerset's coordinates; never as verified.
@@ -49,17 +58,18 @@ if (Astro.request.method === 'POST' && redeemed.kind === 'ok') {
           {
             name: brief.place.name,
             ...(brief.place.lat !== null ? { lat: brief.place.lat, lon: brief.place.lon } : {}),
-            notes: c.placeNote,
+            // Sites is where a place's notes are read: the advice must be visible there too.
+            notes: `${c.placeNote}\n\n${note}`,
           },
         ])
         .catch(() => undefined);
     }
     // Done: the code has served; a second press finds nothing to redeem.
     Astro.cookies.delete(BRIEF_COOKIE, { path: '/' });
-    return Astro.redirect(`/p/${encodeURIComponent(project.slug)}`, 303);
+    return json({ url: `/p/${encodeURIComponent(project.slug)}` });
   } catch (error) {
     if (!(error instanceof ApiError) || error.status >= 500) throw error;
-    failed = true;
+    return json({ error: 'refused' }, 422);
   }
 }
 
@@ -82,12 +92,10 @@ const key = 'text-fg-muted font-mono text-xs uppercase tracking-wider';
             <h1 class="font-display text-3xl">{c.title}</h1>
             <p class="text-fg-muted text-sm">{c.intro}</p>
           </header>
-          {failed && (
-            <p role="alert" class="text-destructive text-sm">
-              {c.createFailed}
-            </p>
-          )}
-          <form method="post" class="flex flex-col gap-6">
+          <p role="alert" id="brief-error" class="text-destructive text-sm" hidden>
+            {c.createFailed}
+          </p>
+          <form id="brief-form" class="flex flex-col gap-6" data-creating={c.creating}>
             <label class="flex flex-col gap-2 text-sm font-medium">
               {c.nameLabel}
               <input
@@ -189,3 +197,37 @@ const key = 'text-fg-muted font-mono text-xs uppercase tracking-wider';
     }
   </main>
 </App>
+
+<script>
+  const form = document.getElementById('brief-form') as HTMLFormElement | null;
+  const error = document.getElementById('brief-error');
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = form.querySelector('button[type=submit]') as HTMLButtonElement;
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = form.dataset.creating ?? '…';
+    if (error) error.hidden = true;
+    try {
+      const response = await fetch(location.pathname, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: new FormData(form).get('title') }),
+      });
+      const out = await response.json().catch(() => null);
+      if (response.ok && out?.url) {
+        location.assign(out.url);
+        return;
+      }
+      if (response.status === 410) {
+        location.reload();
+        return;
+      }
+    } catch {
+      // Falls through to the message.
+    }
+    if (error) error.hidden = false;
+    button.disabled = false;
+    button.textContent = label;
+  });
+</script>

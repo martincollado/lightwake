@@ -70,6 +70,9 @@ test('the note says whose advice it is and when, and lists the restrictions', ()
   const note = briefNote(b, { source: 'Según Aerset', night: 'Vuelo nocturno' });
   assert.match(note, /^Según Aerset \(2026-12-04\)/);
   assert.match(note, /- Autorización AESA · AESA · REQUIRED · 2026-12-10/);
+  assert.match(note, /10:00–12:00/);
+  assert.match(note, /120 m/);
+  assert.match(note, /DJI Mini 4 Pro/);
   assert.match(note, /Orientativo\./);
 });
 
