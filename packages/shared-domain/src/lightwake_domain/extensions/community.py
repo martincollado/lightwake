@@ -12,7 +12,7 @@ import structlog
 
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import Role
-from lightwake_domain.errors import ForbiddenError, WorkspaceLimitError
+from lightwake_domain.errors import ForbiddenError, SupportUnavailableError, WorkspaceLimitError
 from lightwake_domain.extensions.protocols import (
     GITHUB,
     GOOGLE,
@@ -27,6 +27,10 @@ from lightwake_domain.extensions.protocols import (
     DeletionBlocker,
     Edition,
     Limit,
+    SupportContext,
+    SupportMessage,
+    SupportThread,
+    SupportTicket,
 )
 from lightwake_domain.persistence.models import Workspace
 
@@ -164,3 +168,26 @@ class SingleWorkspaceProvisioning:
         session.add(ws)
         await session.flush()
         return ws
+
+
+class NoSupportDesk:
+    """Community: no desk. The web shows the instance's `CONTACT_EMAIL` (its own setting, when set)
+    instead of the ticket form, and the API answers 409 `support_unavailable` before ever calling
+    the methods below."""
+
+    def available(self) -> bool:
+        return False
+
+    async def open_ticket(
+        self, context: SupportContext, kind: str, subject: str, body: str
+    ) -> SupportTicket:
+        raise SupportUnavailableError("this instance has no support desk")
+
+    async def my_tickets(self, user_id: str) -> Sequence[SupportTicket]:
+        return ()
+
+    async def thread(self, user_id: str, ticket_id: uuid.UUID) -> SupportThread | None:
+        return None
+
+    async def reply(self, user_id: str, ticket_id: uuid.UUID, body: str) -> SupportMessage | None:
+        raise SupportUnavailableError("this instance has no support desk")

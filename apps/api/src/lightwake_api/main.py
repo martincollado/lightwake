@@ -53,6 +53,7 @@ from lightwake_api.routes import (
 )
 from lightwake_api.routes import settings as settings_routes
 from lightwake_api.routes import space_keys as space_key_routes
+from lightwake_api.routes import support as support_routes
 from lightwake_api.routes.batch import router as batch_router
 from lightwake_api.routes.chain import router as chain_router
 from lightwake_api.settings import get_settings
@@ -209,6 +210,7 @@ app.include_router(share.router)
 app.include_router(montage.router)
 app.include_router(cine.router)
 app.include_router(collab.router)
+app.include_router(support_routes.router)
 app.include_router(brief.router)
 app.include_router(captures.router)
 app.include_router(capture_grants.router)

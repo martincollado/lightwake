@@ -24,7 +24,9 @@ the deletion back even if the person would only leave it, since they may be who 
 - **Deleted:** the login and its sessions and linked sign-ins; memberships, with their team and
   project access, notifications and preferences; personal MCP tokens and OAuth grants; the person's
   chats with the assistant, private notes and capture receipts in every workspace; invitations sent
-  to their email, queued or sent notification mail, and sign-in links waiting to be used.
+  to their email, queued or sent notification mail, and sign-in links waiting to be used. On an
+  edition with a support desk (`SupportDesk`), their support tickets too: the desk is told after
+  the deletion (its optional `forget` companion), and prunes on its own if that call fails.
 - **Stays, without their name:** what they made in workspaces that go on (projects, comments and the
   rest of the content). A comment keeps its text with no author; a mention of them in somebody
   else's comment becomes `@—`, also in the excerpt other people's notifications keep. A name that an

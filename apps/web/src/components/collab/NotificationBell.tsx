@@ -331,7 +331,15 @@ export default function NotificationBell({
     };
   }, [open]);
 
-  const groups = useMemo(() => groupToday(data?.items ?? [], now), [data, now]);
+  // A kind this web does not know yet (a newer API, an operator notice) is left out, not crashed on.
+  const groups = useMemo(
+    () =>
+      groupToday(
+        (data?.items ?? []).filter((i) => i.kind in KIND_ICON),
+        now,
+      ),
+    [data, now],
+  );
   const counts = data?.counts ?? { all: 0, mentions: 0, approvals: 0, unread };
 
   const markAll = async () => {

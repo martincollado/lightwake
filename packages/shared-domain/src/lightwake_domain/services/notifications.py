@@ -2,9 +2,12 @@
 """Notifications (ADR-038 v2, DESIGN.md §6g): one row per person and event, the bell's list, the
 unread count, per-kind preferences and the 90-day retention.
 
-- `notify` is the only way a row is created. It never notifies the actor, honours each person's
+- `notify` is how a member's action creates rows. It never notifies the actor, honours each person's
   in-app preference (an approval request ignores it: it always arrives), and tells that person's
   live sockets at commit (`live.emit_notification`) so the bell updates without a refresh.
+- `broadcast` is the other way, and only for the operator's kinds (`OPERATOR_KINDS`): a notice or
+  a support reply written by whoever runs the instance (Cloud's console), with the owner session.
+  Those always arrive in the app and are not a preference.
 - Everything that READS notifications filters on `recipient == the actor's member`. Row-level
   security isolates workspaces, not people, so this filter is the whole privacy of the bell.
 - A notification that names a project is hidden once its reader loses access to that project (its
@@ -16,10 +19,12 @@ unread count, per-kind preferences and the 90-day retention.
 
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 import uuid
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, insert, literal, select, update
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import live
@@ -38,7 +43,21 @@ RETENTION_DAYS = 90
 MAX_PAGE = 100
 DEFAULT_PAGE = 30
 #: these always arrive in the app: the owner has to see a request to be able to decide it
-ALWAYS_IN_APP = frozenset({NotificationKind.APPROVAL_REQUEST})
+ALWAYS_IN_APP = frozenset(
+    {
+        NotificationKind.APPROVAL_REQUEST,
+        NotificationKind.ANNOUNCEMENT,
+        NotificationKind.SUPPORT_REPLY,
+    }
+)
+#: written by the operator through `broadcast`, never by `notify`; not offered as a preference
+OPERATOR_KINDS = frozenset({NotificationKind.ANNOUNCEMENT, NotificationKind.SUPPORT_REPLY})
+#: what a notice carries, in every interface language (the operator writes both)
+BROADCAST_LOCALES = ("es", "en")
+BROADCAST_SEVERITIES = ("info", "warn", "critical")
+MAX_BROADCAST_TITLE = 200
+MAX_BROADCAST_BODY = 2000
+MAX_BROADCAST_HREF = 300
 FILTERS = {
     "all": None,
     "mentions": (NotificationKind.MENTION.value,),
@@ -131,6 +150,128 @@ async def notify(
             if member is not None:
                 await deliver_by_email(session, row, member)
     return created
+
+
+# ── the operator's notices ──────────────────────────────────────────────────
+
+
+def _bilingual(payload: dict[str, Any], key: str, limit: int, *, required: bool) -> dict[str, str]:
+    raw = payload.get(key)
+    if raw is None and not required:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValidationError(f"{key} is a text per language", field=key)
+    out: dict[str, str] = {}
+    for locale in BROADCAST_LOCALES:
+        text = raw.get(locale)
+        text = text.strip() if isinstance(text, str) else ""
+        if not text:
+            raise ValidationError(f"{key} needs every language", field=key, locale=locale)
+        if len(text) > limit:
+            raise ValidationError(f"{key} is longer than {limit}", field=key, limit=limit)
+        out[locale] = text
+    return out
+
+
+def broadcast_payload(kind: NotificationKind, payload: dict[str, Any]) -> dict[str, Any]:
+    """What a broadcast row carries, checked and trimmed to the fields the bell reads.
+
+    - `announcement`: `title` and `body` in every language, `severity`, optional `href` (a path of
+      the studio, never a full URL).
+    - `support_reply`: `ticket_id` and the ticket's `subject` as the person wrote it; the bell words
+      the rest from its own catalogue.
+    """
+    href = payload.get("href")
+    if href is not None and (
+        not isinstance(href, str)
+        or not href.startswith("/")
+        or href.startswith("//")
+        or len(href) > MAX_BROADCAST_HREF
+    ):
+        raise ValidationError("href is a path of the studio", field="href")
+    if kind == NotificationKind.ANNOUNCEMENT:
+        severity = payload.get("severity", "info")
+        if severity not in BROADCAST_SEVERITIES:
+            raise ValidationError(
+                f"severity is one of {', '.join(BROADCAST_SEVERITIES)}", field="severity"
+            )
+        out: dict[str, Any] = {
+            "title": _bilingual(payload, "title", MAX_BROADCAST_TITLE, required=True),
+            "body": _bilingual(payload, "body", MAX_BROADCAST_BODY, required=True),
+            "severity": severity,
+        }
+    elif kind == NotificationKind.SUPPORT_REPLY:
+        try:
+            ticket = str(uuid.UUID(str(payload.get("ticket_id"))))
+        except ValueError as exc:
+            raise ValidationError("ticket_id is a ticket id", field="ticket_id") from exc
+        subject = payload.get("subject")
+        subject = subject.strip() if isinstance(subject, str) else ""
+        if not subject or len(subject) > MAX_BROADCAST_TITLE:
+            raise ValidationError("subject is the ticket's subject", field="subject")
+        out = {"ticket_id": ticket, "subject": subject}
+    else:
+        raise ValidationError("only the operator's kinds are broadcast", kind=kind.value)
+    if href is not None:
+        out["href"] = href
+    return out
+
+
+async def broadcast(
+    session: AsyncSession,
+    *,
+    kind: NotificationKind | str,
+    reference: str,
+    payload: dict[str, Any],
+    workspace_id: uuid.UUID | None = None,
+    user_id: str | None = None,
+) -> int:
+    """Writes one bell row per membership the audience matches, in ONE statement, and returns how
+    many it wrote: all of them or none, never a half-sent notice to resume.
+
+    For the instance's operator (Cloud's console), with the OWNER session: no workspace scope, the
+    audience crosses workspaces. Narrow it with `workspace_id` (one workspace) and/or `user_id`
+    (one person: in every workspace they belong to, or in `workspace_id` only). Neither means
+    everybody. A person in three workspaces gets three rows, one per bell, read separately.
+
+    `reference` is the idempotency key (`announcement:<id>`, `support_reply:<message id>`), stored
+    as `payload.ref`: calling again with the same reference writes nothing for the memberships that
+    already have it. There is no live push: the bell polls every minute and on focus.
+    """
+    kind = NotificationKind(kind)
+    if kind not in OPERATOR_KINDS:
+        raise ValidationError("only the operator's kinds are broadcast", kind=kind.value)
+    reference = reference.strip()
+    if not reference or len(reference) > 120:
+        raise ValidationError("reference is the idempotency key", field="reference")
+    body = {**broadcast_payload(kind, payload), "ref": reference}
+
+    existing = select(Notification.id).where(
+        Notification.recipient == Member.id,
+        Notification.kind == kind.value,
+        Notification.payload["ref"].astext == reference,
+    )
+    # `id` has a Python-side default only, which an INSERT ... SELECT does not run: mint it here.
+    audience = select(
+        func.gen_random_uuid(),
+        Member.workspace_id,
+        Member.id,
+        literal(kind.value),
+        literal(body, type_=JSONB),
+    ).where(~existing.exists())
+    if workspace_id is not None:
+        audience = audience.where(Member.workspace_id == workspace_id)
+    if user_id is not None:
+        audience = audience.where(Member.user_id == user_id)
+    result = cast(
+        CursorResult,
+        await session.execute(
+            insert(Notification).from_select(
+                ["id", "workspace_id", "recipient", "kind", "payload"], audience
+            )
+        ),
+    )
+    return result.rowcount or 0
 
 
 # ── reading ─────────────────────────────────────────────────────────────────
@@ -350,6 +491,8 @@ async def get_prefs(session: AsyncSession, actor: Actor) -> list[dict[str, Any]]
     stored = {k: p for (_, k), p in (await _prefs(session, [me.id])).items()}
     out = []
     for kind in NotificationKind:
+        if kind in OPERATOR_KINDS:
+            continue
         pref = stored.get(kind.value)
         locked = kind in ALWAYS_IN_APP
         out.append(
@@ -378,6 +521,8 @@ async def set_pref(
         parsed = NotificationKind(kind)
     except ValueError as exc:
         raise ValidationError("unknown notification kind", kind=kind) from exc
+    if parsed in OPERATOR_KINDS:
+        raise ValidationError("this kind is not a preference", kind=kind)
     if parsed in ALWAYS_IN_APP and in_app is False:
         raise ValidationError("this kind always arrives in the app", kind=kind)
     row = (

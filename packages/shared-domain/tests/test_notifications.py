@@ -434,3 +434,142 @@ async def test_approving_or_discarding_a_batch_settles_the_requests_of_its_image
     items = (await _list(scope, boss, filter="approvals"))["items"]
     assert all(i["payload"]["status"] != "pending" for i in items)
     assert all(not i["actionable"] for i in items)
+
+
+# ── the operator's notices (`broadcast`) ────────────────────────────────────
+
+NOTICE = {
+    "title": {"es": "Mantenimiento el martes", "en": "Maintenance on Tuesday"},
+    "body": {"es": "De 7 a 7:30.", "en": "From 7 to 7:30."},
+    "severity": "warn",
+    "href": "/ayuda",
+}
+
+
+async def _broadcast(engines, **kw) -> int:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    async with AsyncSession(engines[0]) as s, s.begin():  # the owner role, as Cloud's console
+        return await notifications.broadcast(s, **kw)
+
+
+async def test_a_notice_reaches_every_bell_of_every_workspace_once(
+    engines, scope, owner, stranger, member_of
+):
+    boss = await member_of(owner, Role.OWNER, "boss", projects=[])
+    ed = await member_of(owner, Role.EDITOR, "ed", projects=[])
+    other = await member_of(stranger, Role.OWNER, "other", projects=[])
+    both = await member_of(stranger, Role.VIEWER, "ed", projects=[])  # ed is in both workspaces
+    n = await _broadcast(engines, kind="announcement", reference="announcement:1", payload=NOTICE)
+    assert n == 4
+    # idempotent per reference: a retry writes nothing more
+    assert (
+        await _broadcast(engines, kind="announcement", reference="announcement:1", payload=NOTICE)
+        == 0
+    )
+    for who in (boss, ed, other, both):
+        items = (await _list(scope, who))["items"]
+        assert [i["kind"] for i in items] == ["announcement"]
+        assert items[0]["payload"]["title"]["en"] == "Maintenance on Tuesday"
+        assert items[0]["payload"]["ref"] == "announcement:1"
+        async with scope(who) as s:
+            assert await notifications.unread_count(s, who) == 1
+
+
+async def test_a_notice_can_be_narrowed_to_one_workspace_or_one_person(
+    engines, scope, owner, stranger, member_of
+):
+    boss = await member_of(owner, Role.OWNER, "boss", projects=[])
+    ed = await member_of(owner, Role.EDITOR, "ed", projects=[])
+    ed_b = await member_of(stranger, Role.VIEWER, "ed", projects=[])
+    other = await member_of(stranger, Role.OWNER, "other", projects=[])
+    assert (
+        await _broadcast(
+            engines,
+            kind="announcement",
+            reference="announcement:ws",
+            payload=NOTICE,
+            workspace_id=owner.workspace_id,
+        )
+        == 2
+    )
+    # one person: in every workspace they belong to
+    assert (
+        await _broadcast(
+            engines, kind="announcement", reference="announcement:me", payload=NOTICE, user_id="ed"
+        )
+        == 2
+    )
+    assert len((await _list(scope, boss))["items"]) == 1
+    assert len((await _list(scope, ed))["items"]) == 2
+    assert len((await _list(scope, ed_b))["items"]) == 1
+    assert (await _list(scope, other))["items"] == []
+
+
+async def test_a_support_reply_goes_to_one_person_in_one_workspace(
+    engines, scope, owner, stranger, member_of
+):
+    ed = await member_of(owner, Role.EDITOR, "ed", projects=[])
+    ed_b = await member_of(stranger, Role.VIEWER, "ed", projects=[])
+    ticket = uuid.uuid4()
+    n = await _broadcast(
+        engines,
+        kind="support_reply",
+        reference="support_reply:m1",
+        payload={
+            "ticket_id": str(ticket),
+            "subject": "No guarda",
+            "href": f"/cuenta/soporte/{ticket}",
+        },
+        workspace_id=owner.workspace_id,
+        user_id="ed",
+    )
+    assert n == 1
+    item = (await _list(scope, ed))["items"][0]
+    assert item["kind"] == "support_reply" and item["payload"]["ticket_id"] == str(ticket)
+    assert (await _list(scope, ed_b))["items"] == []
+
+
+async def test_operator_kinds_are_not_preferences_and_ignore_a_stale_one(
+    engines, scope, owner, member_of
+):
+    ed = await member_of(owner, Role.EDITOR, "ed", projects=[])
+    async with scope(ed) as s:
+        kinds = {p["kind"] for p in await notifications.get_prefs(s, ed)}
+        assert not kinds & {"announcement", "support_reply"}
+        with pytest.raises(ValidationError):
+            await notifications.set_pref(s, ed, "announcement", in_app=False)
+    assert await _broadcast(engines, kind="announcement", reference="a:x", payload=NOTICE) == 1
+
+
+@pytest.mark.parametrize(
+    ("kind", "payload"),
+    [
+        ("mention", NOTICE),  # a member's kind is never broadcast
+        ("announcement", {**NOTICE, "title": {"es": "Solo español"}}),
+        ("announcement", {**NOTICE, "body": "not per language"}),
+        ("announcement", {**NOTICE, "severity": "panic"}),
+        ("announcement", {**NOTICE, "href": "https://evil.example"}),
+        ("announcement", {**NOTICE, "href": "//evil.example"}),
+        ("announcement", {**NOTICE, "title": {"es": "x" * 201, "en": "x"}}),
+        ("support_reply", {"ticket_id": "nope", "subject": "s"}),
+        ("support_reply", {"ticket_id": str(uuid.uuid4()), "subject": "  "}),
+    ],
+)
+async def test_a_bad_notice_writes_nothing(engines, scope, owner, member_of, kind, payload):
+    ed = await member_of(owner, Role.EDITOR, "ed", projects=[])
+    with pytest.raises(ValidationError):
+        await _broadcast(engines, kind=kind, reference="r:1", payload=payload)
+    assert (await _list(scope, ed))["items"] == []
+
+
+async def test_a_broadcast_keeps_only_the_fields_the_bell_reads(engines, scope, owner, member_of):
+    ed = await member_of(owner, Role.EDITOR, "ed", projects=[])
+    await _broadcast(
+        engines,
+        kind="announcement",
+        reference="announcement:t",
+        payload={**NOTICE, "by": "someone", "html": "<b>x</b>"},
+    )
+    payload = (await _list(scope, ed))["items"][0]["payload"]
+    assert set(payload) == {"title", "body", "severity", "href", "ref"}

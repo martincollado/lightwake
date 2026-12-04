@@ -88,6 +88,8 @@ Para poder licenciar comercialmente código aportado por otros, **toda contribuc
 - Las cabeceras SPDX: `AGPL-3.0-or-later` en la base; `LicenseRef-Lightwake-Commercial` en `ee/`.
 - Antes de publicar: el texto de la licencia comercial, el CLA, el IVA de las licencias y la marca necesitan revisión legal y fiscal.
 
+**Ampliación (soporte y avisos del operador, 2026-12-04)**: un octavo punto, `SupportDesk`, deja que una persona escriba al operador de la instancia desde el estudio. La base tiene las pantallas, `/v1/support` y la validación; el mostrador tiene el almacén y quién contesta (Cloud, su consola por la API de operador). Comunidad no tiene mostrador: la web enseña su `CONTACT_EMAIL` y las escrituras dan 409 `support_unavailable`. El ticket es de la PERSONA, no del espacio: la base siempre pregunta con el `user_id` de la sesión y ningún compañero lo ve. Lo abre cualquiera desde lector (un cliente no tiene campana y no vería la respuesta). Compañero opcional `forget(user_id)`, llamado tras borrar una cuenta. Además, dos tipos de notificación que ningún miembro crea, `announcement` y `support_reply`, los escribe el operador con `notifications.broadcast` (sesión dueña, una sentencia, idempotente por referencia, el texto del aviso en es y en); llegan siempre a la app y no son una preferencia. Detalle en `docs/extension-points.md`.
+
 ## Preguntas abiertas
 
 1. ¿Dónde se compran y entregan las licencias (add-on de asientos y Enterprise): en la web de Cloud con Stripe y descarga de la clave?

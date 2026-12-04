@@ -3,7 +3,7 @@
 and `lightwake-cloud` register.
 
 The base calls `get_extensions()`; the first call builds the Community set and then lets plugins
-replace any of the six points (and add API routes). Plugins are found in two ways, both calling
+replace any of the seven points (and add API routes). Plugins are found in two ways, both calling
 `register(extensions: Extensions) -> None`:
 
 - the `lightwake.extensions` entry-point group (each entry point is that callable, or a module with
@@ -28,6 +28,7 @@ from lightwake_domain.extensions.community import (
     CommunityEdition,
     CommunityEntitlements,
     CommunityUsageMetering,
+    NoSupportDesk,
     SingleWorkspaceProvisioning,
     StructlogAuditSink,
 )
@@ -38,6 +39,11 @@ from lightwake_domain.extensions.protocols import (
     DeletionBlocker,
     Edition,
     Entitlements,
+    SupportContext,
+    SupportDesk,
+    SupportMessage,
+    SupportThread,
+    SupportTicket,
     UsageMetering,
     WorkspaceProvisioning,
 )
@@ -53,6 +59,11 @@ __all__ = [
     "Edition",
     "Entitlements",
     "Extensions",
+    "SupportContext",
+    "SupportDesk",
+    "SupportMessage",
+    "SupportThread",
+    "SupportTicket",
     "UsageMetering",
     "WorkspaceProvisioning",
     "get_extensions",
@@ -73,7 +84,7 @@ def _community() -> Extensions:
 
 @dataclass
 class Extensions:
-    """The six points. A plugin assigns the ones it replaces. Note that `entitlements` and
+    """The extension points. A plugin assigns the ones it replaces. Note that `entitlements` and
     `provisioning` of Community hold the Community `edition`: replacing `edition` alone does not
     change them, a plugin that changes the limits replaces `entitlements` too."""
 
@@ -83,6 +94,9 @@ class Extensions:
     audit: AuditSink
     provisioning: WorkspaceProvisioning
     metering: UsageMetering = field(default_factory=CommunityUsageMetering)
+    #: Support tickets (the base has the screens, the desk the storage and who answers).
+    #: Community has none: the web shows its `CONTACT_EMAIL` instead.
+    support: SupportDesk = field(default_factory=NoSupportDesk)
     #: HTTP routes a plugin adds to the API: each entry takes the API's `ApiContext`
     #: (`lightwake_api.extensions`) and returns a FastAPI `APIRouter`. Typed loosely on purpose: the
     #: domain package does not depend on FastAPI. Community adds none. A router must check its own

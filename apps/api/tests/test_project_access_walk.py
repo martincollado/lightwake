@@ -88,6 +88,7 @@ UNRELATED_PARAMS = {
     "invitation_id": "an invitation (owner-only management)",
     "notification_id": "the member's own notification (ADR-038 v2): it is found by recipient",
     "kind": "a notification kind (the member's own preferences)",
+    "ticket_id": "the member's own support ticket: the desk finds it by the session's user_id",
 }
 
 
