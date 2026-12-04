@@ -120,6 +120,10 @@ class Settings(BaseSettings):
     # Comma separated private-use schemes a native app may use as its redirect URI (the mobile
     # capture app: `lightwake`). Empty = none; https and loopback are always allowed (ADR-044).
     oauth_native_schemes: str = ""
+    # Comma separated exact origins the consent screen shows as a known return address (display
+    # only; what is allowed is the client's registered redirect URI). Loopback and the Lightwake
+    # app's address always count. A browser extension needs its exact `https://<id>.chromiumapp.org`.
+    oauth_known_redirect_origins: str = "https://claude.ai,https://claude.com"
 
     @property
     def gcs(self) -> GCSSettings | None:
