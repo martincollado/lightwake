@@ -104,8 +104,9 @@ export interface DayPlan {
   tide: { status: 'check' };
   network_enabled: boolean;
   attribution: string | null;
-  attribution_url: string | null;
-  weather_source_name: string | null;
+  /** Absent from an API older than the web: the plan then shows `attribution` as plain text. */
+  attribution_url?: string | null;
+  weather_source_name?: string | null;
 }
 
 export interface ProgressResult {

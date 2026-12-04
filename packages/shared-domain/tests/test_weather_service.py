@@ -404,3 +404,20 @@ def test_configured_source_sends_the_key_only_to_open_meteo():
         user_agent=None,
     )
     assert kept.provider is weather.OPEN_METEO and kept.api_key == "k"
+
+
+async def test_met_norway_is_never_asked_again_before_its_floor(scope, owner):
+    """Its terms forbid repeating a request before `Expires`: no workspace TTL and no forced
+    refresh go under `min_refetch_h`."""
+    fake = FakeTransport(HttpResponse.of_json(MET_BODY))
+    eager = weather.Thresholds(cache_ttl_h=0.0)
+    async with scope(owner) as s:
+        for minutes in (0, 20, 59):
+            await svc_weather.lookup(
+                s, _met(fake), 43.46, -3.80, eager, MET_NOW + timedelta(minutes=minutes), force=True
+            )
+        assert len(fake.calls) == 1
+        await svc_weather.lookup(
+            s, _met(fake), 43.46, -3.80, eager, MET_NOW + timedelta(minutes=61), force=True
+        )
+    assert len(fake.calls) == 2

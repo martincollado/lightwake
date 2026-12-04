@@ -295,9 +295,10 @@ export interface WeatherProvenance {
 /** Who to credit for the forecast shown (or, with none shown, the provider asked). Null when
  *  there is neither: a cache-only view with nothing stored. */
 export interface WeatherCredit {
-  source_name: string | null;
+  /** Absent from an API older than the web: the card then shows `attribution` as plain text. */
+  source_name?: string | null;
   attribution: string | null;
-  attribution_url: string | null;
+  attribution_url?: string | null;
 }
 
 export type WeatherLevel = 'ok' | 'caution' | 'warn';

@@ -60,6 +60,9 @@ class ProviderSpec:
     attribution_url: str
     #: Days it forecasts, today included. A day at or past this is «no forecast yet».
     horizon_days: int
+    #: A forecast younger than this is never asked again, whatever the workspace's cache TTL
+    #: and even when forced: MET Norway forbids repeating a request before its `Expires`.
+    min_refetch_h: float = 0.0
 
 
 MET_NORWAY = ProviderSpec(
@@ -72,6 +75,7 @@ MET_NORWAY = ProviderSpec(
     attribution="Based on data from MET Norway (CC BY 4.0)",
     attribution_url="https://api.met.no/doc/License",
     horizon_days=9,  # «up to nine days into the future»; the last day often ends at noon
+    min_refetch_h=1.0,  # its `Expires` is about 30 minutes ahead; an hour keeps clear of it
 )
 
 #: Open-Meteo's own automatic pick of national and global models (no `models=` in the request).
@@ -535,7 +539,12 @@ def provenance_of(f: Forecast, now: datetime, thresholds: Thresholds) -> Provena
 
 
 def is_fresh(f: Forecast, now: datetime, thresholds: Thresholds) -> bool:
-    return (now - f.fetched_at) <= timedelta(hours=thresholds.cache_ttl_h)
+    return (now - f.fetched_at) <= timedelta(hours=thresholds.cache_ttl_h) or too_soon(f, now)
+
+
+def too_soon(f: Forecast, now: datetime) -> bool:
+    """Asking the provider again for this cell now would break its terms (`min_refetch_h`)."""
+    return (now - f.fetched_at) < timedelta(hours=provider_spec(f.provider).min_refetch_h)
 
 
 def day_status(on: date, now: datetime, tz: str, horizon_days: int) -> DayStatus:
@@ -968,5 +977,6 @@ __all__ = [
     "summarize_window",
     "sun_crosscheck",
     "thresholds_from_settings",
+    "too_soon",
     "weather_findings",
 ]

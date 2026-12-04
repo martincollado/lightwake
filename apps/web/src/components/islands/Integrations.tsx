@@ -318,13 +318,19 @@ export default function Integrations({
           tone="danger"
           glyph={<KeyRound className="size-[1.125rem]" />}
           title={
+            // a forecast with no key at all (MET Norway) is refused, not its «clave»
             status ? (
               <Both
-                wide={fmt(t.rejectedStatus, { provider: names.name, status })}
-                phone={fmt(t.phone.rejectedStatus, { status })}
+                wide={fmt(names.rejected ? t.refusedStatus : t.rejectedStatus, {
+                  provider: names.name,
+                  status,
+                })}
+                phone={fmt(names.rejected ? t.phone.refusedStatus : t.phone.rejectedStatus, {
+                  status,
+                })}
               />
             ) : (
-              fmt(t.rejectedPlain, { provider: names.name })
+              fmt(names.rejected ? t.refusedPlain : t.rejectedPlain, { provider: names.name })
             )
           }
           body={

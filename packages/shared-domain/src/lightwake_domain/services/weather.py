@@ -212,7 +212,9 @@ async def _lookup(
     lat_e2, lon_e2 = cell
     provider_id = source.provider.id if source.provider else None
     cached = await read_cache(session, lat_e2, lon_e2, provider_id)
-    if cached and not force and weather.is_fresh(cached, now, thresholds):
+    if cached and (
+        weather.too_soon(cached, now) or (not force and weather.is_fresh(cached, now, thresholds))
+    ):
         return Lookup(cached, None)
     if not source.network_enabled or source.provider is None:
         return Lookup(cached, "offline")

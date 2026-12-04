@@ -329,7 +329,8 @@ ask every client to name itself: set `WEATHER_USER_AGENT` to your instance's nam
 that is not a person's private address (a site or a repository URL), for example
 `MyStudio/1.0 (+https://studio.example)`. A missing or generic agent gets `403`, and repeated
 abuse gets the instance blocked. They also limit traffic (under 20 requests a second) and ask
-clients not to repeat a request before its `Expires`; the 3 h cache below already does that. Read
+clients not to repeat a request before its `Expires`: a cell fetched less than an hour ago is
+never asked again, whatever the workspace's cache settings. Read
 them before switching the network on. Hourly steps cover about the first 60 hours, then 6-hour
 steps reach about nine days. A 6-hour step is shown as low confidence and never split into hours.
 MET Norway gives no visibility and no sunrise or sunset, and outside the Nordic area no gusts and
