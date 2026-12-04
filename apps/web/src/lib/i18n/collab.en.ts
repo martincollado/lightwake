@@ -15,6 +15,8 @@ export const collabEn: typeof collabEs = {
     generic: 'Something went wrong. Try again.',
   },
   bell: {
+    /** Who signs an operator notice in the row's meta line. */
+    operator: 'LIGHTWAKE',
     button: 'Notifications',
     buttonUnread: 'Notifications, {n} unread',
     title: 'Notifications',
@@ -48,8 +50,11 @@ export const collabEn: typeof collabEs = {
     approval_result: 'APPROVAL',
     access_granted: 'ACCESS',
     proposal_accepted: 'PROPOSAL ACCEPTED',
+    announcement: 'NOTICE',
+    support_reply: 'SUPPORT',
   },
   titles: {
+    supportReply: 'Lightwake support replied to you',
     mention: '{name} mentioned you in {where}',
     mentionCanvas: '{name} mentioned you on the canvas',
     reply: '{name} replied in your thread on {where}',
@@ -140,7 +145,7 @@ export const collabEn: typeof collabEs = {
     },
   },
   sheet: {
-    threadsHere: 'THREADS ON THIS SHEET · {n}',
+    threadsHere: 'Threads on this sheet · {n}',
     comment: 'Comment on this field',
     openThread: 'See the thread of this field ({n})',
     resolvedThread: 'Resolved thread on this field',

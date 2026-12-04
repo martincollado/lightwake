@@ -27,6 +27,7 @@ import { sitesEditEn } from './sitesEdit.en.ts';
 import { siteTidesEn } from './siteTides.en.ts';
 import { spaceKeysEn } from './spaceKeys.en.ts';
 import { studioEn } from './studio.en.ts';
+import { supportEn } from './support.en.ts';
 
 export const en: Messages = {
   common: {
@@ -333,7 +334,8 @@ export const en: Messages = {
     locations: 'Locations',
     noCoords: 'No coordinates',
     resolveCoords: 'Resolve coordinates',
-    resolveCoordsSoon: 'Resolving coordinates arrives in phase 3. Ask Claude for now.',
+    resolveCoordsHint:
+      'Opens the sites map with this shot highlighted so you can set the coordinates.',
     sunTitle: '{date} · {place}',
     sunNoCoords: 'Without coordinates there is no exact sun.',
     tide: 'Tide: IHM table prediction when a port is near; otherwise check it.',
@@ -342,7 +344,7 @@ export const en: Messages = {
     realityNotePlaceholder: 'What was checked, where and when. If unknown, leave it as “to check”.',
     realityChecked: 'Checked on {date}',
     realityNeverChecked: 'No check date',
-    realityUpdate: 'Update reality',
+    realityUpdate: 'Save reality',
     realitySaved: 'Reality saved',
     edit: 'Edit the sheet',
     saveFailed: 'Could not save',
@@ -1334,12 +1336,11 @@ export const en: Messages = {
     title: 'Weather',
     titleFor: 'Weather · {date} · {place}',
     forecastFrom: 'forecast from {source} · updated {age}',
-    sourceName: 'Open-Meteo',
     ageMinutes: { one: '{n} min ago', other: '{n} min ago' },
     ageHours: { one: '{n} h ago', other: '{n} h ago' },
     ageDays: { one: '{n} day ago', other: '{n} days ago' },
     stale: 'Out of date: it may have changed.',
-    lowConfidence: 'Low confidence: more than 7 days away.',
+    lowConfidence: 'Low confidence: far ahead, or in 6-hour steps.',
     disclaimer: 'A forecast, not a guarantee.',
     attributionPrefix: 'Weather data by',
     attributionSuffix: '(CC BY 4.0)',
@@ -2015,6 +2016,7 @@ export const en: Messages = {
   },
   settings: settingsEn,
   account: accountEn,
+  support: supportEn,
   landing: landingEn,
   blog: blogEn,
   legal: legalEn,

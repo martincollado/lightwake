@@ -28,6 +28,7 @@ import { sitesEditEs } from './sitesEdit.es.ts';
 import { siteTidesEs } from './siteTides.es.ts';
 import { spaceKeysEs } from './spaceKeys.es.ts';
 import { studioEs } from './studio.es.ts';
+import { supportEs } from './support.es.ts';
 
 export const es = {
   common: {
@@ -334,7 +335,8 @@ export const es = {
     locations: 'Localizaciones',
     noCoords: 'Sin coordenadas',
     resolveCoords: 'Resolver coordenadas',
-    resolveCoordsSoon: 'Resolver coordenadas llega con la fase 3. Pídeselo a Claude por ahora.',
+    resolveCoordsHint:
+      'Abre el mapa de sitios con este plano resaltado para poner las coordenadas.',
     sunTitle: '{date} · {place}',
     sunNoCoords: 'Sin coordenadas no hay sol exacto.',
     tide: 'Marea: predicción de tabla del IHM si hay puerto cerca; si no, compruébalo.',
@@ -344,7 +346,7 @@ export const es = {
       'Qué se comprobó, dónde y cuándo. Si no se sabe, déjalo en «por comprobar».',
     realityChecked: 'Comprobado el {date}',
     realityNeverChecked: 'Sin fecha de comprobación',
-    realityUpdate: 'Actualizar la realidad',
+    realityUpdate: 'Guardar la realidad',
     realitySaved: 'Realidad guardada',
     edit: 'Editar la ficha',
     saveFailed: 'No se pudo guardar',
@@ -1336,12 +1338,11 @@ export const es = {
     title: 'Tiempo',
     titleFor: 'Tiempo · {date} · {place}',
     forecastFrom: 'previsión de {source} · actualizada {age}',
-    sourceName: 'Open-Meteo',
     ageMinutes: { one: 'hace {n} min', other: 'hace {n} min' },
     ageHours: { one: 'hace {n} h', other: 'hace {n} h' },
     ageDays: { one: 'hace {n} día', other: 'hace {n} días' },
     stale: 'Desactualizada: puede haber cambiado.',
-    lowConfidence: 'Poca fiabilidad: faltan más de 7 días.',
+    lowConfidence: 'Poca fiabilidad: queda lejos o va en tramos de 6 horas.',
     disclaimer: 'Previsión, no garantía.',
     attributionPrefix: 'Datos meteorológicos de',
     attributionSuffix: '(CC BY 4.0)',
@@ -2029,6 +2030,7 @@ export const es = {
   },
   settings: settingsEs,
   account: accountEs,
+  support: supportEs,
   landing: landingEs,
   blog: blogEs,
   legal: legalEs,

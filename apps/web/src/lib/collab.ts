@@ -76,7 +76,17 @@ export type NotificationKind =
   | 'approval_request'
   | 'approval_result'
   | 'access_granted'
-  | 'proposal_accepted';
+  | 'proposal_accepted'
+  // written by the operator (Cloud's console), never by a teammate: there is no `by`
+  | 'announcement'
+  | 'support_reply';
+
+/** The operator's kinds: always in the app and not offered as a preference. */
+export const OPERATOR_KINDS = ['announcement', 'support_reply'] as const;
+export type OperatorKind = (typeof OPERATOR_KINDS)[number];
+/** The kinds a person can turn on or off in Cuenta → Notificaciones. */
+export type PrefKind = Exclude<NotificationKind, OperatorKind>;
+export type AnnouncementSeverity = 'info' | 'warn' | 'critical';
 
 export interface NotificationItem {
   id: string;
@@ -97,8 +107,25 @@ export interface NotificationList {
   next_before: string | null;
 }
 
+/**
+ * The list after one notification is opened: that row read, and the unread total one lower in
+ * BOTH places it travels (`unread` and `counts.unread`), so the badge and the panel's header
+ * never disagree. A row already read changes nothing.
+ */
+export function markOpened(list: NotificationList, id: string): NotificationList {
+  const row = list.items.find((i) => i.id === id);
+  if (!row || row.read) return list;
+  const unread = Math.max(0, list.unread - 1);
+  return {
+    ...list,
+    items: list.items.map((i) => (i.id === id ? { ...i, read: true } : i)),
+    unread,
+    counts: { ...list.counts, unread: Math.max(0, list.counts.unread - 1) },
+  };
+}
+
 export interface NotificationPref {
-  kind: NotificationKind;
+  kind: PrefKind;
   in_app: boolean;
   email: boolean;
   /** An approval request is always in the app. */

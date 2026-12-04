@@ -33,8 +33,8 @@ configMapGenerator:
       # Issuer of the MCP OAuth tokens: public origin, no path, https. The OAuth connector needs
       # MCP_JWT_SECRET (Secret lightwake-secrets); without it OAuth stays off and the API key still works.
       - MCP_PUBLIC_URL=https://lightwake.example.com
-      # Outbound network, on here. Weather is Open-Meteo (free for
-      # personal, non-commercial use), references are Wikimedia (free). AI costs nothing until the
+      # Outbound network, on here. Weather is MET Norway (free, commercial use too; set
+      # WEATHER_USER_AGENT to the instance's name and site), references are Wikimedia (free). AI costs nothing until the
       # workspace has its own keys and spending cap in its settings (ADR-024): the switch only lets
       # calls leave once those exist. The User-Agent names no person and no address.
       - AI_NETWORK_ENABLED=true

@@ -1,6 +1,6 @@
 # Extension points (ADR-046)
 
-The base (Community, AGPL) asks six small interfaces (plus one hook for API routes, below) instead of branching on the edition. `ee/`
+The base (Community, AGPL) asks seven small interfaces (plus one hook for API routes, below) instead of branching on the edition. `ee/`
 (`lightwake_ee`) and the private `lightwake-cloud` replace them at startup. The code lives in
 `lightwake_domain.extensions`; read the docstrings of `protocols.py` for the exact contract.
 
@@ -11,6 +11,7 @@ The base (Community, AGPL) asks six small interfaces (plus one hook for API rout
 | `UsageMetering` | `charge(AIUsage)`, `refund(workspace_id, reference)` for paid AI; optional `gateway_key`, `settle` | Charges nothing |
 | `AuthProviders` | `methods()`: allowed sign-in method ids | Google, GitHub, OIDC, magic link (no SAML, no SCIM) |
 | `AuditSink` | `emit(AuditRecord)` for every audited action | structlog logger `lightwake.audit` |
+| `SupportDesk` | `available()`, `open_ticket`, `my_tickets`, `thread`, `reply`: support tickets between a person and the instance's operator | No desk: the studio shows its `CONTACT_EMAIL` (if set) and the writes answer 409 `support_unavailable` |
 | `WorkspaceProvisioning` | `create_workspace(session, actor, name)` | Only an owner creates one; the instance never holds more than the edition's limit or `MAX_WORKSPACES`, whichever is lower (by default: the first workspace only, then `WorkspaceLimitError`) |
 
 ## Rules for implementations
@@ -188,6 +189,33 @@ async def revoke_gateway_key(self, workspace_id: uuid.UUID) -> bool
   gateway that priced every response of the turn, the cost reported is the gateway's total
   instead of the price table's. A streamed response carries no cost header, so a turn with one
   falls back to the price table.
+
+## Support tickets and the operator's notices
+
+`SupportDesk` lets a person write to whoever runs the instance from the studio. The base owns the
+screens, the `/v1/support` routes and the validation (`lightwake_domain.services.support`: kinds
+`problem`, `idea`, `question`; subject up to 120 characters, body up to 4,000; the opening path only
+when it is a path of the studio). The desk owns the storage and who answers, so a Community instance
+needs no tables for it.
+
+- **A ticket belongs to a person, not to a workspace.** The base always calls the desk with the
+  session's `user_id`, and a desk must only return that person's tickets: a teammate, the
+  workspace owner included, never reads what someone else wrote to support. The workspace, the
+  role, the edition, the language and the path are a `SupportContext` frozen when the ticket is
+  opened.
+- Any member may ask, a client included. Status changes and staff replies are not in the protocol:
+  they are the operator's (Cloud: its console, through the operator API).
+- `thread()` and `reply()` answer `None` for a ticket that is not the person's, and the API says
+  404 without saying whether it exists.
+
+The operator answers through the bell with two kinds of notification that no member can create:
+`announcement` (a notice) and `support_reply`. `lightwake_domain.services.notifications.broadcast`
+writes them with the OWNER session (no workspace scope), one row per membership the audience
+matches (everybody, one workspace, one person, or one person in one workspace), in one statement,
+idempotent per `reference` (stored as `payload.ref`). A notice carries its title and body in every
+interface language (`es`, `en`), a severity (`info`, `warn`, `critical`) and an optional studio
+path. Both kinds always arrive in the app and are not offered as a preference. A person in several
+workspaces gets one row per bell.
 
 ## Editor seats
 

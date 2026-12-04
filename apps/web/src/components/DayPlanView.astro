@@ -94,7 +94,7 @@ const BAND_COLOR = {
 } as const;
 const statusText: Record<string, string> = {
   no_coordinates: t.weather.status.noCoordinates,
-  no_forecast_yet: fmt(t.weather.status.noForecastYet, { days: 16 }),
+  no_forecast_yet: fmt(t.weather.status.noForecastYet, { days: plan.horizon_days ?? 16 }),
   past: t.weather.status.past,
   offline: t.weather.status.offline,
   unavailable: t.weather.status.unavailable,
@@ -103,7 +103,14 @@ const anyWeather = places.some((p) => p.weather?.status === 'ok');
 // Places with a forecast get a row each; the rest are grouped by why there is none, so an offline
 // instance says it once instead of once per place.
 type WeatherRow =
-  | { kind: 'ok'; place: (typeof places)[number]; summary: WeatherSummary; level: WeatherLevel; sky: SkyKind | null }
+  | {
+      kind: 'ok';
+      place: (typeof places)[number];
+      summary: WeatherSummary;
+      level: WeatherLevel;
+      sky: SkyKind | null;
+      low: boolean;
+    }
   | { kind: 'status'; status: string; names: string[] };
 const weatherRows: WeatherRow[] = [];
 for (const place of places) {
@@ -115,6 +122,8 @@ for (const place of places) {
       summary: block.day.summary,
       level: block.day.level,
       sky: skyKind(block.day.summary.weather_code),
+      // far ahead, or built on 6-hour steps: the figures are indicative only
+      low: block.confidence === 'low' || block.day.summary.coarse === true,
     });
     continue;
   }
@@ -295,6 +304,7 @@ for (const place of places) {
                       {t.weather.level[row.level]}
                     </span>
                   </span>
+                  {row.low && <span class="text-fg-muted w-full text-xs">{t.weather.lowConfidence}</span>}
                 </li>
               ) : (
                 <li class="text-fg-muted flex items-start gap-1.5 text-xs">
@@ -331,9 +341,16 @@ for (const place of places) {
       {
         anyWeather && (
           <p class="text-fg-muted mt-3 text-xs">
-            {t.weather.disclaimer} {t.weather.attributionPrefix}{' '}
-            <a href="https://open-meteo.com/" rel="noopener" class="underline">Open-Meteo.com</a>{' '}
-            {t.weather.attributionSuffix}
+            {t.weather.disclaimer}
+            {plan.weather_source_name && plan.attribution_url ? (
+              <>
+                {' '}{t.weather.attributionPrefix}{' '}
+                <a href={plan.attribution_url} rel="noopener" class="underline">{plan.weather_source_name}</a>{' '}
+                {t.weather.attributionSuffix}
+              </>
+            ) : (
+              plan.attribution && ` ${plan.attribution}`
+            )}
           </p>
         )
       }

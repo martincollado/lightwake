@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The six extension points of ADR-046: small interfaces the base asks, never `if edition == ...`.
+"""The extension points of ADR-046: small interfaces the base asks, never `if edition == ...`.
 
 Contract for every implementation (Community here; `ee/` and `lightwake-cloud` elsewhere):
 
@@ -205,6 +205,99 @@ class WorkspaceProvisioning(Protocol):
         espacio» only when the `POST` would succeed. Implement it when the rule is per person
         (Cloud's plan); without it the base reads the instance cap `limit`, if any."""
         ...
+
+
+#: What a support ticket is about, and where it is in its life. Stable ids, worded by the web.
+SUPPORT_KINDS = ("problem", "idea", "question")
+SUPPORT_STATUSES = ("new", "in_progress", "resolved")
+#: who wrote a message: the person who opened the ticket, or the operator's staff
+SUPPORT_SENDERS = ("user", "staff")
+
+
+@dataclass(frozen=True)
+class SupportContext:
+    """Who opens a ticket and from where, frozen at that moment (a plan or a role that changes
+    later does not rewrite what the ticket was about). Built by the base from the session, never
+    from the request body, except `path`, the one thing only the client knows."""
+
+    user_id: str
+    workspace_id: uuid.UUID
+    role: str
+    edition: str
+    locale: str
+    path: str | None = None
+
+
+@dataclass(frozen=True)
+class SupportTicket:
+    id: uuid.UUID
+    kind: str
+    subject: str
+    status: str
+    created_at: datetime
+    #: when the thread last moved (the newest message), computed by the desk
+    last_activity_at: datetime
+    messages: int
+    #: the newest message is staff's and the person has not opened the thread since
+    unread: bool = False
+    #: the first line of the first message, trimmed by the desk (the list shows it under the subject)
+    preview: str = ""
+    #: the studio page it was opened from, as frozen in the context (the thread shows it)
+    path: str | None = None
+
+
+@dataclass(frozen=True)
+class SupportMessage:
+    id: uuid.UUID
+    sender: str  # one of SUPPORT_SENDERS
+    body: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class SupportThread:
+    ticket: SupportTicket
+    messages: Sequence[SupportMessage]
+
+
+@runtime_checkable
+class SupportDesk(Protocol):
+    """Support tickets between a person and the instance's operator. The base owns the screens
+    and the API; the desk owns the storage and whoever answers (Cloud: its operator console).
+
+    Every call is about ONE person: `user_id` is the session's, set by the base, and a desk must
+    only ever return that person's own tickets (a teammate in the same workspace never sees them).
+    Validation (kinds, lengths) is done by the base before calling; status changes and staff
+    replies are the desk's own business and have no method here. Community has no desk."""
+
+    def available(self) -> bool:
+        """Whether tickets can be opened here. Cheap; asked on every page that offers support."""
+        ...
+
+    async def open_ticket(
+        self, context: SupportContext, kind: str, subject: str, body: str
+    ) -> SupportTicket: ...
+
+    async def my_tickets(self, user_id: str) -> Sequence[SupportTicket]:
+        """Newest activity first."""
+        ...
+
+    async def thread(self, user_id: str, ticket_id: uuid.UUID) -> SupportThread | None:
+        """The ticket and its messages, oldest first, or None when it is not this person's (never
+        say which). Opening it counts as having read staff's replies."""
+        ...
+
+    async def reply(self, user_id: str, ticket_id: uuid.UUID, body: str) -> SupportMessage | None:
+        """Adds the person's message (sender `user`); None when the ticket is not theirs. A reply
+        to a resolved ticket reopens it (the desk decides how)."""
+        ...
+
+    # -- Optional companion (not part of the protocol; read by `services.support`):
+    #
+    # `async def forget(user_id: str) -> None`: the person deleted their account
+    # (docs/account-deletion.md), so their tickets and messages must go. Called after the deletion
+    # committed, best effort: an exception is logged (`support_forget_failed`) and never fails the
+    # deletion, so the desk must also be able to prune on its own. Idempotent.
 
 
 @dataclass(frozen=True)

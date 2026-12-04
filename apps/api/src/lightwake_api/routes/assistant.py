@@ -53,11 +53,13 @@ def _runtime(settings: Any, transport: Transport | None = None) -> service.Runti
             base_url=settings.tides_base_url,
             user_agent=settings.tides_user_agent,
         )
-        weather = lambda: weather_svc.WeatherSource(  # noqa: E731
-            transport=transport,
+        weather = lambda: weather_svc.configured_source(  # noqa: E731
+            transport,
             network_enabled=settings.weather_network_enabled,
+            provider=settings.weather_provider,
             base_url=settings.weather_base_url,
             api_key=settings.weather_api_key,
+            user_agent=settings.weather_user_agent,
         )
         drone = lambda: drone_route.source(settings, transport)  # noqa: E731
     return service.Runtime(

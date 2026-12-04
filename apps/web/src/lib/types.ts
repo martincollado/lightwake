@@ -278,6 +278,8 @@ export interface WeatherSummary {
   temp_min_c: number | null;
   temp_max_c: number | null;
   weather_code: number | null;
+  /** Some of it comes from steps longer than an hour (MET Norway's 6-hour range). */
+  coarse?: boolean;
 }
 
 export interface WeatherProvenance {
@@ -287,6 +289,16 @@ export interface WeatherProvenance {
   age_h: number;
   stale: boolean;
   attribution: string;
+  attribution_url: string;
+}
+
+/** Who to credit for the forecast shown (or, with none shown, the provider asked). Null when
+ *  there is neither: a cache-only view with nothing stored. */
+export interface WeatherCredit {
+  /** Absent from an API older than the web: the card then shows `attribution` as plain text. */
+  source_name?: string | null;
+  attribution: string | null;
+  attribution_url?: string | null;
 }
 
 export type WeatherLevel = 'ok' | 'caution' | 'warn';
@@ -306,14 +318,13 @@ export interface WeatherShot {
   windows: WeatherWindow[];
 }
 
-export interface WeatherBlock {
+export interface WeatherBlock extends WeatherCredit {
   location: { id: string; name: string; lat: number | null; lon: number | null; timezone: string };
   date: string;
   status: WeatherStatus;
   confidence: 'normal' | 'low' | null;
   stale: boolean | null;
   provenance: WeatherProvenance | null;
-  attribution: string;
   reason?: string | null;
   day: {
     summary: WeatherSummary;
@@ -384,14 +395,13 @@ export interface DroneBriefing {
   briefing: DroneBriefingView | null;
 }
 
-export interface ProjectWeather {
+export interface ProjectWeather extends WeatherCredit {
   project: string;
   status: 'ok' | 'no_dates';
   shoot_from: string | null;
   shoot_to: string | null;
   next_day: string | null;
   network_enabled: boolean;
-  attribution: string;
   horizon_days: number;
   days: { date: string; locations: WeatherBlock[] }[];
 }
@@ -589,9 +599,12 @@ export interface IntegrationInfo {
   active: boolean;
   /** False when the instance-wide network switch silences it even if it is active. */
   network_allowed: boolean;
-  /** How the instance pays for what it serves keyless: Open-Meteo's free (non-commercial) host or
-   *  a commercial key. Null for every other integration. */
-  plan?: 'free' | 'commercial' | null;
+  /** How the instance pays for the keyless forecast: MET Norway is free for any use
+   *  (`free_any_use`); Open-Meteo runs on its free, non-commercial host (`free`) or a commercial
+   *  key. Null for every other integration. */
+  plan?: 'free' | 'commercial' | 'free_any_use' | null;
+  /** False when the instance lists it but uses another one for the same job (the forecast). */
+  in_use?: boolean;
   config: Record<string, string>;
   /** Owner only. */
   last4: string | null;

@@ -13,7 +13,6 @@ from pydantic import BaseModel, Field
 
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_api.providers import (
-    WEATHER_PROVIDER,
     AppSettings,
     TransportDep,
     connection_check,
@@ -63,10 +62,12 @@ def networks(settings: Settings) -> frozenset[Network]:
 
 
 def _plan(integration_id: str, settings: Settings) -> str | None:
-    """How the instance pays for what it serves without a credential: the weather forecast runs on
-    Open-Meteo's free, non-commercial host unless a commercial key is configured."""
-    if integration_id == WEATHER_PROVIDER:
+    """How the instance pays for what it serves without a credential: Open-Meteo runs on its free,
+    non-commercial host unless a commercial key is configured; MET Norway is free for any use."""
+    if integration_id == "openmeteo":
         return "commercial" if settings.weather_api_key else "free"
+    if integration_id == "metno":
+        return "free_any_use"
     return None
 
 
@@ -84,6 +85,7 @@ def _out(s: svc.IntegrationState, settings: Settings) -> dict[str, Any]:
         "enabled": s.enabled,
         "configured": s.configured,
         "active": s.active,
+        "in_use": s.in_use,  # False: the instance lists it and uses another one (the forecast)
         # the instance-wide switch can still silence an active integration; the screen says so
         "network_allowed": network is Network.NONE or network in networks(settings),
         "plan": _plan(s.id, settings),
@@ -104,7 +106,9 @@ def _out(s: svc.IntegrationState, settings: Settings) -> dict[str, Any]:
 
 @router.get("/integrations")
 async def list_integrations(actor: CurrentActor, db: Db, settings: AppSettings) -> list[dict]:
-    states = await svc.list_integrations(db, actor, managed=_managed(settings))
+    states = await svc.list_integrations(
+        db, actor, managed=_managed(settings), idle=settings.idle_integrations
+    )
     return [_out(s, settings) for s in states]
 
 
@@ -112,7 +116,11 @@ async def list_integrations(actor: CurrentActor, db: Db, settings: AppSettings) 
 async def list_capabilities(actor: CurrentActor, db: Db, settings: AppSettings) -> dict:
     """What this workspace can do right now (active integrations, instance network switches on)."""
     caps = await svc.active_capabilities(
-        db, actor, managed=_managed(settings), networks=networks(settings)
+        db,
+        actor,
+        managed=_managed(settings),
+        idle=settings.idle_integrations,
+        networks=networks(settings),
     )
     return {"capabilities": sorted(caps)}
 
@@ -121,7 +129,9 @@ async def list_capabilities(actor: CurrentActor, db: Db, settings: AppSettings) 
 async def get_integration(
     integration_id: str, actor: CurrentActor, db: Db, settings: AppSettings
 ) -> dict:
-    s = await svc.get_integration(db, actor, integration_id, managed=_managed(settings))
+    s = await svc.get_integration(
+        db, actor, integration_id, managed=_managed(settings), idle=settings.idle_integrations
+    )
     return _out(s, settings)
 
 
@@ -181,7 +191,9 @@ async def test_connection(
     network off nothing leaves and the answer is `network_off`. The key never comes back."""
     actor.admin()
     managed = _managed(settings)
-    s = await svc.get_integration(db, actor, integration_id, managed=managed)
+    s = await svc.get_integration(
+        db, actor, integration_id, managed=managed, idle=settings.idle_integrations
+    )
     if not s.available:
         raise ConflictError("this integration is not available yet", integration=s.id)
     if s.id in settings.refused_providers - managed:  # Claude on a Vertex instance

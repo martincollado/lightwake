@@ -31,6 +31,7 @@ Son variables del `.pen` con tema `mode`: `dark`, que es el de por defecto, y `l
 | `fg-muted` | `#A1A1A1` | `#6F6F6F` | Texto de apoyo. Es el suelo: sin alfa encima |
 | `border` | `#262626` | `#E5E5E5` | Filetes y bordes de tarjeta |
 | `control-border` | `#717171` | `#868686` | Borde de una acción o un campo (3:1) |
+| `secondary` / `secondary-hover` | `#2A2A2A` / `#363636` | `#EBEBEB` / `#DEDEDE` | Relleno del botón secundario: lo que un campo no tiene (aprobado el 4 dic 2026) |
 | `primary` / `primary-fg` | `#E5E5E5` / `#171717` | `#171717` / `#FAFAFA` | La acción primaria, que se invierte con el tema |
 | `accent` | `#4FB6BF` | `#0E6B75` | **El único acento**: azul petróleo, la marea |
 | `accent-soft` | `#0F2A2D` | `#E3F2F3` | Fondo de lo seleccionado o actual |
@@ -73,6 +74,7 @@ No cambian con el tema, porque representan cosas del mundo:
 | Stock (V2) | `#7A4A1E`, con borde `#C9772B` |
 | Tramo sin música | `#FF6467` al 20 % con borde discontinuo |
 | Fondo del modo cabina (estudio de voz, propuesta) | `#000000` |
+| Marcas de las integraciones (Ajustes → Integraciones, Pen E99a) | Los colores de cada dueño, dentro de su propio azulejo con fondo (`apps/web/src/assets/integrations/`): una marca no se recolorea, y el azulejo la hace legible en claro y en oscuro |
 | Texto sobre imagen o sobre una pista | `#FAFAFA` |
 | Fotograma de respaldo (imagen ausente o rota), en claro y en oscuro | `#0A0A0A`, rótulo `#FAFAFA` al 50 % |
 | Estilos del boceto (tres, Pen E99e/E99f; elección del dueño 2026-12-02: «las 3 con un selector de estilos») | Los mismos nombres de papel y tinta pintados con otro juego de colores. El boceto guarda `style` (`classic`, `notebook`, `slate`) solo cuando alguien lo elige en el menú Papel; sin `style` sigue al tema del lienzo: **Tinta de cuaderno** en claro y **Pizarra de rodaje** en oscuro. Cambiar de estilo recolorea todo el boceto y no toca ningún trazo. El PNG lleva el papel del estilo; el SVG va sin papel, con las tintas del estilo |
@@ -138,12 +140,18 @@ El lienzo (`packages/canvas-ui`) se queda en px: sus nodos se colocan en JS con 
 
 ### Jerarquía de acciones
 
-Hay cuatro botones componente en el `.pen`:
+Hay seis botones componente en el `.pen` (marco «00b · Botones · jerarquía y estados», aprobado por Martin el 4 dic 2026). Son las variantes estándar del botón de shadcn:
 
 - **Primario** (relleno `primary`): UNO por pantalla o sección mayor.
-- **Línea** (borde `control-border` con icono): las acciones de apoyo.
+- **Secundario** (relleno `secondary`, sin borde, con icono): la acción de apoyo dentro de una tarjeta o junto a un campo, por ejemplo «Nuevo sitio», «Guardar la realidad», «Añadir equipo» o «Comentar este campo». Un campo es transparente y lleva borde `control-border`; el relleno es lo que hace que el botón no se lea como otro campo.
+- **Línea** (borde `control-border` con icono): navegación y barras, como «Abrir en el lienzo», anterior y siguiente.
+- **Enlace** (texto `fg` con icono, subrayado al pasar): la acción de la cabecera de una sección, como «Aplicar un kit».
 - **Discreto** (solo texto `fg-muted`): cancelar o descartar.
-- **Peligro** (borde y texto `destructive`): acciones destructivas, nunca junto a la acción que se acaba de pulsar.
+- **Peligro** (borde y texto `destructive`): acciones destructivas, nunca junto a la acción que se acaba de pulsar. Borrar la fila que enseña la pantalla es una acción de pantalla: en la ficha del sitio va en la barra superior; en la ficha del plano, cuya barra ya va llena, cierra la columna en escritorio (filete y «Borrar el plano 1.1»). En el móvil, en las dos, va en el menú «⋯».
+
+Tamaños: 40 px por defecto. Junto a un campo, el botón tiene la misma altura que el campo (nunca el de 32 px al lado de un select de 40). Estados: hover, foco (anillo `accent`), deshabilitado (50 %) y ocupado (`loader` y el verbo en gerundio, «Guardando…»). La etiqueta no se parte nunca: es la fila la que envuelve o el campo el que encoge, y hay que aguantar el inglés y un 30 % más (§8b).
+
+**Secciones de una ficha** (E8u): cada sección mayor (Sitio de rodaje, Realidad, Equipo, Hilos) lleva un título en Space Grotesk 15/600 con su icono (`SectionHeading`) y, si tiene una acción propia, esta va a la derecha del título. Los rótulos mono de 10 px quedan para los campos de dentro.
 
 El nombre accesible es verbo más destino («Abrir la ficha»), y el icono va con `aria-hidden`.
 
@@ -471,6 +479,8 @@ En `design/lightwake.pen` (la alternativa B de navegación lateral se descartó)
 
 Ajustes es del **espacio** (listas plantilla, sol, mareas, asistente, integraciones, gasto, equipo); Cuenta es de la **persona**: lo que cambia solo lo que ve o recibe quien lo toca. Se llega desde el menú del avatar en el pie de la barra lateral («Cuenta», encima de «Salir»). Mismas piezas que Ajustes (`SettingsShell`, `SettingsHub`; un solo código, dos configuraciones): pestañas en un contenedor ancho, índice con flecha de vuelta en el móvil (el índice es `/cuenta` a secas; el perfil es `/cuenta?s=perfil`, como Ajustes con su primera sección). En la barra lateral se resalta la fila del usuario, no «Ajustes» (E97b); en el lienzo hay una entrada «Cuenta» encima de «Cerrar sesión» (E40a/b). El asistente usa la pantalla `settings`: una pantalla nueva sería un cambio de la API. El contacto para pedir el borrado sale de `CONTACT_EMAIL` de la instancia. «Plan y facturación» (E97h–j) llega en otro PR: solo en Cloud y solo para el dueño (M97c, la lista de quien no es dueño, no la tiene).
 
+**Soporte (E103a–e, M103a/c)**: pestaña de Cuenta antes de «Plan y facturación», para todo papel desde lector (un cliente no tiene campana). `/cuenta/soporte` lista las consultas de la persona (tabla en ancho, tarjetas en el móvil; punto y fondo de acento si hay respuesta sin leer); «Escribir a soporte» va arriba a la derecha (ranura `actions` de `SettingsShell`) y encabeza la lista en el móvil. `/cuenta/soporte/nueva` (E103b: tipo, asunto con contador de 120, mensaje y el contexto que se envía a la vista) y `/cuenta/soporte/{id}` (E103c: abrirlo marca leídas las respuestas; «Te han contestado» sale de que el último mensaje sea del equipo). Sin mostrador (Comunidad) las tres enseñan `CONTACT_EMAIL`. La ayuda pública (E101f) ofrece «Mis consultas» y «Escribir a soporte» con `SUPPORT_DESK=true`; sin sesión pasan por Entrar y vuelven. En la campana (E103d), `announcement` lleva el megáfono con el color de su gravedad (información azul, aviso ámbar, crítico rojo) y «AVISO · LIGHTWAKE»; `support_reply`, el salvavidas en acento y lleva al hilo.
+
 - **Perfil** (`/cuenta`): avatar, nombre y correo, **solo lectura**: vienen de la cuenta con la que se entra (Google, por ejemplo) y `PATCH /v1/me` no acepta nombre (solo idioma y tema). Al lado, un bloque tranquilo «Borrar tu cuenta»: todavía no existe `DELETE /v1/me`, así que no hay botón; el texto dice que pronto se podrá y que, hasta entonces, se escribe a la dirección de contacto desde el correo de la cuenta; si la instancia monta una política de privacidad, se enlaza debajo. Fuera de esta PR: «Plan y facturación» (solo propietario y solo Cloud) vendrá después, sin pestaña por ahora.
 - **Preferencias** (`/cuenta/preferencias`): idioma y tema, en dos tarjetas de una rejilla; mismo control que la pantalla de entrada (`PrefsSwitcher`, cookie + `PATCH /v1/me`).
 - **Notificaciones** (`/cuenta/notificaciones`): §6g.
@@ -492,7 +502,7 @@ Sale de la fase 7 (README §11): que un proyecto vacío no intimide. Capturas en
 
 | Componente | Variantes | Uso |
 |---|---|---|
-| Botón | primario, línea, discreto y peligro | Acciones |
+| Botón | primario, secundario, línea, enlace, discreto y peligro | Acciones |
 | Insignia de realidad | `estado`: seguro, permiso, comprobar y cambiado | Fichas, tabla, lienzo, mapa |
 | Chip de permiso | — | Entidad y estado del permiso |
 | Tarjeta de plano | — | Lienzo, tablero, búsquedas |

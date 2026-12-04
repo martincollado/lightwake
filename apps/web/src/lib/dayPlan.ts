@@ -103,7 +103,12 @@ export interface DayPlan {
   permits: { entity: string; status: string; on_date: string | null; shots: string[] }[];
   tide: { status: 'check' };
   network_enabled: boolean;
-  attribution: string;
+  attribution: string | null;
+  /** Absent from an API older than the web: the plan then shows `attribution` as plain text. */
+  attribution_url?: string | null;
+  weather_source_name?: string | null;
+  /** How many days ahead the instance's forecast reaches; absent from an older API. */
+  horizon_days?: number;
 }
 
 export interface ProgressResult {

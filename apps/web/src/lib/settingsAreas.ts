@@ -46,6 +46,7 @@ export function entryLabels(t: Messages): Record<SettingsEntry, string> {
     preferences: t.account.nav.preferences,
     notifications: t.collab.settings.title,
     mcp: t.settings.nav.tokens,
+    support: t.account.nav.support,
     plan: t.account.nav.plan,
   };
 }
@@ -53,6 +54,8 @@ export function entryLabels(t: Messages): Record<SettingsEntry, string> {
 export interface AreaOptions {
   /** Show the plan and billing entry (Cloud edition, workspace owner: `canSeePlan`). */
   plan?: boolean;
+  /** Show «Soporte»: every role that can write to support (not a client, who has no bell). */
+  support?: boolean;
 }
 
 export function settingsArea(id: SettingsAreaId, t: Messages, options: AreaOptions = {}): AreaView {
@@ -74,6 +77,7 @@ export function settingsArea(id: SettingsAreaId, t: Messages, options: AreaOptio
       label: copy.groups[group.id] ?? group.id,
       entries: group.entries
         .filter((entry) => entry !== 'plan' || options.plan)
+        .filter((entry) => entry !== 'support' || options.support !== false)
         .map((entry) => ({
           id: entry,
           label: labels[entry],

@@ -13,6 +13,8 @@ import {
   CheckCheck,
   CircleDollarSign,
   Diamond,
+  LifeBuoy,
+  Megaphone,
   Reply,
   Settings,
   UserCheck,
@@ -22,8 +24,10 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import { browserApi } from '../../lib/api.ts';
 import {
+  type AnnouncementSeverity,
   type BellFilter,
   groupToday,
+  markOpened,
   type NotificationItem,
   type NotificationKind,
   type NotificationList,
@@ -44,6 +48,8 @@ const KIND_ICON: Record<NotificationKind, typeof AtSign> = {
   approval_result: CircleDollarSign,
   access_granted: UserCheck,
   proposal_accepted: Diamond,
+  announcement: Megaphone,
+  support_reply: LifeBuoy,
 };
 const KIND_TONE: Record<NotificationKind, string> = {
   mention: 'text-fg-muted',
@@ -52,12 +58,50 @@ const KIND_TONE: Record<NotificationKind, string> = {
   approval_result: 'text-fg-muted',
   access_granted: 'text-fg-muted',
   proposal_accepted: 'text-ok',
+  announcement: 'text-info',
+  support_reply: 'text-accent',
+};
+/** A notice takes the colour of its severity: «aviso» in amber (E103d), critical in red. */
+const SEVERITY_TONE: Record<AnnouncementSeverity, string> = {
+  info: 'text-info',
+  warn: 'text-warn',
+  critical: 'text-destructive',
+};
+
+/** The colour of a row's icon and meta line. */
+export function notificationTone(item: NotificationItem): string {
+  if (item.kind === 'announcement') {
+    const severity = str(item.payload.severity) as AnnouncementSeverity;
+    return SEVERITY_TONE[severity] ?? KIND_TONE.announcement;
+  }
+  return KIND_TONE[item.kind];
+}
+
+/** A text the operator wrote in both languages (`{es, en}`), in the reader's, else the other. */
+function localized(value: unknown, locale: 'es' | 'en'): string {
+  if (!value || typeof value !== 'object') return '';
+  const v = value as Record<string, unknown>;
+  return str(v[locale]) || str(v[locale === 'es' ? 'en' : 'es']);
+}
+
+/** A path inside the studio, never a full URL (the payload is checked on the way in, and here). */
+const studioPath = (v: unknown): string | null => {
+  const s = str(v);
+  return s.startsWith('/') && !s.startsWith('//') ? s : null;
 };
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** Where a notification leads: the thing it is about. A phone has no canvas: a shot opens its sheet. */
 export function notificationHref(item: NotificationItem): string | null {
+  if (item.kind === 'announcement') return studioPath(item.payload.href);
+  if (item.kind === 'support_reply') {
+    const ticket = str(item.payload.ticket_id);
+    return (
+      studioPath(item.payload.href) ??
+      (ticket ? `/cuenta/soporte/${encodeURIComponent(ticket)}` : '/cuenta/soporte')
+    );
+  }
   const slug = item.project?.slug;
   if (!slug) return null;
   const base = `/p/${encodeURIComponent(slug)}`;
@@ -115,11 +159,17 @@ export function notificationTitle(
         : fmt(t.access, { project: item.project?.title ?? '' });
     case 'proposal_accepted':
       return fmt(t.proposal, { name });
+    case 'announcement':
+      return localized(p.title, locale);
+    case 'support_reply':
+      return t.supportReply;
   }
 }
 
-function excerptOf(item: NotificationItem, copy: CollabCopy): string {
+function excerptOf(item: NotificationItem, copy: CollabCopy, locale: 'es' | 'en'): string {
   const p = item.payload;
+  if (item.kind === 'announcement') return localized(p.body, locale);
+  if (item.kind === 'support_reply') return str(p.subject) ? `«${str(p.subject)}»` : '';
   if (item.kind === 'mention' || item.kind === 'reply')
     return str(p.excerpt) ? `«${str(p.excerpt)}»` : '';
   if (item.kind === 'access_granted')
@@ -157,6 +207,8 @@ function Row({
   const status = str(item.payload.status);
   const cost = requestCost(item.payload, locale);
   const by = item.by;
+  const tone = notificationTone(item);
+  const operator = item.kind === 'announcement' || item.kind === 'support_reply';
   return (
     <li
       className="border-border border-b last:border-b-0"
@@ -171,33 +223,46 @@ function Row({
           aria-label={notificationTitle(item, copy, locale, own)}
           className="focus-visible:ring-accent absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-inset"
         />
-        <span className="relative shrink-0">
-          <PersonAvatar id={by?.member_id ?? item.id} name={by?.name ?? null} size={32} />
+        {operator ? (
+          // the operator is nobody in the workspace: its icon stands where a face would (E103d)
           <span
             aria-hidden="true"
             className={cn(
-              'bg-surface border-border absolute -right-1 -bottom-1 inline-flex size-[18px] items-center justify-center rounded-full border',
-              KIND_TONE[item.kind],
+              'bg-surface-2 inline-flex size-8 shrink-0 items-center justify-center rounded-full',
+              tone,
             )}
           >
-            <Icon className="size-2.5" />
+            <Icon className="size-4" />
           </span>
-        </span>
+        ) : (
+          <span className="relative shrink-0">
+            <PersonAvatar id={by?.member_id ?? item.id} name={by?.name ?? null} size={32} />
+            <span
+              aria-hidden="true"
+              className={cn(
+                'bg-surface border-border absolute -right-1 -bottom-1 inline-flex size-[18px] items-center justify-center rounded-full border',
+                tone,
+              )}
+            >
+              <Icon className="size-2.5" />
+            </span>
+          </span>
+        )}
         <span className="pointer-events-none min-w-0 flex-1">
           <span
             className={cn('block text-sm break-words', item.read ? 'font-normal' : 'font-semibold')}
           >
             {notificationTitle(item, copy, locale, own)}
           </span>
-          {excerptOf(item, copy) ? (
+          {excerptOf(item, copy, locale) ? (
             <span className="text-fg-muted mt-0.5 line-clamp-2 block text-sm break-words">
-              {excerptOf(item, copy)}
+              {excerptOf(item, copy, locale)}
             </span>
           ) : null}
           <span
             className={cn(
               'mt-1 flex flex-wrap items-center gap-x-1.5 font-mono text-[0.6875rem] tracking-[1.2px]',
-              KIND_TONE[item.kind],
+              tone,
             )}
           >
             <Icon className="size-3" aria-hidden="true" />
@@ -206,6 +271,9 @@ function Row({
                 ? copy.bell.approved.toUpperCase()
                 : copy.bell.rejected.toUpperCase()
               : copy.kinds[item.kind]}
+            {item.kind === 'announcement' ? (
+              <span className="text-fg-muted">· {copy.bell.operator}</span>
+            ) : null}
             <span className="text-fg-muted">
               · {relativeTime(item.created_at, now, locale).toUpperCase()}
             </span>
@@ -331,8 +399,18 @@ export default function NotificationBell({
     };
   }, [open]);
 
-  const groups = useMemo(() => groupToday(data?.items ?? [], now), [data, now]);
-  const counts = data?.counts ?? { all: 0, mentions: 0, approvals: 0, unread };
+  // A kind this web does not know yet (a newer API, an operator notice) is left out, not crashed on.
+  const groups = useMemo(
+    () =>
+      groupToday(
+        (data?.items ?? []).filter((i) => i.kind in KIND_ICON),
+        now,
+      ),
+    [data, now],
+  );
+  // One unread total for the badge, the header and «mark all»: the count endpoint can be newer
+  // than the list, and a row opened here lowers it at once.
+  const counts = { ...(data?.counts ?? { all: 0, mentions: 0, approvals: 0 }), unread };
 
   const markAll = async () => {
     try {
@@ -345,9 +423,7 @@ export default function NotificationBell({
   const openItem = async (item: NotificationItem) => {
     if (!item.read) {
       api.markNotificationsRead([item.id]).catch(() => {});
-      setData((d) =>
-        d ? { ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, read: true } : i)) } : d,
-      );
+      setData((d) => (d ? markOpened(d, item.id) : d));
       setUnread((n) => Math.max(0, n - 1));
     }
     const href = notificationHref(item);

@@ -8,19 +8,27 @@ everything here:
   day beyond the horizon has no forecast («sin previsión todavía»): nothing is extrapolated. A
   figure carries where it came from (`Provenance`: source, model, fetched_at, stale, confidence).
 - **Provider values only are cached; summaries are computed on read.** The thresholds are per
-  workspace, so the cache stores what Open-Meteo said and nothing derived from our settings.
-- **Times are instants.** The provider is asked with `timeformat=unixtime` (UTC), so DST can
-  never shift an hour; local days and shot windows are built with `zoneinfo` from the location's
-  IANA zone, never a fixed offset (ADR-016). `now` is always injected.
+  workspace, so the cache stores what the provider said and nothing derived from our settings.
+- **Times are instants.** Provider times are read as UTC instants, so DST can never shift an
+  hour; local days and shot windows are built with `zoneinfo` from the location's IANA zone,
+  never a fixed offset (ADR-016). `now` is always injected.
 
-Source and licence: Open-Meteo (https://open-meteo.com). The data is CC BY 4.0, so attribution is
-required wherever it is shown (`ATTRIBUTION`). The free endpoint is for non-commercial use; this
-project is open source and self-hosted, and each instance operator is responsible for their own
-use (a commercial key and host can be configured, see `build_request`). The sun is NOT taken from
-the provider: `sun.py` is the source of truth, the provider's sunrise/sunset is only a cross-check.
+Providers (`PROVIDERS`): the instance picks one (`resolve_provider`). Each forecast carries the
+provider that answered it, and its credit, horizon and model come from that provider's spec, never
+from a module default, so a forecast is always credited to whoever made it.
 
-Model: requests carry no `models=`, which Open-Meteo calls `best_match` (its own automatic pick of
-national and global models). We do not know which underlying model answered, and we say so.
+- **MET Norway** (`MET_NORWAY`, the default): Locationforecast 2.0, data under CC BY 4.0 and
+  NLOD, free for commercial use too. Every request identifies the instance with a `User-Agent`
+  (its terms ban generic or fake ones). Hourly steps for about the first 60 hours, then 6-hour
+  steps to about nine days. A 6-hour step is kept as ONE point that lasts six hours (`step_h`),
+  never split into invented hours, and a window served by such steps is marked coarse (shown as
+  low confidence). No visibility, no sunrise or sunset, and outside the Nordic area no gusts and
+  no chance of rain: those stay `None`.
+- **Open-Meteo** (`OPEN_METEO`): CC BY 4.0 data, but the free host is for non-commercial use;
+  an instance with a commercial key or its own server can use it instead.
+
+The sun is NOT taken from the provider: `sun.py` is the source of truth, a provider's
+sunrise/sunset (only Open-Meteo gives one) is only a cross-check.
 """
 
 from collections.abc import Iterable, Mapping
@@ -34,14 +42,92 @@ from zoneinfo import ZoneInfo
 from lightwake_domain import sun
 from lightwake_domain.ai.transport import HttpRequest, ProviderError
 
-PROVIDER = "open-meteo"
-MODEL = "best_match"
-BASE_URL = "https://api.open-meteo.com/v1/forecast"
-ATTRIBUTION = "Weather data by Open-Meteo.com (CC BY 4.0)"
-ATTRIBUTION_URL = "https://open-meteo.com/"
 
-#: Days the provider forecasts, today included. A day at or past this is «no forecast yet».
-HORIZON_DAYS = 16
+@dataclass(frozen=True)
+class ProviderSpec:
+    """One forecast provider: what is stored, where it is asked, how it is credited.
+
+    `id` is the value of `weather_cache.provider` and of `Forecast.provider`; `integration` is
+    the registry id (ADR-047) of its card on Ajustes → Integraciones.
+    """
+
+    id: str
+    integration: str
+    name: str
+    model: str
+    base_url: str
+    attribution: str
+    attribution_url: str
+    #: Days it forecasts, today included. A day at or past this is «no forecast yet».
+    horizon_days: int
+    #: A forecast younger than this is never asked again, whatever the workspace's cache TTL
+    #: and even when forced: MET Norway forbids repeating a request before its `Expires`.
+    min_refetch_h: float = 0.0
+
+
+MET_NORWAY = ProviderSpec(
+    id="met-norway",
+    integration="metno",
+    name="MET Norway",
+    model="locationforecast-2.0",
+    # `complete`, not `compact`: only it has the low, mid and high cloud layers the light needs
+    base_url="https://api.met.no/weatherapi/locationforecast/2.0/complete",
+    attribution="Based on data from MET Norway (CC BY 4.0)",
+    attribution_url="https://api.met.no/doc/License",
+    horizon_days=9,  # «up to nine days into the future»; the last day often ends at noon
+    min_refetch_h=1.0,  # its `Expires` is about 30 minutes ahead; an hour keeps clear of it
+)
+
+#: Open-Meteo's own automatic pick of national and global models (no `models=` in the request).
+#: We do not know which underlying model answered, and we say so.
+OPEN_METEO = ProviderSpec(
+    id="open-meteo",
+    integration="openmeteo",
+    name="Open-Meteo",
+    model="best_match",
+    base_url="https://api.open-meteo.com/v1/forecast",
+    attribution="Weather data by Open-Meteo.com (CC BY 4.0)",
+    attribution_url="https://open-meteo.com/",
+    horizon_days=16,
+)
+
+#: How an instance that sets no `WEATHER_USER_AGENT` names itself to the provider. MET Norway
+#: refuses generic agents and asks each site for its own name and contact: an operator should set
+#: theirs (a site, a repository or a non-personal address), never a person's private email.
+DEFAULT_USER_AGENT = "Lightwake-selfhosted/1 (+https://github.com/martincollado/lightwake)"
+
+PROVIDERS: dict[str, ProviderSpec] = {p.id: p for p in (MET_NORWAY, OPEN_METEO)}
+#: The provider of an instance that sets nothing.
+DEFAULT_PROVIDER = MET_NORWAY
+#: The longest horizon of any provider: how many shoot days a page lists at most.
+MAX_HORIZON_DAYS = max(p.horizon_days for p in PROVIDERS.values())
+
+
+def provider_spec(provider_id: str) -> ProviderSpec:
+    """The spec of a stored provider id. `KeyError` for one this code does not know."""
+    return PROVIDERS[provider_id]
+
+
+def resolve_provider(
+    name: str | None, *, base_url: str | None = None, api_key: str | None = None
+) -> ProviderSpec:
+    """The instance's provider from its settings (`WEATHER_PROVIDER`: `metno` or `openmeteo`).
+
+    Unset means MET Norway, except on an instance that set a key or a host: before MET Norway
+    existed those could only be Open-Meteo's, so that instance keeps Open-Meteo and an upgrade
+    never changes its source. A host for MET Norway (a proxy) needs `WEATHER_PROVIDER=metno`.
+    """
+    by_integration = {p.integration: p for p in PROVIDERS.values()}
+    if name:
+        try:
+            return by_integration[name.strip().lower()]
+        except KeyError:
+            raise ValueError(f"unknown weather provider {name!r}") from None
+    if api_key or base_url:
+        return OPEN_METEO
+    return DEFAULT_PROVIDER
+
+
 #: Past this many days ahead the forecast is marked low confidence (it is indicative only).
 LOW_CONFIDENCE_AFTER_DAYS = 7
 #: Cache key resolution: 0.01 degrees (about 1.1 km), finer than the provider's own grid.
@@ -133,6 +219,12 @@ class HourlyPoint:
     gust_ms: float | None = None
     visibility_m: float | None = None
     weather_code: int | None = None
+    #: Hours this point stands for: 1, or 6 for MET Norway's medium range. Never split.
+    step_h: int = 1
+
+    @property
+    def end(self) -> datetime:
+        return self.at + timedelta(hours=self.step_h)
 
 
 @dataclass(frozen=True)
@@ -154,14 +246,15 @@ class Forecast:
 
     @property
     def last_end(self) -> datetime | None:
-        return self.hours[-1].at + timedelta(hours=1) if self.hours else None
+        return self.hours[-1].end if self.hours else None
 
 
 _POINT_FIELDS = tuple(f.name for f in fields(HourlyPoint) if f.name != "at")
 
 
 def forecast_to_payload(f: Forecast) -> dict[str, Any]:
-    """JSON-able form, stored in the cache. Instants as epoch seconds."""
+    """JSON-able form, stored in the cache. Instants as epoch seconds. A row from before a field
+    was added has the wrong length and reads as a miss (`forecast_from_payload` raises)."""
     return {
         "model": f.model,
         "hours": [
@@ -183,7 +276,7 @@ def forecast_from_payload(
     )
     return Forecast(
         provider=provider,
-        model=payload.get("model", MODEL),
+        model=payload["model"],
         fetched_at=fetched_at,
         lat_e2=lat_e2,
         lon_e2=lon_e2,
@@ -198,26 +291,48 @@ def grid_key(lat: float, lon: float) -> tuple[int, int]:
     return round(lat / GRID_STEP_DEG), round(lon / GRID_STEP_DEG)
 
 
-# ── Provider adapter: Open-Meteo ────────────────────────────────────────────
+# ── Provider adapters ───────────────────────────────────────────────────────
 
 
 def build_request(
-    lat_e2: int, lon_e2: int, *, base_url: str = BASE_URL, api_key: str | None = None
+    spec: ProviderSpec,
+    lat_e2: int,
+    lon_e2: int,
+    *,
+    user_agent: str,
+    base_url: str | None = None,
+    api_key: str | None = None,
 ) -> HttpRequest:
-    """GET for the full 16-day window of one grid cell. The query travels in the URL."""
+    """GET for the whole horizon of one grid cell. The query travels in the URL; the key, only
+    Open-Meteo's commercial one, too (its API has no header for it). MET Norway never gets a key.
+    """
+    url = base_url or spec.base_url
+    lat, lon = f"{lat_e2 * GRID_STEP_DEG:.2f}", f"{lon_e2 * GRID_STEP_DEG:.2f}"
+    headers = {"User-Agent": user_agent, "Accept": "application/json"}
+    if spec.id == MET_NORWAY.id:
+        query = urlencode({"lat": lat, "lon": lon})
+        return HttpRequest("GET", f"{url}?{query}", headers, timeout_s=10.0)
     params = {
-        "latitude": f"{lat_e2 * GRID_STEP_DEG:.2f}",
-        "longitude": f"{lon_e2 * GRID_STEP_DEG:.2f}",
+        "latitude": lat,
+        "longitude": lon,
         "hourly": ",".join(HOURLY_VARIABLES),
         "daily": ",".join(DAILY_VARIABLES),
         "wind_speed_unit": "ms",
         "timeformat": "unixtime",
         "timezone": "GMT",
-        "forecast_days": str(HORIZON_DAYS),
+        "forecast_days": str(spec.horizon_days),
     }
     if api_key:
         params["apikey"] = api_key
-    return HttpRequest("GET", f"{base_url}?{urlencode(params)}", timeout_s=10.0)
+    return HttpRequest("GET", f"{url}?{urlencode(params)}", headers, timeout_s=10.0)
+
+
+def parse(
+    spec: ProviderSpec, body: Any, *, lat_e2: int, lon_e2: int, fetched_at: datetime
+) -> Forecast:
+    """Provider JSON to a `Forecast`, with the parser of `spec`."""
+    parser = parse_met_norway if spec.id == MET_NORWAY.id else parse_open_meteo
+    return parser(body, lat_e2=lat_e2, lon_e2=lon_e2, fetched_at=fetched_at)
 
 
 def _num(value: Any) -> float | None:
@@ -280,14 +395,117 @@ def parse_open_meteo(body: Any, *, lat_e2: int, lon_e2: int, fetched_at: datetim
         )
 
     return Forecast(
-        provider=PROVIDER,
-        model=MODEL,
+        provider=OPEN_METEO.id,
+        model=OPEN_METEO.model,
         fetched_at=fetched_at,
         lat_e2=lat_e2,
         lon_e2=lon_e2,
         hours=points,
         sunrises=instants("sunrise"),
         sunsets=instants("sunset"),
+    )
+
+
+#: MET Norway `symbol_code` (without `_day`/`_night`/`_polartwilight`) to the WMO weather code
+#: the rest of the app reads (Open-Meteo's set). Sleet has no WMO code of its own: it is read as
+#: snow of the same strength, the rougher of the two for a shoot. An unknown symbol is `None`.
+MET_SYMBOL_WMO: dict[str, int] = {
+    "clearsky": 0,
+    "fair": 1,
+    "partlycloudy": 2,
+    "cloudy": 3,
+    "fog": 45,
+    "lightrainshowers": 80,
+    "rainshowers": 81,
+    "heavyrainshowers": 82,
+    "lightrain": 61,
+    "rain": 63,
+    "heavyrain": 65,
+    "lightsleetshowers": 85,
+    "sleetshowers": 85,
+    "heavysleetshowers": 86,
+    "lightsleet": 71,
+    "sleet": 73,
+    "heavysleet": 75,
+    "lightsnowshowers": 85,
+    "snowshowers": 85,
+    "heavysnowshowers": 86,
+    "lightsnow": 71,
+    "snow": 73,
+    "heavysnow": 75,
+}
+
+
+def _mapping(value: Any) -> dict[str, Any]:
+    """A nested object of the answer, or an empty one when it is missing or not an object: a value
+    of the wrong shape is unknown, never a crash."""
+    return value if isinstance(value, dict) else {}
+
+
+def _met_code(summary: Any) -> int | None:
+    symbol = summary.get("symbol_code") if isinstance(summary, dict) else None
+    if not isinstance(symbol, str):
+        return None
+    base = symbol.split("_", 1)[0]
+    if "thunder" in base:
+        return 95
+    return MET_SYMBOL_WMO.get(base)
+
+
+def parse_met_norway(body: Any, *, lat_e2: int, lon_e2: int, fetched_at: datetime) -> Forecast:
+    """Locationforecast 2.0 (compact or complete) to a `Forecast`.
+
+    Each time step takes its instant values and its next period: `next_1_hours` where there is
+    one (the short range), else `next_6_hours`, which makes a point of `step_h=6`. A step with no
+    period at all (the last one) is dropped: there is nothing to say what it covers.
+    """
+    props = body.get("properties") if isinstance(body, dict) else None
+    series = props.get("timeseries") if isinstance(props, dict) else None
+    if not isinstance(series, list) or not series:
+        raise ProviderError("weather provider returned no time series")
+    points: list[HourlyPoint] = []
+    for step in series:
+        if not isinstance(step, dict) or not isinstance(step.get("data"), dict):
+            raise ProviderError("weather provider returned a malformed time step")
+        try:
+            at = datetime.fromisoformat(str(step["time"]).replace("Z", "+00:00")).astimezone(UTC)
+        except KeyError, ValueError:
+            raise ProviderError("weather provider returned an unreadable timestamp") from None
+        data = step["data"]
+        instant = _mapping(_mapping(data.get("instant")).get("details"))
+        period, hours = data.get("next_1_hours"), 1
+        if not isinstance(period, dict):
+            period, hours = data.get("next_6_hours"), 6
+        if not isinstance(period, dict):
+            continue
+        details = _mapping(period.get("details"))
+        points.append(
+            HourlyPoint(
+                at=at,
+                temperature_c=_num(instant.get("air_temperature")),
+                precip_prob_pct=_num(details.get("probability_of_precipitation")),
+                precip_mm=_num(details.get("precipitation_amount")),
+                cloud_pct=_num(instant.get("cloud_area_fraction")),
+                cloud_low_pct=_num(instant.get("cloud_area_fraction_low")),
+                cloud_mid_pct=_num(instant.get("cloud_area_fraction_medium")),
+                cloud_high_pct=_num(instant.get("cloud_area_fraction_high")),
+                wind_ms=_num(instant.get("wind_speed")),
+                gust_ms=_num(instant.get("wind_speed_of_gust")),
+                visibility_m=None,  # MET Norway publishes none (fog is an area fraction)
+                weather_code=_met_code(period.get("summary")),
+                step_h=hours,
+            )
+        )
+    if not points:
+        raise ProviderError("weather provider returned no time series")
+    points.sort(key=lambda h: h.at)
+    return Forecast(
+        provider=MET_NORWAY.id,
+        model=MET_NORWAY.model,
+        fetched_at=fetched_at,
+        lat_e2=lat_e2,
+        lon_e2=lon_e2,
+        hours=tuple(points),
     )
 
 
@@ -305,7 +523,8 @@ class Provenance:
     fetched_at: datetime
     age_h: float
     stale: bool
-    attribution: str = ATTRIBUTION
+    attribution: str
+    attribution_url: str
 
     def label(self) -> str:
         return f"{self.source} ({self.model}) {self.fetched_at.astimezone(UTC):%Y-%m-%dT%H:%MZ}"
@@ -313,26 +532,34 @@ class Provenance:
 
 def provenance_of(f: Forecast, now: datetime, thresholds: Thresholds) -> Provenance:
     age = max((now - f.fetched_at).total_seconds() / 3600, 0.0)
+    spec = provider_spec(f.provider)
     return Provenance(
         source=f.provider,
         model=f.model,
         fetched_at=f.fetched_at,
         age_h=round(age, 2),
         stale=age > thresholds.stale_after_h,
+        attribution=spec.attribution,
+        attribution_url=spec.attribution_url,
     )
 
 
 def is_fresh(f: Forecast, now: datetime, thresholds: Thresholds) -> bool:
-    return (now - f.fetched_at) <= timedelta(hours=thresholds.cache_ttl_h)
+    return (now - f.fetched_at) <= timedelta(hours=thresholds.cache_ttl_h) or too_soon(f, now)
 
 
-def day_status(on: date, now: datetime, tz: str) -> DayStatus:
-    """Horizon rule. Nothing beyond `HORIZON_DAYS` is ever extrapolated."""
+def too_soon(f: Forecast, now: datetime) -> bool:
+    """Asking the provider again for this cell now would break its terms (`min_refetch_h`)."""
+    return (now - f.fetched_at) < timedelta(hours=provider_spec(f.provider).min_refetch_h)
+
+
+def day_status(on: date, now: datetime, tz: str, horizon_days: int) -> DayStatus:
+    """Horizon rule (the provider's `horizon_days`). Nothing beyond it is ever extrapolated."""
     today = now.astimezone(ZoneInfo(tz)).date()
     ahead = (on - today).days
     if ahead < 0:
         return "past"
-    if ahead >= HORIZON_DAYS:
+    if ahead >= horizon_days:
         return "beyond_horizon"
     if ahead > LOW_CONFIDENCE_AFTER_DAYS:
         return "low_confidence"
@@ -370,6 +597,9 @@ class WindowSummary:
     temp_max_c: float | None
     weather_code_worst: int | None  # highest WMO code in the window (higher is rougher)
     partial: bool  # the provider series does not cover the whole window
+    #: Some of it comes from steps longer than an hour (MET Norway's 6-hour medium range): the
+    #: figures are of those whole steps, so the window is shown as low confidence.
+    coarse: bool = False
 
 
 def _mean(values: Iterable[float | None]) -> float | None:
@@ -388,18 +618,18 @@ def _min(values: Iterable[float | None]) -> float | None:
 
 
 def summarize_window(f: Forecast, start: datetime, end: datetime) -> WindowSummary | None:
-    """Aggregates the provider hours overlapping [start, end). `None` when there are none.
+    """Aggregates the provider points overlapping [start, end). `None` when there are none.
 
-    An hour stands for [at, at + 1 h). Precipitation is summed, wind and gusts take the maximum
-    (the worst moment is what hurts a shot), visibility the minimum, cloud the mean.
+    A point stands for [at, at + step_h). Precipitation is summed, wind and gusts take the maximum
+    (the worst moment is what hurts a shot), visibility the minimum, cloud the mean. A longer
+    step that only touches the window counts whole: its rain is not divided by a guess.
     """
-    one_hour = timedelta(hours=1)
-    pts = [h for h in f.hours if h.at < end and h.at + one_hour > start]
+    pts = [h for h in f.hours if h.at < end and h.end > start]
     if not pts:
         return None
     precip = [h.precip_mm for h in pts if h.precip_mm is not None]
     codes = [h.weather_code for h in pts if h.weather_code is not None]
-    covered = pts[0].at <= start and pts[-1].at + one_hour >= end
+    covered = pts[0].at <= start and pts[-1].end >= end
     return WindowSummary(
         start=start,
         end=end,
@@ -417,6 +647,7 @@ def summarize_window(f: Forecast, start: datetime, end: datetime) -> WindowSumma
         temp_max_c=_max(h.temperature_c for h in pts),
         weather_code_worst=max(codes) if codes else None,
         partial=not covered,
+        coarse=any(h.step_h > 1 for h in pts),
     )
 
 
@@ -690,6 +921,7 @@ def summary_to_dict(s: WindowSummary | None) -> dict[str, Any] | None:
         "end": s.end.isoformat(),
         "hours": s.hours,
         "partial": s.partial,
+        "coarse": s.coarse,
         "cloud_pct": s.cloud_mean_pct,
         "cloud_low_pct": s.cloud_low_mean_pct,
         "cloud_mid_pct": s.cloud_mid_mean_pct,
@@ -713,19 +945,23 @@ def provenance_to_dict(p: Provenance) -> dict[str, Any]:
         "age_h": p.age_h,
         "stale": p.stale,
         "attribution": p.attribution,
+        "attribution_url": p.attribution_url,
     }
 
 
 __all__ = [
-    "ATTRIBUTION",
-    "ATTRIBUTION_URL",
-    "BASE_URL",
+    "DEFAULT_PROVIDER",
+    "DEFAULT_USER_AGENT",
     "FINDING_KEYS",
-    "HORIZON_DAYS",
+    "MAX_HORIZON_DAYS",
+    "MET_NORWAY",
+    "OPEN_METEO",
+    "PROVIDERS",
     "Finding",
     "Forecast",
     "HourlyPoint",
     "Provenance",
+    "ProviderSpec",
     "Span",
     "Thresholds",
     "WindowSummary",
@@ -737,11 +973,16 @@ __all__ = [
     "is_fresh",
     "level_of",
     "local_day",
+    "parse",
+    "parse_met_norway",
     "parse_open_meteo",
     "provenance_of",
+    "provider_spec",
+    "resolve_provider",
     "shot_spans",
     "summarize_window",
     "sun_crosscheck",
     "thresholds_from_settings",
+    "too_soon",
     "weather_findings",
 ]

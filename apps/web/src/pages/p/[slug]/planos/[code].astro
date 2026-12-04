@@ -11,6 +11,7 @@ import ShotGear from '../../../../components/islands/ShotGear';
 import ShotSheet from '../../../../components/islands/ShotSheet';
 import StateBox from '../../../../components/layout/StateBox.astro';
 import { SunBar } from '../../../../components/SunBar';
+import { buttonVariants } from '../../../../components/ui/button.tsx';
 import WeatherCard from '../../../../components/WeatherCard.astro';
 import Project from '../../../../layouts/Project.astro';
 import { formatDate, formatRange, shotLength, todayIn } from '../../../../lib/format.ts';
@@ -102,6 +103,19 @@ const partLine = shot
     {
       shot && (
         <>
+          {/* On a phone deleting lands in the «⋯» menu; from md up it closes the sheet's column
+              instead, so the top bar keeps one row (DESIGN.md §6). */}
+          <DeleteRows
+            client:only="react"
+            slug={slug}
+            kind="shots"
+            refs={[shot.code]}
+            name={shot.code}
+            redirect={`${base}/planos`}
+            canEdit={canEdit}
+            copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
+            className="max-md:order-last md:hidden"
+          />
           <a
             href={`${base}/lienzo`}
             title={t.shot.openInCanvas}
@@ -198,18 +212,6 @@ const partLine = shot
               }}
             />
 
-            <DeleteRows
-              client:only="react"
-              slug={slug}
-              kind="shots"
-              refs={[shot.code]}
-              name={shot.code}
-              redirect={`${base}/planos`}
-              canEdit={canEdit}
-              copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
-              className="self-start"
-            />
-
             <ShotGear
               client:only="react"
               slug={slug}
@@ -242,15 +244,14 @@ const partLine = shot
                   </div>
                   {location.notes ? <p class="text-fg-muted mt-2 text-xs">{location.notes}</p> : null}
                   {location.lat == null || location.lon == null ? (
-                    <button
-                      type="button"
-                      disabled
-                      title={t.shot.resolveCoordsSoon}
-                      class="border-control-border mt-3 inline-flex h-9 items-center gap-2 rounded-md border px-4 text-sm opacity-60"
+                    <a
+                      href={`${base}/sitios?shots=${encodeURIComponent(code)}`}
+                      title={t.shot.resolveCoordsHint}
+                      class={buttonVariants({ variant: 'secondary', className: 'mt-3' })}
                     >
                       <LocateFixed className="size-4" aria-hidden="true" />
                       {t.shot.resolveCoords}
-                    </button>
+                    </a>
                   ) : null}
                 </section>
               ))
@@ -295,6 +296,25 @@ const partLine = shot
               <Waves className="size-4 shrink-0" aria-hidden="true" />
               {t.shot.tide}
             </p>
+            {/* The sheet's threads close the column (portalled here by ShotSheet). */}
+            <div id="shot-threads" class="border-border border-t pt-5 empty:hidden"></div>
+            {
+              canEdit && (
+                <div class="border-border hidden border-t pt-5 md:block">
+                  <DeleteRows
+                    client:only="react"
+                    slug={slug}
+                    kind="shots"
+                    refs={[shot.code]}
+                    name={shot.code}
+                    redirect={`${base}/planos`}
+                    canEdit={canEdit}
+                    copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
+                    label={fmt(t.deletes.kinds.shots.title, { name: shot.code })}
+                  />
+                </div>
+              )
+            }
           </div>
         </div>
         </>

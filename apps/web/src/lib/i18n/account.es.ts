@@ -10,7 +10,12 @@ export const accountEs = {
   sections: 'Secciones de la cuenta',
   back: 'Volver a Cuenta',
   groups: { you: 'Lo tuyo' },
-  nav: { profile: 'Perfil', preferences: 'Preferencias', plan: 'Plan y facturación' },
+  nav: {
+    profile: 'Perfil',
+    preferences: 'Preferencias',
+    support: 'Soporte',
+    plan: 'Plan y facturación',
+  },
   profile: {
     title: 'Perfil',
     body: 'Tu nombre y tu correo vienen de tu cuenta de Google. Aquí no se editan.',

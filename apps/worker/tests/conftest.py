@@ -115,3 +115,13 @@ async def stranger(engines) -> Actor:
 @pytest.fixture
 def example_v0() -> dict:
     return json.loads((ROOT / "fixtures/example/planos.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture(autouse=True)
+def _forget_failed_weather_calls():
+    """The weather backoff after a failed call is per process: no test inherits another's."""
+    from lightwake_domain.services import weather as _weather_svc
+
+    _weather_svc._FAILED_UNTIL.clear()
+    yield
+    _weather_svc._FAILED_UNTIL.clear()
