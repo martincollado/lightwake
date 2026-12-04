@@ -43,13 +43,16 @@ if (Astro.request.method === 'POST' && redeemed.kind === 'ok') {
     });
     if (brief.place?.name) {
       // The place goes in as advice «por comprobar» with Aerset's coordinates; never as verified.
-      await api.putLocations(project.slug, [
-        {
-          name: brief.place.name,
-          ...(brief.place.lat !== null ? { lat: brief.place.lat, lon: brief.place.lon } : {}),
-          notes: c.placeNote,
-        },
-      ]);
+      // The project already exists: a failure here must not make a retry create a second one.
+      await api
+        .putLocations(project.slug, [
+          {
+            name: brief.place.name,
+            ...(brief.place.lat !== null ? { lat: brief.place.lat, lon: brief.place.lon } : {}),
+            notes: c.placeNote,
+          },
+        ])
+        .catch(() => undefined);
     }
     // Done: the code has served; a second press finds nothing to redeem.
     Astro.cookies.delete(BRIEF_COOKIE, { path: '/' });
@@ -80,7 +83,7 @@ const key = 'text-fg-muted font-mono text-xs uppercase tracking-wider';
             <p class="text-fg-muted text-sm">{c.intro}</p>
           </header>
           {failed && (
-            <p role="alert" class="text-danger text-sm">
+            <p role="alert" class="text-destructive text-sm">
               {c.createFailed}
             </p>
           )}
@@ -92,7 +95,7 @@ const key = 'text-fg-muted font-mono text-xs uppercase tracking-wider';
                 value={brief.title}
                 maxlength="300"
                 required
-                class="bg-surface border-border focus-visible:ring-accent h-11 rounded-md border px-3 text-base font-normal outline-none focus-visible:ring-2"
+                class="bg-surface border-control-border focus-visible:ring-accent h-11 rounded-md border px-3 text-base font-normal outline-none focus-visible:ring-2"
               />
             </label>
             <dl class="bg-surface border-border flex flex-col gap-4 rounded-lg border p-4 text-sm">
@@ -101,7 +104,7 @@ const key = 'text-fg-muted font-mono text-xs uppercase tracking-wider';
                 <dd>
                   {brief.place?.name ?? c.placeNone}
                   {brief.place && (
-                    <span class="bg-warning/15 text-warning ml-2 rounded px-1.5 py-0.5 text-xs">
+                    <span class="bg-warn/15 text-warn ml-2 rounded px-1.5 py-0.5 text-xs">
                       {c.placeToCheck}
                     </span>
                   )}
