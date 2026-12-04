@@ -31,7 +31,9 @@ class FakeTransport:
 
 
 def _source(fake: FakeTransport, *, enabled: bool = True) -> svc_weather.WeatherSource:
-    return svc_weather.WeatherSource(transport=fake, network_enabled=enabled)
+    return svc_weather.WeatherSource(
+        transport=fake, network_enabled=enabled, provider=weather.OPEN_METEO
+    )
 
 
 async def _project(scope, owner, **kw):
@@ -79,7 +81,7 @@ async def test_first_call_fetches_then_the_cache_answers(scope, owner):
     assert (
         faro["provenance"]["source"] == "open-meteo" and faro["provenance"]["model"] == "best_match"
     )
-    assert faro["attribution"] == weather.ATTRIBUTION
+    assert faro["attribution"] == weather.OPEN_METEO.attribution
     keys = {f["title_key"] for f in faro["shots"][0]["windows"][0]["findings"]}
     assert "weather.finding.cloud_low_golden" in keys
     assert faro["shots"][0]["basis"] == "shot_window" and faro["shots"][1]["basis"] == "daylight"
@@ -157,11 +159,12 @@ async def test_beyond_horizon_and_past_make_no_call(scope, owner):
 async def test_provider_failure_is_unavailable_not_an_exception(scope, owner):
     slug = await _project(scope, owner)
     for response in (HttpResponse(status=503), HttpResponse(status=200, body=b"{not json")):
+        svc_weather._FAILED_UNTIL.clear()  # each answer is asked for, not cut by the backoff
+        fake = FakeTransport(response)
         async with scope(owner) as s:
-            out = await svc_weather.project_weather(
-                s, owner, slug, _source(FakeTransport(response)), now=NOW
-            )
+            out = await svc_weather.project_weather(s, owner, slug, _source(fake), now=NOW)
         assert out["days"][0]["locations"][0]["status"] == "unavailable"
+        assert len(fake.calls) == 1
 
 
 async def test_failed_refresh_keeps_serving_the_stale_cache(scope, owner):
@@ -309,3 +312,159 @@ async def test_project_without_shoot_dates_says_no_dates(scope, owner):
             s, owner, project.slug, _source(FakeTransport()), next_only=True, now=NOW
         )
     assert out["status"] == "no_dates" and out["days"] == [] and out["next_day"] is None
+
+
+MET_BODY = json.loads((ROOT / "fixtures/weather/met_norway_complete.json").read_text())
+MET_NOW = datetime(2026, 12, 4, 11, 0, tzinfo=UTC)
+
+
+def _met(fake: FakeTransport) -> svc_weather.WeatherSource:
+    return svc_weather.configured_source(
+        fake,
+        network_enabled=True,
+        provider="metno",
+        base_url=None,
+        api_key="om-key-that-must-not-travel",
+        user_agent="Studio/1 (+https://studio.example)",
+    )
+
+
+async def test_met_norway_is_asked_named_cached_apart_and_credited(scope, owner):
+    slug = await _project(scope, owner)
+    fake = FakeTransport(HttpResponse.of_json(MET_BODY))
+    async with scope(owner) as s:
+        out = await svc_weather.project_weather(
+            s, owner, slug, _met(fake), on=date(2026, 12, 7), now=MET_NOW
+        )
+    (call,) = fake.calls
+    assert call.url.startswith("https://api.met.no/weatherapi/locationforecast/2.0/complete?")
+    assert call.headers["User-Agent"] == "Studio/1 (+https://studio.example)"
+    assert "om-key" not in call.url and "om-key" not in json.dumps(call.headers)
+    faro = out["days"][0]["locations"][0]
+    assert faro["status"] == "ok"
+    assert faro["confidence"] == "low"  # that day comes in 6-hour steps
+    assert faro["day"]["summary"]["coarse"] is True
+    assert faro["source_name"] == "MET Norway"
+    assert faro["attribution"] == weather.MET_NORWAY.attribution
+    assert faro["provenance"]["attribution_url"] == weather.MET_NORWAY.attribution_url
+    assert out["attribution"] == weather.MET_NORWAY.attribution
+    assert out["horizon_days"] == weather.MET_NORWAY.horizon_days
+    async with scope(owner) as s:
+        rows = (await s.execute(select(WeatherCache))).scalars().all()
+    assert [r.provider for r in rows] == ["met-norway"]
+
+
+async def test_each_provider_reads_only_its_own_cache_and_cache_only_reads_the_freshest(
+    scope, owner
+):
+    slug = await _project(scope, owner)
+    om = FakeTransport()
+    async with scope(owner) as s:
+        await svc_weather.project_weather(s, owner, slug, _source(om), now=NOW)
+    met = FakeTransport(HttpResponse.of_json(MET_BODY))
+    async with scope(owner) as s:  # an Open-Meteo row is no answer for MET Norway
+        await svc_weather.project_weather(
+            s, owner, slug, _met(met), on=date(2026, 12, 7), now=MET_NOW
+        )
+    assert len(met.calls) == 1
+    async with scope(owner) as s:  # no provider: cache only, the freshest forecast and its credit
+        out = await svc_weather.project_weather(
+            s, owner, slug, svc_weather.WeatherSource(), on=date(2026, 12, 7), now=MET_NOW
+        )
+    faro = out["days"][0]["locations"][0]
+    assert faro["status"] == "ok" and faro["provenance"]["source"] == "met-norway"
+    assert faro["attribution"] == weather.MET_NORWAY.attribution
+    assert out["network_enabled"] is False and out["attribution"] is None
+
+
+def test_configured_source_sends_the_key_only_to_open_meteo():
+    met = svc_weather.configured_source(
+        FakeTransport(),
+        network_enabled=True,
+        provider=None,
+        base_url=None,
+        api_key=None,
+        user_agent="  ",
+    )
+    assert met.provider is weather.MET_NORWAY and met.user_agent == weather.DEFAULT_USER_AGENT
+    named = svc_weather.configured_source(
+        FakeTransport(),
+        network_enabled=True,
+        provider="metno",
+        base_url=None,
+        api_key="k",
+        user_agent=None,
+    )
+    assert named.provider is weather.MET_NORWAY and named.api_key is None
+    kept = svc_weather.configured_source(
+        FakeTransport(),
+        network_enabled=True,
+        provider=None,
+        base_url="https://customer-api.open-meteo.com/v1/forecast",
+        api_key="k",
+        user_agent=None,
+    )
+    assert kept.provider is weather.OPEN_METEO and kept.api_key == "k"
+
+
+async def test_met_norway_is_never_asked_again_before_its_floor(scope, owner):
+    """Its terms forbid repeating a request before `Expires`: no workspace TTL and no forced
+    refresh go under `min_refetch_h`."""
+    fake = FakeTransport(HttpResponse.of_json(MET_BODY))
+    eager = weather.Thresholds(cache_ttl_h=0.0)
+    async with scope(owner) as s:
+        for minutes in (0, 20, 59):
+            await svc_weather.lookup(
+                s, _met(fake), 43.46, -3.80, eager, MET_NOW + timedelta(minutes=minutes), force=True
+            )
+        assert len(fake.calls) == 1
+        await svc_weather.lookup(
+            s, _met(fake), 43.46, -3.80, eager, MET_NOW + timedelta(minutes=61), force=True
+        )
+    assert len(fake.calls) == 2
+
+
+async def test_a_failed_call_is_not_repeated_for_that_cell_for_a_while(scope, owner):
+    """A provider that is down or throttling is not asked again for the same cell by the next
+    requests (each with its own memo), not even forced; after the backoff it is."""
+    down = FakeTransport(HttpResponse(status=429))
+    async with scope(owner) as s:
+        first = await svc_weather.lookup(s, _source(down), 43.76, -3.80, weather.Thresholds(), NOW)
+        assert first.reason == "unavailable" and len(down.calls) == 1
+        for minutes in (1, 9):
+            again = await svc_weather.lookup(
+                s,
+                _source(down),
+                43.76,
+                -3.80,
+                weather.Thresholds(),
+                NOW + timedelta(minutes=minutes),
+                force=True,
+            )
+            assert again.reason == "unavailable"
+        assert len(down.calls) == 1
+        up = FakeTransport()
+        later = await svc_weather.lookup(
+            s, _source(up), 43.76, -3.80, weather.Thresholds(), NOW + timedelta(minutes=11)
+        )
+    assert later.reason is None and len(up.calls) == 1
+
+
+async def test_the_day_plan_credits_the_data_it_shows_and_says_its_horizon(scope, owner):
+    """A cache-only source (MCP) asks no provider, yet a cached MET Norway forecast is shown: the
+    plan credits MET Norway. The horizon is the one of the provider the instance asks."""
+    from lightwake_domain.services.day_plan import day_plan
+
+    slug = await _project(scope, owner)
+    fake = FakeTransport(HttpResponse.of_json(MET_BODY))
+    async with scope(owner) as s:
+        await svc_weather.lookup(s, _met(fake), 43.76, -3.80, weather.Thresholds(), MET_NOW)
+        cached = await day_plan(
+            s, owner, slug, svc_weather.WeatherSource(), on=date(2026, 12, 5), now=MET_NOW
+        )
+        asked = await day_plan(s, owner, slug, _met(fake), on=date(2026, 12, 5), now=MET_NOW)
+    assert len(fake.calls) == 1  # the second plan read the cache
+    assert cached["weather_source_name"] == weather.MET_NORWAY.name
+    assert cached["attribution_url"] == weather.MET_NORWAY.attribution_url
+    assert cached["horizon_days"] == weather.MAX_HORIZON_DAYS
+    assert asked["horizon_days"] == weather.MET_NORWAY.horizon_days == 9

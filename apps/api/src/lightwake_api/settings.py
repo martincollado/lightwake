@@ -7,6 +7,7 @@ from typing import Literal, Self
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from lightwake_domain import weather
 from lightwake_domain.ai.endpoints import (
     VertexConfig,
     managed_providers,
@@ -200,6 +201,28 @@ class Settings(BaseSettings):
         return managed_providers(self.ai_backend)
 
     @property
+    def weather_spec(self) -> weather.ProviderSpec:
+        """The forecast provider this instance asks (`WEATHER_PROVIDER`, else the upgrade rule)."""
+        return weather.resolve_provider(
+            self.weather_provider, base_url=self.weather_base_url, api_key=self.weather_api_key
+        )
+
+    @property
+    def idle_integrations(self) -> frozenset[str]:
+        """Integrations listed but left unused by this instance: the forecast provider it does not
+        ask (only one serves `weather.forecast`)."""
+        return frozenset(p.integration for p in weather.PROVIDERS.values()) - {
+            self.weather_spec.integration
+        }
+
+    @field_validator("weather_provider")
+    @classmethod
+    def _known_weather_provider(cls, value: str | None) -> str | None:
+        if value:
+            weather.resolve_provider(value)  # ValueError names the bad value at startup
+        return value or None
+
+    @property
     def refused_providers(self) -> frozenset[str]:
         return refused_providers(self.ai_backend)
 
@@ -209,10 +232,16 @@ class Settings(BaseSettings):
     references_user_agent: str = "lightwake/0.1 (self-hosted reference search)"
     # Off by default: dev and tests never reach the weather provider (the answer is `offline`).
     weather_network_enabled: bool = False
-    # Open-Meteo's free host is for non-commercial use (data is CC BY 4.0, attribution shown).
-    # An instance with a commercial plan sets the customer host and its key here.
-    weather_base_url: str = "https://api.open-meteo.com/v1/forecast"
+    # `metno` (MET Norway, free also for commercial use, the default) or `openmeteo`. Unset with a
+    # key or host below keeps Open-Meteo, as before MET Norway existed (`weather.resolve_provider`).
+    weather_provider: str | None = None
+    # Open-Meteo's free host is non-commercial only: a commercial plan sets its customer host and
+    # key here (or a self-hosted server's host). The key is never sent to MET Norway.
+    weather_base_url: str | None = None
     weather_api_key: str | None = None
+    # MET Norway refuses generic agents: name the instance and a contact (a site or repository,
+    # never a person's private address). Unset: `weather.DEFAULT_USER_AGENT`.
+    weather_user_agent: str | None = None
     # Off by default: dev and tests never reach the tide service (the answer stays "check it").
     # The IHM service (ADR-037) is public and keyless; the user agent says who is asking.
     tides_network_enabled: bool = False

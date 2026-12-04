@@ -279,31 +279,36 @@ async def test_an_aerset_key_is_proven_without_spending_the_allowance(client):
         await client.delete("/v1/integrations/aerset/credential")
 
 
-async def test_open_meteo_is_served_by_the_instance_with_no_key_and_says_its_plan(client, viewer):
+async def test_the_forecast_is_the_instances_and_only_one_provider_is_in_use(client, viewer):
     """The forecast has no workspace credential: listed as the instance's, locked on, gated by
-    WEATHER_NETWORK_ENABLED, and the screen learns whether the free (non-commercial) host or a
-    commercial key is used. The key itself never comes back."""
+    WEATHER_NETWORK_ENABLED. MET Norway is the default; Open-Meteo is listed as unused until the
+    instance picks it (or keeps it through an Open-Meteo key set before). Keys never come back."""
     from lightwake_api.main import app
 
     settings = app.state.settings
+    met = (await client.get("/v1/integrations/metno", headers=viewer)).json()
     om = (await client.get("/v1/integrations/openmeteo", headers=viewer)).json()
-    assert om["category"] == "weather" and om["capabilities"] == ["weather.forecast"]
-    assert om["fields"] == [] and om["origin"] == "instance"
-    assert om["enabled"] and om["configured"] and om["active"]
-    assert om["network_allowed"] is False and om["plan"] == "free"  # tests run offline
+    assert met["category"] == "weather" and met["capabilities"] == ["weather.forecast"]
+    assert met["fields"] == [] and met["origin"] == "instance"
+    assert met["in_use"] and met["enabled"] and met["active"] and met["plan"] == "free_any_use"
+    assert not om["in_use"] and not om["active"] and om["origin"] == "instance"
+    assert met["network_allowed"] is False  # tests run offline
     assert (await client.get("/v1/integrations/elevenlabs")).json()["plan"] is None
     caps = (await client.get("/v1/integrations/capabilities")).json()["capabilities"]
     assert "weather.forecast" not in caps
-    off = await client.put("/v1/integrations/openmeteo/state", json={"enabled": False})
+    off = await client.put("/v1/integrations/metno/state", json={"enabled": False})
     assert off.status_code == 409  # not the workspace's to switch
-    put = await client.put("/v1/integrations/openmeteo/credential", json={"secret": "x" * 12})
+    put = await client.put("/v1/integrations/metno/credential", json={"secret": "x" * 12})
     assert put.status_code >= 400
     try:
         settings.weather_network_enabled = True
-        settings.weather_api_key = "om-commercial-key"
-        om = (await client.get("/v1/integrations/openmeteo")).json()
-        assert om["network_allowed"] is True and om["plan"] == "commercial"
-        assert "om-commercial-key" not in str(om)
+        caps = (await client.get("/v1/integrations/capabilities")).json()["capabilities"]
+        assert "weather.forecast" in caps
+        settings.weather_api_key = "om-commercial-key"  # set before MET Norway existed
+        listed = {i["id"]: i for i in (await client.get("/v1/integrations")).json()}
+        assert listed["openmeteo"]["in_use"] and listed["openmeteo"]["plan"] == "commercial"
+        assert not listed["metno"]["in_use"] and not listed["metno"]["active"]
+        assert "om-commercial-key" not in str(listed)
         caps = (await client.get("/v1/integrations/capabilities")).json()["capabilities"]
         assert "weather.forecast" in caps
     finally:
@@ -311,32 +316,52 @@ async def test_open_meteo_is_served_by_the_instance_with_no_key_and_says_its_pla
         settings.weather_api_key = None
 
 
-async def test_open_meteo_test_asks_one_forecast_on_the_configured_host(client):
+async def test_the_forecast_test_asks_once_per_expiry_and_only_the_provider_in_use(client):
+    from lightwake_api import providers
     from lightwake_api.main import app
     from lightwake_api.providers import get_transport
+    from lightwake_domain import weather
     from lightwake_domain.ai.transport import HttpRequest, HttpResponse
 
     seen: list[HttpRequest] = []
-    answer = {"status": 200}
+    answer: dict = {"status": 200, "headers": {}}
 
     async def fake(request: HttpRequest) -> HttpResponse:
         seen.append(request)
-        return HttpResponse(status=answer["status"], body=b"{}")
+        return HttpResponse(status=answer["status"], body=b"{}", headers=answer["headers"])
 
     settings = app.state.settings
     app.dependency_overrides[get_transport] = lambda: fake
+    providers._WEATHER_CHECKS.clear()
     try:
-        off = await client.post("/v1/integrations/openmeteo/test")
+        unused = await client.post("/v1/integrations/openmeteo/test")
+        assert unused.status_code == 409 and not seen  # the instance does not ask it
+        off = await client.post("/v1/integrations/metno/test")
         assert off.json()["result"] == "network_off" and not seen
         settings.weather_network_enabled = True
-        ok = await client.post("/v1/integrations/openmeteo/test")
+        settings.weather_user_agent = "Studio/1 (+https://studio.example)"
+        answer["headers"] = {"Expires": "Fri, 01 Jan 2100 00:00:00 GMT"}
+        ok = await client.post("/v1/integrations/metno/test")
         assert ok.json()["result"] == "ok" and not ok.json()["saved"]
-        assert seen[-1].url.startswith("https://api.open-meteo.com/v1/forecast?")
-        assert "apikey" not in seen[-1].url
+        assert seen[-1].url.startswith("https://api.met.no/weatherapi/locationforecast/2.0/")
+        assert seen[-1].headers["User-Agent"] == "Studio/1 (+https://studio.example)"
         assert ok.json()["integration"]["last_test"]["result"] == "ok"
+        again = await client.post("/v1/integrations/metno/test")
+        assert again.json()["result"] == "ok" and len(seen) == 1  # same forecast, not expired
+        settings.weather_user_agent = "Studio/2 (+https://studio.example)"
+        renamed = await client.post("/v1/integrations/metno/test")
+        assert renamed.json()["result"] == "ok" and len(seen) == 2  # a new identity is a new test
+        assert seen[-1].headers["User-Agent"] == "Studio/2 (+https://studio.example)"
+        settings.weather_user_agent = "   "
+        answer["headers"] = {"Expires": "Thu, 01 Jan 1970 00:00:00 GMT"}  # already past
+        blank = await client.post("/v1/integrations/metno/test")
+        assert seen[-1].headers["User-Agent"] == weather.DEFAULT_USER_AGENT  # blank: the default
+        await client.post("/v1/integrations/metno/test")
+        assert blank.json()["result"] == "ok" and len(seen) == 4  # an expired answer is not kept
+        settings.weather_provider = "openmeteo"
         settings.weather_base_url = "https://customer-api.open-meteo.com/v1/forecast"
         settings.weather_api_key = "om-bad-key"
-        answer["status"] = 401
+        answer.update(status=401, headers={})
         bad = await client.post("/v1/integrations/openmeteo/test")
         assert bad.json()["result"] == "invalid"
         assert seen[-1].url.startswith("https://customer-api.open-meteo.com/v1/forecast?")
@@ -345,6 +370,9 @@ async def test_open_meteo_test_asks_one_forecast_on_the_configured_host(client):
         assert refused.status_code >= 400  # nothing to paste for an instance integration
     finally:
         settings.weather_network_enabled = False
+        settings.weather_provider = None
         settings.weather_api_key = None
-        settings.weather_base_url = "https://api.open-meteo.com/v1/forecast"
+        settings.weather_base_url = None
+        settings.weather_user_agent = None
+        providers._WEATHER_CHECKS.clear()
         app.dependency_overrides.pop(get_transport, None)

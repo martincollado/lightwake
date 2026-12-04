@@ -34,11 +34,13 @@ def _httpx_transport(client: httpx.AsyncClient) -> Transport:
 
 def default_source(ctx: Context) -> weather.WeatherSource:
     settings = Settings()
-    return weather.WeatherSource(
-        transport=_httpx_transport(ctx.http),
+    return weather.configured_source(
+        _httpx_transport(ctx.http),
         network_enabled=settings.weather_network_enabled,
+        provider=settings.weather_provider,
         base_url=settings.weather_base_url,
         api_key=settings.weather_api_key,
+        user_agent=settings.weather_user_agent,
     )
 
 

@@ -179,9 +179,11 @@ export const settingsEs = {
       instance: 'solo lectura',
       weather: 'sin clave · CC BY 4.0',
       notUsed: 'esta instancia usa Gemini',
+      weatherNotUsed: 'esta instancia usa {used}',
       offNoKey: 'sin clave',
       offKey: 'clave ····{last4} guardada',
       rejectedStatus: 'Clave rechazada ({status})',
+      refusedStatus: 'Rechazada ({status})',
       rejectedBody: '{provider} no la acepta. Cópiala entera desde {site} y prueba otra vez.',
       noAnswerKept: 'La clave sigue guardada. Prueba otra vez en unos minutos.',
       fieldTesting: 'Una consulta gratuita: lee la cuenta, no genera nada.',
@@ -191,8 +193,14 @@ export const settingsEs = {
     noneOn:
       'Ninguna integración encendida todavía. Lo que pone tu instancia ya funciona; el resto, enciéndelo cuando lo vayas a usar.',
     instanceLine: 'Solo lectura · sin clave que poner · {via}',
-    // Open-Meteo (E98a, M98a): keyless, served by the instance; free host or commercial key.
-    weatherPlan: { free: 'gratis, uso no comercial', commercial: 'plan comercial de la instancia' },
+    // The forecast (E99a, E99b, M99a): keyless, served by the instance, one provider in use.
+    weatherPlan: {
+      free: 'gratis, uso no comercial',
+      commercial: 'plan comercial de la instancia',
+      free_any_use: 'gratis, también uso comercial',
+      alternative: 'con plan comercial o servidor propio',
+    },
+    weatherNotUsedLine: 'Esta instancia trabaja con {used}: aquí no se consulta {name}.',
     weatherPausedSuffix: 'la red del tiempo está apagada en esta instancia',
     weatherPausedLine:
       'La red del tiempo está apagada en esta instancia: no se pide ninguna previsión.',
@@ -200,8 +208,7 @@ export const settingsEs = {
       'La clave comercial de la instancia no vale: quien la administra tiene que revisar WEATHER_API_KEY.',
     weatherNoAnswer:
       'Mientras tanto se enseña la última previsión guardada. Prueba otra vez en unos minutos.',
-    weatherLine:
-      'Solo lectura · sin clave · la sirve tu instancia · datos de Open-Meteo.com (CC BY 4.0)',
+    weatherLine: 'Solo lectura · sin clave · la sirve tu instancia · {credit}',
     viaVertexWhere: 'vía Vertex AI · proyecto {project} · región {location}',
     testedToday: 'probada hoy a las {time}',
     testedOn: 'probada el {date}',
@@ -219,6 +226,8 @@ export const settingsEs = {
     saveUntested: 'Guardar sin probar',
     rejectedStatus: 'Clave rechazada: {provider} respondió {status}',
     rejectedPlain: 'Clave rechazada por {provider}',
+    refusedStatus: 'Rechazada: {provider} respondió {status}',
+    refusedPlain: 'Rechazada por {provider}',
     rejectedBody: 'No acepta esta clave. Cópiala entera desde {site} y prueba otra vez.',
     noAnswerStatus: '{provider} no responde ({status})',
     noAnswerPlain: '{provider} no responde',
@@ -408,12 +417,28 @@ export const settingsEs = {
         missing: 'Pide una clave gratuita en unsplash.com y pégala aquí.',
         effect: 'La búsqueda de referencias dejará de mirar en Unsplash.',
       },
+      metno: {
+        name: 'MET Norway',
+        use: 'Temperatura, lluvia, viento y nubes en la ficha del sitio, en la del plano y en el plan del día: por horas los próximos dos días y medio.',
+        short: 'Previsión',
+        missing: 'La sirve la instancia: no hay clave que poner.',
+        effect: 'La previsión dejará de salir en el sitio, el plano y el plan del día.',
+        notUsed: 'Otra fuente de previsión, gratuita también para uso comercial.',
+        notUsedShort: 'Otra fuente de previsión',
+        credit: 'datos de MET Norway (CC BY 4.0)',
+        rejected:
+          'MET Norway no acepta cómo se identifica la instancia: quien la administra tiene que revisar WEATHER_USER_AGENT.',
+      },
       openmeteo: {
         name: 'Open-Meteo',
         use: 'Previsión hora a hora (temperatura, lluvia, viento y nubes) en la ficha del sitio, en la del plano y en el plan del día.',
         short: 'Previsión por hora',
         missing: 'La sirve la instancia: no hay clave que poner.',
         effect: 'La previsión dejará de salir en el sitio, el plano y el plan del día.',
+        notUsed:
+          'Otra fuente de previsión, para instancias con plan comercial de Open-Meteo o con su propio servidor.',
+        notUsedShort: 'Otra fuente de previsión',
+        credit: 'datos de Open-Meteo.com (CC BY 4.0)',
       },
       aerset: {
         name: 'Aerset',

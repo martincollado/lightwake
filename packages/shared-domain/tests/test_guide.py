@@ -113,7 +113,9 @@ async def test_guide_carries_the_forecast_snapshot_with_its_age_and_the_disclaim
         assert london is not None
         await svc_weather.lookup(
             s,
-            svc_weather.WeatherSource(FakeTransport(), True),
+            svc_weather.WeatherSource(
+                FakeTransport(), True, provider=svc_weather.weather.OPEN_METEO
+            ),
             float(london.lat),
             float(london.lon),
             svc_weather.weather.Thresholds(),

@@ -203,3 +203,16 @@ def test_litellm_backend_needs_a_gateway_key_and_project():
     s = Settings(**base, litellm_base_url="http://gw:4000", litellm_api_key="sk-secret")
     assert s.managed_providers == {"gemini"} and s.vertex.gateway.base_url == "http://gw:4000"
     assert "sk-secret" not in repr(s)
+
+
+def test_an_unknown_weather_provider_stops_the_worker_at_startup(monkeypatch):
+    """Same rule as the API: a typo is an error at startup, not a failing job later."""
+    from lightwake_worker.settings import Settings
+
+    monkeypatch.setenv("WEATHER_PROVIDER", "yr")
+    with pytest.raises(ValueError, match="unknown weather provider"):
+        Settings()
+    monkeypatch.setenv("WEATHER_PROVIDER", "")  # compose passes an unset variable as empty
+    assert Settings().weather_provider is None
+    monkeypatch.setenv("WEATHER_PROVIDER", "metno")
+    assert Settings().weather_provider == "metno"

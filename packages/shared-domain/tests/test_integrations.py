@@ -14,7 +14,14 @@ from lightwake_domain.errors import (
     ValidationError,
     VertexManagedError,
 )
-from lightwake_domain.integrations import Category, CredentialField, FieldKind, Integration, Network
+from lightwake_domain.integrations import (
+    Category,
+    CredentialField,
+    FieldKind,
+    Integration,
+    Network,
+    Origin,
+)
 from lightwake_domain.services import integrations as svc
 from lightwake_domain.services import provider_keys as pk
 
@@ -38,10 +45,12 @@ def test_registry_is_declarative_and_aerset_needs_the_owners_switch():
     assert not aerset.config_fields  # the base URL is instance config, never a workspace field
     assert "drones.briefing" in reg.all_capabilities()
     assert set(pk.PROVIDERS) == {i.id for i in reg.REGISTRY.values() if i.secret_field}
-    om = reg.REGISTRY["openmeteo"]
-    assert om.category is Category.WEATHER and om.network is Network.WEATHER
-    assert om.capabilities == {"weather.forecast"} and not om.fields  # keyless
-    assert "openmeteo" not in pk.PROVIDERS  # nothing stored in provider_keys
+    for forecast in ("metno", "openmeteo"):
+        f = reg.REGISTRY[forecast]
+        assert f.category is Category.WEATHER and f.network is Network.WEATHER
+        assert f.capabilities == {"weather.forecast"} and not f.fields  # keyless
+        assert f.origins == {Origin.INSTANCE}
+        assert forecast not in pk.PROVIDERS  # nothing stored in provider_keys
 
 
 async def test_owner_switches_and_the_key_survives_switching_off(scope, owner):
@@ -313,3 +322,17 @@ async def test_open_meteo_is_instance_only_keyless_and_cannot_be_switched(scope,
             await svc.set_enabled(s, owner, "openmeteo", False)
         with pytest.raises(ValidationError):  # it takes no credential at all
             await svc.set_credential(s, owner, "openmeteo", KEY, secrets_key=SECRET)
+
+
+@pytest.mark.parametrize(("used", "idle"), [("metno", "openmeteo"), ("openmeteo", "metno")])
+async def test_only_the_forecast_the_instance_asks_is_in_use(scope, owner, used, idle):
+    async with scope(owner) as s:
+        states = _by_id(await svc.list_integrations(s, owner, idle={idle}))
+        assert states[used].in_use and states[used].active
+        assert not states[idle].in_use and not states[idle].active and not states[idle].enabled
+        assert states[idle].origin == "instance"  # still listed, so the screen can say «No se usa»
+        one = await svc.get_integration(s, owner, idle, idle={idle})
+        assert not one.in_use
+        assert "weather.forecast" in await svc.active_capabilities(s, owner, idle={idle})
+        both = await svc.active_capabilities(s, owner, idle={"metno", "openmeteo"})
+        assert "weather.forecast" not in both

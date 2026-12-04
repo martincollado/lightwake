@@ -28,6 +28,12 @@ x-app-env: &app-env
   VERTEX_PROJECT: ${VERTEX_PROJECT:-}
   VERTEX_LOCATION: ${VERTEX_LOCATION:-global}
   WEATHER_NETWORK_ENABLED: ${WEATHER_NETWORK_ENABLED:-false}
+  # Empty: MET Norway, or Open-Meteo on an instance that already set a key or a host (see
+  # docs/configuration.md). The User-Agent names this instance to MET Norway.
+  WEATHER_PROVIDER: ${WEATHER_PROVIDER:-}
+  WEATHER_USER_AGENT: ${WEATHER_USER_AGENT:-}
+  WEATHER_BASE_URL: ${WEATHER_BASE_URL:-}
+  WEATHER_API_KEY: ${WEATHER_API_KEY:-}
   DRONES_NETWORK_ENABLED: ${DRONES_NETWORK_ENABLED:-false}
   AERSET_BASE_URL: ${AERSET_BASE_URL:-https://api.aerset.com}
   TIDES_NETWORK_ENABLED: ${TIDES_NETWORK_ENABLED:-false}

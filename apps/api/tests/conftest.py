@@ -119,3 +119,13 @@ def _no_seat_limit():
     lift_seat_limit()
     yield
     reset_extensions()
+
+
+@pytest.fixture(autouse=True)
+def _forget_failed_weather_calls():
+    """The weather backoff after a failed call is per process: no test inherits another's."""
+    from lightwake_domain.services import weather as _weather_svc
+
+    _weather_svc._FAILED_UNTIL.clear()
+    yield
+    _weather_svc._FAILED_UNTIL.clear()

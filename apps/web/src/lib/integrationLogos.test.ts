@@ -20,6 +20,7 @@ test('every integration with a mark has its file, and only known ones', () => {
     'anthropic',
     'elevenlabs',
     'gemini',
+    'metno',
     'openmeteo',
     'pexels',
     'unsplash',

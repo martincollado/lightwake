@@ -9,7 +9,9 @@
 - Switching off keeps the stored key, idle; removing the key is a separate action.
 - The code asks `active_capabilities` / `require_capability`, never for a provider by name.
 - The caller passes what only the API layer knows: `managed` (integrations the instance serves,
-  Vertex or LiteLLM) and `networks` (the instance-wide outgoing-call switches that are on).
+  Vertex or LiteLLM), `idle` (integrations the instance lists but does not use, such as the
+  forecast provider it does not ask) and `networks` (the instance-wide outgoing-call switches
+  that are on).
 """
 
 from collections.abc import Collection
@@ -65,6 +67,9 @@ class IntegrationState:
     last_test_result: str | None = None
     last_test_status: int | None = None
     last_tested_at: datetime | None = None
+    # False when the instance lists it but uses another one for the same job (the forecast
+    # provider it does not ask): then it is neither enabled nor active.
+    in_use: bool = True
 
 
 def _registry(registry: Registry | None) -> Registry:
@@ -126,6 +131,7 @@ def _state(
     managed: Collection[str],
     *,
     owner: bool,
+    idle: Collection[str] = (),
 ) -> IntegrationState:
     origin = _origin(i, managed)
     config = dict(row.config) if row else {}
@@ -135,7 +141,8 @@ def _state(
         enabled = row.enabled
     else:  # no explicit choice yet: a stored key counts as on (how keys worked before ADR-047)
         enabled = key is not None and i.on_by_default
-    enabled = enabled and i.available
+    in_use = i.id not in idle
+    enabled = enabled and i.available and in_use
     if origin is Origin.INSTANCE:
         configured = True
     else:
@@ -155,6 +162,7 @@ def _state(
         enabled=enabled,
         configured=configured,
         active=i.available and enabled and configured,
+        in_use=in_use,
         network=i.network.value,
         config=config,
         last4=key.last4 if key is not None and owner else None,
@@ -170,6 +178,7 @@ async def list_integrations(
     actor: Actor,
     *,
     managed: Collection[str] = (),
+    idle: Collection[str] = (),
     registry: Registry | None = None,
 ) -> list[IntegrationState]:
     """Every integration with this workspace's state. Any member; the key ending is owner only."""
@@ -177,7 +186,7 @@ async def list_integrations(
     keys, rows = await _keys(session, actor), await _rows(session, actor)
     owner = actor.role is Role.OWNER
     return [
-        _state(i, rows.get(i.id), keys.get(i.id), managed, owner=owner)
+        _state(i, rows.get(i.id), keys.get(i.id), managed, owner=owner, idle=idle)
         for i in _registry(registry).values()
     ]
 
@@ -188,12 +197,15 @@ async def get_integration(
     integration_id: str,
     *,
     managed: Collection[str] = (),
+    idle: Collection[str] = (),
     registry: Registry | None = None,
 ) -> IntegrationState:
     i = _integration(registry, integration_id)
     return next(
         s
-        for s in await list_integrations(session, actor, managed=managed, registry={i.id: i})
+        for s in await list_integrations(
+            session, actor, managed=managed, idle=idle, registry={i.id: i}
+        )
         if s.id == i.id
     )
 
@@ -336,6 +348,7 @@ async def active_capabilities(
     actor: Actor,
     *,
     managed: Collection[str] = (),
+    idle: Collection[str] = (),
     networks: Collection[Network] | None = None,
     registry: Registry | None = None,
 ) -> frozenset[str]:
@@ -344,7 +357,7 @@ async def active_capabilities(
     that explains them asks both questions apart)."""
     caps: set[str] = set()
     for s, i in zip(
-        await list_integrations(session, actor, managed=managed, registry=registry),
+        await list_integrations(session, actor, managed=managed, idle=idle, registry=registry),
         _registry(registry).values(),
         strict=True,
     ):
@@ -364,12 +377,13 @@ async def require_capability(
     capability: str,
     *,
     managed: Collection[str] = (),
+    idle: Collection[str] = (),
     networks: Collection[Network] | None = None,
     registry: Registry | None = None,
 ) -> None:
     """409 `conflict` when no active integration gives `capability` in this workspace."""
     have = await active_capabilities(
-        session, actor, managed=managed, networks=networks, registry=registry
+        session, actor, managed=managed, idle=idle, networks=networks, registry=registry
     )
     if capability not in have:
         raise ConflictError("no active integration gives this capability", capability=capability)

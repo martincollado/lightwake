@@ -24,7 +24,6 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import tides as model
-from lightwake_domain import weather
 from lightwake_domain.ai.transport import ProviderError, Transport, no_network
 from lightwake_domain.auth import Actor
 from lightwake_domain.errors import NotFoundError, ValidationError
@@ -36,6 +35,9 @@ from lightwake_domain.services import weather as weather_svc
 from lightwake_domain.services.common import get_project
 
 MAX_DAYS = 31
+#: Shoot days ahead whose tides `refresh_tides` keeps warm (the tide tables reach much further;
+#: this only bounds the background work to the days a crew is preparing).
+REFRESH_DAYS = 16
 #: A cached day or port list is refetched after this (the provider publishes yearly tables).
 CACHE_TTL = timedelta(days=30)
 #: The port list lives in the same table as one more row.
@@ -514,7 +516,7 @@ async def refresh_tides(
             .all()
         )
     today = now.date()
-    horizon_end = today + timedelta(days=weather.HORIZON_DAYS - 1)
+    horizon_end = today + timedelta(days=REFRESH_DAYS - 1)
     for project in projects:
         dates = [
             d

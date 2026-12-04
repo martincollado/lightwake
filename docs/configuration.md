@@ -315,26 +315,43 @@ connector can do is capped by your role at all times. Agents and Claude Code kee
 
 ## Weather forecast
 
-The shoot forecast comes from [Open-Meteo](https://open-meteo.com) (hourly: temperature, rain
-probability and amount, total/low/mid/high cloud, wind and gusts, visibility, weather code). The
-data is CC BY 4.0, so the interface and the guide show the attribution. The free endpoint is for
-**non-commercial use**; whoever runs an instance is responsible for theirs, and a commercial plan
-only changes the two variables below. Nothing leaves the instance unless `WEATHER_NETWORK_ENABLED`
-is on: with it off the answer is `offline`, honestly.
+The shoot forecast comes from one provider, picked with `WEATHER_PROVIDER`. Both give data under
+CC BY 4.0, so the interface and the guide credit the provider of each forecast they show. Nothing
+leaves the instance unless `WEATHER_NETWORK_ENABLED` is on: with it off the answer is `offline`,
+honestly. Settings → Integraciones lists both, marks the one in use as served by the instance and
+the other as not used, and «Probar conexión» asks one forecast from the one in use (a success is
+reused until the forecast's `Expires`, so pressing again does not ask the provider again).
 
-Open-Meteo's terms count any site or app with subscriptions or ads as commercial use, so an
-instance that sells plans needs one of its API plans: set `WEATHER_BASE_URL` to
-`https://customer-api.open-meteo.com/v1/forecast` and put the key in `WEATHER_API_KEY` (a Secret,
-never a ConfigMap). The free host allows 600 calls a minute, 5,000 an hour and 10,000 a day. One
-request asks for 11 hourly variables over 16 days, which Open-Meteo counts as more than one call.
-Settings → Integraciones lists Open-Meteo as served by the instance, says whether it runs on the
-free host or a commercial key, and «Probar conexión» asks one forecast on that host.
+**MET Norway** (`metno`, the default): [Locationforecast 2.0](https://api.met.no/weatherapi/locationforecast/2.0/documentation)
+from the Norwegian Meteorological Institute. It is free, also for commercial use, under CC BY 4.0
+and NLOD ([licence](https://api.met.no/doc/License)). Its [terms of service](https://docs.api.met.no/doc/TermsOfService)
+ask every client to name itself: set `WEATHER_USER_AGENT` to your instance's name and a contact
+that is not a person's private address (a site or a repository URL), for example
+`MyStudio/1.0 (+https://studio.example)`. A missing or generic agent gets `403`, and repeated
+abuse gets the instance blocked. They also limit traffic (under 20 requests a second) and ask
+clients not to repeat a request before its `Expires`: a cell fetched less than an hour ago is
+never asked again, whatever the workspace's cache settings. Read
+them before switching the network on. Hourly steps cover about the first 60 hours, then 6-hour
+steps reach about nine days. A 6-hour step is shown as low confidence and never split into hours.
+MET Norway gives no visibility and no sunrise or sunset, and outside the Nordic area no gusts and
+no chance of rain: those show as unknown.
+
+**Open-Meteo** (`openmeteo`): [Open-Meteo](https://open-meteo.com) (hourly temperature, rain
+probability and amount, total/low/mid/high cloud, wind and gusts, visibility, weather code, 16
+days). Its free endpoint is for **non-commercial use** only, and its terms count any site or app
+with subscriptions or ads as commercial. An instance that sells plans needs one of its API plans:
+set `WEATHER_BASE_URL` to `https://customer-api.open-meteo.com/v1/forecast` and put the key in
+`WEATHER_API_KEY` (a Secret, never a ConfigMap). An instance that set either of those before MET
+Norway existed keeps Open-Meteo when `WEATHER_PROVIDER` is unset, so an upgrade never changes its
+source.
 
 | Variable | Used by | Description |
 | --- | --- | --- |
 | `WEATHER_NETWORK_ENABLED` | api, worker | `false` by default (dev and tests never call the provider). |
-| `WEATHER_BASE_URL` | api, worker | Default `https://api.open-meteo.com/v1/forecast`. A commercial plan uses its customer host. |
-| `WEATHER_API_KEY` | api, worker | Optional; sent as `apikey` for a commercial plan. |
+| `WEATHER_PROVIDER` | api, worker | `metno` or `openmeteo`. Unset: MET Norway, or Open-Meteo when `WEATHER_BASE_URL` or `WEATHER_API_KEY` is set. |
+| `WEATHER_USER_AGENT` | api, worker | How the instance names itself to the provider (MET Norway requires it). Default names a self-hosted Lightwake. |
+| `WEATHER_BASE_URL` | api, worker | Optional; the provider's own host when unset. A commercial Open-Meteo plan uses its customer host. |
+| `WEATHER_API_KEY` | api, worker | Optional; Open-Meteo's commercial key, sent as `apikey`. Never sent to MET Norway. |
 
 Forecasts are cached per ~1 km grid cell in the instance-level `weather_cache` table (UNLOGGED:
 recomputable, no workspace data). Fresher than 3 h is served without asking again; older than 6 h
@@ -345,7 +362,7 @@ for example `{"weather_thresholds": {"gust_limit_ms": 15}}`; Settings, weather s
 from day 16 on there is «no forecast yet», never an extrapolation.
 
 **Keeping forecasts warm.** The app has no cron. The `refresh_weather` job refetches the cells of
-projects shooting in the next 16 days; it is enqueued by `POST /v1/weather/refresh` (editor role;
+projects shooting within the provider's horizon; it is enqueued by `POST /v1/weather/refresh` (editor role;
 body `{}` for the whole workspace or `{"project": "<slug>"}`). Schedule that call outside the app,
 about every 3 hours, for example from a Kubernetes CronJob or `cron` with the instance's key:
 

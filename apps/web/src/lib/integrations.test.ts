@@ -184,6 +184,32 @@ test('the forecast gets its own «Tiempo» group, after drones, and needs no key
   assert.equal(noneSwitchedOn([om], null), true);
 });
 
+test('only the forecast the instance asks is served; the other one reads «No se usa»', () => {
+  const forecast = { origin: 'instance', enabled: true, configured: true, active: true } as const;
+  const met = info('metno', 'weather', {
+    ...forecast,
+    capabilities: ['weather.forecast'],
+    plan: 'free_any_use',
+    in_use: true,
+  });
+  const om = info('openmeteo', 'weather', {
+    ...forecast,
+    enabled: false,
+    active: false,
+    capabilities: ['weather.forecast'],
+    plan: 'free',
+    in_use: false,
+  });
+  assert.equal(cardMode(met, null), 'instance');
+  assert.equal(cardMode(om, null), 'not_used');
+  assert.equal(switchable(cardMode(om, null)), false);
+  const weather = groupIntegrations([om, met]).find((g) => g.id === 'weather');
+  assert.deepEqual(
+    weather?.items.map((i) => i.id),
+    ['metno', 'openmeteo'],
+  );
+});
+
 test('the forecast card has its own paused and failure lines: no AI network, no key to copy', () => {
   assert.deepEqual(forecastAware({ capabilities: ['weather.forecast'] }), {
     pausedSuffix: 'weatherPausedSuffix',

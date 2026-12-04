@@ -53,16 +53,48 @@ class RequestMemo:
 
 @dataclass(frozen=True)
 class WeatherSource:
-    """How to reach the provider. The defaults are the safe ones: no network.
+    """How to reach the provider. The defaults are the safe ones: no network, no provider.
 
-    Build one per request or job: its `memo` lives as long as the source does.
+    Without a `provider` the source is cache only: it reads the freshest stored forecast of any
+    provider (each one carries its own credit) and never calls out. The API and the worker build
+    theirs with `configured_source`. Build one per request or job: its `memo` lives as long as
+    the source does.
     """
 
     transport: Transport = no_network
     network_enabled: bool = False
-    base_url: str = weather.BASE_URL
-    api_key: str | None = None
+    provider: weather.ProviderSpec | None = None
+    base_url: str | None = None  # None: the provider's own host
+    api_key: str | None = None  # Open-Meteo's commercial key only
+    user_agent: str = weather.DEFAULT_USER_AGENT
     memo: RequestMemo = field(default_factory=RequestMemo)
+
+    @property
+    def horizon_days(self) -> int:
+        return self.provider.horizon_days if self.provider else weather.MAX_HORIZON_DAYS
+
+
+def configured_source(
+    transport: Transport,
+    *,
+    network_enabled: bool,
+    provider: str | None,
+    base_url: str | None,
+    api_key: str | None,
+    user_agent: str | None,
+) -> WeatherSource:
+    """The source an instance's settings describe (`WEATHER_*`). The API and the worker share it,
+    so both always ask the same provider with the same identity."""
+    spec = weather.resolve_provider(provider, base_url=base_url, api_key=api_key)
+    is_open_meteo = spec.id == weather.OPEN_METEO.id
+    return WeatherSource(
+        transport=transport,
+        network_enabled=network_enabled,
+        provider=spec,
+        base_url=base_url or None,
+        api_key=api_key if is_open_meteo else None,  # a key is Open-Meteo's: never sent elsewhere
+        user_agent=(user_agent or "").strip() or weather.DEFAULT_USER_AGENT,
+    )
 
 
 @dataclass(frozen=True)
@@ -79,17 +111,20 @@ def _now() -> datetime:
 
 
 async def read_cache(
-    session: AsyncSession, lat_e2: int, lon_e2: int, provider: str = weather.PROVIDER
+    session: AsyncSession, lat_e2: int, lon_e2: int, provider: str | None
 ) -> weather.Forecast | None:
+    """The cached forecast of `provider` for one cell; with `provider=None`, the freshest one of
+    any provider this code knows."""
+    query = select(WeatherCache).where(
+        WeatherCache.provider.in_([provider] if provider else list(weather.PROVIDERS)),
+        WeatherCache.lat_e2 == lat_e2,
+        WeatherCache.lon_e2 == lon_e2,
+    )
     row = (
-        await session.execute(
-            select(WeatherCache).where(
-                WeatherCache.provider == provider,
-                WeatherCache.lat_e2 == lat_e2,
-                WeatherCache.lon_e2 == lon_e2,
-            )
-        )
-    ).scalar_one_or_none()
+        (await session.execute(query.order_by(WeatherCache.fetched_at.desc()).limit(1)))
+        .scalars()
+        .first()
+    )
     if row is None:
         return None
     try:
@@ -123,18 +158,34 @@ async def write_cache(session: AsyncSession, f: weather.Forecast) -> None:
     )
 
 
+#: After a failed call, the same cell is not asked again for this long, by any request of this
+#: process (MET Norway's terms: no hammering, least of all while it is down or throttling us).
+FAILED_BACKOFF = timedelta(minutes=10)
+_FAILED_UNTIL: dict[tuple[str, int, int], datetime] = {}
+
+
 async def fetch_forecast(
     source: WeatherSource, lat_e2: int, lon_e2: int, now: datetime
 ) -> weather.Forecast:
     """One provider call. Raises `ProviderError` (never carrying the URL or the key)."""
-    req = weather.build_request(lat_e2, lon_e2, base_url=source.base_url, api_key=source.api_key)
+    spec = source.provider
+    if spec is None:
+        raise ProviderError("no weather provider configured")
+    req = weather.build_request(
+        spec,
+        lat_e2,
+        lon_e2,
+        user_agent=source.user_agent,
+        base_url=source.base_url,
+        api_key=source.api_key,
+    )
     try:
         response = await source.transport(req)
     except ProviderError as exc:
         raise ProviderError("weather provider unavailable") from exc
-    if not response.ok:
+    if not response.ok:  # 429 (throttled) included: the memo then stops asking for this page
         raise ProviderError("weather provider answered an error", status=response.status)
-    return weather.parse_open_meteo(response.json(), lat_e2=lat_e2, lon_e2=lon_e2, fetched_at=now)
+    return weather.parse(spec, response.json(), lat_e2=lat_e2, lon_e2=lon_e2, fetched_at=now)
 
 
 async def lookup(
@@ -165,18 +216,24 @@ async def _lookup(
     force: bool,
 ) -> Lookup:
     lat_e2, lon_e2 = cell
-    cached = await read_cache(session, lat_e2, lon_e2)
-    if cached and not force and weather.is_fresh(cached, now, thresholds):
+    provider_id = source.provider.id if source.provider else None
+    cached = await read_cache(session, lat_e2, lon_e2, provider_id)
+    if cached and (
+        weather.too_soon(cached, now) or (not force and weather.is_fresh(cached, now, thresholds))
+    ):
         return Lookup(cached, None)
-    if not source.network_enabled:
+    if not source.network_enabled or source.provider is None:
         return Lookup(cached, "offline")
-    if source.memo.provider_down:
+    failed_key = (source.provider.id, lat_e2, lon_e2)
+    if source.memo.provider_down or now < _FAILED_UNTIL.get(failed_key, now):
         return Lookup(cached, "unavailable")
     try:
         fresh = await fetch_forecast(source, lat_e2, lon_e2, now)
     except ProviderError:
         source.memo.provider_down = True
+        _FAILED_UNTIL[failed_key] = now + FAILED_BACKOFF
         return Lookup(cached, "unavailable")
+    _FAILED_UNTIL.pop(failed_key, None)
     await write_cache(session, fresh)
     return Lookup(fresh, None)
 
@@ -201,7 +258,6 @@ def _findings_out(items: list[weather.Finding]) -> list[dict[str, Any]]:
 
 
 def _hours_out(f: weather.Forecast, start: datetime, end: datetime) -> list[dict[str, Any]]:
-    one = timedelta(hours=1)
     return [
         {
             "at": h.at.isoformat(),
@@ -216,9 +272,10 @@ def _hours_out(f: weather.Forecast, start: datetime, end: datetime) -> list[dict
             "gust_ms": h.gust_ms,
             "visibility_m": h.visibility_m,
             "weather_code": h.weather_code,
+            "step_h": h.step_h,
         }
         for h in f.hours
-        if h.at < end and h.at + one > start
+        if h.at < end and h.end > start
     ]
 
 
@@ -248,6 +305,15 @@ async def _shots_by_location(session: AsyncSession, project: Project) -> dict[uu
     return out
 
 
+def credit(spec: weather.ProviderSpec | None) -> dict[str, Any]:
+    """Who to credit: the provider of the data shown, or, with none shown, the one asked."""
+    return {
+        "source_name": spec.name if spec else None,
+        "attribution": spec.attribution if spec else None,
+        "attribution_url": spec.attribution_url if spec else None,
+    }
+
+
 def location_block(
     loc: Location,
     on: date,
@@ -258,8 +324,10 @@ def location_block(
     now: datetime,
     *,
     with_hours: bool,
+    provider: weather.ProviderSpec | None = None,
 ) -> dict[str, Any]:
-    """One location on one day. `status_hint` is a status decided before any lookup."""
+    """One location on one day. `status_hint` is a status decided before any lookup. The credit
+    is the forecast's own provider; without a forecast, `provider` (the one the source asks)."""
     block: dict[str, Any] = {
         "location": _location_out(loc),
         "date": on.isoformat(),
@@ -267,7 +335,7 @@ def location_block(
         "confidence": None,
         "stale": None,
         "provenance": None,
-        "attribution": weather.ATTRIBUTION,
+        **credit(provider),
         "day": None,
         "shots": [],
     }
@@ -279,6 +347,12 @@ def location_block(
         return block
     assert loc.lat is not None and loc.lon is not None
     lat, lon, tz = float(loc.lat), float(loc.lon), loc.timezone
+    spec = weather.provider_spec(forecast.provider)
+    block.update(credit(spec))
+    state = weather.day_status(on, now, tz, spec.horizon_days)
+    if state == "beyond_horizon":
+        block["status"] = "no_forecast_yet"  # past what this forecast's provider covers
+        return block
     day_start, day_end = weather.local_day(on, tz)
     day_summary = weather.summarize_window(forecast, day_start, day_end)
     prov = weather.provenance_of(forecast, now, thresholds)
@@ -288,7 +362,8 @@ def location_block(
         block["status"] = "unavailable"  # the cached series does not reach this day
         return block
     block["status"] = "ok"
-    block["confidence"] = "low" if weather.day_status(on, now, tz) == "low_confidence" else "normal"
+    low = state == "low_confidence" or day_summary.coarse
+    block["confidence"] = "low" if low else "normal"
     block["reason"] = result.reason  # a refresh that failed: the data shown is the older cache
     findings = weather.weather_findings(day_summary, prov, thresholds, light_kind="day")
     ours = sun.solar_day(on, lat, lon, tz)
@@ -317,11 +392,11 @@ def location_block(
     return block
 
 
-def _pre_status(loc: Location, on: date, now: datetime) -> str | None:
+def _pre_status(loc: Location, on: date, now: datetime, horizon_days: int) -> str | None:
     """Statuses that need no lookup at all: no coordinates, a past day, beyond the horizon."""
     if loc.lat is None or loc.lon is None:
         return "no_coordinates"
-    state = weather.day_status(on, now, loc.timezone)
+    state = weather.day_status(on, now, loc.timezone, horizon_days)
     if state == "past":
         return "past"
     if state == "beyond_horizon":
@@ -340,21 +415,31 @@ async def _block_for(
     *,
     with_hours: bool,
 ) -> dict[str, Any]:
-    hint = _pre_status(loc, on, now)
+    hint = _pre_status(loc, on, now, source.horizon_days)
     result = None
     if hint is None:
         assert loc.lat is not None and loc.lon is not None
         result = await lookup(session, source, float(loc.lat), float(loc.lon), thresholds, now)
-    return location_block(loc, on, shots, result, hint, thresholds, now, with_hours=with_hours)
+    return location_block(
+        loc,
+        on,
+        shots,
+        result,
+        hint,
+        thresholds,
+        now,
+        with_hours=with_hours,
+        provider=source.provider,
+    )
 
 
 def shoot_dates(project: Project) -> list[date]:
-    """The project's shoot days (at most the provider horizon). Empty when none are set."""
+    """The project's shoot days (at most the longest provider horizon). Empty when none are set."""
     start = project.shoot_from or project.shoot_to
     end = project.shoot_to or project.shoot_from
     if start is None or end is None or end < start:
         return []
-    days = min((end - start).days + 1, weather.HORIZON_DAYS)
+    days = min((end - start).days + 1, weather.MAX_HORIZON_DAYS)
     return [start + timedelta(days=i) for i in range(days)]
 
 
@@ -413,9 +498,9 @@ async def project_weather(
         "shoot_to": project.shoot_to.isoformat() if project.shoot_to else None,
         "next_day": next_day.isoformat() if next_day else None,
         "network_enabled": source.network_enabled,
-        "attribution": weather.ATTRIBUTION,
+        **credit(source.provider),
         "units": UNITS,
-        "horizon_days": weather.HORIZON_DAYS,
+        "horizon_days": source.horizon_days,
         "days": days,
     }
 
@@ -449,7 +534,7 @@ async def location_weather(
         **block,
         "network_enabled": source.network_enabled,
         "units": UNITS,
-        "horizon_days": weather.HORIZON_DAYS,
+        "horizon_days": source.horizon_days,
     }
 
 
@@ -464,7 +549,7 @@ async def refresh_forecasts(
     project_ref: str | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Refetches the stale forecasts of locations whose project shoots in the next 16 days.
+    """Refetches the stale forecasts of locations whose project shoots within the horizon.
 
     Calls the provider only when the network is on, once per distinct grid cell, and only for
     cells whose cache is older than the TTL. Never schedules itself: whoever runs it (the API
@@ -489,7 +574,7 @@ async def refresh_forecasts(
             .all()
         )
     today = now.date()
-    horizon_end = today + timedelta(days=weather.HORIZON_DAYS - 1)
+    horizon_end = today + timedelta(days=source.horizon_days - 1)
     due = [
         p
         for p in projects
@@ -543,10 +628,17 @@ async def guide_snapshot(
     for loc in locations:
         if loc.lat is None or loc.lon is None:
             continue
-        cached = await read_cache(session, *weather.grid_key(float(loc.lat), float(loc.lon)))
+        cached = await read_cache(
+            session, *weather.grid_key(float(loc.lat), float(loc.lon)), provider=None
+        )
+        horizon = (
+            weather.provider_spec(cached.provider).horizon_days
+            if cached
+            else weather.MAX_HORIZON_DAYS
+        )
         for d in dates:
             entry: dict[str, Any] | None = None
-            state = weather.day_status(d, now, loc.timezone)
+            state = weather.day_status(d, now, loc.timezone, horizon)
             if state == "beyond_horizon":
                 entry = {"status": "no_forecast_yet"}
             elif state != "past" and cached is not None:
@@ -555,12 +647,15 @@ async def guide_snapshot(
                 if summary is not None:
                     prov = weather.provenance_of(cached, now, thresholds)
                     found = weather.weather_findings(summary, prov, thresholds, light_kind="day")
+                    low = state == "low_confidence" or summary.coarse
                     entry = {
                         "status": "ok",
-                        "confidence": "low" if state == "low_confidence" else "normal",
+                        "confidence": "low" if low else "normal",
                         "stale": prov.stale,
                         "fetched_at": prov.fetched_at.isoformat(),
                         "source": prov.source,
+                        "attribution": prov.attribution,
+                        "attribution_url": prov.attribution_url,
                         "summary": weather.summary_to_dict(summary),
                         "findings": [
                             {k: f[k] for k in ("severity", "title_key", "params")} for f in found

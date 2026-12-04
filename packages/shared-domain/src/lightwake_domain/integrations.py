@@ -130,11 +130,20 @@ _ALL: Final = (
         Network.DRONES,
         on_by_default=False,
     ),
-    # Open-Meteo forecast (`lightwake_domain.weather`): keyless and served by the instance only.
-    # Nothing for a workspace to put or switch; the instance turns it on with
-    # WEATHER_NETWORK_ENABLED and, for commercial use, sets WEATHER_BASE_URL and WEATHER_API_KEY
-    # (the free host is non-commercial only). Listed so the screen says where the forecast comes
-    # from and who serves it.
+    # The forecast (`lightwake_domain.weather`): keyless and served by the instance only, so
+    # there is nothing for a workspace to put or switch. The instance turns the network on with
+    # WEATHER_NETWORK_ENABLED and picks ONE provider with WEATHER_PROVIDER; the other is listed
+    # as unused (`idle`), so the screen says where the forecast comes from and who serves it.
+    # MET Norway (the default) is free for any use; Open-Meteo's free host is non-commercial, so
+    # it is for an instance with its commercial key (WEATHER_API_KEY) or its own server.
+    Integration(
+        "metno",
+        Category.WEATHER,
+        frozenset({WEATHER_FORECAST}),
+        (),
+        Network.WEATHER,
+        origins=frozenset({Origin.INSTANCE}),
+    ),
     Integration(
         "openmeteo",
         Category.WEATHER,
