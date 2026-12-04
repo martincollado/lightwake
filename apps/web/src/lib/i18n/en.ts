@@ -3,6 +3,7 @@
 import { accessEn } from './access.en.ts';
 import { accountEn } from './account.en.ts';
 import { accountDeletionEn } from './accountDeletion.en.ts';
+import { aersetBriefEn } from './aersetBrief.en.ts';
 import { audioGenEn } from './audioGen.en.ts';
 import { audioPlayEn } from './audioPlay.en.ts';
 import { batchEn } from './batch.en.ts';
@@ -2029,6 +2030,7 @@ export const en: Messages = {
   onboarding: onboardingEn,
   sitesEdit: sitesEditEn,
   siteTides: siteTidesEn,
+  aersetBrief: aersetBriefEn,
   droneBriefing: droneBriefingEn,
   shotSites: shotSitesEn,
   scouting: scoutingEn,
