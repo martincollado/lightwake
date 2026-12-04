@@ -10,7 +10,7 @@ from lightwake_domain.auth import Actor
 from lightwake_domain.db import bind_workspace
 from lightwake_domain.enums import Role
 from lightwake_domain.persistence.models import AuthUser, Member, Workspace
-from lightwake_domain.services import mcp_tokens
+from lightwake_domain.services import mcp_tokens, space_keys
 
 
 async def _token_for(engines, role: Role) -> tuple[str, str]:
@@ -60,4 +60,21 @@ async def test_revoked_and_tampered_tokens_get_401_at_once(connect, engines):
             await c.list_tools()
     with pytest.raises(Exception):  # noqa: B017
         async with connect(token + "x") as c:
+            await c.list_tools()
+
+
+async def test_a_space_key_is_not_an_mcp_token(connect, engines):
+    """F5b: a space key (`lws_`) only creates projects through `/v1/external`; the MCP refuses it."""
+    async with AsyncSession(engines) as s, s.begin():
+        ws = Workspace(name="W")
+        s.add(ws)
+        s.add(AuthUser(id="u-key", email="k@example.org", name="K", emailVerified=True))
+        await s.flush()
+        s.add(Member(workspace_id=ws.id, user_id="u-key", email="k@example.org", role=Role.OWNER))
+        await s.flush()
+        actor = Actor(workspace_id=ws.id, user_id="u-key", role=Role.OWNER)
+        await bind_workspace(s, ws.id)
+        _, key = await space_keys.create(s, actor, "Aerset")
+    with pytest.raises(Exception):  # noqa: B017  (transport-level 401)
+        async with connect(key) as c:
             await c.list_tools()

@@ -77,6 +77,7 @@ UNRELATED_PARAMS = {
     "reference_id": "a library reference (workspace level; the service checks visibility and the editor role)",
     "note_id": "the member's own cinematography notes",
     "token_id": "the member's own MCP token",
+    "key_id": "a space key of the workspace (owner settings, not project data)",
     "grant_id": "a capture permission of the member's own (another person's is a 404)",
     "client_id": "an OAuth client, for the member's own capture permissions",
     "provider": "provider key (owner settings)",

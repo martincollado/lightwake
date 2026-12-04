@@ -26,6 +26,7 @@ import { settingsEs } from './settings.es.ts';
 import { shotSitesEs } from './shotSites.es.ts';
 import { sitesEditEs } from './sitesEdit.es.ts';
 import { siteTidesEs } from './siteTides.es.ts';
+import { spaceKeysEs } from './spaceKeys.es.ts';
 import { studioEs } from './studio.es.ts';
 
 export const es = {
@@ -2045,6 +2046,7 @@ export const es = {
   sitesEdit: sitesEditEs,
   siteTides: siteTidesEs,
   aersetBrief: aersetBriefEs,
+  spaceKeys: spaceKeysEs,
   droneBriefing: droneBriefingEs,
   shotSites: shotSitesEs,
   scouting: scoutingEs,

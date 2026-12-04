@@ -31,6 +31,8 @@ LIMITS: dict[str, tuple[int, float]] = {
     "mobile_read": (120, 60.0),
     "mobile_write": (60, 60.0),
     "mobile_photo": (30, 60.0),
+    "space_key": (30, 60.0),  # a space key (F5b), per key: a brief is a person's shoot, not a feed
+    "space_key_invalid": (30, 60.0),  # unknown or revoked keys, all together
     "mobile_image": (600, 60.0),  # a list of shots loads one image each, like the share page
 }
 

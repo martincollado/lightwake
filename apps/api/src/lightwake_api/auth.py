@@ -26,7 +26,7 @@ from lightwake_domain.auth import Actor
 from lightwake_domain.db import owner_scope
 from lightwake_domain.errors import ForbiddenError
 from lightwake_domain.persistence.models import AuthSession, AuthUser
-from lightwake_domain.services import mcp_tokens, workspaces
+from lightwake_domain.services import mcp_tokens, space_keys, workspaces
 from lightwake_domain.services.workspaces import resolve_member
 
 COOKIE = "better-auth.session_token"
@@ -69,6 +69,13 @@ async def _actor_for_user_token(
     if actor is None:
         raise HTTPException(status_code=401, detail="invalid or revoked token")
     return actor
+
+
+def refuse_space_key(token: str) -> None:
+    """A space key (F5b) reaches `/v1/external` and nothing else: every route that resolves a person
+    through here answers 403 to it, so a new route is closed to keys by default."""
+    if space_keys.looks_like_key(token):
+        raise HTTPException(status_code=403, detail="this key only works for /v1/external")
 
 
 def refuse_mobile_token(request: HTTPConnection, token: str) -> None:
@@ -124,6 +131,7 @@ async def session_user(
         return DEV_USER[0], "dev-bypass-token"
     if not token:
         raise HTTPException(status_code=401, detail="not authenticated")
+    refuse_space_key(token)
     if mcp_tokens.looks_like_token(token):
         raise HTTPException(status_code=403, detail="this token only works for the runner")
     refuse_mobile_token(request, token)
@@ -165,6 +173,7 @@ async def actor_for(
     if not token:
         raise HTTPException(status_code=401, detail="not authenticated")
 
+    refuse_space_key(token)
     if mcp_tokens.looks_like_token(token):
         # a WebSocket is never the runner's: only an HTTP request can be inside its scope
         if not isinstance(request, Request) or not runner_scope(request.method, request.url.path):

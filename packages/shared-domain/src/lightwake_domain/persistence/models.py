@@ -327,6 +327,49 @@ class McpToken(IdMixin, WorkspaceMixin, Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class SpaceKey(IdMixin, WorkspaceMixin, Base):
+    """A key a workspace owner hands to ANOTHER product (Aerset, F5b) so it can create projects
+    from a brief. Same storage as `McpToken` (public prefix, salt, `sha256(salt + token)`; the
+    clear key is shown once) but a table and a prefix of its own (`lws_`): a space key is never a
+    login, never reaches the MCP, the runner or any other route. It acts as `user_id` (the owner
+    who made it), as an editor, for the `scopes` listed, up to `monthly_quota` projects a month."""
+
+    __tablename__ = "space_keys"
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("user.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80))
+    prefix: Mapped[str] = mapped_column(String(16), unique=True)
+    salt: Mapped[str] = mapped_column(String(32))
+    token_hash: Mapped[str] = mapped_column(String(64))
+    scopes: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    monthly_quota: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SpaceKeyProject(IdMixin, WorkspaceMixin, Base):
+    """One project a space key created. It is the quota's ledger (the rows of the month are what
+    was used, and stay when the project is deleted) and the idempotency record: the same
+    `external_ref` through the same key answers with the same project instead of a second one."""
+
+    __tablename__ = "space_key_projects"
+    __table_args__ = (UniqueConstraint("key_id", "external_ref"),)
+    key_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("space_keys.id", ondelete="CASCADE"), index=True
+    )
+    external_ref: Mapped[str] = mapped_column(String(120))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
 class AuditEntry(IdMixin, WorkspaceMixin, Base):
     __tablename__ = "audit_log"
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))

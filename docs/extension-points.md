@@ -7,7 +7,7 @@ The base (Community, AGPL) asks six small interfaces (plus one hook for API rout
 | Point | Question it answers | Community |
 | --- | --- | --- |
 | `Edition` | Which edition runs, static limits (`max_workspaces`, `editor_seats`, `features`) | `community`, 1 workspace, 5 editor seats, no `ee` features |
-| `Entitlements` | `editor_seat_limit`, `allows`, `account_deletion_blockers`, `active_project_limit`, `storage_limit_bytes`, `capability` | Seats and `allows` answer from `Edition`; nothing holds back an account deletion; projects, storage and capabilities are unlimited / allowed |
+| `Entitlements` | `editor_seat_limit`, `allows`, `account_deletion_blockers`, `active_project_limit`, `space_key_monthly_limit`, `storage_limit_bytes`, `capability` | Seats and `allows` answer from `Edition`; nothing holds back an account deletion; projects, storage and capabilities are unlimited / allowed |
 | `UsageMetering` | `charge(AIUsage)`, `refund(workspace_id, reference)` for paid AI; optional `gateway_key`, `settle` | Charges nothing |
 | `AuthProviders` | `methods()`: allowed sign-in method ids | Google, GitHub, OIDC, magic link (no SAML, no SCIM) |
 | `AuditSink` | `emit(AuditRecord)` for every audited action | structlog logger `lightwake.audit` |
@@ -41,6 +41,7 @@ class Entitlements(Protocol):                       # the first two are the orig
     async def editor_seat_limit(self, workspace_id) -> int | None
     async def allows(self, workspace_id, feature: str) -> bool
     async def active_project_limit(self, workspace_id) -> Limit
+    async def space_key_monthly_limit(self, workspace_id) -> Limit   # projects a month through space keys
     async def storage_limit_bytes(self, workspace_id) -> Limit
     async def capability(self, workspace_id, capability: str) -> Capability   # MCP, ANIMATIC
 ```
@@ -54,6 +55,7 @@ plugin installed before these three methods existed is answered unlimited / allo
 | --- | --- | --- | --- |
 | Create a project (also import and from a template) | `projects.create_project` | `active_project_limit` vs non-archived projects, under the workspace row lock | `project_limit` |
 | Reactivate an archived project | `projects.update_project` (status leaves `archived`) | same | `project_limit` |
+| Create a project through a space key | `space_keys.create_project_from_brief` | `space_key_monthly_limit` vs the keys' ledger of the month (the key's own quota applies first) | `quota_exceeded` (HTTP 429) |
 | Accept an upload | `media.store_asset`, before the bytes are written | `storage_limit_bytes` vs `sum(assets.bytes)` + the new file | `storage_limit` |
 | Use the MCP server | the MCP's `McpEntitlement` middleware on every tool call (listing tools and OAuth consent stay open) | `capability(MCP)` | `feature_unavailable` |
 | Export the animatic | `open_exports.export_otio`, `runner_packages.create_package` | `capability(ANIMATIC)` | `feature_unavailable` |

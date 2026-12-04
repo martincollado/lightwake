@@ -73,6 +73,8 @@ import type {
   SiteLocation,
   SiteWrite,
   Snapshot,
+  SpaceKeyCreated,
+  SpaceKeyInfo,
   SpendPolicy,
   SpendRow,
   SpendSummary,
@@ -618,6 +620,11 @@ export function createApi(options: ApiOptions) {
       json<McpTokenCreated>('/v1/settings/mcp-tokens', send('POST', { name })),
     revokeMcpToken: (id: string) =>
       json<void>(`/v1/settings/mcp-tokens/${seg(id)}`, send('DELETE')),
+    spaceKeys: () => json<SpaceKeyInfo[]>('/v1/settings/space-keys'),
+    createSpaceKey: (name: string, monthly_quota: number) =>
+      json<SpaceKeyCreated>('/v1/settings/space-keys', send('POST', { name, monthly_quota })),
+    revokeSpaceKey: (id: string) =>
+      json<void>(`/v1/settings/space-keys/${seg(id)}`, send('DELETE')),
     frames: (ref: string, code: string) =>
       json<FrameVersion[]>(`/v1/projects/${seg(ref)}/shots/${seg(code)}/frames`),
     /** Multipart upload; the browser sets the boundary, so no content-type here. */

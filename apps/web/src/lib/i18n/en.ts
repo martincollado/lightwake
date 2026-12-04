@@ -25,6 +25,7 @@ import { settingsEn } from './settings.en.ts';
 import { shotSitesEn } from './shotSites.en.ts';
 import { sitesEditEn } from './sitesEdit.en.ts';
 import { siteTidesEn } from './siteTides.en.ts';
+import { spaceKeysEn } from './spaceKeys.en.ts';
 import { studioEn } from './studio.en.ts';
 
 export const en: Messages = {
@@ -2031,6 +2032,7 @@ export const en: Messages = {
   sitesEdit: sitesEditEn,
   siteTides: siteTidesEn,
   aersetBrief: aersetBriefEn,
+  spaceKeys: spaceKeysEn,
   droneBriefing: droneBriefingEn,
   shotSites: shotSitesEn,
   scouting: scoutingEn,
