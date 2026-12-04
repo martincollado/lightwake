@@ -28,6 +28,7 @@ export default function DeleteRows({
   copy,
   className,
   compact = false,
+  label,
 }: {
   slug: string;
   kind: DeleteKind;
@@ -42,6 +43,8 @@ export default function DeleteRows({
   className?: string;
   /** Icon only (label kept for screen readers) until the container reaches `@xl`. */
   compact?: boolean;
+  /** Overrides the button's text, e.g. the full «Borrar el plano 1.1» at the end of a sheet. */
+  label?: string;
 }) {
   const t = copy.deletes;
   const text = t.kinds[kind];
@@ -78,7 +81,11 @@ export default function DeleteRows({
         onClick={() => setOpen(true)}
       >
         <Trash2 aria-hidden="true" />
-        {compact ? <span className="sr-only @xl:not-sr-only">{t.action}</span> : t.action}
+        {compact ? (
+          <span className="sr-only @xl:not-sr-only">{label ?? t.action}</span>
+        ) : (
+          (label ?? t.action)
+        )}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent closeLabel={copy.common.close}>
