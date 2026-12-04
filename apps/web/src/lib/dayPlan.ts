@@ -103,7 +103,9 @@ export interface DayPlan {
   permits: { entity: string; status: string; on_date: string | null; shots: string[] }[];
   tide: { status: 'check' };
   network_enabled: boolean;
-  attribution: string;
+  attribution: string | null;
+  attribution_url: string | null;
+  weather_source_name: string | null;
 }
 
 export interface ProgressResult {

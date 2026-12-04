@@ -331,9 +331,14 @@ for (const place of places) {
       {
         anyWeather && (
           <p class="text-fg-muted mt-3 text-xs">
-            {t.weather.disclaimer} {t.weather.attributionPrefix}{' '}
-            <a href="https://open-meteo.com/" rel="noopener" class="underline">Open-Meteo.com</a>{' '}
-            {t.weather.attributionSuffix}
+            {t.weather.disclaimer}
+            {plan.weather_source_name && plan.attribution_url && (
+              <>
+                {' '}{t.weather.attributionPrefix}{' '}
+                <a href={plan.attribution_url} rel="noopener" class="underline">{plan.weather_source_name}</a>{' '}
+                {t.weather.attributionSuffix}
+              </>
+            )}
           </p>
         )
       }

@@ -20,6 +20,7 @@ export const INTEGRATION_META: Record<string, { site: string; free: boolean }> =
   pexels: { site: 'pexels.com', free: true },
   unsplash: { site: 'unsplash.com', free: true },
   aerset: { site: 'aerset.com', free: false },
+  metno: { site: 'api.met.no', free: true },
   openmeteo: { site: 'open-meteo.com', free: true },
 };
 
@@ -34,12 +35,21 @@ export const GROUPS = [
 export type GroupId = (typeof GROUPS)[number]['id'];
 
 /** Order inside a group when the registry's own order does not read well (Gemini before Claude). */
-const ORDER = ['gemini', 'anthropic', 'elevenlabs', 'pexels', 'unsplash', 'aerset', 'openmeteo'];
+const ORDER = [
+  'gemini',
+  'anthropic',
+  'elevenlabs',
+  'pexels',
+  'unsplash',
+  'aerset',
+  'metno',
+  'openmeteo',
+];
 
 export type CardMode =
   /** Served by the instance (Vertex or LiteLLM): nothing to put, nothing to switch. */
   | 'instance'
-  /** The instance leaves it unused (Claude on Vertex). */
+  /** The instance leaves it unused (Claude on Vertex, the forecast provider it does not ask). */
   | 'not_used'
   /** No client exists yet: listed, cannot be switched on. */
   | 'unavailable'
@@ -52,7 +62,7 @@ export type CardMode =
 
 export function cardMode(info: IntegrationInfo, backend: AiBackend | null): CardMode {
   if (!info.available) return 'unavailable';
-  if (info.origin === 'instance') return 'instance';
+  if (info.origin === 'instance') return info.in_use === false ? 'not_used' : 'instance';
   if (backend?.providers[info.id] === 'not_used') return 'not_used';
   if (!info.enabled) return 'off';
   return info.configured ? 'ready' : 'needs_key';
@@ -167,7 +177,7 @@ export function testedWhen(iso: string, now: Date = new Date()): 'today' | 'day'
   return at.toDateString() === now.toDateString() ? 'today' : 'day';
 }
 
-/** The keyless forecast the instance serves (Open-Meteo): asked by capability, never by name. */
+/** The keyless forecast the instance serves (MET Norway or Open-Meteo): asked by capability. */
 export function isForecast(info: Pick<IntegrationInfo, 'capabilities'>): boolean {
   return info.capabilities.includes('weather.forecast');
 }

@@ -6,6 +6,9 @@ Nothing here runs unless `AI_NETWORK_ENABLED` is on and the workspace stored a k
 """
 
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+import time
 from typing import Annotated, Final, Literal
 
 from fastapi import Depends, Request
@@ -33,15 +36,16 @@ from lightwake_domain.ai.specs_researchers import (
 from lightwake_domain.ai.transport import HttpRequest, ProviderError, Transport
 from lightwake_domain.assistant.model import AgentSpecialist, FakeSpecialist, SpecialistModel
 from lightwake_domain.auth import Actor
-from lightwake_domain.errors import ValidationError
+from lightwake_domain.errors import ConflictError, ValidationError
 from lightwake_domain.services import provider_keys
 
 # ── Key check (E20b): one free, read-only request per provider, nothing generated or billed ──
 
 KeyCheck = Literal["ok", "invalid", "unreachable"]
 AI_PROVIDERS = frozenset({"anthropic", "gemini", "elevenlabs"})
-#: The registry id of the Open-Meteo forecast (keyless, served by the instance).
-WEATHER_PROVIDER: Final = "openmeteo"
+#: The forecast integrations (ADR-047). Only the one the instance asks is in use
+#: (`Settings.weather_spec`); the other is listed as «No se usa».
+WEATHER_PROVIDERS: Final = frozenset(p.integration for p in weather.PROVIDERS.values())
 
 
 def key_check_request(provider: str, api_key: str) -> HttpRequest:
@@ -103,7 +107,7 @@ def network_allowed(settings: Settings, provider: str) -> bool:
         return settings.ai_network_enabled
     if provider == "aerset":
         return settings.drones_network_enabled
-    if provider == WEATHER_PROVIDER:
+    if provider in WEATHER_PROVIDERS:
         return settings.weather_network_enabled
     return settings.references_network_enabled
 
@@ -140,21 +144,58 @@ async def check_aerset_key(
     return "unreachable", r.status
 
 
-async def check_weather(settings: Settings, transport: Transport) -> tuple[KeyCheck, int | None]:
-    """One forecast for the null island grid cell, on the host and key the instance is set up with
-    (free host, or the commercial one with its key). 401/403 is a refused commercial key."""
+#: Last «Probar conexión» answer per provider and host: (until, result, status). MET Norway's
+#: terms forbid asking again for the same forecast before its `Expires`, so a press inside that
+#: time answers from here; a failure is kept a minute, so pressing again cannot hammer it.
+_WEATHER_CHECKS: dict[tuple[str, str], tuple[float, KeyCheck, int | None]] = {}
+_CHECK_KEEP_OK_S: Final = 30 * 60.0  # MET Norway's usual `Expires`, when the answer has none
+_CHECK_KEEP_FAILED_S: Final = 60.0
+
+
+def _expires_in(headers: dict[str, str], now: datetime) -> float | None:
+    value = next((v for k, v in headers.items() if k.lower() == "expires"), None)
+    if not value:
+        return None
+    try:
+        return max((parsedate_to_datetime(value) - now).total_seconds(), 0.0)
+    except TypeError, ValueError:
+        return None
+
+
+async def check_weather(
+    settings: Settings, transport: Transport, *, clock: Callable[[], float] = time.monotonic
+) -> tuple[KeyCheck, int | None]:
+    """One forecast for the null island grid cell, from the provider, host and identity the
+    instance is set up with. 401/403 is a refused Open-Meteo commercial key (or, for MET Norway,
+    a refused `User-Agent`)."""
+    spec = settings.weather_spec
     request = weather.build_request(
-        0, 0, base_url=settings.weather_base_url, api_key=settings.weather_api_key
+        spec,
+        0,
+        0,
+        user_agent=settings.weather_user_agent or weather.DEFAULT_USER_AGENT,
+        base_url=settings.weather_base_url,
+        api_key=settings.weather_api_key if spec.id == weather.OPEN_METEO.id else None,
     )
+    memo_key = (spec.id, request.url.split("?", 1)[0])
+    kept = _WEATHER_CHECKS.get(memo_key)
+    if kept is not None and clock() < kept[0]:
+        return kept[1], kept[2]
+    keep = _CHECK_KEEP_FAILED_S
     try:
         r = await transport(request)
     except ProviderError:
-        return "unreachable", None
-    if 200 <= r.status < 300:
-        return "ok", r.status
-    if r.status in (401, 403):
-        return "invalid", r.status
-    return "unreachable", r.status
+        result: tuple[KeyCheck, int | None] = ("unreachable", None)
+    else:
+        if 200 <= r.status < 300:
+            result = ("ok", r.status)
+            keep = _expires_in(r.headers, datetime.now(UTC)) or _CHECK_KEEP_OK_S
+        elif r.status in (401, 403):
+            result = ("invalid", r.status)
+        else:  # 429 included: throttled is «no answer», and it is not asked again for a while
+            result = ("unreachable", r.status)
+    _WEATHER_CHECKS[memo_key] = (clock() + keep, *result)
+    return result
 
 
 async def connection_check(
@@ -164,9 +205,11 @@ async def connection_check(
     instance, the app's own identity on Vertex or the gateway) is accepted. `network_off` when the
     instance switch is off: then nothing leaves. Shared by the old keys route and the integrations
     route, so both answer with the same codes."""
+    if provider in WEATHER_PROVIDERS and provider != settings.weather_spec.integration:
+        raise ConflictError("this instance does not use this forecast", integration=provider)
     if not network_allowed(settings, provider):
         return "network_off", None
-    if provider == WEATHER_PROVIDER:
+    if provider in WEATHER_PROVIDERS:
         return await check_weather(settings, transport)
     if api_key is None:
         if settings.vertex is None or provider == "aerset":

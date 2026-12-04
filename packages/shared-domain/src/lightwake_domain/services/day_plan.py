@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import day_plan as rules
 from lightwake_domain import gear as gear_rules
-from lightwake_domain import live, sun, tides, weather
+from lightwake_domain import live, sun, tides
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ValidationError
@@ -391,7 +391,9 @@ async def day_plan(
         "tides": tide_places,
         "tides_attribution": tides.ATTRIBUTION,
         "network_enabled": wx["network_enabled"],
-        "attribution": weather.ATTRIBUTION,
+        "attribution": wx["attribution"],
+        "attribution_url": wx["attribution_url"],
+        "weather_source_name": wx["source_name"],
     }
 
 

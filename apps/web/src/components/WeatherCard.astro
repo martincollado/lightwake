@@ -189,18 +189,20 @@ const shown = (value: string) => (value === '—' ? dash : value);
         <div class="text-fg-muted flex flex-col gap-1 text-xs">
           {prov && (
             <p>
-              {fmt(w.forecastFrom, { source: w.sourceName, age: ageText })}
+              {fmt(w.forecastFrom, { source: block.source_name ?? prov.source, age: ageText })}
               {block.confidence === 'low' ? ` · ${w.lowConfidence}` : ''}
             </p>
           )}
           {(block.stale || block.reason) && <p class="text-warn">{w.stale}</p>}
           {noShootDates && <p>{w.noShootDates}</p>}
           <p>{w.levelNote} {w.disclaimer}</p>
-          <p>
-            {w.attributionPrefix}{' '}
-            <a href="https://open-meteo.com/" rel="noopener" class="underline">Open-Meteo.com</a>{' '}
-            {w.attributionSuffix}
-          </p>
+          {block.source_name && block.attribution_url && (
+            <p>
+              {w.attributionPrefix}{' '}
+              <a href={block.attribution_url} rel="noopener" class="underline">{block.source_name}</a>{' '}
+              {w.attributionSuffix}
+            </p>
+          )}
         </div>
       </div>
     )

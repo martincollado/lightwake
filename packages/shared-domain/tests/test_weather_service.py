@@ -31,7 +31,9 @@ class FakeTransport:
 
 
 def _source(fake: FakeTransport, *, enabled: bool = True) -> svc_weather.WeatherSource:
-    return svc_weather.WeatherSource(transport=fake, network_enabled=enabled)
+    return svc_weather.WeatherSource(
+        transport=fake, network_enabled=enabled, provider=weather.OPEN_METEO
+    )
 
 
 async def _project(scope, owner, **kw):
@@ -79,7 +81,7 @@ async def test_first_call_fetches_then_the_cache_answers(scope, owner):
     assert (
         faro["provenance"]["source"] == "open-meteo" and faro["provenance"]["model"] == "best_match"
     )
-    assert faro["attribution"] == weather.ATTRIBUTION
+    assert faro["attribution"] == weather.OPEN_METEO.attribution
     keys = {f["title_key"] for f in faro["shots"][0]["windows"][0]["findings"]}
     assert "weather.finding.cloud_low_golden" in keys
     assert faro["shots"][0]["basis"] == "shot_window" and faro["shots"][1]["basis"] == "daylight"
@@ -309,3 +311,96 @@ async def test_project_without_shoot_dates_says_no_dates(scope, owner):
             s, owner, project.slug, _source(FakeTransport()), next_only=True, now=NOW
         )
     assert out["status"] == "no_dates" and out["days"] == [] and out["next_day"] is None
+
+
+MET_BODY = json.loads((ROOT / "fixtures/weather/met_norway_complete.json").read_text())
+MET_NOW = datetime(2026, 12, 4, 11, 0, tzinfo=UTC)
+
+
+def _met(fake: FakeTransport) -> svc_weather.WeatherSource:
+    return svc_weather.configured_source(
+        fake,
+        network_enabled=True,
+        provider="metno",
+        base_url=None,
+        api_key="om-key-that-must-not-travel",
+        user_agent="Studio/1 (+https://studio.example)",
+    )
+
+
+async def test_met_norway_is_asked_named_cached_apart_and_credited(scope, owner):
+    slug = await _project(scope, owner)
+    fake = FakeTransport(HttpResponse.of_json(MET_BODY))
+    async with scope(owner) as s:
+        out = await svc_weather.project_weather(
+            s, owner, slug, _met(fake), on=date(2026, 12, 7), now=MET_NOW
+        )
+    (call,) = fake.calls
+    assert call.url.startswith("https://api.met.no/weatherapi/locationforecast/2.0/complete?")
+    assert call.headers["User-Agent"] == "Studio/1 (+https://studio.example)"
+    assert "om-key" not in call.url and "om-key" not in json.dumps(call.headers)
+    faro = out["days"][0]["locations"][0]
+    assert faro["status"] == "ok"
+    assert faro["confidence"] == "low"  # that day comes in 6-hour steps
+    assert faro["day"]["summary"]["coarse"] is True
+    assert faro["source_name"] == "MET Norway"
+    assert faro["attribution"] == weather.MET_NORWAY.attribution
+    assert faro["provenance"]["attribution_url"] == weather.MET_NORWAY.attribution_url
+    assert out["attribution"] == weather.MET_NORWAY.attribution
+    assert out["horizon_days"] == weather.MET_NORWAY.horizon_days
+    async with scope(owner) as s:
+        rows = (await s.execute(select(WeatherCache))).scalars().all()
+    assert [r.provider for r in rows] == ["met-norway"]
+
+
+async def test_each_provider_reads_only_its_own_cache_and_cache_only_reads_the_freshest(
+    scope, owner
+):
+    slug = await _project(scope, owner)
+    om = FakeTransport()
+    async with scope(owner) as s:
+        await svc_weather.project_weather(s, owner, slug, _source(om), now=NOW)
+    met = FakeTransport(HttpResponse.of_json(MET_BODY))
+    async with scope(owner) as s:  # an Open-Meteo row is no answer for MET Norway
+        await svc_weather.project_weather(
+            s, owner, slug, _met(met), on=date(2026, 12, 7), now=MET_NOW
+        )
+    assert len(met.calls) == 1
+    async with scope(owner) as s:  # no provider: cache only, the freshest forecast and its credit
+        out = await svc_weather.project_weather(
+            s, owner, slug, svc_weather.WeatherSource(), on=date(2026, 12, 7), now=MET_NOW
+        )
+    faro = out["days"][0]["locations"][0]
+    assert faro["status"] == "ok" and faro["provenance"]["source"] == "met-norway"
+    assert faro["attribution"] == weather.MET_NORWAY.attribution
+    assert out["network_enabled"] is False and out["attribution"] is None
+
+
+def test_configured_source_sends_the_key_only_to_open_meteo():
+    met = svc_weather.configured_source(
+        FakeTransport(),
+        network_enabled=True,
+        provider=None,
+        base_url=None,
+        api_key=None,
+        user_agent="  ",
+    )
+    assert met.provider is weather.MET_NORWAY and met.user_agent == weather.DEFAULT_USER_AGENT
+    named = svc_weather.configured_source(
+        FakeTransport(),
+        network_enabled=True,
+        provider="metno",
+        base_url=None,
+        api_key="k",
+        user_agent=None,
+    )
+    assert named.provider is weather.MET_NORWAY and named.api_key is None
+    kept = svc_weather.configured_source(
+        FakeTransport(),
+        network_enabled=True,
+        provider=None,
+        base_url="https://customer-api.open-meteo.com/v1/forecast",
+        api_key="k",
+        user_agent=None,
+    )
+    assert kept.provider is weather.OPEN_METEO and kept.api_key == "k"

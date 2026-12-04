@@ -147,8 +147,11 @@ class Settings(BaseSettings):
 
     # Off by default: the worker never reaches the weather provider unless this is on.
     weather_network_enabled: bool = False
-    weather_base_url: str = "https://api.open-meteo.com/v1/forecast"
+    # Same meaning as the API's (`lightwake_api.settings`): both must ask the same provider.
+    weather_provider: str | None = None
+    weather_base_url: str | None = None
     weather_api_key: str | None = None
+    weather_user_agent: str | None = None
     # Off by default: dev and tests never reach the tide service (the answer stays "check it").
     # The IHM service (ADR-037) is public and keyless; the user agent says who is asking.
     tides_network_enabled: bool = False

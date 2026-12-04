@@ -42,7 +42,7 @@ def _prov(forecast, now=NOW):
 def test_request_is_rounded_utc_unixtime_and_keyless_by_default():
     key = weather.grid_key(43.7623, -3.8099)
     assert key == (4376, -381)
-    req = weather.build_request(*key)
+    req = weather.build_request(weather.OPEN_METEO, *key, user_agent="test/1")
     url = urlparse(req.url)
     q = parse_qs(url.query)
     assert url.netloc == "api.open-meteo.com"
@@ -54,7 +54,11 @@ def test_request_is_rounded_utc_unixtime_and_keyless_by_default():
     )
     assert "apikey" not in q and req.method == "GET"
     keyed = weather.build_request(
-        *key, base_url="https://customer-api.example/v1/forecast", api_key="k"
+        weather.OPEN_METEO,
+        *key,
+        user_agent="test/1",
+        base_url="https://customer-api.example/v1/forecast",
+        api_key="k",
     )
     assert parse_qs(urlparse(keyed.url).query)["apikey"] == ["k"]
 
@@ -90,7 +94,7 @@ def test_payload_roundtrip(forecast):
 
 
 def test_horizon_rules():
-    st = lambda d: weather.day_status(d, NOW, TZ)  # noqa: E731
+    st = lambda d: weather.day_status(d, NOW, TZ, 16)  # noqa: E731
     assert st(date(2026, 11, 21)) == "past"
     assert st(date(2026, 11, 22)) == "ok"
     assert st(date(2026, 11, 29)) == "ok"  # 7 days ahead
@@ -101,8 +105,8 @@ def test_horizon_rules():
 
 def test_horizon_uses_the_location_zone_not_utc():
     late = datetime(2026, 11, 22, 23, 30, tzinfo=UTC)  # already the 23rd in Madrid
-    assert weather.day_status(date(2026, 11, 22), late, TZ) == "past"
-    assert weather.day_status(date(2026, 11, 22), late, "America/New_York") == "ok"
+    assert weather.day_status(date(2026, 11, 22), late, TZ, 16) == "past"
+    assert weather.day_status(date(2026, 11, 22), late, "America/New_York", 16) == "ok"
 
 
 def test_freshness_and_staleness(forecast):
@@ -225,6 +229,6 @@ def test_every_finding_key_exists_in_both_catalogues():
     for locale, catalogue in messages.CATALOGUE.items():
         for key in weather.FINDING_KEYS:
             assert key in catalogue, (locale, key)
-        for key in ("guide.weather", "guide.weather_note", "guide.weather_attribution"):
+        for key in ("guide.weather", "guide.weather_note"):
             assert key in catalogue
     assert set(messages.ES) == set(messages.EN)

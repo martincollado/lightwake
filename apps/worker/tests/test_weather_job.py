@@ -52,7 +52,9 @@ async def test_job_refreshes_forecasts_into_the_cache(
     monkeypatch.setattr(
         handler,
         "SOURCE_FACTORY",
-        lambda ctx: svc_weather.WeatherSource(transport=fake, network_enabled=True),
+        lambda ctx: svc_weather.WeatherSource(
+            transport=fake, network_enabled=True, provider=svc_weather.weather.OPEN_METEO
+        ),
     )
     assert await _run(owner_factory, app_factory, storage, make_http)
     async with scope(owner) as s:
@@ -82,7 +84,9 @@ async def test_job_ignores_projects_with_no_shoot_in_the_next_16_days(
     monkeypatch.setattr(
         handler,
         "SOURCE_FACTORY",
-        lambda ctx: svc_weather.WeatherSource(transport=fake, network_enabled=True),
+        lambda ctx: svc_weather.WeatherSource(
+            transport=fake, network_enabled=True, provider=svc_weather.weather.OPEN_METEO
+        ),
     )
     assert await _run(owner_factory, app_factory, storage, make_http)
     assert not fake.calls

@@ -25,11 +25,13 @@ OnDate = Annotated[date | None, Query(alias="date", description="ISO date; defau
 
 
 def _source(settings: AppSettings, transport: TransportDep) -> svc.WeatherSource:
-    return svc.WeatherSource(
-        transport=transport,
+    return svc.configured_source(
+        transport,
         network_enabled=settings.weather_network_enabled,
+        provider=settings.weather_provider,
         base_url=settings.weather_base_url,
         api_key=settings.weather_api_key,
+        user_agent=settings.weather_user_agent,
     )
 
 

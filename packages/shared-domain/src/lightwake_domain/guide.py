@@ -26,7 +26,6 @@ from lightwake_domain.guide_weather import Snapshot, weather_rows
 from lightwake_domain.messages import CATALOGUE, locale_of
 from lightwake_domain.messages_gear import GEAR_MESSAGES
 from lightwake_domain.tides import ATTRIBUTION as TIDE_ATTRIBUTION
-from lightwake_domain.weather import ATTRIBUTION
 
 NEUTRAL_THEME = {
     "bg": "#F4F4F4",
@@ -480,11 +479,23 @@ def build_guide_data(
         "weather": weather_rows(forecast, doc, sun_dates or [], locale)
         if forecast is not None
         else [],
-        "weather_attribution": ATTRIBUTION,
+        "weather_attribution": weather_credit(forecast),
         # same row shape as `weather`; empty without a tide snapshot (the guide then says nothing)
         "tides": tide_rows(tides, doc, sun_dates or [], locale) if tides is not None else [],
         "tides_attribution": TIDE_ATTRIBUTION,
     }
+
+
+def weather_credit(forecast: dict[str, dict[str, dict[str, Any]]] | None) -> str:
+    """The credit of every provider whose forecast the guide shows (each stored day carries its
+    own), so the data is never credited to anyone else. Empty when no forecast is shown."""
+    found = {
+        entry["attribution"]
+        for days in (forecast or {}).values()
+        for entry in days.values()
+        if entry.get("attribution")
+    }
+    return " · ".join(sorted(found))
 
 
 def render_guide(data: dict[str, Any]) -> str:

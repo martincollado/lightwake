@@ -180,6 +180,7 @@ export const settingsEn: typeof settingsEs = {
       instance: 'read only',
       weather: 'no key · CC BY 4.0',
       notUsed: 'this instance uses Gemini',
+      weatherNotUsed: 'this instance uses {used}',
       offNoKey: 'no key',
       offKey: 'key ····{last4} stored',
       rejectedStatus: 'Key rejected ({status})',
@@ -192,14 +193,19 @@ export const settingsEn: typeof settingsEs = {
     noneOn:
       'No integration switched on yet. What your instance provides already works; switch on the rest when you need it.',
     instanceLine: 'Read only · no key to put · {via}',
-    weatherPlan: { free: 'free, non-commercial use', commercial: "instance's commercial plan" },
+    weatherPlan: {
+      free: 'free, non-commercial use',
+      commercial: "instance's commercial plan",
+      free_any_use: 'free, commercial use too',
+      alternative: 'with a commercial plan or its own server',
+    },
+    weatherNotUsedLine: 'This instance works with {used}: {name} is not asked here.',
     weatherPausedSuffix: 'the weather network is off on this instance',
     weatherPausedLine: 'The weather network is off on this instance: no forecast is asked for.',
     weatherRejectedBody:
       "The instance's commercial key is refused: whoever runs it has to check WEATHER_API_KEY.",
     weatherNoAnswer: 'Meanwhile the last stored forecast is shown. Try again in a few minutes.',
-    weatherLine:
-      'Read only · no key · served by your instance · weather data by Open-Meteo.com (CC BY 4.0)',
+    weatherLine: 'Read only · no key · served by your instance · {credit}',
     viaVertexWhere: 'through Vertex AI · project {project} · region {location}',
     testedToday: 'tested today at {time}',
     testedOn: 'tested on {date}',
@@ -406,12 +412,28 @@ export const settingsEn: typeof settingsEs = {
         missing: 'Ask for a free key at unsplash.com and paste it here.',
         effect: 'Reference search stops looking in Unsplash.',
       },
+      metno: {
+        name: 'MET Norway',
+        use: 'Temperature, rain, wind and cloud on the site sheet, the shot sheet and the day plan: hour by hour for the next two and a half days.',
+        short: 'Forecast',
+        missing: 'Your instance serves it: there is no key to put.',
+        effect: 'The forecast stops showing on the site, the shot and the day plan.',
+        notUsed: 'Another forecast source, free for commercial use too.',
+        notUsedShort: 'Another forecast source',
+        credit: 'based on data from MET Norway (CC BY 4.0)',
+        rejected:
+          'MET Norway does not accept how the instance identifies itself: whoever runs it has to check WEATHER_USER_AGENT.',
+      },
       openmeteo: {
         name: 'Open-Meteo',
         use: 'Hour by hour forecast (temperature, rain, wind and cloud) on the site sheet, the shot sheet and the day plan.',
         short: 'Hourly forecast',
         missing: 'Your instance serves it: there is no key to put.',
         effect: 'The forecast stops showing on the site, the shot and the day plan.',
+        notUsed:
+          'Another forecast source, for instances with an Open-Meteo commercial plan or their own server.',
+        notUsedShort: 'Another forecast source',
+        credit: 'weather data by Open-Meteo.com (CC BY 4.0)',
       },
       aerset: {
         name: 'Aerset',

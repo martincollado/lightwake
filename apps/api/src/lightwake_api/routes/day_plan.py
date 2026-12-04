@@ -28,11 +28,13 @@ async def get_day_plan(
     ] = None,
 ) -> dict[str, Any]:
     """The shots of a date in proposed order, with sun, weather, permits, people and conflicts."""
-    source = weather_svc.WeatherSource(
-        transport=transport,
+    source = weather_svc.configured_source(
+        transport,
         network_enabled=settings.weather_network_enabled,
+        provider=settings.weather_provider,
         base_url=settings.weather_base_url,
         api_key=settings.weather_api_key,
+        user_agent=settings.weather_user_agent,
     )
     tide_source = tides_svc.TideSource(
         transport=transport,

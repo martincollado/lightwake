@@ -51,9 +51,12 @@ def fake(app):
 
 @pytest.fixture
 def network(app):
+    # the fake answers with an Open-Meteo body: the instance asks Open-Meteo here
     app.state.settings.weather_network_enabled = True
+    app.state.settings.weather_provider = "openmeteo"
     yield
     app.state.settings.weather_network_enabled = False
+    app.state.settings.weather_provider = None
 
 
 @pytest.fixture

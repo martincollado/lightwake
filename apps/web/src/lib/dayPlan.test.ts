@@ -79,7 +79,9 @@ const plan = (shots: PlanShot[]): DayPlan => ({
   permits: [],
   tide: { status: 'check' },
   network_enabled: false,
-  attribution: '',
+  attribution: null,
+  attribution_url: null,
+  weather_source_name: null,
 });
 
 test('days are real calendar days', () => {

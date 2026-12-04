@@ -100,8 +100,10 @@ const day = (status: ProjectWeather['status'], days: ProjectWeather['days']): Pr
   shoot_to: null,
   next_day: null,
   network_enabled: true,
-  attribution: '',
-  horizon_days: 16,
+  source_name: 'MET Norway',
+  attribution: 'Based on data from MET Norway (CC BY 4.0)',
+  attribution_url: 'https://api.met.no/doc/License',
+  horizon_days: 9,
   days,
 });
 

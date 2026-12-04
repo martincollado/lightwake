@@ -80,6 +80,12 @@ interface CardCopy {
   missing: string;
   effect: string;
   notUsed?: string;
+  /** The phone's line when the instance does not use it (the other forecast provider). */
+  notUsedShort?: string;
+  /** The forecast's credit in the card's footer. */
+  credit?: string;
+  /** Why the forecast provider refused the instance (it has no key of the workspace). */
+  rejected?: string;
 }
 
 /** What a test of a key just pasted found; nothing was stored unless it was `ok`. */
@@ -255,15 +261,23 @@ export default function Integrations({
     const id = info.id;
     const site = INTEGRATION_META[id]?.site ?? '';
     const free = INTEGRATION_META[id]?.free ?? false;
-    // The keyless forecast the instance serves (Open-Meteo, E98a): its own lines, with its plan.
+    // The keyless forecast the instance serves (E99a): its own lines, with its plan. Only one
+    // provider is in use; the other says which one the instance works with.
     const forecast = isForecast(info);
     const lines = forecastAware(info);
-    const planText = forecast
-      ? t.weatherPlan[info.plan === 'commercial' ? 'commercial' : 'free']
-      : '';
     const logo = logoOf(id);
     const mode = cardMode(info, backend);
     const names = copyOf(id);
+    const planText = !forecast
+      ? ''
+      : mode === 'not_used'
+        ? t.weatherPlan.alternative
+        : t.weatherPlan[info.plan ?? 'free'];
+    const forecastUsed = forecast
+      ? list.find((i) => isForecast(i) && i.in_use !== false && i.id !== id)
+      : undefined;
+    const usedName = forecastUsed ? copyOf(forecastUsed.id).name : '';
+    const rejectedForecast = names.rejected ?? t[lines.rejectedBody];
     const draft = drafts[id];
     const fieldOpen =
       isOwner && (mode === 'needs_key' || (mode === 'ready' && draft !== undefined));
@@ -315,10 +329,10 @@ export default function Integrations({
           }
           body={
             <Both
-              wide={forecast ? t[lines.rejectedBody] : fmt(t.rejectedBody, { site })}
+              wide={forecast ? rejectedForecast : fmt(t.rejectedBody, { site })}
               phone={
                 forecast
-                  ? t[lines.rejectedBody]
+                  ? rejectedForecast
                   : fmt(t.phone.rejectedBody, { provider: names.name, site })
               }
             />
@@ -409,13 +423,17 @@ export default function Integrations({
 
     let footText: string;
     let mono = true;
-    const instanceLine = forecast ? t.weatherLine : fmt(t.instanceLine, { via: viaText });
+    const instanceLine = forecast
+      ? fmt(t.weatherLine, { credit: names.credit ?? '' })
+      : fmt(t.instanceLine, { via: viaText });
     if (mode === 'instance')
       footText = paused
         ? `${instanceLine} · ${t[lines.pausedSuffix]}`
         : `${instanceLine}${info.last_test?.result === 'ok' && info.last_test.at ? ` · ${tested(info.last_test.at)}` : ''}`;
     else if (mode === 'not_used') {
-      footText = t.notUsedLine;
+      footText = forecast
+        ? fmt(t.weatherNotUsedLine, { used: usedName, name: names.name })
+        : t.notUsedLine;
       mono = false;
     } else if (mode === 'unavailable') {
       footText = (t.unavailable as Record<string, string>)[id] ?? t.unavailableGeneric;
@@ -449,7 +467,8 @@ export default function Integrations({
     let phoneMeta = '';
     if (mode === 'instance')
       phoneMeta = paused ? t[lines.pausedSuffix] : forecast ? t.phone.weather : t.phone.instance;
-    else if (mode === 'not_used') phoneMeta = t.phone.notUsed;
+    else if (mode === 'not_used')
+      phoneMeta = forecast ? fmt(t.phone.weatherNotUsed, { used: usedName }) : t.phone.notUsed;
     else if (mode === 'off' && isOwner)
       phoneMeta =
         info.configured && info.last4
@@ -639,7 +658,10 @@ export default function Integrations({
     const capabilityNames = t.capabilities as Record<string, string>;
     const dim = mode === 'off' || mode === 'unavailable' || mode === 'not_used';
     const description = mode === 'not_used' && names.notUsed ? names.notUsed : names.use;
-    const short = `${names.short ?? names.use}${free && (mode !== 'instance' || (forecast && info.plan !== 'commercial')) ? ` · ${t.free}` : ''}`;
+    const short =
+      mode === 'not_used' && names.notUsedShort
+        ? names.notUsedShort
+        : `${names.short ?? names.use}${free && (mode !== 'instance' || (forecast && info.plan !== 'commercial')) ? ` · ${t.free}` : ''}`;
 
     return (
       <li key={id} className="@container min-w-0">
@@ -687,7 +709,7 @@ export default function Integrations({
                     : mode === 'instance'
                       ? viaText.split(' · ')[0]
                       : site}
-                  {free && mode !== 'instance' ? ` · ${t.free}` : ''}
+                  {free && mode !== 'instance' && !forecast ? ` · ${t.free}` : ''}
                 </span>
               </h4>
               <p className="text-fg-muted mt-1 text-sm @max-xl/shell:mt-0.5 @max-xl/shell:text-[0.8125rem]">
