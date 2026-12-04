@@ -177,6 +177,7 @@ export const settingsEs = {
     phone: {
       fieldHint: 'Pégala desde {site}. «Probar conexión» se activa al pegarla; se guarda cifrada.',
       instance: 'solo lectura',
+      weather: 'sin clave · CC BY 4.0',
       notUsed: 'esta instancia usa Gemini',
       offNoKey: 'sin clave',
       offKey: 'clave ····{last4} guardada',
@@ -190,6 +191,17 @@ export const settingsEs = {
     noneOn:
       'Ninguna integración encendida todavía. Lo que pone tu instancia ya funciona; el resto, enciéndelo cuando lo vayas a usar.',
     instanceLine: 'Solo lectura · sin clave que poner · {via}',
+    // Open-Meteo (E98a, M98a): keyless, served by the instance; free host or commercial key.
+    weatherPlan: { free: 'gratis, uso no comercial', commercial: 'plan comercial de la instancia' },
+    weatherPausedSuffix: 'la red del tiempo está apagada en esta instancia',
+    weatherPausedLine:
+      'La red del tiempo está apagada en esta instancia: no se pide ninguna previsión.',
+    weatherRejectedBody:
+      'La clave comercial de la instancia no vale: quien la administra tiene que revisar WEATHER_API_KEY.',
+    weatherNoAnswer:
+      'Mientras tanto se enseña la última previsión guardada. Prueba otra vez en unos minutos.',
+    weatherLine:
+      'Solo lectura · sin clave · la sirve tu instancia · datos de Open-Meteo.com (CC BY 4.0)',
     viaVertexWhere: 'vía Vertex AI · proyecto {project} · región {location}',
     testedToday: 'probada hoy a las {time}',
     testedOn: 'probada el {date}',
@@ -227,6 +239,7 @@ export const settingsEs = {
       voice: 'Voz, música y sonido',
       references: 'Referencias visuales',
       drones: 'Drones',
+      weather: 'Tiempo',
     },
     capabilitiesLabel: 'Qué da al espacio',
     capabilities: {
@@ -236,7 +249,8 @@ export const settingsEs = {
       sfx: 'Efectos',
       music: 'Música',
       'stock-references': 'Referencias',
-      'drone-regulations': 'Normativa de dron',
+      'drones.briefing': 'Normativa de dron',
+      'weather.forecast': 'Previsión',
     },
     switchLabel: 'Usar {provider} en este espacio',
     switchedOn: '{provider} encendida.',
@@ -393,6 +407,13 @@ export const settingsEs = {
         short: 'Buscar referencias',
         missing: 'Pide una clave gratuita en unsplash.com y pégala aquí.',
         effect: 'La búsqueda de referencias dejará de mirar en Unsplash.',
+      },
+      openmeteo: {
+        name: 'Open-Meteo',
+        use: 'Previsión hora a hora (temperatura, lluvia, viento y nubes) en la ficha del sitio, en la del plano y en el plan del día.',
+        short: 'Previsión por hora',
+        missing: 'La sirve la instancia: no hay clave que poner.',
+        effect: 'La previsión dejará de salir en el sitio, el plano y el plan del día.',
       },
       aerset: {
         name: 'Aerset',

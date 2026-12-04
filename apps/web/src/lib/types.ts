@@ -572,7 +572,7 @@ export interface ProviderKeyInfo {
 /** ADR-047 · `GET /v1/integrations`: one entry per registry integration, with this workspace's state. */
 export interface IntegrationInfo {
   id: string;
-  category: 'ai_text' | 'image' | 'voice' | 'music' | 'references' | 'drones';
+  category: 'ai_text' | 'image' | 'voice' | 'music' | 'references' | 'drones' | 'weather';
   /** What it gives the workspace: `llm`, `image`, `tts`, `sfx`, `music`, `stock-references`, … */
   capabilities: string[];
   fields: { name: string; kind: 'secret' | 'text' | 'url'; required: boolean }[];
@@ -585,6 +585,9 @@ export interface IntegrationInfo {
   active: boolean;
   /** False when the instance-wide network switch silences it even if it is active. */
   network_allowed: boolean;
+  /** How the instance pays for what it serves keyless: Open-Meteo's free (non-commercial) host or
+   *  a commercial key. Null for every other integration. */
+  plan?: 'free' | 'commercial' | null;
   config: Record<string, string>;
   /** Owner only. */
   last4: string | null;

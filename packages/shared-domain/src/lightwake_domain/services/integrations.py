@@ -79,7 +79,11 @@ def _integration(registry: Registry | None, integration_id: str) -> Integration:
 
 
 def _origin(i: Integration, managed: Collection[str]) -> Origin:
-    return Origin.INSTANCE if i.id in managed and Origin.INSTANCE in i.origins else Origin.WORKSPACE
+    """The instance serves it when it says so (`managed`) or when nobody else can (instance-only
+    integrations such as the weather forecast, which has no workspace credential at all)."""
+    if Origin.INSTANCE in i.origins and (i.id in managed or Origin.WORKSPACE not in i.origins):
+        return Origin.INSTANCE
+    return Origin.WORKSPACE
 
 
 def _check_config(i: Integration, config: dict[str, Any]) -> dict[str, str]:

@@ -20,6 +20,7 @@ export const INTEGRATION_META: Record<string, { site: string; free: boolean }> =
   pexels: { site: 'pexels.com', free: true },
   unsplash: { site: 'unsplash.com', free: true },
   aerset: { site: 'aerset.com', free: false },
+  openmeteo: { site: 'open-meteo.com', free: true },
 };
 
 /** Groups of the screen, in order; each holds registry categories. */
@@ -28,11 +29,12 @@ export const GROUPS = [
   { id: 'voice', categories: ['voice', 'music'] },
   { id: 'references', categories: ['references'] },
   { id: 'drones', categories: ['drones'] },
+  { id: 'weather', categories: ['weather'] },
 ] as const;
 export type GroupId = (typeof GROUPS)[number]['id'];
 
 /** Order inside a group when the registry's own order does not read well (Gemini before Claude). */
-const ORDER = ['gemini', 'anthropic', 'elevenlabs', 'pexels', 'unsplash', 'aerset'];
+const ORDER = ['gemini', 'anthropic', 'elevenlabs', 'pexels', 'unsplash', 'aerset', 'openmeteo'];
 
 export type CardMode =
   /** Served by the instance (Vertex or LiteLLM): nothing to put, nothing to switch. */
@@ -163,6 +165,24 @@ export function isFailure(health: Health): boolean {
 export function testedWhen(iso: string, now: Date = new Date()): 'today' | 'day' {
   const at = new Date(iso);
   return at.toDateString() === now.toDateString() ? 'today' : 'day';
+}
+
+/** The keyless forecast the instance serves (Open-Meteo): asked by capability, never by name. */
+export function isForecast(info: Pick<IntegrationInfo, 'capabilities'>): boolean {
+  return info.capabilities.includes('weather.forecast');
+}
+
+/** Keys of `settings.keys` for the lines that differ on the forecast card: it has its own network
+ *  switch (not the AI one) and no key of the workspace, so a failed test never says «cópiala» or
+ *  «la clave sigue guardada»; a refused key is the instance's commercial one. */
+export function forecastAware(info: Pick<IntegrationInfo, 'capabilities'>) {
+  const forecast = isForecast(info);
+  return {
+    pausedSuffix: forecast ? 'weatherPausedSuffix' : 'pausedSuffix',
+    pausedLine: forecast ? 'weatherPausedLine' : 'pausedLine',
+    rejectedBody: forecast ? 'weatherRejectedBody' : 'rejectedBody',
+    noAnswerKept: forecast ? 'weatherNoAnswer' : 'noAnswerKept',
+  } as const;
 }
 
 /** True when no integration of the workspace's own is switched on (the empty state, E96b). */
