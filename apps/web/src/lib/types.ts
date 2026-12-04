@@ -56,6 +56,10 @@ export interface NewProject {
   subtitle?: string;
   kind: ProjectKind;
   privacy: Privacy;
+  /** First day of the shoot (ISO date), when the project is born with one. */
+  shoot_from?: string;
+  /** A free note on the project. */
+  note?: string;
 }
 
 export interface Part {

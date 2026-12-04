@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defineMiddleware } from 'astro:middleware';
+import { BRIEF_COOKIE, BRIEF_MAX_AGE, BRIEF_PATH, isBriefCode } from './lib/aersetBrief.ts';
 import { ApiError } from './lib/api.ts';
 import { getAuth } from './lib/auth.ts';
 import { authBaseUrl, devBypass, landingHost } from './lib/config.ts';
@@ -201,6 +202,28 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (locals.landing) return next();
 
   const path = url.pathname;
+
+  // aerset#615: the link from Aerset carries an opaque code. The first hop keeps it in a cookie and
+  // answers with the clean address, so the code does not stay in the history, the logs of the next
+  // hop or a Referer; sign-in and sign-up then come back to that clean address.
+  if (path === BRIEF_PATH && url.searchParams.has('c')) {
+    const code = url.searchParams.get('c');
+    const headers = new Headers({
+      location: BRIEF_PATH,
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+    });
+    if (isBriefCode(code)) {
+      cookies.set(BRIEF_COOKIE, code, {
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        maxAge: BRIEF_MAX_AGE,
+        secure: url.protocol === 'https:',
+      });
+    }
+    return new Response(null, { status: 303, headers });
+  }
   if (isPublic(path) && path !== '/entrar') {
     // Public pages (help, legal) skip the session gate, but a signed-in person still reads them in
     // their account language. Only a request that carries a session cookie and no explicit locale
@@ -259,7 +282,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return next();
   }
 
-  if (!user) return context.redirect('/entrar');
+  if (!user)
+    return context.redirect(
+      path === BRIEF_PATH ? `/entrar?next=${encodeURIComponent(BRIEF_PATH)}` : '/entrar',
+    );
 
   try {
     locals.me = await locals.api.me();

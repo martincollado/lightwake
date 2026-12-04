@@ -1,0 +1,188 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// aerset#615 · «Pensar ideas en Lightwake»: the confirmation of the brief a studio sends from
+// Aerset. By the time it renders, the middleware has kept the code in a cookie, cleaned the address
+// and sent a signed-out person through sign-in or sign-up. Nothing is created before the person
+// presses the button; the brief is read again from Aerset on each render, never kept here.
+import App from '../../layouts/App.astro';
+import {
+  aersetBriefUrl,
+  BRIEF_COOKIE,
+  briefNote,
+  isBriefCode,
+  type Redeemed,
+  redeemBrief,
+} from '../../lib/aersetBrief.ts';
+import { ApiError } from '../../lib/api.ts';
+import { fmt } from '../../lib/i18n/index.ts';
+
+export const prerender = false;
+
+const base = aersetBriefUrl();
+// An instance with no Aerset address does not take briefs: there is nothing to see here.
+if (!base) return new Response(null, { status: 404 });
+
+const { t, api, locale } = Astro.locals;
+const c = t.aersetBrief;
+const stored = Astro.cookies.get(BRIEF_COOKIE)?.value;
+const code = isBriefCode(stored) ? stored : null;
+const redeemed: Redeemed = code ? await redeemBrief(code, base) : { kind: 'gone' };
+
+let failed = false;
+if (Astro.request.method === 'POST' && redeemed.kind === 'ok') {
+  const brief = redeemed.brief;
+  const form = await Astro.request.formData();
+  const title = String(form.get('title') ?? '').trim().slice(0, 300) || brief.title;
+  try {
+    const project = await api.createProject({
+      title,
+      kind: 'video',
+      privacy: 'private',
+      ...(brief.date ? { shoot_from: brief.date } : {}),
+      note: briefNote(brief, { source: c.noteSource, night: c.noteNight }),
+    });
+    if (brief.place?.name) {
+      // The place goes in as advice «por comprobar» with Aerset's coordinates; never as verified.
+      await api.putLocations(project.slug, [
+        {
+          name: brief.place.name,
+          ...(brief.place.lat !== null ? { lat: brief.place.lat, lon: brief.place.lon } : {}),
+          notes: c.placeNote,
+        },
+      ]);
+    }
+    // Done: the code has served; a second press finds nothing to redeem.
+    Astro.cookies.delete(BRIEF_COOKIE, { path: '/' });
+    return Astro.redirect(`/p/${encodeURIComponent(project.slug)}`, 303);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status >= 500) throw error;
+    failed = true;
+  }
+}
+
+const brief = redeemed.kind === 'ok' ? redeemed.brief : null;
+const dateOf = (iso: string) =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString(locale, { dateStyle: 'long' });
+const checked = brief?.checkedAt ? dateOf(brief.checkedAt.slice(0, 10)) : null;
+const crumbs = [{ label: t.nav.projects, href: '/' }, { label: c.eyebrow }];
+const row = 'grid gap-1 sm:grid-cols-[9rem_1fr] sm:gap-4';
+const key = 'text-fg-muted font-mono text-xs uppercase tracking-wider';
+---
+
+<App title={c.title} active={undefined} crumbs={crumbs}>
+  <main class="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-8 sm:px-6">
+    {
+      brief ? (
+        <>
+          <header class="flex flex-col gap-2">
+            <p class="text-fg-muted font-mono text-xs uppercase tracking-wider">{c.eyebrow}</p>
+            <h1 class="font-display text-3xl">{c.title}</h1>
+            <p class="text-fg-muted text-sm">{c.intro}</p>
+          </header>
+          {failed && (
+            <p role="alert" class="text-danger text-sm">
+              {c.createFailed}
+            </p>
+          )}
+          <form method="post" class="flex flex-col gap-6">
+            <label class="flex flex-col gap-2 text-sm font-medium">
+              {c.nameLabel}
+              <input
+                name="title"
+                value={brief.title}
+                maxlength="300"
+                required
+                class="bg-surface border-border focus-visible:ring-accent h-11 rounded-md border px-3 text-base font-normal outline-none focus-visible:ring-2"
+              />
+            </label>
+            <dl class="bg-surface border-border flex flex-col gap-4 rounded-lg border p-4 text-sm">
+              <div class={row}>
+                <dt class={key}>{c.place}</dt>
+                <dd>
+                  {brief.place?.name ?? c.placeNone}
+                  {brief.place && (
+                    <span class="bg-warning/15 text-warning ml-2 rounded px-1.5 py-0.5 text-xs">
+                      {c.placeToCheck}
+                    </span>
+                  )}
+                </dd>
+              </div>
+              <div class={row}>
+                <dt class={key}>{c.date}</dt>
+                <dd>
+                  {brief.date ? dateOf(brief.date) : c.dateNone}
+                  {brief.window && ` · ${c.window} ${brief.window.start}–${brief.window.end}`}
+                  {brief.isNight && ` · ${c.night}`}
+                </dd>
+              </div>
+              {brief.maxHeightM !== null && (
+                <div class={row}>
+                  <dt class={key}>{c.maxHeight}</dt>
+                  <dd>{brief.maxHeightM} m</dd>
+                </div>
+              )}
+              <div class={row}>
+                <dt class={key}>{c.drone}</dt>
+                <dd>{brief.drones.length ? brief.drones.join(', ') : c.droneNone}</dd>
+              </div>
+              <div class={row}>
+                <dt class={key}>{c.restrictions}</dt>
+                <dd class="flex flex-col gap-2">
+                  {brief.restrictions.length === 0 ? (
+                    <span class="text-fg-muted">{c.restrictionsNone}</span>
+                  ) : (
+                    <>
+                      {checked && (
+                        <span class="text-fg-muted text-xs">
+                          {fmt(c.fromAerset, { date: checked })}
+                        </span>
+                      )}
+                      <ul class="flex flex-col gap-1.5">
+                        {brief.restrictions.map((r) => (
+                          <li>
+                            {r.title}
+                            <span class="text-fg-muted">
+                              {[r.authority, r.status, r.deadline].filter(Boolean).map((x) => ` · ${x}`)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </dd>
+              </div>
+            </dl>
+            {brief.disclaimer && <p class="text-fg-muted text-xs">{brief.disclaimer}</p>}
+            <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <a href="/nuevo" class="text-fg-muted hover:text-fg text-sm underline underline-offset-4">
+                {c.scratch}
+              </a>
+              <button
+                type="submit"
+                class="bg-primary text-primary-fg focus-visible:ring-accent inline-flex h-11 w-full items-center justify-center rounded-md px-5 text-sm font-medium outline-none hover:opacity-90 focus-visible:ring-2 sm:w-auto"
+              >
+                {c.create}
+              </button>
+            </div>
+          </form>
+        </>
+      ) : redeemed.kind === 'unavailable' ? (
+        <section class="flex flex-col items-start gap-4">
+          <h1 class="font-display text-3xl">{c.unavailableTitle}</h1>
+          <p class="text-fg-muted text-sm">{c.unavailableBody}</p>
+          <a href={Astro.url.pathname} class="bg-primary text-primary-fg inline-flex h-11 items-center rounded-md px-4 text-sm font-medium">
+            {c.retry}
+          </a>
+        </section>
+      ) : (
+        <section class="flex flex-col items-start gap-4">
+          <h1 class="font-display text-3xl">{c.goneTitle}</h1>
+          <p class="text-fg-muted text-sm">{c.goneBody}</p>
+          <a href="/nuevo" class="bg-primary text-primary-fg inline-flex h-11 items-center rounded-md px-4 text-sm font-medium">
+            {c.goneCta}
+          </a>
+        </section>
+      )
+    }
+  </main>
+</App>

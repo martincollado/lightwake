@@ -5,6 +5,7 @@
 import { accessEs } from './access.es.ts';
 import { accountEs } from './account.es.ts';
 import { accountDeletionEs } from './accountDeletion.es.ts';
+import { aersetBriefEs } from './aersetBrief.es.ts';
 import { audioGenEs } from './audioGen.es.ts';
 import { audioPlayEs } from './audioPlay.es.ts';
 import { batchEs } from './batch.es.ts';
@@ -2043,6 +2044,7 @@ export const es = {
   onboarding: onboardingEs,
   sitesEdit: sitesEditEs,
   siteTides: siteTidesEs,
+  aersetBrief: aersetBriefEs,
   droneBriefing: droneBriefingEs,
   shotSites: shotSitesEs,
   scouting: scoutingEs,
