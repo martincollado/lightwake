@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { briefNote, isBriefCode, parseBrief, redeemBrief } from './aersetBrief.ts';
+import { aersetBriefUrl, briefNote, isBriefCode, parseBrief, redeemBrief } from './aersetBrief.ts';
 
 const CODE = 'a'.repeat(43);
 const raw = {
@@ -71,4 +71,28 @@ test('the note says whose advice it is and when, and lists the restrictions', ()
   assert.match(note, /^Según Aerset \(2026-12-04\)/);
   assert.match(note, /- Autorización AESA · AESA · REQUIRED · 2026-12-10/);
   assert.match(note, /Orientativo\./);
+});
+
+test('the Aerset address is https, or plain http only inside the machine or the cluster', () => {
+  const was = process.env.AERSET_BRIEF_URL;
+  const check = (value: string | undefined) => {
+    if (value === undefined) delete process.env.AERSET_BRIEF_URL;
+    else process.env.AERSET_BRIEF_URL = value;
+    return aersetBriefUrl();
+  };
+  try {
+    assert.equal(check(undefined), null);
+    assert.equal(check('https://api.aerset.app/'), 'https://api.aerset.app');
+    assert.equal(check('http://api.aerset.app'), null);
+    assert.equal(
+      check('http://aerset-api-svc.aerset-stg.svc.cluster.local'),
+      'http://aerset-api-svc.aerset-stg.svc.cluster.local',
+    );
+    assert.equal(check('http://localhost:8000'), 'http://localhost:8000');
+    assert.equal(check('ftp://x'), null);
+    assert.equal(check('not a url'), null);
+  } finally {
+    if (was === undefined) delete process.env.AERSET_BRIEF_URL;
+    else process.env.AERSET_BRIEF_URL = was;
+  }
 });

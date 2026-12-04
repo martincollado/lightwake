@@ -19,16 +19,20 @@ export const isBriefCode = (value: unknown): value is string =>
 
 /**
  * The Aerset API this instance redeems briefs from (e.g. `https://api.aerset.app`). Unset: the
- * instance does not take briefs and `/nuevo/brief` is a 404. Only an https address (or loopback for
- * development) is accepted, so a typo can never send a code over plain text.
+ * instance does not take briefs and `/nuevo/brief` is a 404. Only an https address is accepted, so a
+ * typo can never send a code over plain text; plain http only where the traffic cannot leave the
+ * machine or the cluster (loopback and `*.svc.cluster.local`, how stg reaches Aerset stg).
  */
 export function aersetBriefUrl(): string | null {
   const raw = env('AERSET_BRIEF_URL')?.trim().replace(/\/+$/, '');
   if (!raw) return null;
   try {
     const u = new URL(raw);
-    const loopback = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
-    if (u.protocol !== 'https:' && !(loopback && u.protocol === 'http:')) return null;
+    const local =
+      u.hostname === 'localhost' ||
+      u.hostname === '127.0.0.1' ||
+      u.hostname.endsWith('.svc.cluster.local');
+    if (u.protocol !== 'https:' && !(local && u.protocol === 'http:')) return null;
     return `${u.origin}${u.pathname === '/' ? '' : u.pathname}`;
   } catch {
     return null;
