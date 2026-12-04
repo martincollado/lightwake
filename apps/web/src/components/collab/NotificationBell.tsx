@@ -27,6 +27,7 @@ import {
   type AnnouncementSeverity,
   type BellFilter,
   groupToday,
+  markOpened,
   type NotificationItem,
   type NotificationKind,
   type NotificationList,
@@ -407,7 +408,9 @@ export default function NotificationBell({
       ),
     [data, now],
   );
-  const counts = data?.counts ?? { all: 0, mentions: 0, approvals: 0, unread };
+  // One unread total for the badge, the header and «mark all»: the count endpoint can be newer
+  // than the list, and a row opened here lowers it at once.
+  const counts = { ...(data?.counts ?? { all: 0, mentions: 0, approvals: 0 }), unread };
 
   const markAll = async () => {
     try {
@@ -420,9 +423,7 @@ export default function NotificationBell({
   const openItem = async (item: NotificationItem) => {
     if (!item.read) {
       api.markNotificationsRead([item.id]).catch(() => {});
-      setData((d) =>
-        d ? { ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, read: true } : i)) } : d,
-      );
+      setData((d) => (d ? markOpened(d, item.id) : d));
       setUnread((n) => Math.max(0, n - 1));
     }
     const href = notificationHref(item);
