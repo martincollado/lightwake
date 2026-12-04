@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Vendored shadcn button (radix-nova), adapted to the four buttons of DESIGN.md §6:
-// primary (one per screen), outline (support), ghost (discreet) and destructive (danger).
+// Vendored shadcn button (radix-nova), adapted to the six buttons of DESIGN.md §6: primary (one per
+// screen), secondary (filled, the support action next to a field), outline (navigation and bars),
+// link (the action of a section heading), ghost (discreet) and destructive (danger).
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
 import type * as React from 'react';
@@ -12,7 +13,9 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-primary text-primary-fg hover:opacity-90',
+        secondary: 'bg-secondary text-fg hover:bg-secondary-hover',
         outline: 'border border-control-border bg-transparent text-fg hover:bg-surface-2',
+        link: 'text-fg underline-offset-4 hover:underline',
         ghost: 'text-fg-muted hover:bg-surface-2 hover:text-fg',
         destructive: 'border border-destructive bg-transparent text-destructive hover:bg-surface-2',
       },

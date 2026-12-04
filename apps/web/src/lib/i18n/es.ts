@@ -345,7 +345,7 @@ export const es = {
       'Qué se comprobó, dónde y cuándo. Si no se sabe, déjalo en «por comprobar».',
     realityChecked: 'Comprobado el {date}',
     realityNeverChecked: 'Sin fecha de comprobación',
-    realityUpdate: 'Actualizar la realidad',
+    realityUpdate: 'Guardar la realidad',
     realitySaved: 'Realidad guardada',
     edit: 'Editar la ficha',
     saveFailed: 'No se pudo guardar',

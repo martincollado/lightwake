@@ -343,7 +343,7 @@ export const en: Messages = {
     realityNotePlaceholder: 'What was checked, where and when. If unknown, leave it as “to check”.',
     realityChecked: 'Checked on {date}',
     realityNeverChecked: 'No check date',
-    realityUpdate: 'Update reality',
+    realityUpdate: 'Save reality',
     realitySaved: 'Reality saved',
     edit: 'Edit the sheet',
     saveFailed: 'Could not save',

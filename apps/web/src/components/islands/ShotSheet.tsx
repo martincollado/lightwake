@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E8 · Editable part of the shot sheet: description, reality editor, data rows, quote and prompt.
 // Saves with PUT shots (partial with code) and PUT shots/{code}/reality.
-import { Flag, Pencil, Volume2, VolumeX } from 'lucide-react';
+import { Check, Flag, Pencil, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import {
   type CSSProperties,
   createContext,
@@ -11,6 +11,7 @@ import {
   useEffect,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import { formatDate, todayIn } from '../../lib/format.ts';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
@@ -45,6 +46,7 @@ import { useConnection, useLive } from '../live/useLive.ts';
 import { RealityBadge } from '../RealityBadge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Input, Label, Select, Textarea } from '../ui/input.tsx';
+import { SectionHeading } from '../ui/SectionHeading.tsx';
 import ShotSitePicker from './ShotSitePicker.tsx';
 
 export type ShotSheetCopy = Pick<
@@ -400,6 +402,14 @@ function ShotSheetInner({
   const onSites = useCallback((sites: ShotSites) => setZone(sites.primary?.timezone ?? null), []);
 
   const currentStatus = isRealityStatus(shot.reality.status) ? shot.reality.status : 'to_check';
+  // «Descartar» puts back what the server has. Saving stays open with nothing changed: saving the
+  // same state again re-dates the check to today.
+  const realityDirty =
+    realityStatus !== currentStatus || realityNote.trim() !== (shot.reality.note ?? '').trim();
+  const discardReality = () => {
+    setRealityStatus(currentStatus);
+    setRealityNote(shot.reality.note ?? '');
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -725,14 +735,16 @@ function ShotSheetInner({
         className="rounded-lg border border-border bg-surface p-4"
         aria-label={t.realityTitle}
       >
-        <h2 className="label-mono">{t.realityTitle}</h2>
-        <p className="mt-2 text-xs text-fg-muted">
-          {shot.reality.checked_on
-            ? fmt(t.realityChecked, { date: formatDate(locale, shot.reality.checked_on) })
-            : t.realityNeverChecked}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <SectionHeading icon={ShieldCheck}>{t.realityTitle}</SectionHeading>
+          <p className="text-xs text-fg-muted">
+            {shot.reality.checked_on
+              ? fmt(t.realityChecked, { date: formatDate(locale, shot.reality.checked_on) })
+              : t.realityNeverChecked}
+          </p>
+        </div>
         {canEdit ? (
-          <div className="mt-3 flex flex-col gap-3">
+          <div className="mt-4 flex flex-col gap-3">
             <fieldset className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">
               <legend className="sr-only">{t.realityTitle}</legend>
               {(Object.keys(copy.enums.reality) as RealityStatus[]).map((value) => (
@@ -765,15 +777,17 @@ function ShotSheetInner({
                 onChange={(e) => setRealityNote(e.target.value)}
               />
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="self-start"
-              onClick={saveReality}
-              disabled={realityBusy}
-            >
-              {realityBusy ? copy.common.saving : t.realityUpdate}
-            </Button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {realityDirty && !realityBusy ? (
+                <Button variant="ghost" onClick={discardReality}>
+                  {copy.common.discardChanges}
+                </Button>
+              ) : null}
+              <Button variant="secondary" onClick={saveReality} disabled={realityBusy}>
+                <Check aria-hidden="true" />
+                {realityBusy ? copy.common.saving : t.realityUpdate}
+              </Button>
+            </div>
           </div>
         ) : (
           <p className="mt-2 text-sm">{shot.reality.note ?? copy.common.noValue}</p>
@@ -870,9 +884,21 @@ function ShotSheetWithThreads({
   return (
     <SheetContext.Provider value={controller}>
       <ShotSheetInner {...rest} />
-      <div className="mt-8">
+      <ThreadsAtEnd>
         <SheetThreadList controller={controller} fields={Object.keys(labels)} />
-      </div>
+      </ThreadsAtEnd>
     </SheetContext.Provider>
   );
+}
+
+/**
+ * The threads close the sheet's column, after the gear, sun and weather (DESIGN.md §6): the page
+ * leaves `#shot-threads` there and the list is portalled into it, so it keeps the sheet's context.
+ * Without that slot (another page), it stays under the sheet.
+ */
+function ThreadsAtEnd({ children }: { children: ReactNode }) {
+  // A client-only island: the page's slot is already in the DOM on the first render.
+  const [slot] = useState(() => document.getElementById('shot-threads'));
+  if (slot) return createPortal(children, slot);
+  return <div className="mt-8">{children}</div>;
 }
