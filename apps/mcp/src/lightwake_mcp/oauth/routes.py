@@ -16,6 +16,7 @@ Public clients only (`token_endpoint_auth_method: none`), PKCE S256 only. Busine
 from datetime import UTC, datetime
 import hashlib
 import hmac
+from importlib import resources
 import json
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -28,14 +29,20 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
 from lightwake_domain.errors import ForbiddenError
-from lightwake_domain.persistence.models import AuthSession, AuthUser, Member
+from lightwake_domain.persistence.models import AuthSession, AuthUser, Member, Workspace
 from lightwake_domain.persistence.oauth_models import McpOAuthGrant
 from lightwake_domain.ratelimit import SlidingWindow, client_ip
 from lightwake_domain.services import mcp_oauth
 from lightwake_domain.services.mcp_oauth import OAuthError
 from lightwake_mcp.oauth.config import OAuthConfig
 from lightwake_mcp.oauth.messages import pick_locale
-from lightwake_mcp.oauth.pages import consent_page, error_page
+from lightwake_mcp.oauth.pages import (
+    ASSET_PREFIX,
+    Redirect,
+    consent_page,
+    error_page,
+    redirect_kind,
+)
 from lightwake_mcp.oauth.resolver import OAuthResolver
 from lightwake_mcp.oauth.tokens import InvalidTokenError, sign_access_token, verify_access_token
 
@@ -43,6 +50,16 @@ SESSION_COOKIES = ("__Secure-better-auth.session_token", "better-auth.session_to
 # The web app's language cookie: the one shared by the landing and the studio when they sit on one
 # domain, else the one of this host.
 LOCALE_COOKIES = ("rd_lang_all", "rd_lang")
+THEME_COOKIE = "rd_theme"  # the web app's light/dark choice
+# The consent page's own files (fonts under the SIL OFL 1.1, the sign-in photo): a fixed list,
+# never a path from the request.
+_ASSETS = {
+    "space-grotesk-latin-600-normal.woff2": "font/woff2",
+    "dm-sans-latin-400-normal.woff2": "font/woff2",
+    "dm-sans-latin-500-normal.woff2": "font/woff2",
+    "jetbrains-mono-latin-400-normal.woff2": "font/woff2",
+    "aerial-1280.webp": "image/webp",
+}
 _MAX_BODY = 16_384
 _NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 # Per client address, per process (lightwake_domain.ratelimit). Generous: claude.ai calls
@@ -74,11 +91,9 @@ def _locale_cookie(request: Request) -> str | None:
     return None
 
 
-def _origin(uri: str) -> str:
-    """Where the browser goes back to, as scheme and host: the consent screen shows it, so a client
-    cannot hide behind its name (`lightwake://oauth`, `https://abc.chromiumapp.org`)."""
-    parts = urlsplit(uri)
-    return f"{parts.scheme}://{parts.netloc}"
+def _theme_cookie(request: Request) -> str | None:
+    value = request.cookies.get(THEME_COOKIE)
+    return value if value in ("light", "dark") else None
 
 
 def _json(data: dict[str, Any], status: int = 200) -> JSONResponse:
@@ -239,15 +254,16 @@ def build_routes(
         post = request.method == "POST"
         params = await _form(request) if post else dict(request.query_params)
         base_locale = pick_locale(_locale_cookie(request), request.headers.get("accept-language"))
+        theme = _theme_cookie(request)
         async with unit() as db:
             client = await mcp_oauth.get_client(db, params.get("client_id", ""))
             if client is None:
-                return error_page(base_locale, "invalid_client")
+                return error_page(base_locale, "invalid_client", theme=theme)
             redirect_uri = params.get("redirect_uri", "")
             # Until the redirect URI is proven to be the registered one, errors are shown here
             # and never sent to it.
             if not mcp_oauth.redirect_uri_allowed(client, redirect_uri):
-                return error_page(base_locale, "invalid_redirect")
+                return error_page(base_locale, "invalid_redirect", theme=theme)
             state = params.get("state")
 
             def fail(error: str, description: str = "") -> Response:
@@ -277,9 +293,9 @@ def build_routes(
             ):
                 return fail("invalid_scope", f"{mcp_oauth.MOBILE} is only for the Lightwake app")
 
+            query = urlencode({k: params[k] for k in _AUTHZ_FIELDS if k in params})
             found = await session_user(db, request)
             if found is None:
-                query = urlencode({k: params[k] for k in _AUTHZ_FIELDS if k in params})
                 back = urlencode({"next": f"/oauth/authorize?{query}"})
                 return RedirectResponse(
                     f"{config.public_url}{config.signin_path}?{back}",
@@ -290,32 +306,47 @@ def build_routes(
             try:
                 actor = await mcp_oauth.member_for_user(db, user.id, active_workspace)
             except ForbiddenError:
-                return error_page(base_locale, "not_member", 403)
-            language = (
+                return error_page(base_locale, "not_member", 403, theme=theme)
+            prefs = (
                 await db.execute(
-                    select(Member.language).where(
+                    select(Member.language, Member.theme).where(
                         Member.workspace_id == actor.workspace_id, Member.user_id == user.id
                     )
                 )
-            ).scalar_one_or_none()
+            ).one_or_none()
+            language, saved_theme = prefs if prefs is not None else (None, None)
             locale = pick_locale(language, _locale_cookie(request), base_locale)
+            if theme is None and saved_theme in ("light", "dark"):  # as the web app does
+                theme = saved_theme
             scopes = mcp_oauth.cap_scopes(requested, actor.role)
             if not scopes:
                 return fail("access_denied", "your role does not allow the requested scope")
 
             fields = {k: params.get(k, "") for k in _AUTHZ_FIELDS}
             workspace = str(actor.workspace_id)
+            workspace_name = (
+                await db.execute(select(Workspace.name).where(Workspace.id == actor.workspace_id))
+            ).scalar_one_or_none() or ""
+            # The web app's sign-in, told to offer another account even over a live session; it
+            # sends the person back here, to a fresh consent screen. A link: it changes nothing.
+            switch = urlencode({"next": f"/oauth/authorize?{query}", "cambiar": "1"})
 
             def show() -> Response:
                 return consent_page(
                     locale,
                     action="/oauth/authorize",
                     client_name=client.client_name,
-                    redirect_host=_origin(redirect_uri),
+                    redirect=Redirect(
+                        redirect_uri, redirect_kind(redirect_uri, config.known_redirect_origins)
+                    ),
                     email=user.email,
+                    workspace_name=workspace_name,
+                    role=str(actor.role),
+                    switch_url=f"{config.public_url}{config.signin_path}?{switch}",
                     scopes=scopes,
                     fields={**{k: v for k, v in fields.items() if v}, "workspace_id": workspace},
                     csrf=csrf_for(session_token, fields, workspace),
+                    theme=theme,
                 )
 
             if not post:
@@ -324,7 +355,7 @@ def build_routes(
             if not hmac.compare_digest(
                 csrf_for(session_token, fields, shown), params.get("csrf", "")
             ):
-                return error_page(locale, "csrf")
+                return error_page(locale, "csrf", theme=theme)
             if shown != workspace:  # the session moved to another workspace since the screen
                 return show()  # was drawn: nothing is granted, the screen is drawn again
             if params.get("decision") != "allow":
@@ -409,7 +440,24 @@ def build_routes(
                 resolver.evict(grant.id)
         return _json({})  # always 200: the caller learns nothing about which tokens exist
 
+    async def asset(request: Request) -> Response:
+        name = request.path_params["name"]
+        kind = _ASSETS.get(name)
+        if kind is None:
+            return Response(status_code=404, headers=_NO_STORE)
+        body = resources.files("lightwake_mcp.oauth").joinpath("static", name).read_bytes()
+        return Response(
+            body,
+            media_type=kind,
+            headers={
+                "Cache-Control": "public, max-age=604800",
+                "X-Content-Type-Options": "nosniff",
+                "Cross-Origin-Resource-Policy": "same-origin",
+            },
+        )
+
     return [
+        Route(f"{ASSET_PREFIX}{{name}}", asset, methods=["GET"]),
         Route("/.well-known/oauth-protected-resource", protected_resource, methods=["GET"]),
         Route("/.well-known/oauth-protected-resource/mcp", protected_resource, methods=["GET"]),
         Route("/.well-known/oauth-authorization-server", server_metadata, methods=["GET"]),

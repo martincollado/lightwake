@@ -97,6 +97,7 @@ services:
       MCP_JWT_SECRET: ${MCP_JWT_SECRET:-}
       # Private-use redirect schemes of native apps (the mobile capture app), comma separated.
       OAUTH_NATIVE_SCHEMES: ${OAUTH_NATIVE_SCHEMES:-}
+      OAUTH_KNOWN_REDIRECT_ORIGINS: ${OAUTH_KNOWN_REDIRECT_ORIGINS:-https://claude.ai,https://claude.com}
       SMTP_URL: ${SMTP_URL:-}
       SMTP_FROM: ${SMTP_FROM:-}
     # The MCP writes frames too (add_frame), so it shares the storage volume with api and worker.
