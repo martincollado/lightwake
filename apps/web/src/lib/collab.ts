@@ -107,6 +107,23 @@ export interface NotificationList {
   next_before: string | null;
 }
 
+/**
+ * The list after one notification is opened: that row read, and the unread total one lower in
+ * BOTH places it travels (`unread` and `counts.unread`), so the badge and the panel's header
+ * never disagree. A row already read changes nothing.
+ */
+export function markOpened(list: NotificationList, id: string): NotificationList {
+  const row = list.items.find((i) => i.id === id);
+  if (!row || row.read) return list;
+  const unread = Math.max(0, list.unread - 1);
+  return {
+    ...list,
+    items: list.items.map((i) => (i.id === id ? { ...i, read: true } : i)),
+    unread,
+    counts: { ...list.counts, unread: Math.max(0, list.counts.unread - 1) },
+  };
+}
+
 export interface NotificationPref {
   kind: PrefKind;
   in_app: boolean;

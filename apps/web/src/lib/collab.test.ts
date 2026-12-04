@@ -14,9 +14,11 @@ import {
   groupToday,
   inBellFilter,
   insertMention,
+  markOpened,
   mentionQuery,
   mentionSegments,
   type NotificationItem,
+  type NotificationList,
   panelThreads,
   pinsFromThreads,
   plainText,
@@ -362,5 +364,45 @@ describe('activity items', () => {
   it('keeps the order the API gave', () => {
     const items: ActivityItem[] = [];
     assert.deepEqual(groupByDay(items, new Date(), 'UTC'), []);
+  });
+});
+
+describe('markOpened', () => {
+  const row = (id: string, read: boolean): NotificationItem => ({
+    id,
+    kind: 'announcement',
+    project: null,
+    payload: {},
+    by: null,
+    read,
+    created_at: '2026-12-04T10:00:00Z',
+    actionable: false,
+  });
+  const list = (): NotificationList => ({
+    items: [row('a', false), row('b', false), row('c', true)],
+    counts: { all: 3, mentions: 0, approvals: 0, unread: 2 },
+    unread: 2,
+    next_before: null,
+  });
+
+  it('lowers the unread total in both places, so the header follows the badge', () => {
+    const after = markOpened(list(), 'a');
+    assert.equal(after.unread, 1);
+    assert.equal(after.counts.unread, 1);
+    assert.equal(after.items.find((i) => i.id === 'a')?.read, true);
+    assert.equal(after.counts.all, 3);
+  });
+
+  it('changes nothing for a row already read or unknown', () => {
+    const before = list();
+    assert.equal(markOpened(before, 'c'), before);
+    assert.equal(markOpened(before, 'zzz'), before);
+  });
+
+  it('never goes below zero', () => {
+    const odd = { ...list(), unread: 0, counts: { ...list().counts, unread: 0 } };
+    const after = markOpened(odd, 'a');
+    assert.equal(after.unread, 0);
+    assert.equal(after.counts.unread, 0);
   });
 });
