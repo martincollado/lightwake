@@ -159,11 +159,12 @@ async def test_beyond_horizon_and_past_make_no_call(scope, owner):
 async def test_provider_failure_is_unavailable_not_an_exception(scope, owner):
     slug = await _project(scope, owner)
     for response in (HttpResponse(status=503), HttpResponse(status=200, body=b"{not json")):
+        svc_weather._FAILED_UNTIL.clear()  # each answer is asked for, not cut by the backoff
+        fake = FakeTransport(response)
         async with scope(owner) as s:
-            out = await svc_weather.project_weather(
-                s, owner, slug, _source(FakeTransport(response)), now=NOW
-            )
+            out = await svc_weather.project_weather(s, owner, slug, _source(fake), now=NOW)
         assert out["days"][0]["locations"][0]["status"] == "unavailable"
+        assert len(fake.calls) == 1
 
 
 async def test_failed_refresh_keeps_serving_the_stale_cache(scope, owner):

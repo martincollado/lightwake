@@ -129,6 +129,8 @@ async def test_plan_orders_the_day_and_says_what_is_proposed(client, seeded):
     place = next(v for v in plan["locations"].values() if v["name"] == "Faro")
     assert place["sun"]["windows"] and place["weather"]["status"] in {"offline", "no_forecast_yet"}
     assert [d["date"] for d in plan["dates"]][:2] == [day, seeded[3]]
+    # the horizon of the provider the instance asks (MET Norway by default) reaches the page
+    assert plan["horizon_days"] == 9
 
 
 async def test_plan_conflicts_cover_window_permit_reality_tide_and_sun(client, seeded):
