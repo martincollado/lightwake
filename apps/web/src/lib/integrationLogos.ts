@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The official one-colour marks of the integrations (Pen E98a/E98b/M98a). The files, their owners,
-// sources and terms are in `src/assets/integrations/README.md`; they are trademarks outside the
-// AGPL. A provider without a file keeps the letter. The island paints each file as a CSS mask over
-// `currentColor`, so the mark takes the theme's ink (and the muted ink when the card is off) and no
-// markup is ever injected.
+// The official marks of the integrations, in their owners' colours (Pen E99a/E99b/M99a). Each file
+// is a 64×64 tile with the mark on its own background, so it reads the same in light and dark. The
+// files, their owners, sources and terms are in `src/assets/integrations/README.md`; they are
+// trademarks outside the AGPL. A provider without a file keeps the letter. The island shows each
+// file as an <img>, so no markup is ever injected into the page.
 const files = import.meta.glob<string>('../assets/integrations/*.svg', {
   query: '?url',
   import: 'default',
