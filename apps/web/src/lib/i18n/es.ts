@@ -334,7 +334,8 @@ export const es = {
     locations: 'Localizaciones',
     noCoords: 'Sin coordenadas',
     resolveCoords: 'Resolver coordenadas',
-    resolveCoordsSoon: 'Resolver coordenadas llega con la fase 3. Pídeselo a Claude por ahora.',
+    resolveCoordsHint:
+      'Abre el mapa de sitios con este plano resaltado para poner las coordenadas.',
     sunTitle: '{date} · {place}',
     sunNoCoords: 'Sin coordenadas no hay sol exacto.',
     tide: 'Marea: predicción de tabla del IHM si hay puerto cerca; si no, compruébalo.',
