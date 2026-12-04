@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from lightwake_domain import weather
 from lightwake_domain.ai.endpoints import (
     VertexConfig,
     managed_providers,
@@ -152,6 +153,14 @@ class Settings(BaseSettings):
     weather_base_url: str | None = None
     weather_api_key: str | None = None
     weather_user_agent: str | None = None
+
+    @field_validator("weather_provider")
+    @classmethod
+    def _known_weather_provider(cls, value: str | None) -> str | None:
+        if value:
+            weather.resolve_provider(value)  # ValueError names the bad value at startup
+        return value or None
+
     # Off by default: dev and tests never reach the tide service (the answer stays "check it").
     # The IHM service (ADR-037) is public and keyless; the user agent says who is asking.
     tides_network_enabled: bool = False

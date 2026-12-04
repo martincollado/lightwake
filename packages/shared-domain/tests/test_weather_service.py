@@ -421,3 +421,49 @@ async def test_met_norway_is_never_asked_again_before_its_floor(scope, owner):
             s, _met(fake), 43.46, -3.80, eager, MET_NOW + timedelta(minutes=61), force=True
         )
     assert len(fake.calls) == 2
+
+
+async def test_a_failed_call_is_not_repeated_for_that_cell_for_a_while(scope, owner):
+    """A provider that is down or throttling is not asked again for the same cell by the next
+    requests (each with its own memo), not even forced; after the backoff it is."""
+    down = FakeTransport(HttpResponse(status=429))
+    async with scope(owner) as s:
+        first = await svc_weather.lookup(s, _source(down), 43.76, -3.80, weather.Thresholds(), NOW)
+        assert first.reason == "unavailable" and len(down.calls) == 1
+        for minutes in (1, 9):
+            again = await svc_weather.lookup(
+                s,
+                _source(down),
+                43.76,
+                -3.80,
+                weather.Thresholds(),
+                NOW + timedelta(minutes=minutes),
+                force=True,
+            )
+            assert again.reason == "unavailable"
+        assert len(down.calls) == 1
+        up = FakeTransport()
+        later = await svc_weather.lookup(
+            s, _source(up), 43.76, -3.80, weather.Thresholds(), NOW + timedelta(minutes=11)
+        )
+    assert later.reason is None and len(up.calls) == 1
+
+
+async def test_the_day_plan_credits_the_data_it_shows_and_says_its_horizon(scope, owner):
+    """A cache-only source (MCP) asks no provider, yet a cached MET Norway forecast is shown: the
+    plan credits MET Norway. The horizon is the one of the provider the instance asks."""
+    from lightwake_domain.services.day_plan import day_plan
+
+    slug = await _project(scope, owner)
+    fake = FakeTransport(HttpResponse.of_json(MET_BODY))
+    async with scope(owner) as s:
+        await svc_weather.lookup(s, _met(fake), 43.76, -3.80, weather.Thresholds(), MET_NOW)
+        cached = await day_plan(
+            s, owner, slug, svc_weather.WeatherSource(), on=date(2026, 12, 5), now=MET_NOW
+        )
+        asked = await day_plan(s, owner, slug, _met(fake), on=date(2026, 12, 5), now=MET_NOW)
+    assert len(fake.calls) == 1  # the second plan read the cache
+    assert cached["weather_source_name"] == weather.MET_NORWAY.name
+    assert cached["attribution_url"] == weather.MET_NORWAY.attribution_url
+    assert cached["horizon_days"] == weather.MAX_HORIZON_DAYS
+    assert asked["horizon_days"] == weather.MET_NORWAY.horizon_days == 9

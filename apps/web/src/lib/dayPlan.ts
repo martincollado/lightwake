@@ -107,6 +107,8 @@ export interface DayPlan {
   /** Absent from an API older than the web: the plan then shows `attribution` as plain text. */
   attribution_url?: string | null;
   weather_source_name?: string | null;
+  /** How many days ahead the instance's forecast reaches; absent from an older API. */
+  horizon_days?: number;
 }
 
 export interface ProgressResult {

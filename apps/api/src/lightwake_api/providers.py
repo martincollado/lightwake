@@ -8,6 +8,7 @@ Nothing here runs unless `AI_NETWORK_ENABLED` is on and the workspace stored a k
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+import hashlib
 import time
 from typing import Annotated, Final, Literal
 
@@ -147,7 +148,7 @@ async def check_aerset_key(
 #: Last «Probar conexión» answer per provider and host: (until, result, status). MET Norway's
 #: terms forbid asking again for the same forecast before its `Expires`, so a press inside that
 #: time answers from here; a failure is kept a minute, so pressing again cannot hammer it.
-_WEATHER_CHECKS: dict[tuple[str, str], tuple[float, KeyCheck, int | None]] = {}
+_WEATHER_CHECKS: dict[tuple[str, str, str, str], tuple[float, KeyCheck, int | None]] = {}
 _CHECK_KEEP_OK_S: Final = 30 * 60.0  # MET Norway's usual `Expires`, when the answer has none
 _CHECK_KEEP_FAILED_S: Final = 60.0
 
@@ -169,15 +170,15 @@ async def check_weather(
     instance is set up with. 401/403 is a refused Open-Meteo commercial key (or, for MET Norway,
     a refused `User-Agent`)."""
     spec = settings.weather_spec
+    user_agent = (settings.weather_user_agent or "").strip() or weather.DEFAULT_USER_AGENT
+    api_key = settings.weather_api_key if spec.id == weather.OPEN_METEO.id else None
     request = weather.build_request(
-        spec,
-        0,
-        0,
-        user_agent=settings.weather_user_agent or weather.DEFAULT_USER_AGENT,
-        base_url=settings.weather_base_url,
-        api_key=settings.weather_api_key if spec.id == weather.OPEN_METEO.id else None,
+        spec, 0, 0, user_agent=user_agent, base_url=settings.weather_base_url, api_key=api_key
     )
-    memo_key = (spec.id, request.url.split("?", 1)[0])
+    # A new key or identity is a new test, never the answer kept for the old one (the key is kept
+    # as a digest only).
+    key_digest = hashlib.sha256((api_key or "").encode()).hexdigest()[:16]
+    memo_key = (spec.id, request.url.split("?", 1)[0], user_agent, key_digest)
     kept = _WEATHER_CHECKS.get(memo_key)
     if kept is not None and clock() < kept[0]:
         return kept[1], kept[2]
@@ -189,7 +190,8 @@ async def check_weather(
     else:
         if 200 <= r.status < 300:
             result = ("ok", r.status)
-            keep = _expires_in(r.headers, datetime.now(UTC)) or _CHECK_KEEP_OK_S
+            expires_in = _expires_in(r.headers, datetime.now(UTC))
+            keep = _CHECK_KEEP_OK_S if expires_in is None else expires_in
         elif r.status in (401, 403):
             result = ("invalid", r.status)
         else:  # 429 included: throttled is «no answer», and it is not asked again for a while

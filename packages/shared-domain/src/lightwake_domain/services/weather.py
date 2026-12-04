@@ -158,6 +158,12 @@ async def write_cache(session: AsyncSession, f: weather.Forecast) -> None:
     )
 
 
+#: After a failed call, the same cell is not asked again for this long, by any request of this
+#: process (MET Norway's terms: no hammering, least of all while it is down or throttling us).
+FAILED_BACKOFF = timedelta(minutes=10)
+_FAILED_UNTIL: dict[tuple[str, int, int], datetime] = {}
+
+
 async def fetch_forecast(
     source: WeatherSource, lat_e2: int, lon_e2: int, now: datetime
 ) -> weather.Forecast:
@@ -218,13 +224,16 @@ async def _lookup(
         return Lookup(cached, None)
     if not source.network_enabled or source.provider is None:
         return Lookup(cached, "offline")
-    if source.memo.provider_down:
+    failed_key = (source.provider.id, lat_e2, lon_e2)
+    if source.memo.provider_down or now < _FAILED_UNTIL.get(failed_key, now):
         return Lookup(cached, "unavailable")
     try:
         fresh = await fetch_forecast(source, lat_e2, lon_e2, now)
     except ProviderError:
         source.memo.provider_down = True
+        _FAILED_UNTIL[failed_key] = now + FAILED_BACKOFF
         return Lookup(cached, "unavailable")
+    _FAILED_UNTIL.pop(failed_key, None)
     await write_cache(session, fresh)
     return Lookup(fresh, None)
 

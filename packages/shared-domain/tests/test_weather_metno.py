@@ -102,6 +102,19 @@ def test_unreadable_answers_are_a_provider_error(bad):
         weather.parse_met_norway(bad, lat_e2=1, lon_e2=1, fetched_at=FETCHED)
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"instant": [], "next_1_hours": {"details": "x", "summary": 3}},
+        {"instant": {"details": "x"}, "next_1_hours": {"details": []}},
+    ],
+)
+def test_nested_values_of_the_wrong_shape_read_as_unknown(data):
+    body = {"properties": {"timeseries": [{"time": "2026-12-04T10:00:00Z", "data": data}]}}
+    point = weather.parse_met_norway(body, lat_e2=1, lon_e2=1, fetched_at=FETCHED).hours[0]
+    assert point.temperature_c is None and point.precip_mm is None and point.weather_code is None
+
+
 def test_met_request_names_the_instance_and_never_carries_a_key():
     req = weather.build_request(
         weather.MET_NORWAY, 4346, -380, user_agent="Studio/1 (+https://studio.example)", api_key="k"

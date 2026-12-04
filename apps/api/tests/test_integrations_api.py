@@ -320,6 +320,7 @@ async def test_the_forecast_test_asks_once_per_expiry_and_only_the_provider_in_u
     from lightwake_api import providers
     from lightwake_api.main import app
     from lightwake_api.providers import get_transport
+    from lightwake_domain import weather
     from lightwake_domain.ai.transport import HttpRequest, HttpResponse
 
     seen: list[HttpRequest] = []
@@ -347,6 +348,16 @@ async def test_the_forecast_test_asks_once_per_expiry_and_only_the_provider_in_u
         assert ok.json()["integration"]["last_test"]["result"] == "ok"
         again = await client.post("/v1/integrations/metno/test")
         assert again.json()["result"] == "ok" and len(seen) == 1  # same forecast, not expired
+        settings.weather_user_agent = "Studio/2 (+https://studio.example)"
+        renamed = await client.post("/v1/integrations/metno/test")
+        assert renamed.json()["result"] == "ok" and len(seen) == 2  # a new identity is a new test
+        assert seen[-1].headers["User-Agent"] == "Studio/2 (+https://studio.example)"
+        settings.weather_user_agent = "   "
+        answer["headers"] = {"Expires": "Thu, 01 Jan 1970 00:00:00 GMT"}  # already past
+        blank = await client.post("/v1/integrations/metno/test")
+        assert seen[-1].headers["User-Agent"] == weather.DEFAULT_USER_AGENT  # blank: the default
+        await client.post("/v1/integrations/metno/test")
+        assert blank.json()["result"] == "ok" and len(seen) == 4  # an expired answer is not kept
         settings.weather_provider = "openmeteo"
         settings.weather_base_url = "https://customer-api.open-meteo.com/v1/forecast"
         settings.weather_api_key = "om-bad-key"

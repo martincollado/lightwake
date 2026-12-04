@@ -436,6 +436,12 @@ MET_SYMBOL_WMO: dict[str, int] = {
 }
 
 
+def _mapping(value: Any) -> dict[str, Any]:
+    """A nested object of the answer, or an empty one when it is missing or not an object: a value
+    of the wrong shape is unknown, never a crash."""
+    return value if isinstance(value, dict) else {}
+
+
 def _met_code(summary: Any) -> int | None:
     symbol = summary.get("symbol_code") if isinstance(summary, dict) else None
     if not isinstance(symbol, str):
@@ -466,13 +472,13 @@ def parse_met_norway(body: Any, *, lat_e2: int, lon_e2: int, fetched_at: datetim
         except KeyError, ValueError:
             raise ProviderError("weather provider returned an unreadable timestamp") from None
         data = step["data"]
-        instant = (data.get("instant") or {}).get("details") or {}
+        instant = _mapping(_mapping(data.get("instant")).get("details"))
         period, hours = data.get("next_1_hours"), 1
         if not isinstance(period, dict):
             period, hours = data.get("next_6_hours"), 6
         if not isinstance(period, dict):
             continue
-        details = period.get("details") or {}
+        details = _mapping(period.get("details"))
         points.append(
             HourlyPoint(
                 at=at,

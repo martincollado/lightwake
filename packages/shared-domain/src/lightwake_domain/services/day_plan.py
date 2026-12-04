@@ -236,6 +236,10 @@ async def day_plan(
 
     wx = await weather_svc.project_weather(session, actor, project.id, source, on=day, now=now)
     blocks = {b["location"]["id"]: b for b in (wx["days"][0]["locations"] if wx["days"] else [])}
+    # Credit whoever's data is shown: a block with a forecast names its own provider, which a
+    # cache-only source (MCP) would otherwise leave uncredited.
+    shown = next((b for b in blocks.values() if b.get("provenance")), None)
+    shown_credit = {k: (shown or wx)[k] for k in ("source_name", "attribution", "attribution_url")}
 
     def shot_weather(loc_id: str | None, code: str) -> dict[str, Any] | None:
         block = blocks.get(loc_id) if loc_id else None
@@ -391,9 +395,10 @@ async def day_plan(
         "tides": tide_places,
         "tides_attribution": tides.ATTRIBUTION,
         "network_enabled": wx["network_enabled"],
-        "attribution": wx["attribution"],
-        "attribution_url": wx["attribution_url"],
-        "weather_source_name": wx["source_name"],
+        "attribution": shown_credit["attribution"],
+        "attribution_url": shown_credit["attribution_url"],
+        "weather_source_name": shown_credit["source_name"],
+        "horizon_days": wx["horizon_days"],
     }
 
 
