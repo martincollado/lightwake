@@ -709,7 +709,7 @@ export default function Integrations({
             {/* On the phone the badge goes to its own line under the name, with a few words of state,
                 and the switch stays on the right of the name (M96a). */}
             <div className="flex items-center gap-3 @max-lg:order-last @max-lg:w-full @max-xl/shell:contents">
-              <div className="flex min-w-0 items-center gap-2 @max-xl/shell:order-last @max-xl/shell:w-full">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @max-xl/shell:order-last @max-xl/shell:w-full">
                 <StatusBadge tone={badge.tone} glyph={badge.glyph}>
                   {badge.text}
                 </StatusBadge>
@@ -744,14 +744,14 @@ export default function Integrations({
           {fieldOpen ? null : (
             <div
               className={cn(
-                'border-border flex flex-col gap-3 border-t px-5 py-3 @max-xl/shell:px-4 @lg:flex-row @lg:items-center @lg:justify-between',
+                'border-border flex flex-col gap-3 border-t px-5 py-3 @max-xl/shell:px-4 @lg:flex-row @lg:flex-wrap @lg:items-center @lg:justify-between',
                 phoneFoot === null && '@max-xl/shell:hidden',
               )}
             >
               <p
                 id={`foot-${id}`}
                 className={cn(
-                  'text-fg-muted min-w-0 text-[0.8125rem] leading-snug',
+                  'text-fg-muted min-w-0 text-[0.8125rem] leading-snug @lg:flex-[1_1_14rem]',
                   mono && 'data-mono',
                 )}
               >
