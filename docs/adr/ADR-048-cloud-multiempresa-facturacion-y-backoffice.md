@@ -1,8 +1,8 @@
 # ADR-048 — Lightwake Cloud: multiempresa, facturación con Stripe y backoffice, fuera de la base
 
-- **Estado**: aceptado (28 nov 2026) en lo que decidió el dueño: Cloud multiempresa en un repo privado, Stripe y backoffice solo allí, e IA con créditos (la clave propia solo en Comunidad por ahora, ver «IA en Cloud»). Lo marcado como **propuesta** está pendiente de su visto bueno.
+- **Estado**: aceptado (28 nov 2026) en lo que decidió el dueño: Cloud multiempresa en un repo privado, Stripe y backoffice solo allí, e IA con créditos (la clave propia solo en Comunidad por ahora, ver «IA en Cloud»). **El backoffice propio de Cloud se retiró el 3 dic 2026**: lo sustituye la consola común de Aerset (ADR-064 de Aerset), ver «Backoffice». Lo marcado como **propuesta** está pendiente de su visto bueno.
 - **Fecha**: 2026-11-28
-- **Relacionado**: ADR-002 (espacios por fases y RLS), ADR-013 (nada de pago sin un sí), ADR-024 (claves de IA por espacio), ADR-040 (LiteLLM), ADR-041 (CI/CD), ADR-046 (ediciones), ADR-047 (integraciones)
+- **Relacionado**: ADR-002 (espacios por fases y RLS), ADR-013 (nada de pago sin un sí), ADR-024 (claves de IA por espacio), ADR-040 (LiteLLM), ADR-041 (CI/CD), ADR-046 (ediciones), ADR-047 (integraciones), ADR-064 de Aerset (consola común; sustituye al backoffice de este ADR)
 
 ## Contexto
 
@@ -18,7 +18,7 @@ ADR-046 decide que Lightwake se ofrece también como SaaS multiempresa que opera
 
 ### Qué es Cloud
 
-- **El mismo artefacto de la base** (imágenes de api, mcp, worker y web) más el paquete `lightwake_cloud`, que se registra en los puntos de extensión de ADR-046 (`Entitlements`, `WorkspaceProvisioning`, `AuthProviders`, `AuditSink`) y añade sus rutas: alta, facturación, créditos y backoffice.
+- **El mismo artefacto de la base** (imágenes de api, mcp, worker y web) más el paquete `lightwake_cloud`, que se registra en los puntos de extensión de ADR-046 (`Entitlements`, `WorkspaceProvisioning`, `AuthProviders`, `AuditSink`) y añade sus rutas: alta, facturación, créditos y la API de operador (`/operator/v1`) que usa la consola común de Aerset.
 - **Multiempresa = varios espacios por instancia**, con el aislamiento que ya existe (RLS con `FORCE` y `workspace_scope`). Cloud no añade seguridad nueva a la base; añade la creación de espacios y su ciclo de vida.
 - Incluye `ee/` (ADR-046), así que los planes altos de Cloud tienen SAML, SCIM y auditoría.
 
@@ -41,11 +41,24 @@ Se copia el patrón de Aerset:
 - **Medir antes de cobrar**: cada generación ya queda registrada con su coste estimado y real (CLAUDE.md, «Gasto en IA»). El consumo de créditos se calcula desde ahí, por espacio, con tope de gasto y aviso antes de agotarlo.
 - Se mantiene ADR-013: ninguna generación de pago sin el sí del usuario, también con créditos.
 
-### Backoffice (solo en `lightwake-cloud`)
+### Backoffice: sustituido por la consola común de Aerset
 
-- Servicio aparte (API y web) para el personal: espacios y su plan, usuarios, cortesías y cupones, invitaciones, lista de espera, consumo de créditos, ingresos y salud.
-- Acceso por lista de correos del personal y su propio login; se conecta como dueño de la base, sin contexto de espacio, y **todo lo que cambia queda en un registro de auditoría**.
-- **Propuesta**: sin suplantación de usuarios en la primera versión.
+**Lo que hay hoy (corregido el 2026-12-04).** Cloud ya no tiene backoffice propio. El esqueleto que se llegó a desplegar (`cloud-backoffice`: solo lectura, login OIDC del personal, dos rutas GET y sin HTTPRoute) se retiró el 3 de diciembre de 2026, por decisión del dueño (ADR-064 de Aerset).
+
+- **La consola común de Aerset es el backoffice de Lightwake Cloud.** Lo que pedía este apartado (espacios y su plan, usuarios, cortesías y cupones, consumo de créditos, ingresos y salud) se construye allí.
+- **Entra solo por la API de operador** (`/operator/v1` en `lightwake-cloud`), nunca por la base de datos.
+- **La autenticación es de máquina a máquina:** un JWT corto firmado por la consola con su propia clave asimétrica. Cloud guarda solo las claves públicas.
+- **Las escrituras quedan auditadas** y son idempotentes. Se mantiene lo de este ADR: todo lo que cambia queda en un registro de auditoría.
+- **Retirado:** el servicio, sus manifiestos y sus ajustes `BACKOFFICE_*` en `lightwake-cloud`, su despliegue en stg y pro, y el secreto con la lista de correos del personal.
+- **Sigue igual la propuesta** de no suplantar usuarios.
+
+Lo que decía antes este apartado, como registro:
+
+> **Backoffice (solo en `lightwake-cloud`)**
+>
+> - Servicio aparte (API y web) para el personal: espacios y su plan, usuarios, cortesías y cupones, invitaciones, lista de espera, consumo de créditos, ingresos y salud.
+> - Acceso por lista de correos del personal y su propio login; se conecta como dueño de la base, sin contexto de espacio, y **todo lo que cambia queda en un registro de auditoría**.
+> - **Propuesta**: sin suplantación de usuarios en la primera versión.
 
 ### Despliegue
 
