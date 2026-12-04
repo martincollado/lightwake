@@ -31,7 +31,7 @@ test('Ajustes no longer lists notifications or tokens; Cuenta does', () => {
     settingsArea(area, t).groups.flatMap((g) => g.entries.map((e) => e.id));
   assert.equal(ids('workspace').includes('notifications'), false);
   assert.equal(ids('workspace').includes('mcp'), false);
-  assert.deepEqual(ids('account'), ['profile', 'preferences', 'notifications', 'mcp']);
+  assert.deepEqual(ids('account'), ['profile', 'preferences', 'notifications', 'mcp', 'support']);
 });
 
 test('the plan entry is drawn only when the viewer may see it', () => {
@@ -40,10 +40,30 @@ test('the plan entry is drawn only when the viewer may see it', () => {
     settingsArea('account', t, options).groups.flatMap((g) => g.entries.map((e) => e.id));
   assert.equal(ids().includes('plan'), false);
   assert.equal(ids({ plan: false }).includes('plan'), false);
-  assert.deepEqual(ids({ plan: true }), ['profile', 'preferences', 'notifications', 'mcp', 'plan']);
+  assert.deepEqual(ids({ plan: true }), [
+    'profile',
+    'preferences',
+    'notifications',
+    'mcp',
+    'support',
+    'plan',
+  ]);
   const plan = settingsArea('account', t, { plan: true })
     .groups.flatMap((g) => g.entries)
     .find((e) => e.id === 'plan');
   assert.equal(plan?.href, '/cuenta/plan');
   assert.equal(plan?.label, t.account.nav.plan);
+});
+
+test('«Soporte» is drawn for everyone who can write to support, not for a client', () => {
+  const t = CATALOGUE.es;
+  const ids = (options?: { support?: boolean }) =>
+    settingsArea('account', t, options).groups.flatMap((g) => g.entries.map((e) => e.id));
+  assert.equal(ids().includes('support'), true);
+  assert.equal(ids({ support: false }).includes('support'), false);
+  const support = settingsArea('account', t)
+    .groups.flatMap((g) => g.entries)
+    .find((e) => e.id === 'support');
+  assert.equal(support?.href, '/cuenta/soporte');
+  assert.equal(support?.label, 'Soporte');
 });

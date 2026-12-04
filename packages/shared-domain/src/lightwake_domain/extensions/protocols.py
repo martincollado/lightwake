@@ -240,6 +240,10 @@ class SupportTicket:
     messages: int
     #: the newest message is staff's and the person has not opened the thread since
     unread: bool = False
+    #: the first line of the first message, trimmed by the desk (the list shows it under the subject)
+    preview: str = ""
+    #: the studio page it was opened from, as frozen in the context (the thread shows it)
+    path: str | None = None
 
 
 @dataclass(frozen=True)

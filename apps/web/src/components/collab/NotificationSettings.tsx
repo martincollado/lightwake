@@ -6,7 +6,7 @@
 import { Bell, Info, Lock, Mail } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { browserApi } from '../../lib/api.ts';
-import type { NotificationKind, NotificationPref } from '../../lib/collab.ts';
+import type { NotificationPref, PrefKind } from '../../lib/collab.ts';
 import { cn } from '../../lib/utils.ts';
 import { type CollabCopy, errorText } from './shared.ts';
 
@@ -74,7 +74,7 @@ export default function NotificationSettings({
   const api = useMemo(() => browserApi(), []);
   const [prefs, setPrefs] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<NotificationKind | null>(null);
+  const [saved, setSaved] = useState<PrefKind | null>(null);
   useEffect(() => {
     if (!saved) return;
     const timer = setTimeout(() => setSaved(null), 2500);
@@ -82,7 +82,7 @@ export default function NotificationSettings({
   }, [saved]);
   const t = copy.settings;
 
-  const change = async (kind: NotificationKind, patch: { in_app?: boolean; email?: boolean }) => {
+  const change = async (kind: PrefKind, patch: { in_app?: boolean; email?: boolean }) => {
     const before = prefs;
     setPrefs((cur) => cur.map((p) => (p.kind === kind ? { ...p, ...patch } : p)));
     setError(null);

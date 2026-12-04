@@ -1,8 +1,11 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// «¿No encuentras lo que buscas?»: the way out of the help. The address is this instance's own
-// CONTACT_EMAIL; without one there is no button and the text points at whoever runs the instance.
-import { contactEmail } from '../../lib/config.ts';
+// «¿No encuentras lo que buscas?»: the way out of the help. With a support desk (Cloud, E101f) it is
+// «Mis consultas» and «Escribir a soporte», which go through Entrar when signed out and come back.
+// Otherwise the address is this instance's own CONTACT_EMAIL; without one there is no button and the
+// text points at whoever runs the instance.
+import { contactEmail, supportDesk } from '../../lib/config.ts';
+import { SUPPORT_HOME, SUPPORT_NEW } from '../../lib/support.ts';
 import HelpIcon from './HelpIcon.astro';
 
 interface Props {
@@ -12,15 +15,35 @@ const { class: className } = Astro.props;
 const { t } = Astro.locals;
 const f = t.help.fallback;
 const email = contactEmail();
+const desk = supportDesk();
+// the page it was written from goes with the ticket (the help, or one of its sections)
+const write = `${SUPPORT_NEW}?desde=${encodeURIComponent(Astro.url.pathname)}`;
 ---
 
 <aside class:list={['bg-surface border-border flex flex-col gap-4 rounded-lg border p-6 sm:flex-row sm:items-center sm:justify-between', className]}>
   <div class="min-w-0">
     <h2 class="font-display text-[1.125rem] font-semibold">{f.title}</h2>
-    <p class="text-fg-muted mt-1 text-[0.9375rem]">{email ? f.withEmail : f.withoutEmail}</p>
+    <p class="text-fg-muted mt-1 text-[0.9375rem]">{desk ? f.withDesk : email ? f.withEmail : f.withoutEmail}</p>
   </div>
   {
-    email ? (
+    desk ? (
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <a
+          href={SUPPORT_HOME}
+          class="hover:bg-surface-2 focus-visible:ring-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-[0.875rem] font-medium outline-none focus-visible:ring-2 max-sm:order-2"
+        >
+          <HelpIcon name="inbox" class="size-4" />
+          {f.myTickets}
+        </a>
+        <a
+          href={write}
+          class="bg-primary text-primary-fg focus-visible:ring-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-[0.875rem] font-medium outline-none hover:opacity-90 focus-visible:ring-2"
+        >
+          <HelpIcon name="message-square-plus" class="size-4" />
+          {f.write}
+        </a>
+      </div>
+    ) : email ? (
       <a
         href={`mailto:${email}`}
         class="border-control-border hover:bg-surface-2 focus-visible:ring-accent inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-md border px-4 text-[0.875rem] outline-none focus-visible:ring-2 max-sm:justify-start max-sm:border-0 max-sm:px-0 max-sm:text-accent"

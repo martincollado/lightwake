@@ -9,7 +9,12 @@ export const accountEn: typeof accountEs = {
   sections: 'Account sections',
   back: 'Back to Account',
   groups: { you: 'Yours' },
-  nav: { profile: 'Profile', preferences: 'Preferences', plan: 'Plan and billing' },
+  nav: {
+    profile: 'Profile',
+    preferences: 'Preferences',
+    support: 'Support',
+    plan: 'Plan and billing',
+  },
   profile: {
     title: 'Profile',
     body: 'Your name and email come from your Google account. They are not edited here.',

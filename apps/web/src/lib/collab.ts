@@ -76,7 +76,17 @@ export type NotificationKind =
   | 'approval_request'
   | 'approval_result'
   | 'access_granted'
-  | 'proposal_accepted';
+  | 'proposal_accepted'
+  // written by the operator (Cloud's console), never by a teammate: there is no `by`
+  | 'announcement'
+  | 'support_reply';
+
+/** The operator's kinds: always in the app and not offered as a preference. */
+export const OPERATOR_KINDS = ['announcement', 'support_reply'] as const;
+export type OperatorKind = (typeof OPERATOR_KINDS)[number];
+/** The kinds a person can turn on or off in Cuenta → Notificaciones. */
+export type PrefKind = Exclude<NotificationKind, OperatorKind>;
+export type AnnouncementSeverity = 'info' | 'warn' | 'critical';
 
 export interface NotificationItem {
   id: string;
@@ -98,7 +108,7 @@ export interface NotificationList {
 }
 
 export interface NotificationPref {
-  kind: NotificationKind;
+  kind: PrefKind;
   in_app: boolean;
   email: boolean;
   /** An approval request is always in the app. */

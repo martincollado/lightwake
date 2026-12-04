@@ -27,6 +27,7 @@ import { sitesEditEn } from './sitesEdit.en.ts';
 import { siteTidesEn } from './siteTides.en.ts';
 import { spaceKeysEn } from './spaceKeys.en.ts';
 import { studioEn } from './studio.en.ts';
+import { supportEn } from './support.en.ts';
 
 export const en: Messages = {
   common: {
@@ -2015,6 +2016,7 @@ export const en: Messages = {
   },
   settings: settingsEn,
   account: accountEn,
+  support: supportEn,
   landing: landingEn,
   blog: blogEn,
   legal: legalEn,

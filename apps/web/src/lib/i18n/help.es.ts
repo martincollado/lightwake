@@ -41,6 +41,9 @@ export const helpEs = {
     breadcrumb: 'Miga de pan',
   },
   fallback: {
+    withDesk: 'Escríbenos desde aquí: te contestamos en la campana y por correo.',
+    myTickets: 'Mis consultas',
+    write: 'Escribir a soporte',
     title: '¿No encuentras lo que buscas?',
     withEmail: 'Cuéntanos qué intentabas hacer y escríbenos.',
     withoutEmail:

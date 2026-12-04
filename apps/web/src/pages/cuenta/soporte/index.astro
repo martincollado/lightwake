@@ -1,0 +1,73 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E103a / M103a · Cuenta → Soporte: what the person wrote to support. Personal (nobody else in the
+// workspace sees it), so it lives in Cuenta. Without a desk (Community) the instance's contact.
+import { Info, MessageSquarePlus } from 'lucide-react';
+import SettingsShell from '../../../components/layout/SettingsShell.astro';
+import StateBox from '../../../components/layout/StateBox.astro';
+import NoDesk from '../../../components/support/NoDesk.astro';
+import TicketList from '../../../components/support/TicketList.astro';
+import App from '../../../layouts/App.astro';
+import { load } from '../../../lib/server-api.ts';
+import { SUPPORT_NEW } from '../../../lib/support.ts';
+
+const { t, api } = Astro.locals;
+const s = t.support;
+const desk = await load(() => api.supportDesk());
+const available = desk.data?.available === true;
+const tickets = available ? await load(() => api.supportTickets()) : null;
+const write = `${SUPPORT_NEW}?desde=${encodeURIComponent('/cuenta/soporte')}`;
+---
+
+<App
+  title={s.title}
+  account
+  project={null}
+  crumbs={[{ label: t.account.breadcrumb, href: '/cuenta' }, { label: s.title }]}
+>
+  <SettingsShell area="account" current="support" title={s.title} description={s.intro} phoneDescription={s.phoneIntro}>
+    {
+      available && (
+        <a
+          slot="actions"
+          href={write}
+          class="bg-primary text-primary-fg focus-visible:ring-accent inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium outline-none hover:opacity-90 focus-visible:ring-2"
+        >
+          <MessageSquarePlus className="size-4" aria-hidden="true" />
+          {s.write}
+        </a>
+      )
+    }
+    {
+      desk.error ? (
+        <StateBox error={desk.error} />
+      ) : !available ? (
+        <NoDesk />
+      ) : tickets?.error || !tickets?.data ? (
+        <StateBox error={tickets?.error ?? null} />
+      ) : (
+        <div class="flex flex-col gap-4">
+          {/* on a phone the header (and its action) is not drawn: the action leads the list (M103a) */}
+          <a
+            href={write}
+            class="bg-primary text-primary-fg focus-visible:ring-accent inline-flex h-12 items-center justify-center gap-2 rounded-md px-4 text-base font-medium outline-none focus-visible:ring-2 @xl/shell:hidden"
+          >
+            <MessageSquarePlus className="size-5" aria-hidden="true" />
+            {s.write}
+          </a>
+          {
+            tickets.data.length === 0 ? (
+              <StateBox title={s.empty.title} body={s.empty.body} actionHref={write} actionLabel={s.write} />
+            ) : (
+              <TicketList tickets={tickets.data} />
+            )
+          }
+          <p class="text-fg-muted flex items-start gap-2 text-sm">
+            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            {s.footnote}
+          </p>
+        </div>
+      )
+    }
+  </SettingsShell>
+</App>

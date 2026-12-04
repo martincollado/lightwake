@@ -14,6 +14,8 @@ export const collabEs = {
     generic: 'Algo ha fallado. Inténtalo otra vez.',
   },
   bell: {
+    /** Who signs an operator notice in the row's meta line. */
+    operator: 'LIGHTWAKE',
     button: 'Notificaciones',
     buttonUnread: 'Notificaciones, {n} sin leer',
     title: 'Notificaciones',
@@ -47,8 +49,11 @@ export const collabEs = {
     approval_result: 'APROBACIÓN',
     access_granted: 'ACCESO',
     proposal_accepted: 'PROPUESTA ACEPTADA',
+    announcement: 'AVISO',
+    support_reply: 'SOPORTE',
   },
   titles: {
+    supportReply: 'Soporte de Lightwake te ha contestado',
     mention: '{name} te mencionó en {where}',
     mentionCanvas: '{name} te mencionó en el lienzo',
     reply: '{name} respondió en tu hilo de {where}',

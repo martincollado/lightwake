@@ -11,6 +11,7 @@ import { ChevronLeft } from 'lucide-react';
 import { canSeePlan } from '../../lib/billing.ts';
 import { settingsArea } from '../../lib/settingsAreas.ts';
 import type { SettingsAreaId, SettingsEntry } from '../../lib/settingsNav.ts';
+import { canWriteSupport } from '../../lib/support.ts';
 import LegalLinks from './LegalLinks.astro';
 
 interface Props {
@@ -45,14 +46,18 @@ const {
   aside,
 } = Astro.props;
 const { t, me } = Astro.locals;
-const area = settingsArea(areaId, t, { plan: canSeePlan(me) });
+const area = settingsArea(areaId, t, { plan: canSeePlan(me), support: canWriteSupport(me) });
 const hasAside = aside ?? Astro.slots.has('aside');
 ---
 
 <div class="settings-shell @container/shell flex w-full flex-1 flex-col">
-  <header class="hidden @xl:block">
-    <h1 class="font-display text-3xl">{area.title}</h1>
-    <p class="text-fg-muted mt-2 max-w-3xl text-sm">{area.intro}</p>
+  <header class="hidden items-start justify-between gap-6 @xl:flex">
+    <div class="min-w-0">
+      <h1 class="font-display text-3xl">{area.title}</h1>
+      <p class="text-fg-muted mt-2 max-w-3xl text-sm">{area.intro}</p>
+    </div>
+    {/* the section's own action, at the top right on a wide container (E103a «Escribir a soporte») */}
+    {Astro.slots.has('actions') && <div class="shrink-0"><slot name="actions" /></div>}
   </header>
 
   <nav aria-label={area.sections} class="mt-5 hidden overflow-x-auto @xl:block">
