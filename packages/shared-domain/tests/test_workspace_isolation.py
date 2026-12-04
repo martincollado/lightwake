@@ -251,6 +251,7 @@ RANDOM_UNIQUE = {
     ("invitations", "token_hash"),
     ("mcp_tokens", "prefix"),
     ("scim_tokens", "prefix"),
+    ("space_keys", "prefix"),
     ("client_shares", "prefix"),
     ("mcp_oauth_codes", "code_hash"),
     ("mcp_oauth_refresh_tokens", "token_hash"),

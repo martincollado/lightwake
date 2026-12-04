@@ -131,6 +131,12 @@ class Entitlements(Protocol):
         creating or reactivating one at the limit."""
         ...
 
+    async def space_key_monthly_limit(self, workspace_id: uuid.UUID) -> Limit:
+        """Projects per calendar month that ALL the space keys of the workspace may create together
+        (a key's own quota can only be lower). The base counts them from the keys' ledger and
+        refuses at the limit (`quota_exceeded`, HTTP 429)."""
+        ...
+
     async def storage_limit_bytes(self, workspace_id: uuid.UUID) -> Limit:
         """Bytes of uploaded files the workspace may store. The base sums `assets.bytes` and refuses
         an upload that would pass it. Generated results and derived files are never refused."""

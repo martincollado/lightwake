@@ -84,6 +84,12 @@ async def require_project_slot(session: AsyncSession, actor: Actor) -> None:
         )
 
 
+async def space_key_monthly_limit(workspace_id: uuid.UUID) -> Limit:
+    """Projects a month all the workspace's space keys may create together (`UNLIMITED` in
+    Community and for a plugin that does not answer). The caller counts and refuses."""
+    return await _limit("space_key_monthly_limit", workspace_id)
+
+
 async def require_storage(session: AsyncSession, actor: Actor, incoming_bytes: int) -> None:
     """Refuses an upload that would take the workspace over its storage limit (`storage_limit`).
     Call it BEFORE the bytes are written. Not serialised: concurrent uploads may overshoot by one

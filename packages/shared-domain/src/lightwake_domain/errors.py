@@ -46,6 +46,13 @@ class GoneError(DomainError):
     code = "gone"
 
 
+class QuotaExceededError(DomainError):
+    """A space key used up its quota for the period (HTTP 429). The context carries `limit`,
+    `used` and `resets_at`; retrying before then cannot succeed."""
+
+    code = "quota_exceeded"
+
+
 class BudgetError(DomainError):
     """A paid action without approval, or over the workspace cap (ADR-013, ADR-024)."""
 

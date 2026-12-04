@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from lightwake_api import app_tokens, capture_auth, deps, ratelimit
+from lightwake_api import app_tokens, capture_auth, deps, ratelimit, space_key_auth
 from lightwake_domain import oauth_tokens
 from lightwake_domain.ratelimit import SlidingWindow
 from lightwake_domain.services import mcp_oauth
@@ -255,6 +255,8 @@ def _calls(dependant):
 
 
 APP_DEPS = {capture_auth.mobile_actor, capture_auth.capture_actor}
+#: a space key (F5b) is its own caller: `tests/test_space_keys.py` pins which routes depend on it
+KEY_DEPS = {space_key_auth.space_key_auth}
 SESSION_DEPS = {deps.current_actor, deps.current_session_user}
 #: routes with no caller resolution at all: probes, the web's internal call (shared secret) and the
 #: public client links (the link is the credential). A NEW route lands here or fails the walker.
@@ -282,14 +284,14 @@ def test_the_router_walker_only_the_allowlisted_routes_depend_on_the_app_tokens(
     for r, calls, methods in _api_routes(client):
         if calls & APP_DEPS:
             app_routes |= {(m, r.path) for m in methods}
-        elif not calls & SESSION_DEPS:
+        elif not calls & (SESSION_DEPS | KEY_DEPS):
             unclassified += [(m, r.path) for m in methods if (m, r.path) not in PUBLIC]
     assert app_routes == app_tokens.MOBILE_ROUTES
     assert not unclassified, f"a route resolves nobody and is not listed as public: {unclassified}"
     assert {p for p in PUBLIC} == {
         (m, r.path)
         for r, calls, methods in _api_routes(client)
-        if not calls & (APP_DEPS | SESSION_DEPS)
+        if not calls & (APP_DEPS | SESSION_DEPS | KEY_DEPS)
         for m in methods
     }, "PUBLIC lists a route that does not exist"
 

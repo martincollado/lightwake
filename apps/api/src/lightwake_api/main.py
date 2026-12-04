@@ -31,6 +31,7 @@ from lightwake_api.routes import (
     drone_briefing,
     exports,
     exports_web,
+    external,
     gear,
     instagram_references,
     integrations,
@@ -51,6 +52,7 @@ from lightwake_api.routes import (
     live as live_routes,
 )
 from lightwake_api.routes import settings as settings_routes
+from lightwake_api.routes import space_keys as space_key_routes
 from lightwake_api.routes.batch import router as batch_router
 from lightwake_api.routes.chain import router as chain_router
 from lightwake_api.settings import get_settings
@@ -67,6 +69,7 @@ from lightwake_domain.errors import (
     ForbiddenError,
     GoneError,
     NotFoundError,
+    QuotaExceededError,
     TooLargeError,
     ValidationError,
 )
@@ -83,6 +86,7 @@ STATUS = {
     BudgetError: 402,
     EntitlementDeniedError: 402,
     ProviderError: 502,
+    QuotaExceededError: 429,
 }
 
 
@@ -190,6 +194,8 @@ app.include_router(chain_router)
 app.include_router(audio.router)
 app.include_router(studio.router)
 app.include_router(settings_routes.router)
+app.include_router(space_key_routes.router)
+app.include_router(external.router)
 app.include_router(integrations.router)
 app.include_router(reference_search.router)
 app.include_router(instagram_references.router)

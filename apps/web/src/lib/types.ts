@@ -631,6 +631,21 @@ export interface McpTokenCreated extends McpTokenInfo {
   token: string;
 }
 
+export interface SpaceKeyInfo {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  created_at: string;
+  last_used_at: string | null;
+  quota: { monthly: number; used: number; remaining: number; resets_at: string };
+}
+
+/** The answer to creating a space key: the only time the clear `key` is ever sent. */
+export interface SpaceKeyCreated extends SpaceKeyInfo {
+  key: string;
+}
+
 /** A shot as the location endpoints list it (E10 and E11). */
 export interface SiteShot {
   code: string;
