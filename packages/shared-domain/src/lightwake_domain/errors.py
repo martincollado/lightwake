@@ -110,3 +110,10 @@ class EntitlementDeniedError(DomainError):
         if code is not None:
             self.code = code
         self.upgradable = upgradable
+
+
+class SupportUnavailableError(ConflictError):
+    """This instance has no support desk (Community without one, ADR-046): the web shows the
+    operator's contact address instead of the form."""
+
+    code = "support_unavailable"

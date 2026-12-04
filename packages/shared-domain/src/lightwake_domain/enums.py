@@ -394,6 +394,10 @@ class NotificationKind(StrEnum):
     APPROVAL_RESULT = "approval_result"
     ACCESS_GRANTED = "access_granted"
     PROPOSAL_ACCEPTED = "proposal_accepted"
+    #: written by the instance's operator, not by a member (`notifications.broadcast`): a notice
+    #: to everybody (or one workspace, or one person), and staff's answer to a support ticket
+    ANNOUNCEMENT = "announcement"
+    SUPPORT_REPLY = "support_reply"
 
 
 class ThreadStatus(StrEnum):

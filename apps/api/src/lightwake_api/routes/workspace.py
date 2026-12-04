@@ -23,7 +23,7 @@ from lightwake_domain.enums import Role
 from lightwake_domain.errors import ForbiddenError
 from lightwake_domain.extensions import get_extensions
 from lightwake_domain.persistence.models import Asset, Member, Workspace
-from lightwake_domain.services import accounts, entitlements, media, workspaces
+from lightwake_domain.services import accounts, entitlements, media, support, workspaces
 from lightwake_domain.services import derivatives as derivatives_svc
 from lightwake_domain.services import settings as settings_svc
 
@@ -102,6 +102,7 @@ async def delete_me(
         plan = await accounts.delete_account(session, user_id, data.confirm_email)
     # committed: the deleted workspaces' gateway keys are of no use to anybody now (best effort)
     await entitlements.revoke_gateway_keys(ref.id for ref in plan.deletes)
+    await support.forget_person(user_id)  # what they wrote to support goes too (best effort)
     drop_cached_token(token)
     drop_cached_actors()  # this replica now; the others get the access event of the commit
     expire_session_cookies(request, response)
