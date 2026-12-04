@@ -651,28 +651,31 @@ export default function Integrations({
           )}
         >
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-5 @max-xl/shell:gap-x-3 @max-xl/shell:p-4">
-            <span
-              aria-hidden="true"
-              className={cn(
-                'bg-surface-2 border-border font-display flex size-11 shrink-0 items-center justify-center rounded-md border text-lg font-semibold @max-xl/shell:size-10',
-                dim && 'text-fg-muted',
-              )}
-            >
-              {logo ? (
-                <span
-                  data-slot="integration-logo"
-                  className="size-[1.375rem] bg-current @max-xl/shell:size-5"
-                  style={{
-                    maskImage: `url("${logo}")`,
-                    maskSize: 'contain',
-                    maskRepeat: 'no-repeat',
-                    maskPosition: 'center',
-                  }}
-                />
-              ) : (
-                names.name.charAt(0)
-              )}
-            </span>
+            {logo ? (
+              <img
+                data-slot="integration-logo"
+                src={logo}
+                alt=""
+                aria-hidden="true"
+                width={44}
+                height={44}
+                decoding="async"
+                className={cn(
+                  'ring-border size-11 shrink-0 rounded-[22%] ring-1 @max-xl/shell:size-10',
+                  dim && 'opacity-60',
+                )}
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'bg-surface-2 border-border font-display flex size-11 shrink-0 items-center justify-center rounded-md border text-lg font-semibold @max-xl/shell:size-10',
+                  dim && 'text-fg-muted',
+                )}
+              >
+                {names.name.charAt(0)}
+              </span>
+            )}
             <div className="min-w-0 flex-1 basis-40">
               <h4 className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                 <span id={`prov-${id}`} className="font-display text-base font-semibold">
