@@ -13,9 +13,16 @@ on one loopback origin. Steps marked **unverified** have not been run.
 
 ## 1. Images
 
-Published images (`ghcr.io/OWNER/lightwake-*`) do not exist until the project is released. Build
-them from the repository root (verified; the build context must be the root, because the Python
-images need the uv workspace and the web image needs the pnpm workspace):
+The stack pulls signed Community images from Docker Hub: `docker.io/martincollado/lightwake-api`,
+`-mcp`, `-worker` and `-web` (the namespace is the `LIGHTWAKE_REGISTRY` variable). The services are
+versioned separately, so each has its own tag variable (`LIGHTWAKE_API_TAG`, `LIGHTWAKE_MCP_TAG`,
+`LIGHTWAKE_WORKER_TAG`, `LIGHTWAKE_WEB_TAG`); `compose.yml` carries the latest stable version of
+each as the default. To pin exactly what you run, use `tag@sha256:<digest>`. Verification of the
+signature and the six-step quick start are in [deploy/README.md](../deploy/README.md). The first
+publication has not happened yet (**unverified** until then): until it does, build the images.
+
+To run images you built yourself (verified; the build context must be the repository root,
+because the Python images need the uv workspace and the web image needs the pnpm workspace):
 
 ```sh
 for app in api mcp worker web; do
@@ -23,11 +30,11 @@ for app in api mcp worker web; do
 done
 ```
 
-Then set `LIGHTWAKE_REGISTRY=myregistry` and `LIGHTWAKE_VERSION=1` in `deploy/.env`. All four images
-are multi-stage, run as uid 1001 and carry no secrets (configuration is read from the environment
-at run time). Sizes on arm64: api 376 MB, mcp 463 MB, web 797 MB, worker 923 MB (the worker
-includes ffmpeg). They are multi-arch friendly (no architecture-specific steps) but only arm64
-was built.
+Then set `LIGHTWAKE_REGISTRY=myregistry` and the four `LIGHTWAKE_*_TAG=1` in `deploy/.env`. All
+four images are multi-stage, run as uid 1001 and carry no secrets (configuration is read from the
+environment at run time). Their base images are pinned by tag and digest. Sizes on arm64: api
+376 MB, mcp 463 MB, web 797 MB, worker 923 MB (the worker includes ffmpeg). They are multi-arch
+friendly (no architecture-specific steps).
 
 ## 2. Configure and start
 
@@ -38,15 +45,20 @@ chmod 600 .env
 ```
 
 Edit `.env`: `PUBLIC_HOST`, `PUBLIC_URL`, `ACME_EMAIL` (required: Caddy refuses an empty one),
-`OWNER_EMAIL`, the three database passwords (different from each other) and the random secrets
-(`openssl rand -base64 32` for each of `SECRETS_KEY`, `BETTER_AUTH_SECRET`, `MCP_API_KEY`,
-`MCP_JWT_SECRET`). Every variable is explained in [configuration.md](configuration.md).
+`OWNER_EMAIL`, and generate every secret (the template leaves them empty; the block in
+[deploy/README.md](../deploy/README.md) step 4 does it without printing them): the three database
+passwords (`openssl rand -hex 24`, all different) and `SECRETS_KEY`, `BETTER_AUTH_SECRET`,
+`MCP_API_KEY`, `MCP_JWT_SECRET` (`openssl rand -base64 32` each). The one-shot `preflight` service
+refuses to start the stack when a secret is empty, shorter than 24 characters, a placeholder
+(`changeme`, `example`, `dev-...`, `your-...`, `password`, `secret`) or repeated, or while
+`PUBLIC_URL` keeps `example.com`; it never prints a value. Every variable is explained in
+[configuration.md](configuration.md).
 
 ```sh
-docker compose --env-file .env -f compose.yml up -d --wait
+docker compose up -d --wait
 ```
 
-What starts, in order (verified): `postgres` (creates `lightwake_owner` and the restricted
+What starts, in order (verified): `preflight` (one-shot gate), `postgres` (creates `lightwake_owner` and the restricted
 `lightwake_app` on the first start of an empty volume), `migrate` (one-shot `alembic upgrade head`
 as `lightwake_owner`), then `api`, `mcp`, `worker`, `web` and `caddy`. Files live in the
 `storage_data` volume (`STORAGE_BACKEND=local`). `DEV_AUTH_BYPASS` is hard-coded to `false`.
@@ -204,17 +216,16 @@ cannot be decrypted.
 
 1. Read the release notes and take a backup. Compare your `.env` with the new `deploy/.env.example`
    for variables that were added.
-2. Set `LIGHTWAKE_VERSION=<tag>` in `.env` and pull (or rebuild) the images.
-3. Run the migration job, then restart:
+2. Set the new `LIGHTWAKE_<SERVICE>_TAG` values in `.env` and pull (or rebuild) the images.
+3. Pull and restart. The `migrate` job runs by itself before the services start (verified: a
+   plain `up -d` re-runs it on an existing database):
 
    ```sh
-   docker compose --env-file .env -f compose.yml run --rm migrate
-   docker compose --env-file .env -f compose.yml up -d
+   docker compose pull
+   docker compose up -d --wait
    ```
 
-   Running `migrate` by hand is verified. That a plain `up -d` re-runs it by itself is
-   **unverified**, so run it explicitly.
-4. To roll back, restore the backup and the previous `LIGHTWAKE_VERSION` (migrations are not
+4. To roll back, restore the backup and the previous tags (migrations are not
    reversed automatically).
 
 ## Kubernetes
@@ -239,7 +250,8 @@ A manual GitHub Actions workflow (`Deploy smoke`) runs it; that workflow has not
 ## Hardening checklist
 
 - `DEV_AUTH_BYPASS` is `false` (compose forces it).
-- Strong, unique values for every password and secret; `.env` is not world-readable.
-- Only Caddy publishes ports; Postgres stays on the internal network.
+- Strong, unique values for every password and secret (`preflight` enforces it); `.env` is not world-readable.
+- Only Caddy publishes ports; Postgres stays on the internal network. The services run with a
+  read-only root filesystem, no capabilities and `no-new-privileges`.
 - `OWNER_EMAIL` is set.
 - Backups tested by a real restore.

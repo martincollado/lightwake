@@ -296,7 +296,7 @@ Heavy camera media (RAW, proxies) never goes to storage: it stays on the machine
 | Variable | Used by | Description |
 | --- | --- | --- |
 | `MCP_API_KEY` | mcp | Long-lived key for agents and Claude Code (`Authorization: Bearer ...`). Generate with `openssl rand -base64 32`. Interactive clients use OAuth instead. |
-| `MCP_JWT_SECRET` | mcp, api | HS256 key that signs the OAuth access tokens, at least 32 bytes: `openssl rand -base64 32`. **Unset = OAuth is off** (the API key still works); there is no default. Rotating it signs every connector out. The API reads the same key to verify the capture tokens of the clipper and the mobile app (ADR-044). Env only, never on a command line. |
+| `MCP_JWT_SECRET` | mcp, api | HS256 key that signs the OAuth access tokens, at least 32 bytes: `openssl rand -base64 32`. **Required by `deploy/compose.yml`** (the stack refuses it empty or weak); outside that stack, unset = OAuth is off (the API key still works). There is no default. Rotating it signs every connector out. The API reads the same key to verify the capture tokens of the clipper and the mobile app (ADR-044). Env only, never on a command line. |
 | `MCP_PUBLIC_URL` | mcp, api | Public origin of the instance, no path (compose sets it from `PUBLIC_URL`). Issuer of the tokens and base of `/oauth/*`; must be https. |
 | `OAUTH_NATIVE_SCHEMES` | mcp | Comma separated private-use URI schemes a native app may use as its OAuth redirect (RFC 8252), e.g. `lightwake` for the mobile capture app. Empty (default) = only `https` and loopback redirects. |
 | `OAUTH_KNOWN_REDIRECT_ORIGINS` | mcp | Comma separated exact origins the consent screen shows as a known return address (display only: what a client may use is its registered redirect URI). Default `https://claude.ai,https://claude.com`. Loopback and the Lightwake app's address always count; any other address is shown with a warning. A browser extension (the clipper) needs its exact `https://<extension id>.chromiumapp.org`. |
@@ -398,8 +398,8 @@ else sees only the projects they are on (directly or through a team), with a rol
 | `PUBLIC_HOST` | Hostname Caddy serves and gets a certificate for. |
 | `PUBLIC_URL` | Full public URL (`https://` + host). Feeds `WEB_ORIGIN` and `BETTER_AUTH_URL`. |
 | `ACME_EMAIL` | Contact email for Let's Encrypt. |
-| `LIGHTWAKE_REGISTRY` | Registry namespace of the images (default `ghcr.io/OWNER`), or the prefix of images you built yourself. |
-| `LIGHTWAKE_VERSION` | Image tag to run (default `latest`; pin a release in production). |
+| `LIGHTWAKE_REGISTRY` | Registry namespace of the images (default `docker.io/martincollado`), or the prefix of images you built yourself. |
+| `LIGHTWAKE_API_TAG`, `LIGHTWAKE_MCP_TAG`, `LIGHTWAKE_WORKER_TAG`, `LIGHTWAKE_WEB_TAG` | Image tag of each service (they are versioned separately; the defaults are the latest stable versions). Pin by digest with `<tag>@sha256:<digest>`. |
 
 ## Local development
 
