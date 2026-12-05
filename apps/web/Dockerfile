@@ -4,10 +4,9 @@
 # `workspace:*` and its `source` export condition), so it cannot be built from apps/web alone.
 # Multi-arch friendly (linux/amd64, linux/arm64): no architecture-specific steps.
 
-ARG NODE_VERSION=26
 ARG PNPM_VERSION=11.3.0
 
-FROM node:${NODE_VERSION}-slim AS base
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS base
 ARG PNPM_VERSION
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
@@ -34,7 +33,7 @@ RUN pnpm --filter lightwake-web run build
 # remote. The wheel holds no secrets (AGPL code). It is built standalone (--no-sources: the
 # workspace source of the dev-only lightwake-domain does not exist here) and stamped with the
 # build time as a `.postN` release, because uv caches a wheel by version.
-FROM python:3.15-slim AS runner-wheels
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runner-wheels
 ENV UV_LINK_MODE=copy
 RUN pip install --no-cache-dir uv
 WORKDIR /src
@@ -44,7 +43,7 @@ RUN python build_runner_index.py --stamp local/pyproject.toml \
     && uv build --wheel --no-sources --out-dir /wheels ./local \
     && python build_runner_index.py /wheels /out/simple
 
-FROM node:${NODE_VERSION}-slim AS runtime
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS runtime
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=4321

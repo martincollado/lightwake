@@ -2,7 +2,7 @@
 # Build from the repository root: docker build -f apps/mcp/Dockerfile .
 # Multi-arch friendly (linux/amd64, linux/arm64): no architecture-specific steps.
 
-FROM python:3.15-slim AS builder
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
@@ -25,7 +25,7 @@ RUN uv sync --frozen --no-dev --package lightwake-mcp
 # api, mcp and worker images. Keep it byte-identical in the three Dockerfiles. Revision and sha256
 # are duplicated from packages/shared-domain/src/lightwake_domain/cine/embedding.py (MODEL_REVISION,
 # MODEL_FILES): update both together. A hash mismatch fails the build.
-FROM python:3.15-slim AS model
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS model
 RUN python - <<'PYEOF'
 import hashlib, os, urllib.request
 revision = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
@@ -50,7 +50,7 @@ for name, digest in files.items():
 print("model verified")
 PYEOF
 
-FROM python:3.15-slim AS runtime
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
