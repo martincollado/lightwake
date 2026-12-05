@@ -13,7 +13,7 @@ import uuid
 
 from fastapi import APIRouter, File, Header, Query, Request, Response, UploadFile
 from fastapi.encoders import jsonable_encoder
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_api.capture_auth import MobileActor, MobileDb
@@ -28,6 +28,8 @@ from lightwake_domain.services import idempotency, mobile, notes
 #: sketch's own limits, 20000 points, are well below).
 MAX_JSON_BYTES = 64 * 1024
 MAX_SKETCH_BYTES = 2 * 1024 * 1024
+#: a note's text is up to 20000 characters (up to 4 bytes each in UTF-8) plus its tags
+MAX_NOTE_BODY = 128 * 1024
 MAX_PHOTO_BODY = mobile.MAX_PHOTO_BYTES + 256 * 1024
 
 router = APIRouter(prefix="/v1/mobile", tags=["mobile"], max_body_size=MAX_JSON_BYTES)
@@ -49,18 +51,19 @@ async def _create(
     key: str | None,
     digest: tuple,
     run,
+    status: int = 201,
 ) -> dict[str, Any]:
     """A create that honours the key: a retry of one whose answer was lost gets that answer again
     (same status and body, `Idempotent-Replayed: true`) instead of a second note or sketch."""
-    status, body, replayed = await idempotency.replayed_or_run(
+    code, body, replayed = await idempotency.replayed_or_run(
         db,
         actor,
         key=key,
         digest=idempotency.hash_of(kind, *digest),
-        status=201,
+        status=status,
         run=lambda: _json(run),
     )
-    response.status_code = status
+    response.status_code = code
     if replayed:
         response.headers["Idempotent-Replayed"] = "true"
     return body
@@ -96,24 +99,66 @@ async def sites(ref: str, actor: MobileActor, db: MobileDb) -> list[dict[str, An
 # ── Notes ───────────────────────────────────────────────────────────────────
 
 
+Tag = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=notes.MAX_TAG_LENGTH)
+]
+
+
+def _unique_tags(tags: list[str] | None) -> list[str] | None:
+    """No duplicates ignoring case; the first spelling wins."""
+    return None if tags is None else notes.clean_tags(tags)
+
+
+Tags = Annotated[
+    list[Tag] | None,
+    Field(max_length=notes.MAX_NOTE_TAGS),
+    AfterValidator(_unique_tags),
+]
+AssetIds = Annotated[list[uuid.UUID] | None, Field(max_length=notes.MAX_NOTE_ASSETS)]
+NoteText = Annotated[str, Field(max_length=notes.MAX_NOTE_TEXT)]
+
+
 class NoteIn(BaseModel):
+    """`photo_asset_id` is the legacy single photo: alone, it means `asset_ids=[photo_asset_id]`."""
+
     model_config = ConfigDict(extra="forbid")
 
-    text: Annotated[str, Field(max_length=notes.MAX_NOTE_TEXT)] = ""
+    text: NoteText = ""
     shot_id: uuid.UUID | None = None
     site_id: uuid.UUID | None = None
     photo_asset_id: uuid.UUID | None = None
+    asset_ids: AssetIds = None
+    tags: Tags = None
+    pinned: bool | None = None
 
 
 class NotePatch(BaseModel):
-    """Only the fields sent change; `null` clears a link or the photo."""
+    """Only the fields sent change. `null` clears a link (`shot_id`, `site_id`) or the legacy photo
+    (`photo_asset_id`); for `text`, `asset_ids`, `tags` and `pinned` a missing or `null` field
+    changes nothing and an empty list clears."""
 
     model_config = ConfigDict(extra="forbid")
 
-    text: Annotated[str, Field(max_length=notes.MAX_NOTE_TEXT)] | None = None
+    text: NoteText | None = None
     shot_id: uuid.UUID | None = None
     site_id: uuid.UUID | None = None
     photo_asset_id: uuid.UUID | None = None
+    asset_ids: AssetIds = None
+    tags: Tags = None
+    pinned: bool | None = None
+
+
+def _note_digest(body: NoteIn) -> dict[str, Any]:
+    full = body.model_dump(mode="json")
+    keep = {k: full[k] for k in ("text", "shot_id", "site_id", "photo_asset_id")}
+    keep.update({k: full[k] for k in ("asset_ids", "tags", "pinned") if full[k] is not None})
+    return keep
+
+
+class NotePromote(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    part_id: uuid.UUID | None = None  # null: the project's last part
 
 
 @router.get("/projects/{ref}/notes")
@@ -121,7 +166,7 @@ async def list_notes(ref: str, actor: MobileActor, db: MobileDb) -> list[dict[st
     return await notes.list_notes(db, actor, ref)
 
 
-@router.post("/projects/{ref}/notes", status_code=201)
+@router.post("/projects/{ref}/notes", status_code=201, max_body_size=MAX_NOTE_BODY)
 async def create_note(
     ref: str,
     body: NoteIn,
@@ -130,26 +175,79 @@ async def create_note(
     db: MobileDb,
     idempotency_key: IdempotencyKey = None,
 ) -> dict[str, Any]:
+    asset_ids = body.asset_ids
+    if asset_ids is None and body.photo_asset_id is not None:
+        asset_ids = [body.photo_asset_id]
     return await _create(
         db,
         actor,
         response,
         kind="note",
         key=idempotency_key,
-        digest=(ref, body.model_dump(mode="json")),
-        run=lambda: notes.create_note(db, actor, ref, **body.model_dump()),
+        # the four keys the first version hashed, plus the new ones only when sent, so a retry that
+        # began before a deploy still replays instead of conflicting
+        digest=(ref, _note_digest(body)),
+        run=lambda: notes.create_note(
+            db,
+            actor,
+            ref,
+            text=body.text,
+            shot_id=body.shot_id,
+            site_id=body.site_id,
+            asset_ids=asset_ids,
+            tags=body.tags,
+            pinned=bool(body.pinned),
+        ),
     )
 
 
-@router.patch("/projects/{ref}/notes/{node_id}")
+@router.patch("/projects/{ref}/notes/{node_id}", max_body_size=MAX_NOTE_BODY)
 async def update_note(
     ref: str, node_id: uuid.UUID, body: NotePatch, actor: MobileActor, db: MobileDb
 ) -> dict[str, Any]:
     sent = body.model_fields_set
-    changes: dict[str, Any] = {k: getattr(body, k) for k in sent}
+    changes: dict[str, Any] = {k: getattr(body, k) for k in sent & {"text", "shot_id", "site_id"}}
     if "text" in changes and changes["text"] is None:
         changes["text"] = ""  # an explicit null empties the text (a note with a photo may)
+    for key in ("tags", "pinned"):
+        if getattr(body, key) is not None:  # null or missing: no change
+            changes[key] = getattr(body, key)
+    if body.asset_ids is not None:
+        changes["asset_ids"] = body.asset_ids
+    elif "photo_asset_id" in sent:  # legacy: one photo, `null` removes it
+        changes["asset_ids"] = [] if body.photo_asset_id is None else [body.photo_asset_id]
     return await notes.update_note(db, actor, ref, node_id, **changes)
+
+
+@router.post("/projects/{ref}/notes/{node_id}/promote")
+async def promote_note(
+    ref: str,
+    node_id: uuid.UUID,
+    body: NotePromote,
+    response: Response,
+    actor: MobileActor,
+    db: MobileDb,
+    idempotency_key: IdempotencyKey = None,
+) -> dict[str, Any]:
+    """Turns the note into a shot at the end of a part (`part_id`, default the last one); the
+    shot's `what` is the note's text without its Markdown marks. Repeating it returns the same shot.
+    Answers `{shot_id, code, part_id}`."""
+    return await _create(
+        db,
+        actor,
+        response,
+        kind="note_promote",
+        key=idempotency_key,
+        digest=(ref, str(node_id), str(body.part_id)),
+        status=200,
+        run=lambda: notes.promote_note_for_app(db, actor, ref, node_id, body.part_id),
+    )
+
+
+@router.get("/projects/{ref}/parts")
+async def parts(ref: str, actor: MobileActor, db: MobileDb) -> list[dict[str, Any]]:
+    """The project's parts `[{id, name, position}]` in order (where a note can be promoted to)."""
+    return await mobile.parts(db, actor, ref)
 
 
 @router.delete("/projects/{ref}/notes/{node_id}", status_code=204)

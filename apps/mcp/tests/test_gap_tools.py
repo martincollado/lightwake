@@ -82,6 +82,17 @@ async def test_promote_note_is_idempotent(connect):
             await call(c, "promote_note", project=slug, node_id=str(uuid.uuid4()), part="1")
 
 
+async def test_promote_note_strips_markdown_and_defaults_to_the_last_part(connect):
+    async with connect(API_KEY) as c:
+        slug = await _project(c)
+        placed = await call(
+            c, "place_on_canvas", project=slug,
+            nodes=[{"kind": "note", "content": {"text": "# Alba\n\n- [ ] **dron**"}}],
+        )  # fmt: skip
+        shot = await call(c, "promote_note", project=slug, node_id=placed["nodes"][0]["id"])
+        assert shot["what"] == "Alba\n\ndron"
+
+
 async def test_promote_note_rejects_missing_part_and_non_notes(connect):
     async with connect(API_KEY) as c:
         slug = await _project(c)

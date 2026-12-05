@@ -1036,10 +1036,13 @@ def build_server(
             }
 
     @mcp.tool(tags=WRITES)
-    async def promote_note(project: str, node_id: uuid.UUID, part: str) -> dict[str, Any]:
+    async def promote_note(
+        project: str, node_id: uuid.UUID, part: str | None = None
+    ) -> dict[str, Any]:
         """Promote a free canvas note into a new shot at the end of an existing part (part is its
-        number, e.g. '1'). The note's text becomes the shot's `what`, reality is to_check, and the
-        node now points at the shot. Repeating it on a promoted node returns the same shot."""
+        number, e.g. '1'; omitted: the last part). The note's text, without its Markdown marks,
+        becomes the shot's `what`, reality is to_check, and the node now points at the shot.
+        Repeating it on a promoted node returns the same shot."""
         async with scoped() as (s, a):
             shot = await notes_svc.promote_note(s, a, project, node_id, part)
             return (await shots_out(s, [shot]))[0]
