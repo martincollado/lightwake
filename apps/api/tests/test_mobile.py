@@ -546,8 +546,11 @@ def test_notes_are_created_listed_updated_and_deleted(client):
     assert note["site_name"] == "Playa" and note["photo_asset_id"] == photo["asset_id"]
     assert set(note) == {
         "id", "canvas", "text", "shot_id", "shot_code", "site_id", "site_name",
-        "photo_asset_id", "created_at", "updated_at",
+        "photo_asset_id", "asset_ids", "tags", "pinned", "created_at", "updated_at",
     }  # fmt: skip
+    assert (
+        note["asset_ids"] == [photo["asset_id"]] and note["tags"] == [] and note["pinned"] is False
+    )
     plain = client.post(
         _mobile(p["slug"], "/notes"), json={"text": "Solo texto"}, headers=tok
     ).json()
@@ -605,7 +608,7 @@ def test_a_note_needs_text_or_a_photo_and_validates_its_links(client):
     base = _mobile(p["slug"], "/notes")
     assert client.post(base, json={}, headers=mine).status_code == 422
     assert client.post(base, json={"text": "   "}, headers=mine).status_code == 422
-    assert client.post(base, json={"text": "x" * 5001}, headers=mine).status_code == 422
+    assert client.post(base, json={"text": "x" * 20001}, headers=mine).status_code == 422
     assert client.post(base, json={"text": "x", "extra": 1}, headers=mine).status_code == 422
     # another project's shot, a missing shot and another project's photo do not exist here
     for body in (
@@ -861,8 +864,9 @@ def test_a_sketch_is_only_saved_through_its_own_project(client):
 def test_oversized_bodies_are_cut_before_they_are_parsed(client):
     p = _project(client, "Body limits")
     h, tok = _app(client, project_id=p["id"], project_role="editor")
-    # a note is small: 70 KiB of JSON is refused (413), and before anyone is asked who calls
-    big_note = {"text": "x" * (70 * 1024)}
+    # a note is small (20000 characters, up to 128 KiB of JSON): 130 KiB is refused (413), and
+    # before anyone is asked who calls
+    big_note = {"text": "x" * (130 * 1024)}
     r = client.post(_mobile(p["slug"], "/notes"), json=big_note, headers=tok)
     assert r.status_code == 413, r.text
     assert client.post(_mobile(p["slug"], "/notes"), json=big_note).status_code == 413
@@ -942,6 +946,241 @@ def test_the_permissions_screen_lists_the_app_with_its_kind_and_revokes_it(clien
         )
     ]
     assert MOBILE in scopes
+
+
+# ── Rich notes: tags, pin, photos, Markdown text, promote, parts ────────────
+
+
+def test_a_note_carries_tags_pin_and_several_photos(client):
+    p = _project(client, "Rich")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    base = _mobile(p["slug"], "/notes")
+    one, two = _photo(client, p["slug"], tok), _photo(client, p["slug"], tok)
+    made = client.post(
+        base,
+        json={
+            "text": "# Título\n\n- [ ] pila\n\n**luz**",
+            "tags": ["  Luz ", "dron", "luz", "DRON", "playa"],
+            "pinned": True,
+            "asset_ids": [two["asset_id"], one["asset_id"], two["asset_id"]],
+        },
+        headers=tok,
+    )
+    assert made.status_code == 201, made.text
+    note = made.json()
+    assert note["tags"] == ["Luz", "dron", "playa"] and note["pinned"] is True
+    assert note["asset_ids"] == [two["asset_id"], one["asset_id"]]
+    assert note["photo_asset_id"] == two["asset_id"]  # legacy field: the first photo
+    stored = _sql("SELECT content FROM canvas_nodes WHERE id = :i", i=note["id"])[0][0]
+    assert stored["tags"] == ["Luz", "dron", "playa"] and stored["pinned"] is True
+    assert stored["assets"] == [two["asset_id"], one["asset_id"]] and "asset" not in stored
+    assert client.get(base, headers=tok).json() == [note]
+
+    url = f"{base}/{note['id']}"
+    # a missing or null field changes nothing
+    same = client.patch(url, json={"tags": None, "pinned": None, "asset_ids": None}, headers=tok)
+    assert same.status_code == 200
+    assert {k: same.json()[k] for k in ("tags", "pinned", "asset_ids")} == {
+        k: note[k] for k in ("tags", "pinned", "asset_ids")
+    }
+    edited = client.patch(url, json={"tags": ["solo"], "pinned": False}, headers=tok).json()
+    assert edited["tags"] == ["solo"] and edited["pinned"] is False
+    assert edited["asset_ids"] == note["asset_ids"]
+    # an empty list clears
+    cleared = client.patch(url, json={"tags": [], "asset_ids": []}, headers=tok).json()
+    assert (
+        cleared["tags"] == [] and cleared["asset_ids"] == [] and cleared["photo_asset_id"] is None
+    )
+    stored = _sql("SELECT content FROM canvas_nodes WHERE id = :i", i=note["id"])[0][0]
+    assert set(stored) == {"text"}  # a plain note stays `{text}` (the web reads it as a string)
+
+
+def test_note_text_goes_up_to_20000_and_tags_assets_are_bounded(client):
+    p, other = _project(client, "Bounds"), _project(client, "Bounds other")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    _, theirs = _app(client, project_id=other["id"], project_role="editor")
+    base = _mobile(p["slug"], "/notes")
+    big = "\U0001f3ac" * 20000  # 4 bytes each (80 KB of text): over the old 64 KiB body limit
+    ok = client.post(base, json={"text": big}, headers=tok)
+    assert ok.status_code == 201 and len(ok.json()["text"]) == 20000
+    again = client.patch(f"{base}/{ok.json()['id']}", json={"text": big}, headers=tok)
+    assert again.status_code == 200
+    assert (
+        client.patch(
+            f"{base}/{ok.json()['id']}", json={"text": "x" * 20001}, headers=tok
+        ).status_code
+        == 422
+    )
+    eleven = [f"t{i}" for i in range(11)]
+    assert client.post(base, json={"text": "x", "tags": eleven}, headers=tok).status_code == 422
+    assert (
+        client.post(base, json={"text": "x", "tags": eleven[:10]}, headers=tok).status_code == 201
+    )
+    for bad in ([""], ["   "], ["x" * 31]):
+        assert client.post(base, json={"text": "x", "tags": bad}, headers=tok).status_code == 422
+    assert client.post(base, json={"text": "x", "tags": ["x" * 30]}, headers=tok).status_code == 201
+    twelve_plus = [str(uuid.uuid4()) for _ in range(13)]
+    assert (
+        client.post(base, json={"text": "x", "asset_ids": twelve_plus}, headers=tok).status_code
+        == 422
+    )
+    # another project's photo does not exist here, in a list either
+    foreign = _photo(client, other["slug"], theirs)
+    mine = _photo(client, p["slug"], tok)
+    r = client.post(
+        base, json={"text": "x", "asset_ids": [mine["asset_id"], foreign["asset_id"]]}, headers=tok
+    )
+    assert r.status_code == 404
+    assert client.post(base, json={"text": "x", "pinned": "maybe"}, headers=tok).status_code == 422
+
+
+def test_photo_asset_id_still_works_for_the_old_app(client):
+    p = _project(client, "Compat")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    base = _mobile(p["slug"], "/notes")
+    a, b = _photo(client, p["slug"], tok), _photo(client, p["slug"], tok)
+    note = client.post(base, json={"photo_asset_id": a["asset_id"]}, headers=tok).json()
+    assert note["asset_ids"] == [a["asset_id"]] and note["photo_asset_id"] == a["asset_id"]
+    swapped = client.patch(
+        f"{base}/{note['id']}", json={"photo_asset_id": b["asset_id"]}, headers=tok
+    )
+    assert swapped.json()["asset_ids"] == [b["asset_id"]]
+    # asset_ids wins when both come
+    both = client.patch(
+        f"{base}/{note['id']}",
+        json={"photo_asset_id": b["asset_id"], "asset_ids": [a["asset_id"]]},
+        headers=tok,
+    )
+    assert both.json()["asset_ids"] == [a["asset_id"]]
+    # the old app only knows the first photo: editing text with it keeps the others
+    c = _photo(client, p["slug"], tok)
+    url = f"{base}/{note['id']}"
+    client.patch(url, json={"asset_ids": [a["asset_id"], b["asset_id"]]}, headers=tok)
+    kept = client.patch(url, json={"text": "otra", "photo_asset_id": a["asset_id"]}, headers=tok)
+    assert kept.json()["asset_ids"] == [a["asset_id"], b["asset_id"]]
+    first = client.patch(url, json={"photo_asset_id": c["asset_id"]}, headers=tok).json()
+    assert first["asset_ids"] == [c["asset_id"], b["asset_id"]]
+    gone = client.patch(url, json={"photo_asset_id": None}, headers=tok).json()
+    assert gone["asset_ids"] == [b["asset_id"]] and gone["photo_asset_id"] == b["asset_id"]
+    # a note the old app wrote (`asset`, no `assets`) reads as one photo and migrates on edit
+    _sql(
+        "UPDATE canvas_nodes SET content = jsonb_build_object('text', 'viejo', 'asset', CAST(:a AS text)) "
+        "WHERE id = :i",
+        a=a["asset_id"], i=note["id"],
+    )  # fmt: skip
+    legacy = client.get(base, headers=tok).json()[0]
+    assert legacy["asset_ids"] == [a["asset_id"]] and legacy["photo_asset_id"] == a["asset_id"]
+    assert legacy["tags"] == [] and legacy["pinned"] is False
+    edited = client.patch(f"{base}/{note['id']}", json={"text": "nuevo"}, headers=tok).json()
+    assert edited["asset_ids"] == [a["asset_id"]]
+    stored = _sql("SELECT content FROM canvas_nodes WHERE id = :i", i=note["id"])[0][0]
+    assert stored["assets"] == [a["asset_id"]] and "asset" not in stored
+
+
+def test_parts_are_listed_in_order_for_readers(client):
+    p = _project(client, "Parts", shots=0)
+    h, tok = _app(client, project_id=p["id"], project_role="editor")
+    _, ro = _app(client, "viewer", project_id=p["id"], project_role="viewer")
+    assert client.get(_mobile(p["slug"], "/parts"), headers=tok).json() == []
+    rows = [{"code": "2.1", "what": "b"}, {"code": "1.1", "what": "a"}]
+    assert client.put(f"/v1/projects/{p['slug']}/shots", json=rows, headers=h).status_code == 200
+    parts = client.get(_mobile(p["slug"], "/parts"), headers=ro)
+    assert parts.status_code == 200
+    got = parts.json()
+    assert [x["position"] for x in got] == [1, 2]
+    assert all(set(x) == {"id", "name", "position"} for x in got)
+    assert client.get(_mobile(p["slug"], "/parts")).status_code == 401
+
+
+def test_a_note_is_promoted_to_a_shot_without_its_markdown(client):
+    p = _project(client, "Promote", shots=0)
+    h, tok = _app(client, project_id=p["id"], project_role="editor")
+    rows = [{"code": "1.1", "what": "a"}, {"code": "2.1", "what": "b"}]
+    assert client.put(f"/v1/projects/{p['slug']}/shots", json=rows, headers=h).status_code == 200
+    parts = client.get(_mobile(p["slug"], "/parts"), headers=tok).json()
+    first, last = parts[0], parts[-1]
+    photo = _photo(client, p["slug"], tok)
+    base = _mobile(p["slug"], "/notes")
+    text = (
+        "# Amanecer\n\n**Llegar** a las *6:30*\n\n- [ ] dron\n\n> luz baja\n\n"
+        f"[el sitio](lw://site/{uuid.uuid4()}) ![](lw://asset/{photo['asset_id']})"
+    )
+    note = client.post(
+        base, json={"text": text, "asset_ids": [photo["asset_id"]]}, headers=tok
+    ).json()
+    url = f"{base}/{note['id']}/promote"
+
+    done = client.post(url, json={"part_id": first["id"]}, headers=tok)
+    assert done.status_code == 200, done.text
+    out = done.json()
+    assert set(out) == {"shot_id", "code", "part_id"}
+    assert out["code"] == "1.2" and out["part_id"] == first["id"]
+    what = next(
+        s
+        for s in client.get(_mobile(p["slug"], "/shots"), headers=tok).json()
+        if s["id"] == out["shot_id"]
+    )["what"]
+    assert what == "Amanecer\n\nLlegar a las 6:30\n\ndron\n\nluz baja\n\nel sitio"
+    # the node is a shot now: no longer a note, and promoting again gives the same shot
+    assert client.get(base, headers=tok).json() == []
+    again = client.post(url, json={"part_id": last["id"]}, headers=tok)
+    assert again.status_code == 200 and again.json() == out  # the same shot, whatever part asked
+
+    # null part: the last one; and Idempotency-Key replays the first answer
+    second = client.post(base, json={"text": "Otra"}, headers=tok).json()
+    key = _key()
+    r1 = client.post(
+        f"{base}/{second['id']}/promote", json={"part_id": None}, headers={**tok, **key}
+    )
+    assert (
+        r1.status_code == 200 and r1.json()["part_id"] == last["id"] and r1.json()["code"] == "2.2"
+    )
+    r2 = client.post(
+        f"{base}/{second['id']}/promote", json={"part_id": None}, headers={**tok, **key}
+    )
+    assert r2.json() == r1.json() and r2.headers["Idempotent-Replayed"] == "true"
+    conflict = client.post(
+        f"{base}/{second['id']}/promote", json={"part_id": first["id"]}, headers={**tok, **key}
+    )
+    assert conflict.status_code == 409
+
+
+def test_promote_refuses_what_it_should(client):
+    p, other = _project(client, "Promote bad"), _project(client, "Promote other")
+    _, tok = _app(client, project_id=p["id"], project_role="editor")
+    _, ro = _app(client, "viewer", project_id=p["id"], project_role="viewer")
+    _, theirs = _app(client, project_id=other["id"], project_role="editor")
+    base = _mobile(p["slug"], "/notes")
+    note = client.post(base, json={"text": "nota"}, headers=tok).json()
+    url = f"{base}/{note['id']}/promote"
+    assert client.post(url, json={}, headers=ro).status_code == 403  # editors only
+    foreign_part = client.get(_mobile(other["slug"], "/parts"), headers=theirs).json()[0]["id"]
+    assert client.post(url, json={"part_id": foreign_part}, headers=tok).status_code == 404
+    assert client.post(url, json={"part_id": str(uuid.uuid4())}, headers=tok).status_code == 404
+    assert client.post(url, json={"extra": 1}, headers=tok).status_code == 422
+    # only marks, nothing left to say
+    marks = client.post(base, json={"text": f"![](lw://asset/{uuid.uuid4()})"}, headers=tok)
+    assert marks.status_code == 201
+    assert (
+        client.post(f"{base}/{marks.json()['id']}/promote", json={}, headers=tok).status_code == 422
+    )
+    # another project's note is not found through this one
+    assert (
+        client.post(
+            _mobile(other["slug"], f"/notes/{note['id']}/promote"), json={}, headers=theirs
+        ).status_code
+        == 404
+    )
+    # without a part there is nowhere to go
+    empty = _project(client, "Promote empty", shots=0)
+    _, te = _app(client, project_id=empty["id"], project_role="editor")
+    n = client.post(_mobile(empty["slug"], "/notes"), json={"text": "x"}, headers=te).json()
+    assert (
+        client.post(
+            _mobile(empty["slug"], f"/notes/{n['id']}/promote"), json={}, headers=te
+        ).status_code
+        == 404
+    )
 
 
 # ── Idempotency-Key on creates (ADR-049 §9) ─────────────────────────────────

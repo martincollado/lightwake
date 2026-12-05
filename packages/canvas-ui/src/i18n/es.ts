@@ -12,6 +12,8 @@ export const es: Messages = {
     proposal: "PROPUESTA",
     essential: "Imprescindible",
     convertToShot: "Convertir en plano",
+    imageChip: "Imagen",
+    pinned: "Fijada",
     photoNote: "📷 Foto",
     noFrame: "Sin viñeta",
     noImage: "Sin imagen",

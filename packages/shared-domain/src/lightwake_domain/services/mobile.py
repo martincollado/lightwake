@@ -124,6 +124,19 @@ async def shots(session: AsyncSession, actor: Actor, ref: str) -> list[dict[str,
     ]
 
 
+async def parts(session: AsyncSession, actor: Actor, ref: str) -> list[dict[str, Any]]:
+    """The project's parts in order: where a note may be promoted to."""
+    project = await get_project(session, actor, ref)
+    rows = (
+        await session.execute(
+            select(Part.id, Part.name, Part.order)
+            .where(Part.project_id == project.id)
+            .order_by(Part.order)
+        )
+    ).all()
+    return [{"id": str(pid), "name": name, "position": order} for pid, name, order in rows]
+
+
 async def sites(session: AsyncSession, actor: Actor, ref: str) -> list[dict[str, Any]]:
     project = await get_project(session, actor, ref)
     rows = (
