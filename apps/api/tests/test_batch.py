@@ -92,7 +92,7 @@ def generators(app):
 @pytest.fixture
 async def network(app, client):
     """The network on for one test, with a stored key; both are put back afterwards."""
-    await client.put("/v1/settings/provider-keys/gemini", json={"api_key": "test-key"})
+    await client.put("/v1/settings/provider-keys/gemini", json={"api_key": "test-key-0123456789"})
     app.state.settings.ai_network_enabled = True
     yield
     app.state.settings.ai_network_enabled = False

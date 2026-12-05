@@ -28,7 +28,7 @@ def source(settings: Settings, transport: Transport) -> svc.DroneSource:
         transport=transport,
         network_enabled=settings.drones_network_enabled,
         base_url=settings.aerset_base_url,
-        secrets_key=settings.secrets_key,
+        secrets_key=settings.keyring,
         managed=settings.managed_providers,
     )
 

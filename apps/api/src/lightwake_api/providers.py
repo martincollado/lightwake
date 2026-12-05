@@ -306,7 +306,7 @@ async def key_for(
     if provider in settings.managed_providers:
         return None
     return await provider_keys.load_for_adapter(
-        session, actor, provider, secrets_key=settings.secrets_key
+        session, actor, provider, secrets_key=settings.keyring
     )
 
 
@@ -346,7 +346,7 @@ async def assistant_for(
         session, actor
     ):
         key = await provider_keys.load_for_adapter(
-            session, actor, "anthropic", secrets_key=settings.secrets_key
+            session, actor, "anthropic", secrets_key=settings.keyring
         )
         return AgentAssistant(claude_choice(key))
     return FakeAssistant()
@@ -370,7 +370,7 @@ def specialist_model_for(
             session, actor
         ):
             key = await provider_keys.load_for_adapter(
-                session, actor, "anthropic", secrets_key=settings.secrets_key
+                session, actor, "anthropic", secrets_key=settings.keyring
             )
             return AgentSpecialist(claude_choice(key))
         return FakeSpecialist()

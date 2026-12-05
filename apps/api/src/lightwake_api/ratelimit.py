@@ -34,6 +34,11 @@ LIMITS: dict[str, tuple[int, float]] = {
     "space_key": (30, 60.0),  # a space key (F5b), per key: a brief is a person's shoot, not a feed
     "space_key_invalid": (30, 60.0),  # unknown or revoked keys, all together
     "mobile_image": (600, 60.0),  # a list of shots loads one image each, like the share page
+    # Per workspace (not per person: the owner is who may do either). Pasting a provider key and
+    # testing one (a real call to the provider) are rare, deliberate acts: the cap bounds repeated
+    # attempts and the calls they make to the provider.
+    "credential_write": (10, 3600.0),
+    "credential_test": (10, 3600.0),
 }
 
 _window = SlidingWindow(LIMITS)

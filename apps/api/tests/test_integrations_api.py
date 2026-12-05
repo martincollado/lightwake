@@ -3,7 +3,7 @@
 
 import pytest
 
-KEY = "xi-abcdefgh-9876"
+KEY = "xi-abcdefghijklmnopqrstuvw-9876"
 
 
 @pytest.fixture(scope="module")
@@ -192,11 +192,15 @@ async def test_a_pasted_key_is_stored_only_when_the_provider_accepts_it(
     assert seen[-1].headers["authorization"] == "Client-ID uns-rejected-0001"
     assert "uns-rejected" not in bad.text
     answer["status"] = 429
-    busy = await client.post("/v1/integrations/unsplash/test", json={"secret": "uns-busy-000002"})
+    busy = await client.post(
+        "/v1/integrations/unsplash/test", json={"secret": "uns-busy-0000000000002"}
+    )
     assert busy.json()["result"] == "unreachable" and busy.json()["status"] == 429
     assert not busy.json()["saved"]
     answer["status"] = 200
-    ok = await client.post("/v1/integrations/unsplash/test", json={"secret": "uns-good-000003"})
+    ok = await client.post(
+        "/v1/integrations/unsplash/test", json={"secret": "uns-good-0000000000003"}
+    )
     got = ok.json()
     assert got["result"] == "ok" and got["saved"] is True
     integ = got["integration"]
@@ -210,7 +214,9 @@ async def test_a_pasted_key_is_stored_only_when_the_provider_accepts_it(
 
 async def test_the_stored_key_test_is_kept_and_a_new_key_forgets_it(client, fake_provider):
     seen, answer = fake_provider
-    await client.put("/v1/integrations/pexels/credential", json={"secret": "pexels-key-0001"})
+    await client.put(
+        "/v1/integrations/pexels/credential", json={"secret": "pexels-key-000000000001"}
+    )
     first = (await client.get("/v1/integrations/pexels")).json()
     assert first["last_test"] is None  # never tested
     answer["status"] = 503
@@ -218,7 +224,9 @@ async def test_the_stored_key_test_is_kept_and_a_new_key_forgets_it(client, fake
     assert r.json()["result"] == "unreachable" and r.json()["status"] == 503
     kept = (await client.get("/v1/integrations/pexels")).json()["last_test"]
     assert kept["result"] == "unreachable" and kept["status"] == 503
-    await client.put("/v1/integrations/pexels/credential", json={"secret": "pexels-key-0002"})
+    await client.put(
+        "/v1/integrations/pexels/credential", json={"secret": "pexels-key-000000000002"}
+    )
     assert (await client.get("/v1/integrations/pexels")).json()["last_test"] is None
 
 
@@ -226,7 +234,9 @@ async def test_network_off_tries_nothing_and_keeps_the_last_outcome(client, fake
     from lightwake_api.main import app
 
     seen, answer = fake_provider
-    await client.put("/v1/integrations/pexels/credential", json={"secret": "pexels-key-0003"})
+    await client.put(
+        "/v1/integrations/pexels/credential", json={"secret": "pexels-key-000000000003"}
+    )
     answer["status"] = 200
     assert (await client.post("/v1/integrations/pexels/test")).json()["result"] == "ok"
     app.state.settings.references_network_enabled = False
@@ -234,7 +244,9 @@ async def test_network_off_tries_nothing_and_keeps_the_last_outcome(client, fake
     off = await client.post("/v1/integrations/pexels/test")
     assert off.json()["result"] == "network_off" and len(seen) == calls
     assert off.json()["integration"]["last_test"]["result"] == "ok"
-    pasted = await client.post("/v1/integrations/pexels/test", json={"secret": "pexels-key-0004"})
+    pasted = await client.post(
+        "/v1/integrations/pexels/test", json={"secret": "pexels-key-000000000004"}
+    )
     assert pasted.json()["result"] == "network_off" and not pasted.json()["saved"]
 
 
@@ -257,17 +269,23 @@ async def test_an_aerset_key_is_proven_without_spending_the_allowance(client):
     try:
         await client.delete("/v1/integrations/aerset/credential")
         settings.drones_network_enabled = False
-        off = await client.post("/v1/integrations/aerset/test", json={"secret": "aek_off_000001"})
+        off = await client.post(
+            "/v1/integrations/aerset/test", json={"secret": "aek_off_0000000000001"}
+        )
         assert off.json()["result"] == "network_off" and not seen
         settings.drones_network_enabled = True
-        bad = await client.post("/v1/integrations/aerset/test", json={"secret": "aek_bad_000002"})
+        bad = await client.post(
+            "/v1/integrations/aerset/test", json={"secret": "aek_bad_0000000000002"}
+        )
         assert bad.json()["result"] == "invalid" and bad.json()["saved"] is False
         req = seen[-1]
         assert req.url.startswith(settings.aerset_base_url.rstrip("/") + "/v1/drones/briefing?")
         assert "date=2000-01-01" in req.url and "aek_" not in req.url
-        assert req.headers["Authorization"] == "Bearer aek_bad_000002"
+        assert req.headers["Authorization"] == "Bearer aek_bad_0000000000002"
         answer.update(status=422, body=b'{"code":"briefing.date_out_of_range"}')
-        ok = await client.post("/v1/integrations/aerset/test", json={"secret": "aek_good_000003"})
+        ok = await client.post(
+            "/v1/integrations/aerset/test", json={"secret": "aek_good_0000000000003"}
+        )
         assert ok.json()["result"] == "ok" and ok.json()["saved"] is True
         # any other 422 (or a 200, which would mean a briefing was spent) proves nothing
         answer.update(status=422, body=b'{"code":"something.else"}')

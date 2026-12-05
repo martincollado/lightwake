@@ -274,7 +274,7 @@ the upgrade itself is refused.
 | `LITELLM_MCP_URL` | api | LiteLLM's MCP gateway (Streamable HTTP, `Authorization: Bearer` with the key). Default `{LITELLM_BASE_URL}/mcp/`. |
 | `LITELLM_MCP_TOOLS` | api | JSON, path to the MCP tools that path may use: `{"director": ["server/tool"]}` (LiteLLM names a tool `server-tool`) or `server/*`. Default empty: nothing is exposed and no connection is made. Only tools that declare `readOnlyHint: true` are ever offered, even when named (ADR-025: what writes must be a proposal), their results come back fenced as untrusted data, and a dead or empty MCP gateway never fails a turn. Chat paths only (never the one-shot runs). |
 | `LENS_FEEDBACK_URL` | api | The LiteLLM **backend** (admin) service, where Lens takes feedback (`PUT {url}/lens/feedback`), e.g. `http://litellm-backend:4001`; not the gateway's. The virtual key must be allowed that route (`allowed_routes`). Empty (default): the thumbs stays on the answer and is not forwarded. Forwarding is in the background (never blocks the request) and its outcome is kept on the answer (`feedback_lens_status`: `sent`, `failed`, `skipped`). |
-| `ENVIRONMENT` | api, worker | `pro` or `stg`; the trace resource's `deployment.environment`. Empty (default) omits it. |
+| `ENVIRONMENT` | api, mcp, worker | `pro` or `stg`; the trace resource's `deployment.environment`. Empty (default) omits it. Anything but empty, `dev`, `local` or `test` also makes the start-up check `SECRETS_KEY` strictly. |
 | `GEMINI_MODEL_ASSISTANT` | api | Gemini model for the canvas assistant and the specialists other than the writer, and for the key test. Default `gemini-4-argon`. |
 | `GEMINI_MODEL_WRITER` | api | Gemini model for the writer specialist (including «from a sentence»). Default `gemini-4-argon`. |
 | `GEMINI_MODEL_RESEARCH` | api, worker, mcp | Gemini model for the gear spec search (Google Search grounding), also used to price its estimate. Default `gemini-4-argon`. |
@@ -302,7 +302,8 @@ Heavy camera media (RAW, proxies) never goes to storage: it stays on the machine
 | `OAUTH_KNOWN_REDIRECT_ORIGINS` | mcp | Comma separated exact origins the consent screen shows as a known return address (display only: what a client may use is its registered redirect URI). Default `https://claude.ai,https://claude.com`. Loopback and the Lightwake app's address always count; any other address is shown with a warning. A browser extension (the clipper) needs its exact `https://<extension id>.chromiumapp.org`. |
 | `MCP_ACCESS_TOKEN_TTL` | mcp | Access token lifetime in seconds. Default 900. Refresh tokens last 30 days and rotate on every use. |
 | `WEB_SIGNIN_PATH` | mcp | Where the consent screen sends people who are not signed in. Default `/entrar`. |
-| `SECRETS_KEY` | api, mcp, worker | Encrypts the provider API keys stored per workspace (ADR-024). Random, `openssl rand -base64 32`. **Losing it makes stored provider keys unreadable**; back it up with the database. |
+| `SECRETS_KEY` | api, mcp, worker | Encrypts the provider API keys stored per workspace (ADR-024). Random, `openssl rand -base64 48`; at least 32 characters. With `ENVIRONMENT` set to anything but `dev`, `local` or `test`, an empty, short or sample value stops the start-up (in development it is a warning). **Losing it makes stored provider keys unreadable**; back it up with the database. |
+| `SECRETS_KEY_PREVIOUS` | api, mcp, worker | Only while rotating `SECRETS_KEY`: the value it replaces. Stored keys under it stay readable; new ones always use `SECRETS_KEY`. Run `python -m lightwake_api.scripts.rotate_secrets_key` (idempotent) to re-encrypt what is stored, then remove it. |
 
 ### Connecting claude.ai or Claude Desktop
 

@@ -371,7 +371,7 @@ export const settingsEs = {
     help: 'Pégala desde el portapapeles. Se guarda cifrada y no se vuelve a mostrar entera: después solo verás su final.',
     confirmRemove: '¿Quitar la clave ····{last4}? {effect}',
     tooShort:
-      'La clave es demasiado corta: mínimo 8 caracteres. Cópiala entera desde la web del proveedor.',
+      'La clave es demasiado corta: mínimo 16 caracteres. Cópiala entera desde la web del proveedor.',
     savedOk: 'Clave de {provider} guardada.',
     removedOk: 'Clave de {provider} quitada.',
     footer:

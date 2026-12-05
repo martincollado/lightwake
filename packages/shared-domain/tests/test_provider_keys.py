@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+from pydantic import SecretStr
 import pytest
 from sqlalchemy import text
 
@@ -8,7 +9,7 @@ from lightwake_domain.errors import ForbiddenError, NotFoundError, ValidationErr
 from lightwake_domain.services import provider_keys as pk
 
 SECRET = "instance-secret-for-tests"
-KEY = "sk-ant-api03-abcdefgh1234"
+KEY = "sk-ant-api03-abcdefgh1234"  # 26 characters: its ending may be shown
 
 
 async def test_store_list_and_load_never_expose_the_key(scope, owner):
@@ -55,3 +56,74 @@ def test_ciphertext_is_bound_to_the_workspace(owner, stranger):
     blob = pk.encrypt(SECRET, owner.workspace_id, KEY)
     with pytest.raises(ValidationError):
         pk.decrypt(SECRET, stranger.workspace_id, blob)
+
+
+async def test_a_short_key_is_refused_and_a_medium_one_shows_no_ending(scope, owner):
+    async with scope(owner) as s:
+        with pytest.raises(ValidationError):
+            await pk.set_key(s, owner, "pexels", "a" * (pk.MIN_KEY_LENGTH - 1), secrets_key=SECRET)
+        info = await pk.set_key(s, owner, "pexels", "b" * pk.MIN_KEY_LENGTH, secrets_key=SECRET)
+        assert (
+            info.last4 == "****"
+        )  # under 20 characters: none of its characters is kept in the clear
+        info = await pk.set_key(s, owner, "pexels", "c" * 19 + "wxyz", secrets_key=SECRET)
+        assert info.last4 == "wxyz"
+
+
+def test_rotation_reads_with_either_key_and_always_writes_with_the_current_one(owner):
+    old, new = "old-secret-" + "o" * 30, "new-secret-" + "n" * 30
+    blob = pk.encrypt(old, owner.workspace_id, KEY)
+    ring = pk.Keyring(new, old)
+    assert pk.decrypt(ring, owner.workspace_id, blob) == KEY  # old ciphertext still opens
+    fresh = pk.encrypt(ring, owner.workspace_id, KEY)
+    assert pk.decrypt(new, owner.workspace_id, fresh) == KEY  # new ones need only the new key
+    with pytest.raises(ValidationError):
+        pk.decrypt(old, owner.workspace_id, fresh)
+    with pytest.raises(ValidationError):
+        pk.decrypt(new, owner.workspace_id, blob)  # no previous: the old ones are unreadable
+    assert "o" * 30 not in repr(ring) and "n" * 30 not in repr(ring)
+
+
+def test_reencrypt_is_idempotent_and_refuses_what_neither_key_opens(owner):
+    old, new = "old-secret-" + "o" * 30, "new-secret-" + "n" * 30
+    ring = pk.Keyring(new, old)
+    moved = pk.reencrypt(ring, owner.workspace_id, pk.encrypt(old, owner.workspace_id, KEY))
+    assert moved is not None and pk.decrypt(new, owner.workspace_id, moved) == KEY
+    assert pk.reencrypt(ring, owner.workspace_id, moved) is None  # already current
+    with pytest.raises(ValidationError):
+        pk.reencrypt(
+            ring, owner.workspace_id, pk.encrypt("third-" + "t" * 30, owner.workspace_id, KEY)
+        )
+
+
+async def test_rotate_workspace_rewrites_only_what_is_old_and_keeps_what_it_cannot_open(
+    scope, owner
+):
+    old, new = "old-secret-" + "o" * 30, "new-secret-" + "n" * 30
+    async with scope(owner) as s:
+        await pk.set_key(s, owner, "anthropic", KEY, secrets_key=old)
+        await pk.set_key(s, owner, "gemini", KEY + "gem", secrets_key=new)  # already current
+        await pk.set_key(s, owner, "pexels", KEY + "pex", secrets_key="third-" + "t" * 30)
+        report = await pk.rotate_workspace(s, owner.workspace_id, pk.Keyring(new, old))
+        assert (report.rotated, report.already_current, report.failed) == (1, 1, 1)
+        again = await pk.rotate_workspace(s, owner.workspace_id, pk.Keyring(new, old))
+        assert (again.rotated, again.already_current, again.failed) == (0, 2, 1)
+        assert await pk.load_for_adapter(s, owner, "anthropic", secrets_key=new) == KEY
+        assert await pk.load_for_adapter(s, owner, "gemini", secrets_key=new) == KEY + "gem"
+        assert await pk.load_for_adapter(s, owner, "anthropic", secrets_key=SecretStr(new)) == KEY
+        # the one neither key opens was not deleted or damaged
+        assert (
+            await pk.load_for_adapter(s, owner, "pexels", secrets_key="third-" + "t" * 30)
+            == KEY + "pex"
+        )
+
+
+async def test_rotation_keeps_the_date_the_owner_pasted_the_key(scope, owner):
+    old, new = "old-secret-" + "o" * 30, "new-secret-" + "n" * 30
+    async with scope(owner) as s:
+        await pk.set_key(s, owner, "anthropic", KEY, secrets_key=old)
+        await s.execute(text("update provider_keys set updated_at = '2026-01-02 03:04:05+00'"))
+        await pk.rotate_workspace(s, owner.workspace_id, pk.Keyring(new, old))
+        (info,) = await pk.list_keys(s, owner)
+        assert info.updated_at is not None and info.updated_at.year == 2026
+        assert (info.updated_at.month, info.updated_at.day) == (1, 2)

@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import JobStatus, Role
+from lightwake_domain.logsafe import redact
 from lightwake_domain.persistence.models import Asset, Generation, Job
 from lightwake_domain.services import access
 from lightwake_domain.services.common import get_project
@@ -136,7 +137,7 @@ async def mark_failed(
     job = (
         await session.execute(select(Job).where(Job.id == job_id).with_for_update())
     ).scalar_one()
-    job.error = error[:4000]
+    job.error = redact(error)[:4000]
     if job.attempts >= MAX_ATTEMPTS:
         job.status = JobStatus.FAILED
         job.run_after = None

@@ -14,6 +14,8 @@ from lightwake_domain.ai.endpoints import (
     vertex_config,
 )
 from lightwake_domain.ai.gemini_models import DEFAULT_MODEL as DEFAULT_GEMINI_MODEL
+from lightwake_domain.secrets_policy import check_secrets_key
+from lightwake_domain.services.provider_keys import Keyring
 from lightwake_domain.storage import GCSSettings
 
 
@@ -44,7 +46,12 @@ class Settings(BaseSettings):
     # Pexels and Unsplash are the workspace's own, decrypted with `SECRETS_KEY`.
     references_network_enabled: bool = False
     references_user_agent: str = "lightwake/0.1 (self-hosted reference search)"
-    secrets_key: str = ""
+    # `pro` / `stg` / anything but dev, local, test or empty: SECRETS_KEY is then checked strictly.
+    environment: str = ""
+    secrets_key: SecretStr = SecretStr("")
+    # While rotating SECRETS_KEY: the value it replaces. Stored keys under it stay readable; new ones
+    # use SECRETS_KEY. Remove it once `lightwake_api.scripts.rotate_secrets_key` has run.
+    secrets_key_previous: SecretStr = SecretStr("")
     # The same switch as the API's and the worker's: the MCP only queues the download of a photo
     # link (the worker fetches it); when off the tool says so instead of queueing a refused job.
     gear_photo_network_enabled: bool = False
@@ -65,6 +72,20 @@ class Settings(BaseSettings):
     litellm_model_prefix: str = "vertex_ai/"
     # Gemini models per feature (Vertex backend only; swap them to compare models, no code change).
     gemini_model_research: str = DEFAULT_GEMINI_MODEL
+
+    @model_validator(mode="after")
+    def _secrets_key_is_real(self) -> Self:
+        check_secrets_key(
+            self.secrets_key, self.secrets_key_previous, environment=self.environment, service="mcp"
+        )
+        return self
+
+    @property
+    def keyring(self) -> Keyring:
+        """SECRETS_KEY (and the previous one, while rotating) for the encryption helpers."""
+        return Keyring(
+            self.secrets_key.get_secret_value(), self.secrets_key_previous.get_secret_value()
+        )
 
     @model_validator(mode="after")
     def _vertex_needs_project(self) -> Self:

@@ -129,3 +129,14 @@ def _forget_failed_weather_calls():
     _weather_svc._FAILED_UNTIL.clear()
     yield
     _weather_svc._FAILED_UNTIL.clear()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """The limiter is per process and the module client shares one workspace: every test starts
+    with empty buckets (the limits themselves have their own tests)."""
+    from lightwake_api import ratelimit
+
+    ratelimit.reset()
+    yield
+    ratelimit.reset()
