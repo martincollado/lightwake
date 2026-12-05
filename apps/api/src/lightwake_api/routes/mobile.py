@@ -214,8 +214,8 @@ async def update_note(
             changes[key] = getattr(body, key)
     if body.asset_ids is not None:
         changes["asset_ids"] = body.asset_ids
-    elif "photo_asset_id" in sent:  # legacy: one photo, `null` removes it
-        changes["asset_ids"] = [] if body.photo_asset_id is None else [body.photo_asset_id]
+    elif "photo_asset_id" in sent:  # legacy: the old app's one photo is the first asset
+        changes["legacy_photo"] = body.photo_asset_id
     return await notes.update_note(db, actor, ref, node_id, **changes)
 
 

@@ -1052,6 +1052,16 @@ def test_photo_asset_id_still_works_for_the_old_app(client):
         headers=tok,
     )
     assert both.json()["asset_ids"] == [a["asset_id"]]
+    # the old app only knows the first photo: editing text with it keeps the others
+    c = _photo(client, p["slug"], tok)
+    url = f"{base}/{note['id']}"
+    client.patch(url, json={"asset_ids": [a["asset_id"], b["asset_id"]]}, headers=tok)
+    kept = client.patch(url, json={"text": "otra", "photo_asset_id": a["asset_id"]}, headers=tok)
+    assert kept.json()["asset_ids"] == [a["asset_id"], b["asset_id"]]
+    first = client.patch(url, json={"photo_asset_id": c["asset_id"]}, headers=tok).json()
+    assert first["asset_ids"] == [c["asset_id"], b["asset_id"]]
+    gone = client.patch(url, json={"photo_asset_id": None}, headers=tok).json()
+    assert gone["asset_ids"] == [b["asset_id"]] and gone["photo_asset_id"] == b["asset_id"]
     # a note the old app wrote (`asset`, no `assets`) reads as one photo and migrates on edit
     _sql(
         "UPDATE canvas_nodes SET content = jsonb_build_object('text', 'viejo', 'asset', CAST(:a AS text)) "

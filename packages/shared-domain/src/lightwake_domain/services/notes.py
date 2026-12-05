@@ -387,9 +387,11 @@ async def update_note(
     asset_ids: Any = _UNSET,
     tags: Any = _UNSET,
     pinned: Any = _UNSET,
+    legacy_photo: Any = _UNSET,
 ) -> dict[str, Any]:
     """Changes what is passed (`None` clears a link; an empty list clears photos or tags);
-    last write wins."""
+    last write wins. `legacy_photo` is the old app's single photo: it only ever touches the
+    first asset, so an old client never collapses a note with several photos."""
     actor.write()
     project, node, canvas_name = await _own_note(session, actor, ref, node_id)
     new_text = _note_text(node.content) if text is _UNSET else str(text or "").strip()
@@ -397,6 +399,12 @@ async def update_note(
     site = _link(node.content, "site") if site_id is _UNSET else site_id
     old_assets = _assets(node.content)
     assets = old_assets if asset_ids is _UNSET else _clean_assets(list(asset_ids or []))
+    if asset_ids is _UNSET and legacy_photo is not _UNSET:
+        rest = old_assets[1:]
+        if legacy_photo is None:
+            assets = rest
+        elif not old_assets or str(legacy_photo) != str(old_assets[0]):
+            assets = _clean_assets([legacy_photo, *rest])
     new_tags = _tags(node.content) if tags is _UNSET else clean_tags(list(tags or []))
     new_pinned = _pinned(node.content) if pinned is _UNSET else bool(pinned)
     if len(new_text) > MAX_NOTE_TEXT:
