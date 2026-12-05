@@ -27,14 +27,16 @@ Esta guía sigue la del repositorio (`docs/self-hosting.md`). Lo que marca **ver
 
 <Steps>
 
-1. **Clona el repositorio.**
+1. **Descarga el repositorio.**
 
    ```sh
    git clone https://github.com/martincollado/lightwake.git
    cd lightwake
    ```
 
-2. **Construye las imágenes.** No hay imágenes publicadas hasta que exista la primera versión pública, así que se construyen desde la raíz del repositorio, porque el contexto de construcción tiene que ser la raíz (las imágenes de Python necesitan el espacio de trabajo de uv y la de la web el de pnpm). Verificado.
+   Tras la primera publicación de las imágenes bastará con descargar solo `deploy/` (`git clone --depth 1 --filter=blob:none --sparse`, y luego `git sparse-checkout set deploy`). Hoy hace falta el repositorio entero para construir las imágenes.
+
+2. **Construye las imágenes.** Todavía no hay imágenes publicadas: se construyen desde la raíz del repositorio, porque el contexto de construcción tiene que ser la raíz (las imágenes de Python necesitan el workspace de uv y la de la web el de pnpm). Verificado.
 
    ```sh
    for app in api mcp worker web; do
@@ -42,42 +44,63 @@ Esta guía sigue la del repositorio (`docs/self-hosting.md`). Lo que marca **ver
    done
    ```
 
-   Las cuatro imágenes son de varias etapas, corren como uid 1001 y no llevan secretos: la configuración se lee del entorno en tiempo de ejecución. En arm64 pesan unos 376 MB (api), 463 MB (mcp), 797 MB (web) y 923 MB (worker, que incluye ffmpeg); solo se ha construido arm64.
+   Las cuatro son multi-etapa, corren como uid 1001 y no llevan secretos: la configuración se lee del entorno al arrancar. En arm64 pesan unos 376 MB (api), 463 MB (mcp), 797 MB (web) y 923 MB (worker, que incluye ffmpeg); solo se ha construido en arm64. Tras la primera publicación, Compose descargará por sí solo las imágenes firmadas del registro indicado en `LIGHTWAKE_REGISTRY` y no habrá que construir nada.
 
 3. **Crea la configuración.**
 
    ```sh
    cd deploy
+   umask 077
    cp .env.example .env
-   chmod 600 .env
    ```
 
-4. **Rellena `deploy/.env`.** Estas variables son las imprescindibles (la tabla completa está en [Variables de entorno](/es/selfhost/environment/)):
+4. **Rellena lo esencial de `deploy/.env`** (la tabla completa está en [Variables de entorno](/es/selfhost/environment/)):
 
    | Variable | Qué poner |
    | --- | --- |
-   | `LIGHTWAKE_REGISTRY` y `LIGHTWAKE_VERSION` | El prefijo y la etiqueta de las imágenes del paso 2 (`myregistry` y `1`). |
-   | `PUBLIC_HOST` y `PUBLIC_URL` | El dominio y su URL `https://`. |
+   | `PUBLIC_HOST` y `PUBLIC_URL` | El dominio y su URL `https://`. El valor de ejemplo `example.com` se rechaza. |
    | `ACME_EMAIL` | Un correo real. Caddy no arranca con uno vacío. |
    | `OWNER_EMAIL` | **Ponlo siempre.** Solo esa dirección puede reclamar una instancia vacía. |
-   | `POSTGRES_ADMIN_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD` | Tres contraseñas **distintas**. |
-   | `SECRETS_KEY`, `BETTER_AUTH_SECRET`, `MCP_API_KEY`, `MCP_JWT_SECRET` | Aleatorias, una por variable. |
+   | `LIGHTWAKE_REGISTRY` y `LIGHTWAKE_API_TAG`, `LIGHTWAKE_MCP_TAG`, `LIGHTWAKE_WORKER_TAG`, `LIGHTWAKE_WEB_TAG` | Con las imágenes del paso 2: `LIGHTWAKE_REGISTRY=myregistry` y las cuatro etiquetas a `1`. Cada servicio tiene su etiqueta porque se versionan por separado. |
 
-   Genera los secretos con `openssl rand -base64 32`. Para las tres contraseñas de la base de datos usa mejor `openssl rand -hex 24`: Compose las inserta dentro de URLs de conexión y un carácter como `/`, `+` o `@` las rompería.
-
-   <Aside type="caution">
-   `.env` no se versiona nunca y no debe ser legible por otros usuarios. Copia `SECRETS_KEY` a un gestor de contraseñas, **separada de las copias de la base de datos**: sin ella, las claves de proveedor guardadas no se pueden descifrar.
-   </Aside>
-
-5. **Arranca.**
+5. **Genera los secretos sin imprimirlos.** La plantilla los deja vacíos a propósito. Este bloque escribe valores aleatorios en un fichero temporal, los mezcla en `.env` y lo borra; los valores no salen por pantalla, ni en la lista de procesos ni en el historial del shell:
 
    ```sh
-   docker compose --env-file .env -f compose.yml up -d --wait
+   umask 077
+   {
+     echo "POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24)"
+     echo "POSTGRES_OWNER_PASSWORD=$(openssl rand -hex 24)"
+     echo "POSTGRES_APP_PASSWORD=$(openssl rand -hex 24)"
+     echo "SECRETS_KEY=$(openssl rand -base64 32)"
+     echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
+     echo "MCP_API_KEY=$(openssl rand -base64 32)"
+     echo "MCP_JWT_SECRET=$(openssl rand -base64 32)"
+   } > .secrets.tmp
+   awk -F= 'NR==FNR { k[$1] = 1; next } !($1 in k)' .secrets.tmp .env > .env.new
+   cat .secrets.tmp >> .env.new
+   mv .env.new .env && rm -f .secrets.tmp
+   chmod 600 .env
    ```
 
-   Orden de arranque (verificado): `postgres` (crea los roles `lightwake_owner` y `lightwake_app` la primera vez que arranca con un volumen vacío), `migrate` (una tarea que ejecuta `alembic upgrade head` como `lightwake_owner`), después `api`, `mcp`, `worker`, `web` y `caddy`. Los ficheros viven en el volumen `storage_data`. Compose fija `DEV_AUTH_BYPASS` a `false`.
+   Son tres contraseñas de base de datos **distintas** (hexadecimales, porque van dentro de URLs) y cuatro claves aleatorias: `SECRETS_KEY`, `BETTER_AUTH_SECRET`, `MCP_API_KEY` y `MCP_JWT_SECRET` (obligatoria: sin ella el OAuth del MCP quedaría apagado).
+
+   <Aside type="caution">
+   `.env` no se sube nunca a git y no debe ser legible por otros usuarios. Copia `SECRETS_KEY` a un gestor de contraseñas, **aparte de las copias de la base de datos**: sin ella las claves de proveedor guardadas no se pueden descifrar.
+   </Aside>
+
+6. **Arranca.** Desde `deploy/`:
+
+   ```sh
+   docker compose up -d --wait
+   ```
+
+   Orden de arranque (verificado por la prueba de humo): `preflight` (una puerta de un solo uso), `postgres` (crea los roles `lightwake_owner` y `lightwake_app` la primera vez que arranca con el volumen vacío), `migrate` (tarea de un solo uso con `alembic upgrade head` como `lightwake_owner`), y después `api`, `mcp`, `worker`, `web` y `caddy`. Los ficheros viven en el volumen `storage_data`. Compose fija `DEV_AUTH_BYPASS` a `false`.
 
 </Steps>
+
+### Qué comprueba `preflight`
+
+`preflight` corre **antes de que se inicialice PostgreSQL** (las contraseñas de los roles se graban en el volumen la primera vez que arranca) y antes que cualquier otro servicio. No tiene red, es de solo lectura y **nunca imprime un valor**, solo los nombres de las variables que fallan y por qué. Rechaza un secreto vacío, de menos de 24 caracteres, que parezca un valor de ejemplo (`changeme`, `example`, `dev-...`, `your-...`, `password`, `secret`...) o repetido entre sí, unas contraseñas de base de datos con caracteres que rompen las URLs, y una `PUBLIC_URL`, `PUBLIC_HOST` o `ACME_EMAIL` que aún tenga `example.com` o `example.org`. Con `OWNER_EMAIL` vacío solo avisa. Si falla, corrige `deploy/.env` y vuelve a ejecutar el mismo comando.
 
 ## Verificación
 
@@ -90,7 +113,7 @@ curl -si https://lightwake.example.com/mcp | head -n 5        # 401 con cabecera
 curl -s -o /dev/null -w '%{http_code}\n' https://lightwake.example.com/.well-known/oauth-authorization-server   # 200
 ```
 
-Verificado por la prueba de humo. El último punto solo responde si `MCP_JWT_SECRET` está definido, porque sin él OAuth está apagado. La web también responde `/healthz`, y `docker compose --env-file .env -f compose.yml ps` debe mostrar todos los servicios sanos.
+Verificado por la prueba de humo. El último punto solo responde si `MCP_JWT_SECRET` está definido, porque sin él OAuth está apagado. La web también responde `/healthz`, y `docker compose ps` debe mostrar todos los servicios sanos.
 
 ## Primer usuario
 
@@ -101,7 +124,7 @@ Activa al menos un proveedor antes de contar con la instancia:
 - **Enlace mágico** (verificado sin conexión con Mailpit): `SMTP_URL` y `SMTP_FROM`. No necesita ninguna cuenta externa.
 - **Google** (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), **GitHub** (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`) y **OIDC genérico** (`OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`): **sin verificar**, necesitan cuentas reales. La URI de redirección que se registra en el proveedor es `https://<PUBLIC_HOST>/api/auth/callback/<proveedor>`.
 
-Tras cambiar proveedores, reinicia la web: `docker compose --env-file .env -f compose.yml up -d web`.
+Tras cambiar proveedores, reinicia la web: `docker compose up -d web`.
 
 ## HTTPS con Caddy
 

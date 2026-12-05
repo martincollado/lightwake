@@ -5,24 +5,23 @@ description: Actualizar Lightwake, hacer y restaurar copias de seguridad, pasar 
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Todos los comandos se ejecutan desde `deploy/`, con `--env-file .env -f compose.yml`. Con el modo `vertex`, añade `-f compose.vertex.yml` a **todos** los comandos de Compose.
+Todos los comandos se ejecutan desde `deploy/`, con `docker compose` a secas (Compose lee `compose.yml` y `.env` de esa carpeta). Con el modo `vertex` hay que nombrar los ficheros en **todos** los comandos: `docker compose -f compose.yml -f compose.vertex.yml ...`.
 
 ## Actualizar
 
 <Steps>
 
 1. Lee las notas de la versión y haz una copia de seguridad (ver más abajo). Compara tu `.env` con el nuevo `deploy/.env.example` por si se han añadido variables.
-2. Pon `LIGHTWAKE_VERSION=<etiqueta>` en `.env` y reconstruye (o descarga) las imágenes.
-3. Ejecuta la tarea de migración a mano y reinicia:
+2. Cambia las etiquetas en `.env`: cada servicio tiene la suya, porque se versionan por separado (`LIGHTWAKE_API_TAG`, `LIGHTWAKE_MCP_TAG`, `LIGHTWAKE_WORKER_TAG` y `LIGHTWAKE_WEB_TAG`). Si construyes tú las imágenes, vuelve a construirlas con la etiqueta nueva (ver [Inicio rápido](/es/selfhost/quickstart/)). Tras la primera publicación podrás descargar las nuevas con `docker compose pull`.
+3. Reinicia. La tarea `migrate` se ejecuta sola antes de que arranquen los servicios:
 
    ```sh
-   docker compose --env-file .env -f compose.yml run --rm migrate
-   docker compose --env-file .env -f compose.yml up -d
+   docker compose up -d --wait
    ```
 
 </Steps>
 
-Ejecutar `migrate` a mano está **verificado**. Que un simple `up -d` la vuelva a ejecutar solo es **sin verificar**, por eso se pide explícitamente. Las migraciones no se revierten solas: para volver atrás, restaura la copia y la versión anterior en `LIGHTWAKE_VERSION`. Ejecuta el worker con una sola réplica.
+Que un simple `up -d` vuelva a ejecutar `migrate` sobre una base existente está **verificado** por la prueba de humo. Las migraciones no se revierten solas: para volver atrás, restaura la copia y las etiquetas anteriores. Ejecuta el worker con una sola réplica. Para fijar exactamente lo que ejecutas, una etiqueta admite un resumen: `2.6.0@sha256:<resumen>`.
 
 ## Copias de seguridad
 
@@ -31,7 +30,7 @@ El estado vive en tres sitios y los tres entran en la copia:
 1. **PostgreSQL.** Vuelca como el superusuario de arranque `lightwake` (solo se usa para esto y para el inicio), en formato personalizado:
 
    ```sh
-   docker compose --env-file .env -f compose.yml exec -T postgres \
+   docker compose exec -T postgres \
      pg_dump -U lightwake -d lightwake -Fc > lightwake-$(date +%F).dump
    ```
 
@@ -53,7 +52,7 @@ Los medios pesados de cámara no los guarda la aplicación y quedan fuera de est
 Un ejemplo de entrada de crontab para el volcado nocturno, ejecutada por un usuario que pueda usar Docker:
 
 ```sh
-0 3 * * * cd /srv/lightwake/deploy && docker compose --env-file .env -f compose.yml exec -T postgres pg_dump -U lightwake -d lightwake -Fc > /srv/backups/lightwake-$(date +\%F).dump
+0 3 * * * cd /srv/lightwake/deploy && docker compose exec -T postgres pg_dump -U lightwake -d lightwake -Fc > /srv/backups/lightwake-$(date +\%F).dump
 ```
 
 ## Restaurar
@@ -63,18 +62,22 @@ Un ejemplo de entrada de crontab para el volcado nocturno, ejecutada por un usua
 1. Para las aplicaciones y deja la base de datos en marcha:
 
    ```sh
-   docker compose --env-file .env -f compose.yml stop api mcp worker web
+   docker compose stop api mcp worker web
    ```
 
 2. Vuelve a crear la base de datos **con `lightwake_owner` como propietario** y carga el volcado. Los roles ya existen del primer arranque (en un servidor nuevo, arranca la pila una vez antes para crearlos). El propietario importa: las migraciones corren como `lightwake_owner` y no pueden modificar tablas de otro dueño.
 
    ```sh
-   docker compose --env-file .env -f compose.yml exec -T postgres \
+   docker compose exec -T postgres \
      psql -U lightwake -d postgres -c 'DROP DATABASE IF EXISTS lightwake' \
      -c 'CREATE DATABASE lightwake OWNER lightwake_owner' \
      -c 'GRANT CONNECT ON DATABASE lightwake TO lightwake_app'
-   docker compose --env-file .env -f compose.yml exec -T postgres \
-     pg_restore -U lightwake -d lightwake --no-owner --role=lightwake_owner < lightwake-YYYY-MM-DD.dump
+   # pgvector no es una extensión de confianza: la crea el superusuario antes de restaurar
+   # (--no-comments omite su comentario, que solo puede poner su propietario)
+   docker compose exec -T postgres \
+     psql -U lightwake -d lightwake -c 'CREATE EXTENSION IF NOT EXISTS vector'
+   docker compose exec -T postgres \
+     pg_restore -U lightwake -d lightwake --no-owner --no-comments --role=lightwake_owner < lightwake-YYYY-MM-DD.dump
    ```
 
    Los permisos de las tablas y las políticas de seguridad por filas forman parte del volcado. Verificado en la pila de la prueba de humo restaurando en una base temporal: 51 tablas propiedad de `lightwake_owner`, con filas y permisos intactos.
@@ -86,7 +89,7 @@ Un ejemplo de entrada de crontab para el volcado nocturno, ejecutada por un usua
      tar xzf /in/lightwake-storage-YYYY-MM-DD.tar.gz -C /data
    ```
 
-4. Arranca todo: `docker compose --env-file .env -f compose.yml up -d`.
+4. Arranca todo: `docker compose up -d --wait`.
 5. Entra y abre un proyecto para comprobar que los datos y las imágenes cargan.
 
 </Steps>
@@ -95,9 +98,9 @@ Prueba este procedimiento en una máquina de repuesto **antes** de necesitarlo.
 
 ## Pasar variables que Compose no cablea
 
-`compose.yml` declara de forma explícita las variables que llegan a cada servicio: **una variable que pongas en `deploy/.env` y que no esté en ese mapa no llega al contenedor**. La columna «Compose no la pasa» de la [tabla de variables](/es/selfhost/environment/) las marca; por ejemplo `REFERENCES_NETWORK_ENABLED`, `GEMINI_MODEL_*`, `TRUSTED_PROXIES`, `LIVE_*`, `CONTACT_EMAIL`, `LANDING_HOST` o `LIGHTWAKE_EXTENSIONS`.
+`compose.yml` declara de forma explícita las variables que llegan a cada servicio (ya cablea el tiempo, las mareas, los drones, las fotos de equipo, OAuth, SMTP, los proveedores de acceso y el almacenamiento): **una variable que pongas en `deploy/.env` y que no esté en ese mapa no llega al contenedor**. La etiqueta «Compose no la pasa» de la [tabla de variables](/es/selfhost/environment/) las marca; por ejemplo `REFERENCES_NETWORK_ENABLED` (sin ella no hay búsqueda de referencias), `GEMINI_MODEL_*`, `TRUSTED_PROXIES`, `LIVE_*`, `CONTACT_EMAIL`, `LANDING_HOST` o `LIGHTWAKE_EXTENSIONS`.
 
-Para pasarlas, crea un fichero de override y pásalo con `-f` junto al principal. Cuando indicas `-f` de forma explícita, Compose **no** carga solo `compose.override.yml`, así que hay que nombrarlo:
+Para pasarlas, crea `deploy/compose.override.yml`: un `docker compose` a secas lo carga solo. Si usas `-f` de forma explícita (modo `vertex`), Compose **no** lo carga solo y hay que nombrarlo:
 
 ```yaml
 # deploy/compose.override.yml
@@ -111,7 +114,9 @@ services:
 ```
 
 ```sh
-docker compose --env-file .env -f compose.yml -f compose.override.yml up -d
+docker compose up -d --wait
+# con -f explícito:
+docker compose -f compose.yml -f compose.vertex.yml -f compose.override.yml up -d --wait
 ```
 
 Este mecanismo es estándar de Compose, pero **no se ha verificado** sobre esta pila. Usa los mismos dos ficheros en todos los comandos posteriores. Para los textos legales (`LEGAL_DIR`) el procedimiento, con su volumen de solo lectura, está en la referencia de configuración del repositorio.
@@ -121,20 +126,21 @@ Este mecanismo es estándar de Compose, pero **no se ha verificado** sobre esta 
 Empieza siempre por el estado y los registros:
 
 ```sh
-docker compose --env-file .env -f compose.yml ps
-docker compose --env-file .env -f compose.yml logs --tail=100 api
+docker compose ps
+docker compose logs --tail=100 api
 ```
 
 | Síntoma | Causa probable y qué hacer |
 | --- | --- |
-| Compose dice `set POSTGRES_APP_PASSWORD` (o similar) y no arranca | Falta una variable obligatoria en `.env`: `POSTGRES_*_PASSWORD`, `SECRETS_KEY`, `PUBLIC_URL`, `PUBLIC_HOST`, `MCP_API_KEY`, `BETTER_AUTH_SECRET` o `ACME_EMAIL`. |
+| Compose dice `set POSTGRES_APP_PASSWORD` (o similar) y no arranca | Falta una variable obligatoria en `.env`: `POSTGRES_*_PASSWORD`, `SECRETS_KEY`, `PUBLIC_URL`, `PUBLIC_HOST`, `MCP_API_KEY`, `BETTER_AUTH_SECRET`, `MCP_JWT_SECRET` o `ACME_EMAIL`. |
+| `preflight` termina con error y no arranca nada | Un secreto vacío, corto (menos de 24 caracteres), de ejemplo o repetido, o `example.com` sin cambiar. El registro (`docker compose logs preflight`) nombra la variable y el motivo, nunca el valor. Corrige `deploy/.env` y vuelve a ejecutar. |
 | Caddy no arranca | `ACME_EMAIL` vacío, o los puertos 80 y 443 ocupados por otro servicio. |
 | No se obtiene el certificado | El DNS de `PUBLIC_HOST` no apunta al servidor, o los puertos 80 y 443 no son alcanzables desde fuera. Sin verificar contra Let's Encrypt. |
 | `migrate` falla | Revisa `logs migrate`. Si restauraste una base creada con otro propietario, vuelve a crearla con `OWNER lightwake_owner`. |
 | Error de conexión a la base de datos tras cambiar contraseñas | Las contraseñas de los roles se fijan **la primera vez** que arranca un volumen vacío. Cambiar `.env` después no las cambia en Postgres: cámbialas con `ALTER ROLE` o recrea el volumen (perderías los datos). Una contraseña con `/`, `+` o `@` rompe las URLs de conexión. |
 | No puedo entrar / «no permitido» | Falta un proveedor activo, `OWNER_EMAIL` no coincide con la dirección con la que entras, o la persona no tiene invitación ni dominio permitido. Reinicia la web tras cambiar proveedores. |
 | El enlace mágico no llega | `SMTP_URL` vacío o incorrecto. Sin él no se pone nada en cola y las pantallas dicen que el correo no está configurado. Revisa también SPF, DKIM y DMARC. |
-| El conector de claude.ai no conecta | `MCP_JWT_SECRET` sin definir (OAuth apagado), instancia sin https, o un cliente que comprueba el emisor y llega por una redirección de la landing: usa siempre el origen del estudio. |
+| El conector de claude.ai no conecta | instancia sin https, o un cliente que comprueba el emisor y llega por una redirección de la landing: usa siempre el origen del estudio. |
 | Las IA no hacen nada | `AI_NETWORK_ENABLED` está en `false` (por defecto), o falta la clave en Ajustes. |
 | Las descargas de resultados de IA se rechazan | `DOWNLOAD_ALLOWED_HOSTS` vacío rechaza toda descarga: añade los hosts desde los que tu proveedor sirve resultados. |
 | Las páginas no se actualizan en vivo | El WebSocket no atraviesa un proxy intermedio. Baja `LIVE_HEARTBEAT_S`. Con Caddy no hace falta ningún ajuste. |

@@ -162,10 +162,35 @@ export const descriptions: Record<string, EnvDescription> = {
     es: 'Espacio de nombres del registro de imágenes, o prefijo de las imágenes que construyas tú. Por ahora no hay imágenes publicadas: constrúyelas (ver Inicio rápido).',
     en: 'Registry namespace of the images, or the prefix of images you built yourself. No images are published yet: build them (see Quick start).',
   },
+  LIGHTWAKE_API_TAG: {
+    g: 'deploy',
+    es: 'Etiqueta de la imagen `lightwake-api` (por defecto `2.6.0`; cada servicio se versiona por separado). También la usa `migrate`. Puedes fijar un resumen exacto con `etiqueta@sha256:<resumen>`.',
+    en: 'Tag of the `lightwake-api` image (default `2.6.0`; each service is versioned separately). `migrate` uses it too. You can pin an exact digest with `tag@sha256:<digest>`.',
+  },
+  LIGHTWAKE_MCP_TAG: {
+    g: 'deploy',
+    es: 'Etiqueta de la imagen `lightwake-mcp` (por defecto `0.30.0`; cada servicio se versiona por separado). Puedes fijar un resumen exacto con `etiqueta@sha256:<resumen>`.',
+    en: 'Tag of the `lightwake-mcp` image (default `0.30.0`; each service is versioned separately). You can pin an exact digest with `tag@sha256:<digest>`.',
+  },
+  LIGHTWAKE_WORKER_TAG: {
+    g: 'deploy',
+    es: 'Etiqueta de la imagen `lightwake-worker` (por defecto `0.30.0`; cada servicio se versiona por separado). Puedes fijar un resumen exacto con `etiqueta@sha256:<resumen>`.',
+    en: 'Tag of the `lightwake-worker` image (default `0.30.0`; each service is versioned separately). You can pin an exact digest with `tag@sha256:<digest>`.',
+  },
+  LIGHTWAKE_WEB_TAG: {
+    g: 'deploy',
+    es: 'Etiqueta de la imagen `lightwake-web` (por defecto `1.21.0`; cada servicio se versiona por separado). Puedes fijar un resumen exacto con `etiqueta@sha256:<resumen>`.',
+    en: 'Tag of the `lightwake-web` image (default `1.21.0`; each service is versioned separately). You can pin an exact digest with `tag@sha256:<digest>`.',
+  },
   LIGHTWAKE_VERSION: {
     g: 'deploy',
-    es: 'Etiqueta de las imágenes que arranca Compose (`latest` por defecto; fija una versión concreta en producción). Cada imagen también la lee como su versión (`/api/healthz`).',
-    en: 'Tag of the images Compose starts (`latest` by default; pin a specific version in production). Each image also reads it as its own version (`/api/healthz`).',
+    es: 'No se configura: cada imagen la fija al construirse con su versión y la lee el servicio (`/api/healthz`). Ya no existe como variable de Compose; usa las `LIGHTWAKE_*_TAG`.',
+    en: 'Not configured: each image sets it to its own version when built and the service reads it (`/api/healthz`). It is no longer a Compose variable; use the `LIGHTWAKE_*_TAG` ones.',
+  },
+  XDG_CACHE_HOME: {
+    g: 'worker',
+    es: 'Fijada por Compose a `/tmp/.cache`: Fontconfig (los PDF de WeasyPrint) necesita una caché escribible y el sistema de ficheros raíz es de solo lectura.',
+    en: 'Fixed by Compose to `/tmp/.cache`: Fontconfig (WeasyPrint PDFs) needs a writable cache and the root filesystem is read-only.',
   },
   GOOGLE_CREDENTIALS_FILE: {
     g: 'deploy',
@@ -530,8 +555,8 @@ export const descriptions: Record<string, EnvDescription> = {
   },
   MCP_JWT_SECRET: {
     g: 'mcp',
-    es: 'Clave HS256 (al menos 32 bytes) que firma los tokens de acceso OAuth y los tokens de captura del clipper y de la app móvil. Sin definir = OAuth apagado (la clave de API sigue valiendo). Rotarla desconecta todos los conectores.',
-    en: 'HS256 key (at least 32 bytes) that signs the OAuth access tokens and the capture tokens of the clipper and the mobile app. Unset = OAuth off (the API key still works). Rotating it signs every connector out.',
+    es: 'Clave HS256 (al menos 32 bytes) que firma los tokens de acceso OAuth y los tokens de captura del clipper y de la app móvil. Obligatoria en el Compose oficial (fuera de él, sin definir = OAuth apagado). Rotarla desconecta todos los conectores.',
+    en: 'HS256 key (at least 32 bytes) that signs the OAuth access tokens and the capture tokens of the clipper and the mobile app. Required in the official Compose (outside it, unset = OAuth off). Rotating it signs every connector out.',
   },
   MCP_PUBLIC_URL: {
     g: 'mcp',

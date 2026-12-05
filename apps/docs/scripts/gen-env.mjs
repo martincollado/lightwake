@@ -336,7 +336,12 @@ for (const file of composeFiles) {
     }
   }
   // ${VAR} references anywhere (image tags, volumes, ports, anchors...)
-  for (const m of read(file).matchAll(
+  // comments are prose (they quote `${VAR:?}` as an example), not references
+  const uncommented = read(file)
+    .split('\n')
+    .map((l) => l.replace(/(^|\s)#.*$/, ''))
+    .join('\n');
+  for (const m of uncommented.matchAll(
     new RegExp(`\\$\\{(${NAME})(:\\?[^}]*|:-([^}]*)|)\\}`, 'g'),
   )) {
     const e = entry(m[1]);

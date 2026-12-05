@@ -10,6 +10,7 @@ A list to go through before opening the instance to other people.
 ## Server and network
 
 - Expose **only 80 and 443**. Close the rest with the server's or your provider's firewall; Compose does not publish the database or internal services and should not.
+- The stack already hardens its containers: read-only root filesystem, no Linux capabilities and `no-new-privileges` (PostgreSQL keeps five to drop privileges and Caddy keeps `NET_BIND_SERVICE`), and `preflight` refuses weak secrets. Do not loosen this with an override.
 - Keep the operating system and Docker up to date. SSH by key only, no password login.
 - Put the instance behind https (Caddy handles it with `ACME_EMAIL` and correct DNS). MCP OAuth requires it.
 - With a proxy in front, set `TRUSTED_PROXIES` so rate limits see the real client IP. Remember Compose does not pass this variable without an [override](/en/selfhost/operations/).
