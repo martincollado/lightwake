@@ -600,24 +600,34 @@ export function createApi(options: ApiOptions) {
     integrations: () => json<IntegrationInfo[]>('/v1/integrations'),
     setIntegrationEnabled: (id: string, enabled: boolean) =>
       json<IntegrationInfo>(`/v1/integrations/${seg(id)}/state`, send('PUT', { enabled })),
-    setIntegrationCredential: (id: string, secret: string) =>
-      json<IntegrationInfo>(`/v1/integrations/${seg(id)}/credential`, send('PUT', { secret })),
+    /** `acceptedTermsVersion` is the BYOK notice the owner ticked (lib/byok.ts); the API refuses without it. */
+    setIntegrationCredential: (id: string, secret: string, acceptedTermsVersion: string) =>
+      json<IntegrationInfo>(
+        `/v1/integrations/${seg(id)}/credential`,
+        send('PUT', { secret, accepted_terms_version: acceptedTermsVersion }),
+      ),
     removeIntegrationCredential: (id: string) =>
       json<IntegrationInfo>(`/v1/integrations/${seg(id)}/credential`, send('DELETE')),
     /** «Probar conexión»: with `secret`, the pasted key is checked first and stored only when the
      *  provider accepts it; without it, the stored key (or the instance) is tested and kept. */
-    testIntegration: (id: string, secret?: string) =>
+    testIntegration: (id: string, secret?: string, acceptedTermsVersion?: string) =>
       json<{
         result: IntegrationTestResult;
         status: number | null;
         saved: boolean;
         integration: IntegrationInfo;
-      }>(`/v1/integrations/${seg(id)}/test`, send('POST', secret === undefined ? {} : { secret })),
+      }>(
+        `/v1/integrations/${seg(id)}/test`,
+        send(
+          'POST',
+          secret === undefined ? {} : { secret, accepted_terms_version: acceptedTermsVersion },
+        ),
+      ),
     providerKeys: () => json<ProviderKeyInfo[]>('/v1/settings/provider-keys'),
-    setProviderKey: (provider: string, apiKey: string) =>
+    setProviderKey: (provider: string, apiKey: string, acceptedTermsVersion: string) =>
       json<ProviderKeyInfo>(
         `/v1/settings/provider-keys/${seg(provider)}`,
-        send('PUT', { api_key: apiKey }),
+        send('PUT', { api_key: apiKey, accepted_terms_version: acceptedTermsVersion }),
       ),
     /** E20b: one free read-only call with the stored key; nothing is generated or billed. */
     testProviderKey: (provider: string) =>

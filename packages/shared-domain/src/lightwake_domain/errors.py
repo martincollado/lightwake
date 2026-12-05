@@ -24,6 +24,12 @@ class ValidationError(DomainError):
     code = "validation_error"
 
 
+class ByokTermsRequiredError(ValidationError):
+    """A provider key was sent without accepting the current liability notice (BYOK)."""
+
+    code = "byok_terms_required"
+
+
 class ConflictError(DomainError):
     code = "conflict"
 

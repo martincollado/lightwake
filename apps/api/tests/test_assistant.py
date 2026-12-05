@@ -25,6 +25,8 @@ from lightwake_domain.assistant.model import ModelReply
 from lightwake_domain.schemas import ChangeIn
 from lightwake_domain.testing import database_urls
 
+from .conftest import ACCEPT
+
 OWNER, _ = database_urls("api")
 NDJSON = {"Accept": "application/x-ndjson"}
 ROOT = contract.CONTRACTS.parents[2]
@@ -627,7 +629,9 @@ async def test_web_contract_fixtures_match_the_real_responses(client, example_v0
     api_app.state.settings.ai_network_enabled = True
     try:
         fx.json("status-no-key", (await client.get("/v1/assistant/status", params=q)).json())
-        await client.put("/v1/settings/provider-keys/anthropic", json={"api_key": "test-key-only"})
+        await client.put(
+            "/v1/settings/provider-keys/anthropic", json={**ACCEPT, "api_key": "test-key-only"}
+        )
         try:
             fx.json(
                 "status-active-unpriced",

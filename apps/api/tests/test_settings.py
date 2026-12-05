@@ -8,6 +8,8 @@ Run against its own database:
 
 import pytest
 
+from .conftest import ACCEPT
+
 
 @pytest.fixture(scope="module")
 async def editor(make_member):
@@ -146,7 +148,7 @@ async def test_settings_say_which_providers_have_a_key_and_whether_ai_can_leave(
     assert first["provider_keys"] == []
     assert isinstance(first["ai_network_enabled"], bool)
     put = await client.put(
-        "/v1/settings/provider-keys/anthropic", json={"api_key": "sk-ant-test-123456"}
+        "/v1/settings/provider-keys/anthropic", json={**ACCEPT, "api_key": "sk-ant-test-123456"}
     )
     assert put.status_code == 200 and put.json()["last4"] == "3456"
     got = (await client.get("/v1/settings", headers=viewer)).json()
@@ -169,7 +171,9 @@ async def test_a_stored_key_is_checked_with_one_free_call_and_never_echoed(clien
         seen.append(request)
         return HttpResponse(status=answer["status"])
 
-    await client.put("/v1/settings/provider-keys/elevenlabs", json={"api_key": "sk-fake-000000"})
+    await client.put(
+        "/v1/settings/provider-keys/elevenlabs", json={**ACCEPT, "api_key": "sk-fake-000000"}
+    )
     app.dependency_overrides[get_transport] = lambda: fake
     try:
         off = await client.post("/v1/settings/provider-keys/elevenlabs/test")

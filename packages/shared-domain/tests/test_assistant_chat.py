@@ -27,6 +27,7 @@ from lightwake_domain.assistant.model import AgentSpecialist, ModelReply, ModelR
 from lightwake_domain.assistant.profiles import SPECIALISTS
 from lightwake_domain.assistant.service import Runtime
 from lightwake_domain.auth import Actor
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from lightwake_domain.persistence.models import (
@@ -230,7 +231,12 @@ async def test_the_drone_briefing_carries_its_sources_and_disclaimer(
             s, owner, project, [LocationIn(name="Plaza", lat=43.4693, lon=-3.7659)]
         )
         await integrations_svc.set_credential(
-            s, owner, "aerset", "aek_" + "t" * 43, secrets_key=secret
+            s,
+            owner,
+            "aerset",
+            "aek_" + "t" * 43,
+            secrets_key=secret,
+            accepted_terms_version=BYOK_TERMS_VERSION,
         )
         await integrations_svc.set_enabled(s, owner, "aerset", True)
     wired = Runtime(

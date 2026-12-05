@@ -290,6 +290,16 @@ export const helpEn: typeof helpEs = {
             'In both cases, Settings › Spend sets who can approve AI spending and how much, and every paid action shows its cost before you confirm it.',
           ],
         },
+        'claves-tope-de-gasto': {
+          title: 'Your own keys: spend cap and restricted keys',
+          body: [
+            'With your own key, the provider bills you for every use. Before pasting it, set a spend cap and alerts in the provider account, create a key only for Lightwake (in a separate project and restricted to the API it needs) and revoke it if you think it has leaked. Checked on 5 Dec 2026; provider screens change, so if something does not match, their documentation wins.',
+            'Google (Gemini API): in AI Studio, Spend › Monthly spend cap sets a monthly cap per project; it is experimental and a small overage can happen. For an automatic cut-off, a Cloud Billing budget with a spend cap pauses the service at the cap; an alerts-only budget warns but does not cut. Restrict the key to the Gemini API. Docs: aistudio.google.com/docs/billing and docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps.',
+            'OpenAI: in the project, Limits › a monthly limit with «Enforce a hard limit»; you can also limit one key. Spend alerts warn but do not cut. Create the key in a project only for Lightwake with «Restricted» permissions. Docs: developers.openai.com/api/docs/guides/spend-limits.',
+            'Anthropic: in the Console, Spending › Spend limits sets your own cap. A workspace just for Lightwake can carry its own cap and scopes the key to it. Docs: platform.claude.com/docs/en/manage-claude/workspaces.',
+            'With every provider the cap takes a few minutes to apply.',
+          ],
+        },
         'borrar-la-cuenta': {
           title: 'Delete your account',
           body: [

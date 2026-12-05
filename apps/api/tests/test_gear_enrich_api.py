@@ -10,7 +10,7 @@ import pytest
 from lightwake_api.providers import get_specs_researcher_factory
 from lightwake_domain.ai.specs_researchers import FakeSpecsResearcher
 
-from .conftest import database_urls, running_app
+from .conftest import ACCEPT, database_urls, running_app
 from .test_gear_api import _item, _member, _project, _sql
 
 OWNER, APP = database_urls("api_gear")
@@ -51,7 +51,7 @@ def fake(app):
 @pytest.fixture
 async def key(client):
     r = await client.put(
-        "/v1/settings/provider-keys/anthropic", json={"api_key": "sk-ant-test-0123456789"}
+        "/v1/settings/provider-keys/anthropic", json={**ACCEPT, "api_key": "sk-ant-test-0123456789"}
     )
     assert r.status_code == 200, r.text
     yield

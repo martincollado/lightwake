@@ -20,6 +20,7 @@ from lightwake_domain.ai.generators import (
 from lightwake_domain.errors import ValidationError
 
 from . import conftest
+from .conftest import ACCEPT
 
 DB = "audio"
 EXAMPLE = json.loads(
@@ -123,7 +124,9 @@ async def test_music_and_sfx_run_register_and_activate(client, app):
     app.dependency_overrides[get_generator_factory] = lambda: factory
     app.state.settings.ai_network_enabled = True
     for provider in ("gemini", "elevenlabs"):
-        await client.put(f"/v1/settings/provider-keys/{provider}", json={"api_key": "test-key-123"})
+        await client.put(
+            f"/v1/settings/provider-keys/{provider}", json={**ACCEPT, "api_key": "test-key-123"}
+        )
     try:
 
         async def go(kind, provider, target, params):

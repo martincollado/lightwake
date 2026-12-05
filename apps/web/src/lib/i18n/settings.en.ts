@@ -215,6 +215,19 @@ export const settingsEn: typeof settingsEs = {
     readyUntested: '····{last4} · stored on {date} · not tested',
     offNoKeyLine: 'Off · no key · calls no one',
     offKeyLine: 'Off · key ····{last4} stored',
+    byok: {
+      title: 'Your key, your account, your spend',
+      body: 'With your own key, Lightwake calls the provider (Google, OpenAI, Anthropic…) on your behalf, and the provider bills you for every use. Lightwake does not control or pay for that spend and is not liable for it, including if the key is used more than you expected.',
+      before: 'Before you paste it:',
+      steps: [
+        'Set a spend cap and alerts in your provider account.',
+        'Use a key only for Lightwake, restricted to the API it needs and in a separate project.',
+        'Revoke it at the provider if you think it has leaked, and delete it here.',
+      ],
+      accept: 'I have read and accept the liability notice for using my key (version {version}).',
+      guide: 'How to set a spend cap',
+      stale: 'The notice changed since you opened this page. Reload it to read and accept it.',
+    },
     fieldTitle: 'API key',
     fieldHint:
       'Paste it from {site}. «Test connection» turns on once it is pasted; it is stored encrypted and afterwards you only see its end.',
