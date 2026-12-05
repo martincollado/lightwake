@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from lightwake_api import ratelimit
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_api.providers import (
     AppSettings,
@@ -240,11 +241,11 @@ async def get_ai_backend(actor: CurrentActor, settings: AppSettings) -> dict:
 async def put_key(
     provider: str, data: KeyIn, actor: CurrentActor, db: Db, settings: AppSettings
 ) -> dict:
+    actor.admin()  # before the limiter: somebody who may not do this cannot spend the budget
+    ratelimit.hit("credential_write", str(actor.workspace_id))
     _refuse_managed(settings, provider)
     return _key(
-        await provider_keys.set_key(
-            db, actor, provider, data.api_key, secrets_key=settings.secrets_key
-        )
+        await provider_keys.set_key(db, actor, provider, data.api_key, secrets_key=settings.keyring)
     )
 
 
@@ -262,6 +263,7 @@ async def check_provider_key(
     nothing is generated or billed. Owner only, like the keys themselves. On Vertex there is no key:
     the call is a token count that proves the app's identity may use the model."""
     actor.admin()
+    ratelimit.hit("credential_test", str(actor.workspace_id))  # 429 before any provider call
     if provider in settings.refused_providers - settings.managed_providers:  # Claude: not used
         raise VertexManagedError(
             "this provider is not used on a Vertex instance", provider=provider
@@ -270,7 +272,7 @@ async def check_provider_key(
         result, status = await connection_check(settings, provider, None, transport)
         return {"provider": provider, "result": result, "status": status}
     key = await provider_keys.load_for_adapter(
-        db, actor, provider, secrets_key=settings.secrets_key, honour_switch=False
+        db, actor, provider, secrets_key=settings.keyring, honour_switch=False
     )
     result, status = await connection_check(settings, provider, key, transport)
     return {"provider": provider, "result": result, "status": status}

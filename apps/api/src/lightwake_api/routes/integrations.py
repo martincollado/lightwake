@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from lightwake_api import ratelimit
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_api.providers import (
     AppSettings,
@@ -155,12 +156,14 @@ async def put_config(
 async def put_credential(
     integration_id: str, data: CredentialIn, actor: CurrentActor, db: Db, settings: AppSettings
 ) -> dict:
+    actor.admin()  # before the limiter: somebody who may not do this cannot spend the budget
+    ratelimit.hit("credential_write", str(actor.workspace_id))
     s = await svc.set_credential(
         db,
         actor,
         integration_id,
         data.secret,
-        secrets_key=settings.secrets_key,
+        secrets_key=settings.keyring,
         managed=_managed(settings),
     )
     return _out(s, settings)
@@ -190,6 +193,7 @@ async def test_connection(
     instance serves it, the app's identity) is tested and the outcome kept. With the instance
     network off nothing leaves and the answer is `network_off`. The key never comes back."""
     actor.admin()
+    ratelimit.hit("credential_test", str(actor.workspace_id))  # 429 before any provider call
     managed = _managed(settings)
     s = await svc.get_integration(
         db, actor, integration_id, managed=managed, idle=settings.idle_integrations
@@ -203,13 +207,13 @@ async def test_connection(
     if candidate is not None:
         if instance:
             raise VertexManagedError("the instance serves this integration", provider=s.id)
-        if len(candidate) < 8:
-            raise ValidationError("api key is too short")
+        if len(candidate) < provider_keys.MIN_KEY_LENGTH:
+            raise ValidationError("api key is too short", minimum=provider_keys.MIN_KEY_LENGTH)
         result, status = await connection_check(settings, s.id, candidate, transport)
         saved = result == "ok"
         if saved:
             await svc.set_credential(
-                db, actor, s.id, candidate, secrets_key=settings.secrets_key, managed=managed
+                db, actor, s.id, candidate, secrets_key=settings.keyring, managed=managed
             )
             if not s.enabled:
                 await svc.set_enabled(db, actor, s.id, True, managed=managed)
@@ -224,7 +228,7 @@ async def test_connection(
         result, status = await connection_check(settings, s.id, None, transport)
     else:
         key = await provider_keys.load_for_adapter(
-            db, actor, s.id, secrets_key=settings.secrets_key, honour_switch=False
+            db, actor, s.id, secrets_key=settings.keyring, honour_switch=False
         )
         result, status = await connection_check(settings, s.id, key, transport)
     if result != "network_off":  # nothing was tried: keep the last real outcome

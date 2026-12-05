@@ -11,6 +11,7 @@ from starlette.middleware import Middleware
 from starlette.routing import Mount
 from starlette.types import ASGIApp
 
+from lightwake_domain import logsetup
 from lightwake_domain.ai.httpx_transport import HttpxTransport
 from lightwake_domain.ai.transport import Transport
 from lightwake_domain.db import make_engine, make_sessionmaker
@@ -26,6 +27,7 @@ from lightwake_mcp.settings import Settings, get_settings
 def create_app(settings: Settings | None = None, transport: Transport | None = None) -> ASGIApp:
     """`transport` is the HTTP seam of the reference search (tests inject a fake one)."""
     settings = settings or get_settings()
+    logsetup.configure(json=False)  # credentials never reach a log line (lightwake_domain.logsafe)
     # The MCP app has no logging stack of its own: one start-up line on stderr (ADR-034).
     print(
         f"lightwake-mcp start version={os.environ.get('LIGHTWAKE_VERSION', 'dev')}",
@@ -55,7 +57,7 @@ def create_app(settings: Settings | None = None, transport: Transport | None = N
         transport=transport or HttpxTransport(),
         references_network_enabled=settings.references_network_enabled,
         references_user_agent=settings.references_user_agent,
-        secrets_key=settings.secrets_key,
+        secrets_key=settings.keyring,
         gear_photo_network_enabled=settings.gear_photo_network_enabled,
     )
     mcp_app = mcp.http_app(

@@ -16,8 +16,10 @@ from lightwake_domain.ai.specs_researchers import SpecsResearcherFactory
 from lightwake_domain.auth import Actor, system_actor
 from lightwake_domain.db import owner_scope, workspace_scope
 from lightwake_domain.enums import JobStatus
+from lightwake_domain.logsafe import redact
 from lightwake_domain.persistence.models import Export
 from lightwake_domain.services import jobs
+from lightwake_domain.services.provider_keys import SecretsKey
 from lightwake_domain.storage import Storage
 
 log = structlog.get_logger()
@@ -29,7 +31,7 @@ class AIConfig:
     its key (tests inject a fake)."""
 
     network_enabled: bool = False
-    secrets_key: str = ""
+    secrets_key: SecretsKey = ""
     researcher: SpecsResearcherFactory | None = None
     # Providers the instance serves without a workspace key (Vertex AI, ADR-033).
     managed_providers: frozenset[str] = frozenset()
@@ -67,7 +69,9 @@ async def _fail_export(
         return  # a malformed payload must not kill the worker loop
     async with workspace_scope(app, workspace_id) as s:
         await s.execute(
-            update(Export).where(Export.id == target).values(status="failed", error=error[:2000])
+            update(Export)
+            .where(Export.id == target)
+            .values(status="failed", error=redact(error)[:2000])
         )
 
 
@@ -114,7 +118,7 @@ async def process_one(
             )
             result = await handler(ctx)
     except Exception as exc:
-        error = f"{type(exc).__name__}: {exc}"
+        error = redact(f"{type(exc).__name__}: {exc}")  # what is stored, logged and shown
         async with owner_scope(owner) as s:
             status = await jobs.mark_failed(s, job_id, error, now)
         bound.warning("job.failed", error=error, final=status == JobStatus.FAILED)

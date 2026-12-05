@@ -41,6 +41,7 @@ from lightwake_domain.integrations import (
 from lightwake_domain.persistence.models import ProviderKey, WorkspaceIntegration
 from lightwake_domain.services import provider_keys
 from lightwake_domain.services.common import audit
+from lightwake_domain.services.provider_keys import SecretsKey
 
 Registry = dict[str, Integration]
 
@@ -278,7 +279,7 @@ async def set_credential(
     integration_id: str,
     secret: str,
     *,
-    secrets_key: str,
+    secrets_key: SecretsKey,
     managed: Collection[str] = (),
     registry: Registry | None = None,
 ) -> IntegrationState:

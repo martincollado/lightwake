@@ -103,6 +103,7 @@ from lightwake_domain.services import tides as tides_svc
 from lightwake_domain.services import weather as weather_svc
 from lightwake_domain.services.audio import MixSettingsIn, MusicPieceIn, VoiceTakeIn
 from lightwake_domain.services.common import get_project, shot_code
+from lightwake_domain.services.provider_keys import SecretsKey
 from lightwake_domain.storage import Storage
 from lightwake_mcp.presence import AgentPresence, request_actor
 from lightwake_mcp.scopes import (
@@ -192,7 +193,7 @@ def build_server(
     transport: Transport = no_network,
     references_network_enabled: bool = False,
     references_user_agent: str = references_http.USER_AGENT,
-    secrets_key: str = "",
+    secrets_key: SecretsKey = "",
     gear_photo_network_enabled: bool = False,
 ) -> FastMCP:
     # ADR-052: beacons need an engine of their own (autocommit); a factory without one just has none

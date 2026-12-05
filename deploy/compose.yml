@@ -20,6 +20,10 @@ x-app-env: &app-env
   STORAGE_LOCAL_PATH: /var/lib/lightwake/storage
   GCS_BUCKET: ${GCS_BUCKET:-}
   SECRETS_KEY: ${SECRETS_KEY:?set SECRETS_KEY}
+  # Only while rotating SECRETS_KEY (the value it replaces); see deploy/.env.example.
+  SECRETS_KEY_PREVIOUS: ${SECRETS_KEY_PREVIOUS:-}
+  # Set to `pro` (or stg) to make the services refuse a short or sample SECRETS_KEY at start-up.
+  ENVIRONMENT: ${ENVIRONMENT:-}
   WEB_ORIGIN: ${PUBLIC_URL:?set PUBLIC_URL}
   AI_NETWORK_ENABLED: ${AI_NETWORK_ENABLED:-false}
   # `keys` (default): each workspace pastes its own provider keys in the app. `vertex`: Gemini

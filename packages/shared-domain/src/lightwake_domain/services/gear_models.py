@@ -37,6 +37,7 @@ from lightwake_domain.schemas import (
 )
 from lightwake_domain.services import entitlements, generations, jobs, provider_keys
 from lightwake_domain.services.common import audit
+from lightwake_domain.services.provider_keys import SecretsKey
 
 if TYPE_CHECKING:  # a runtime import would be circular (specs_researchers -> assistant -> exchange)
     from lightwake_domain.ai.specs_researchers import SpecsResearcher, SpecsResearcherFactory
@@ -465,7 +466,7 @@ async def run_enrichment(
     generation_id: uuid.UUID,
     make_researcher: SpecsResearcherFactory,
     *,
-    secrets_key: str,
+    secrets_key: SecretsKey,
     network_enabled: bool,
     managed_providers: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
