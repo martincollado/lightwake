@@ -1,14 +1,28 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Self-hosting stack. Copy deploy/.env.example to deploy/.env, fill it in, then:
-#   docker compose -f deploy/compose.yml --env-file deploy/.env up -d
-# Set LIGHTWAKE_REGISTRY to the registry namespace you pull from (or to the prefix of images you
-# built yourself, see docs/self-hosting.md).
+# Self-hosting stack. Copy deploy/.env.example to deploy/.env, fill it in (deploy/README.md has the
+# six steps, including how to generate the secrets without printing them), then, from deploy/:
+#   docker compose up -d --wait
+# Images come from Docker Hub (LIGHTWAKE_REGISTRY, default docker.io/martincollado), one tag per
+# service because the services are versioned separately (LIGHTWAKE_{API,MCP,WORKER,WEB}_TAG). Set
+# LIGHTWAKE_REGISTRY to the prefix of images you built yourself to run those instead (docs/self-hosting.md).
 # Every variable is documented in docs/configuration.md.
+#
+# Safe by default: every required secret is refused when empty (`${VAR:?}`), and the one-shot
+# `preflight` service refuses weak, short, repeated or example values before anything else starts.
+# Only Caddy publishes ports; the database is never reachable from outside the compose network.
 #
 # Database roles (deploy/postgres/init-roles.sh): `lightwake` is the bootstrap superuser (init and
 # backups only, never given to a service), `lightwake_owner` owns the schema and bypasses RLS
 # (migrations, sign-in resolution, the worker's job claims) and `lightwake_app` serves requests.
 name: lightwake
+
+# Applied to every long-running service: immutable root filesystem (writable paths are volumes or
+# tmpfs), no Linux capabilities and no privilege escalation. A service that needs more says so below.
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
 
 x-app-env: &app-env
   DATABASE_URL: postgresql+asyncpg://lightwake_app:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
@@ -19,7 +33,7 @@ x-app-env: &app-env
   STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
   STORAGE_LOCAL_PATH: /var/lib/lightwake/storage
   GCS_BUCKET: ${GCS_BUCKET:-}
-  SECRETS_KEY: ${SECRETS_KEY:?set SECRETS_KEY}
+  SECRETS_KEY: ${SECRETS_KEY:?set SECRETS_KEY (openssl rand -base64 32)}
   WEB_ORIGIN: ${PUBLIC_URL:?set PUBLIC_URL}
   AI_NETWORK_ENABLED: ${AI_NETWORK_ENABLED:-false}
   # `keys` (default): each workspace pastes its own provider keys in the app. `vertex`: Gemini
@@ -41,15 +55,47 @@ x-app-env: &app-env
   DEV_AUTH_BYPASS: "false"
 
 services:
+  # One-shot gate: refuses weak or example secrets before the database is initialised (the role
+  # passwords are baked into the volume on its first start) and before anything else runs. No
+  # network, read-only, never prints a value. See preflight.sh for the rules.
+  preflight:
+    image: pgvector/pgvector:pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa  # already in the stack: no extra image to pull
+    restart: "no"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65534:65534"
+    command: ["sh", "/preflight.sh"]
+    volumes:
+      - ./preflight.sh:/preflight.sh:ro
+    environment:
+      POSTGRES_ADMIN_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD (openssl rand -hex 24)}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD (openssl rand -hex 24)}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD (openssl rand -hex 24)}
+      SECRETS_KEY: ${SECRETS_KEY:?set SECRETS_KEY (openssl rand -base64 32)}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET (openssl rand -base64 32)}
+      MCP_API_KEY: ${MCP_API_KEY:?set MCP_API_KEY (openssl rand -base64 32)}
+      MCP_JWT_SECRET: ${MCP_JWT_SECRET:?set MCP_JWT_SECRET (openssl rand -base64 32)}
+      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST}
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL (an empty value makes Caddy refuse to start)}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+
   postgres:
-    image: pgvector/pgvector:pg18-trixie  # postgres:18 (trixie, same glibc) + pgvector (ADR-030)
-    restart: unless-stopped
+    <<: *hardened
+    image: pgvector/pgvector:pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa  # postgres:18 (trixie, same glibc) + pgvector (ADR-030)
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-lightwake}
       POSTGRES_USER: lightwake
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD}
       POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD}
+    # The entrypoint starts as root, fixes the data directory's owner and drops to `postgres`.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    tmpfs:
+      - /tmp
+      - /run/postgresql
     volumes:
       - postgres_data:/var/lib/postgresql
       - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
@@ -58,21 +104,28 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    depends_on:
+      preflight: { condition: service_completed_successfully }
 
   # One-shot: applies Alembic migrations as the owner role, then exits.
   migrate:
-    image: ${LIGHTWAKE_REGISTRY:-ghcr.io/OWNER}/lightwake-api:${LIGHTWAKE_VERSION:-latest}
+    image: ${LIGHTWAKE_REGISTRY:-docker.io/martincollado}/lightwake-api:${LIGHTWAKE_API_TAG:-2.6.0}
     restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
     command: ["sh", "-c", "cd /app/apps/api && alembic upgrade head"]
     environment:
       OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
       DATABASE_URL: postgresql+asyncpg://lightwake_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
     depends_on:
+      preflight: { condition: service_completed_successfully }
       postgres: { condition: service_healthy }
 
   api:
-    image: ${LIGHTWAKE_REGISTRY:-ghcr.io/OWNER}/lightwake-api:${LIGHTWAKE_VERSION:-latest}
-    restart: unless-stopped
+    <<: *hardened
+    image: ${LIGHTWAKE_REGISTRY:-docker.io/martincollado}/lightwake-api:${LIGHTWAKE_API_TAG:-2.6.0}
     environment:
       <<: *app-env
       OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
@@ -82,60 +135,92 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       # Verifies the capture tokens (ADR-044) the MCP's OAuth server signs: same pair as the MCP.
       MCP_PUBLIC_URL: ${PUBLIC_URL:-}
-      MCP_JWT_SECRET: ${MCP_JWT_SECRET:-}
+      MCP_JWT_SECRET: ${MCP_JWT_SECRET:?set MCP_JWT_SECRET (openssl rand -base64 32)}
+    # Uploads above 1 MiB spool to /tmp (the limit is 50 MB each): bounded RAM-backed space.
+    tmpfs:
+      - /tmp:size=512m
     volumes:
       - storage_data:/var/lib/lightwake/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
     depends_on:
+      preflight: { condition: service_completed_successfully }
       migrate: { condition: service_completed_successfully }
 
   mcp:
-    image: ${LIGHTWAKE_REGISTRY:-ghcr.io/OWNER}/lightwake-mcp:${LIGHTWAKE_VERSION:-latest}
-    restart: unless-stopped
+    <<: *hardened
+    image: ${LIGHTWAKE_REGISTRY:-docker.io/martincollado}/lightwake-mcp:${LIGHTWAKE_MCP_TAG:-0.30.0}
     environment:
       <<: *app-env
-      MCP_API_KEY: ${MCP_API_KEY:?set MCP_API_KEY}
+      MCP_API_KEY: ${MCP_API_KEY:?set MCP_API_KEY (openssl rand -base64 32)}
       # Sign-in resolution (sessions, first owner) needs the owner role, as in the API.
       OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
       OWNER_EMAIL: ${OWNER_EMAIL:-}
       MAX_WORKSPACES: ${MAX_WORKSPACES:-}
-      # OAuth for claude.ai and Claude Desktop. Off while MCP_JWT_SECRET is empty.
+      # OAuth for claude.ai and Claude Desktop (also signs the capture tokens, see the API).
       MCP_PUBLIC_URL: ${PUBLIC_URL:-}
-      MCP_JWT_SECRET: ${MCP_JWT_SECRET:-}
+      MCP_JWT_SECRET: ${MCP_JWT_SECRET:?set MCP_JWT_SECRET (openssl rand -base64 32)}
       # Private-use redirect schemes of native apps (the mobile capture app), comma separated.
       OAUTH_NATIVE_SCHEMES: ${OAUTH_NATIVE_SCHEMES:-}
       OAUTH_KNOWN_REDIRECT_ORIGINS: ${OAUTH_KNOWN_REDIRECT_ORIGINS:-https://claude.ai,https://claude.com}
       SMTP_URL: ${SMTP_URL:-}
       SMTP_FROM: ${SMTP_FROM:-}
+    tmpfs: [/tmp]
     # The MCP writes frames too (add_frame), so it shares the storage volume with api and worker.
     volumes:
       - storage_data:/var/lib/lightwake/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
     depends_on:
+      preflight: { condition: service_completed_successfully }
       migrate: { condition: service_completed_successfully }
 
   worker:
-    image: ${LIGHTWAKE_REGISTRY:-ghcr.io/OWNER}/lightwake-worker:${LIGHTWAKE_VERSION:-latest}
-    restart: unless-stopped
+    <<: *hardened
+    image: ${LIGHTWAKE_REGISTRY:-docker.io/martincollado}/lightwake-worker:${LIGHTWAKE_WORKER_TAG:-0.30.0}
     environment:
       <<: *app-env
       OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
       # JSON, per provider. Empty = result downloads are refused (see docs/configuration.md).
       DOWNLOAD_ALLOWED_HOSTS: ${DOWNLOAD_ALLOWED_HOSTS:-}
+      # Fontconfig (WeasyPrint's PDFs) needs a writable cache; the root filesystem is read-only.
+      XDG_CACHE_HOME: /tmp/.cache
       SMTP_URL: ${SMTP_URL:-}
       SMTP_FROM: ${SMTP_FROM:-}
     volumes:
       - storage_data:/var/lib/lightwake/storage
+      # Media derivation, exports and mixes work in /tmp. A volume (not tmpfs) so big files go to
+      # disk instead of RAM.
+      - worker_tmp:/tmp
+    # The worker has no port. Honest liveness only: the worker is still PID 1 and the database
+    # answers on the compose network (the worker's whole life is polling it).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; assert b'lightwake_worker' in open('/proc/1/cmdline','rb').read(); socket.create_connection(('postgres', 5432), timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     depends_on:
+      preflight: { condition: service_completed_successfully }
       migrate: { condition: service_completed_successfully }
 
   web:
-    image: ${LIGHTWAKE_REGISTRY:-ghcr.io/OWNER}/lightwake-web:${LIGHTWAKE_VERSION:-latest}
-    restart: unless-stopped
+    <<: *hardened
+    image: ${LIGHTWAKE_REGISTRY:-docker.io/martincollado}/lightwake-web:${LIGHTWAKE_WEB_TAG:-1.21.0}
     environment:
       WEB_DATABASE_URL: postgresql://lightwake_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
       API_URL: http://api:8000
       PUBLIC_MCP_URL: ${PUBLIC_URL}/mcp
       BETTER_AUTH_URL: ${PUBLIC_URL}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET (openssl rand -base64 32)}
       OWNER_EMAIL: ${OWNER_EMAIL:-}
       ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-}
       LEGAL_DIR: ${LEGAL_DIR:-}
@@ -151,14 +236,25 @@ services:
       REVIEW_LOGIN_EMAIL: ${REVIEW_LOGIN_EMAIL:-}
       REVIEW_LOGIN_CODE_SHA256: ${REVIEW_LOGIN_CODE_SHA256:-}
       REVIEW_LOGIN_EXPIRES: ${REVIEW_LOGIN_EXPIRES:-}
+    tmpfs: [/tmp]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4321/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
     depends_on:
+      preflight: { condition: service_completed_successfully }
       migrate: { condition: service_completed_successfully }
-      api: { condition: service_started }
+      api: { condition: service_healthy }
 
   # TLS reverse proxy with automatic certificates. Edit deploy/Caddyfile, or swap in Traefik.
+  # The only service that publishes ports.
   caddy:
-    image: caddy:2
-    restart: unless-stopped
+    <<: *hardened
+    image: caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    # Caddy runs as root in its image; binding 80/443 is the one capability it keeps.
+    cap_add: [NET_BIND_SERVICE]
     ports:
       - "80:80"
       - "443:443"
@@ -166,17 +262,26 @@ services:
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL (an empty value makes Caddy refuse to start)}
+    tmpfs: [/tmp]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    # Caddy's admin API answers on loopback inside the container while the server is up.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
     depends_on:
-      - web
-      - api
-      - mcp
+      web: { condition: service_healthy }
+      api: { condition: service_healthy }
+      mcp: { condition: service_healthy }
 
 volumes:
   postgres_data:
   storage_data:
+  worker_tmp:
   caddy_data:
   caddy_config:
