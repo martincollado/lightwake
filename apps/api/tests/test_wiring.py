@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from .conftest import OWNER
+from .conftest import ACCEPT, OWNER
 
 SECRET = "sk-ant-super-secret-key-9f3a"
 
@@ -157,7 +157,7 @@ async def test_ask_with_key_and_network_maps_provider_errors_to_502(
 
     monkeypatch.setattr(ai_routes, "assistant_for", through_the_agent)
     assert (
-        await client.put("/v1/settings/provider-keys/anthropic", json={"api_key": SECRET})
+        await client.put("/v1/settings/provider-keys/anthropic", json={**ACCEPT, "api_key": SECRET})
     ).status_code == 200
     slug = await new_project(client, "Ask real")
     try:
@@ -227,7 +227,7 @@ async def test_generation_lifecycle_run_stores_asset_and_frame(
     assert sum(g.calls for g in fake_generators) == 0
 
     # the stored key is loaded to build the generator, even though the fake ignores it
-    await client.put("/v1/settings/provider-keys/gemini", json={"api_key": SECRET})
+    await client.put("/v1/settings/provider-keys/gemini", json={**ACCEPT, "api_key": SECRET})
     app.state.settings.ai_network_enabled = True
     try:
         r = await client.post(f"{base}/{gen['id']}/run")
@@ -255,7 +255,7 @@ async def test_run_with_a_bad_target_fails_before_the_provider_is_called(
 ):
     slug = await new_project(client, "Gen bad target", [{"code": "1.1", "what": "A"}])
     base = f"/v1/projects/{slug}/generations"
-    await client.put("/v1/settings/provider-keys/gemini", json={"api_key": SECRET})
+    await client.put("/v1/settings/provider-keys/gemini", json={**ACCEPT, "api_key": SECRET})
     try:
         for shot, status in (("9.9", 404), ("1", 422)):
             gen = (
@@ -311,7 +311,7 @@ async def test_budget_for_real_provider_estimates_without_key_or_network(client)
 
 
 async def test_provider_keys_owner_only_and_never_returned(client, editor):
-    r = await client.put("/v1/settings/provider-keys/gemini", json={"api_key": SECRET})
+    r = await client.put("/v1/settings/provider-keys/gemini", json={**ACCEPT, "api_key": SECRET})
     assert r.status_code == 200
     assert r.json()["last4"] == SECRET[-4:]
     assert SECRET not in r.text
@@ -323,7 +323,7 @@ async def test_provider_keys_owner_only_and_never_returned(client, editor):
     # an editor can neither list, replace nor delete keys
     assert (await client.get("/v1/settings/provider-keys", headers=editor)).status_code == 403
     r = await client.put(
-        "/v1/settings/provider-keys/gemini", json={"api_key": "x" * 20}, headers=editor
+        "/v1/settings/provider-keys/gemini", json={**ACCEPT, "api_key": "x" * 20}, headers=editor
     )
     assert r.status_code == 403
     assert (
@@ -332,7 +332,7 @@ async def test_provider_keys_owner_only_and_never_returned(client, editor):
 
     assert (await client.delete("/v1/settings/provider-keys/gemini")).status_code == 204
     assert (await client.delete("/v1/settings/provider-keys/gemini")).status_code == 404
-    r = await client.put("/v1/settings/provider-keys/unknown", json={"api_key": SECRET})
+    r = await client.put("/v1/settings/provider-keys/unknown", json={**ACCEPT, "api_key": SECRET})
     assert r.status_code == 422
 
     # the key is also absent from what the database exposes to the app as readable text

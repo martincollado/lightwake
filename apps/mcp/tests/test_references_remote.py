@@ -9,10 +9,11 @@ Run against its own database:
 
 from fastmcp.exceptions import ToolError
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.ai.transport import HttpRequest, HttpResponse
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.persistence.models import Job
 from lightwake_domain.services import provider_keys
 
@@ -122,8 +123,21 @@ def references_transport(net: FakeNet) -> FakeNet:
 async def _store_key(engines, slug: str, provider: str) -> None:
     s, actor = await _owner_session(engines, slug)
     async with s:
+        # terms_accepted_by is a FK to the user who accepted
+        await s.execute(
+            text(
+                'INSERT INTO "user" (id, name, email, "emailVerified") '
+                "VALUES (:u, :u, :e, true) ON CONFLICT DO NOTHING"
+            ),
+            {"u": actor.user_id, "e": f"{actor.user_id}@example.org"},
+        )
         await provider_keys.set_key(
-            s, actor, provider, f"{provider}-key-123456", secrets_key=SECRETS_KEY
+            s,
+            actor,
+            provider,
+            f"{provider}-key-123456",
+            secrets_key=SECRETS_KEY,
+            accepted_terms_version=BYOK_TERMS_VERSION,
         )
         await s.commit()
 

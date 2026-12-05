@@ -5,6 +5,7 @@ call, a duplicate or retried job never pays twice, and without AI configuration 
 from sqlalchemy import select
 
 from lightwake_domain.ai.specs_researchers import FakeSpecsResearcher
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.persistence.models import GearModel, Generation, Job
 from lightwake_domain.schemas import GearEnrichIn
 from lightwake_domain.services import gear_models, jobs, provider_keys
@@ -28,7 +29,12 @@ async def _approved(scope, owner, researcher):
     """A key, a budgeted generation and its approval (which queues the job)."""
     async with scope(owner) as s:
         await provider_keys.set_key(
-            s, owner, "anthropic", "sk-test-key-0123456789", secrets_key=SECRETS
+            s,
+            owner,
+            "anthropic",
+            "sk-test-key-0123456789",
+            secrets_key=SECRETS,
+            accepted_terms_version=BYOK_TERMS_VERSION,
         )
     async with scope(owner) as s:
         out = await gear_models.request_enrichment(

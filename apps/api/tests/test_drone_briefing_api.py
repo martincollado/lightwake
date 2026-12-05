@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from lightwake_domain.ai.transport import HttpRequest, HttpResponse
 
-from .conftest import OWNER, ROOT
+from .conftest import ACCEPT, OWNER, ROOT
 
 RAW = json.loads((ROOT / "fixtures/aerset/briefing_santander.json").read_text())
 KEY = "aek_" + "a" * 43
@@ -81,7 +81,7 @@ async def project(client):
 
 @pytest.fixture
 async def aerset_on(client):
-    await client.put("/v1/integrations/aerset/credential", json={"secret": KEY})
+    await client.put("/v1/integrations/aerset/credential", json={**ACCEPT, "secret": KEY})
     await client.put("/v1/integrations/aerset/state", json={"enabled": True})
     yield
     await client.put("/v1/integrations/aerset/state", json={"enabled": False})

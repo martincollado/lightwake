@@ -18,6 +18,8 @@ from lightwake_api.providers import (
     connection_check,
 )
 from lightwake_api.settings import Settings
+from lightwake_domain import byok
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.errors import ConflictError, ValidationError, VertexManagedError
 from lightwake_domain.integrations import Network, Origin
 from lightwake_domain.services import integrations as svc
@@ -36,12 +38,16 @@ class ConfigIn(BaseModel):
 
 class CredentialIn(BaseModel):
     secret: str
+    # The BYOK notice the owner ticked (lightwake_domain.byok.BYOK_TERMS_VERSION); required.
+    accepted_terms_version: str | None = None
 
 
 class TestIn(BaseModel):
     # A key just pasted: tested first and stored only when the provider accepts it. Without it, the
     # stored credential (or the instance's identity) is tested and the outcome is kept.
     secret: str | None = None
+    # Required with `secret` (a pasted key is stored when accepted); not with a test of the stored one.
+    accepted_terms_version: str | None = None
 
 
 def _managed(settings: Settings) -> frozenset[str]:
@@ -92,6 +98,9 @@ def _out(s: svc.IntegrationState, settings: Settings) -> dict[str, Any]:
         "config": s.config,
         "last4": s.last4,
         "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+        "terms_version": s.terms_version,  # owner only: the notice accepted with the credential
+        "terms_accepted_at": s.terms_accepted_at.isoformat() if s.terms_accepted_at else None,
+        "terms_current": BYOK_TERMS_VERSION,
         "last_test": (
             {
                 "result": s.last_test_result,
@@ -161,6 +170,7 @@ async def put_credential(
         integration_id,
         data.secret,
         secrets_key=settings.secrets_key,
+        accepted_terms_version=data.accepted_terms_version,
         managed=_managed(settings),
     )
     return _out(s, settings)
@@ -205,11 +215,18 @@ async def test_connection(
             raise VertexManagedError("the instance serves this integration", provider=s.id)
         if len(candidate) < 8:
             raise ValidationError("api key is too short")
+        byok.require_accepted(data.accepted_terms_version if data else None)  # before any call
         result, status = await connection_check(settings, s.id, candidate, transport)
         saved = result == "ok"
         if saved:
             await svc.set_credential(
-                db, actor, s.id, candidate, secrets_key=settings.secrets_key, managed=managed
+                db,
+                actor,
+                s.id,
+                candidate,
+                secrets_key=settings.secrets_key,
+                accepted_terms_version=data.accepted_terms_version if data else None,
+                managed=managed,
             )
             if not s.enabled:
                 await svc.set_enabled(db, actor, s.id, True, managed=managed)

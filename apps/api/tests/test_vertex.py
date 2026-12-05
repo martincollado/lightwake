@@ -12,6 +12,8 @@ from lightwake_domain.ai.generators import GeminiImage
 from lightwake_domain.ai.transport import HttpRequest, HttpResponse
 from lightwake_domain.assistant.model import AgentSpecialist
 
+from .conftest import ACCEPT
+
 TOKEN = "ya29.never-echoed"
 
 
@@ -56,14 +58,16 @@ async def test_settings_say_where_ai_runs(client, vertex_mode):
 
 @pytest.mark.parametrize("provider", ["gemini", "anthropic"])
 async def test_keys_are_refused_on_a_vertex_instance(client, vertex_mode, provider):
-    put = await client.put(f"/v1/settings/provider-keys/{provider}", json={"api_key": "k" * 20})
+    put = await client.put(
+        f"/v1/settings/provider-keys/{provider}", json={**ACCEPT, "api_key": "k" * 20}
+    )
     assert put.status_code == 409 and put.json()["code"] == "vertex_managed"
     assert (await client.delete(f"/v1/settings/provider-keys/{provider}")).status_code == 409
     if provider == "anthropic":  # Gemini's test is the free Vertex call (next test)
         test = await client.post(f"/v1/settings/provider-keys/{provider}/test")
         assert test.status_code == 409 and test.json()["code"] == "vertex_managed"
     # the other providers keep their keys
-    ok = await client.put("/v1/settings/provider-keys/pexels", json={"api_key": "k" * 20})
+    ok = await client.put("/v1/settings/provider-keys/pexels", json={**ACCEPT, "api_key": "k" * 20})
     assert ok.status_code == 200
     await client.delete("/v1/settings/provider-keys/pexels")
 
@@ -150,7 +154,9 @@ async def test_settings_say_ai_runs_through_the_gateway(client):
         got = (await client.get("/v1/settings")).json()["ai_backend"]
         assert got["backend"] == "vertex" and got["gateway"] == "litellm"
         assert got["providers"] == {"gemini": "vertex", "anthropic": "not_used"}
-        put = await client.put("/v1/settings/provider-keys/gemini", json={"api_key": "k" * 20})
+        put = await client.put(
+            "/v1/settings/provider-keys/gemini", json={**ACCEPT, "api_key": "k" * 20}
+        )
         assert put.status_code == 409 and put.json()["code"] == "vertex_managed"
     finally:
         s.ai_backend, s.vertex_project, s.vertex_location = before[:3]

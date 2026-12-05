@@ -217,6 +217,23 @@ export const settingsEs = {
     readyUntested: '····{last4} · guardada el {date} · sin probar',
     offNoKeyLine: 'Apagada · sin clave · no llama a nadie',
     offKeyLine: 'Apagada · clave ····{last4} guardada',
+    // Aviso de responsabilidad BYOK (borrador pendiente de revisión del dueño; la versión sube
+    // en lightwake_domain.byok cuando cambie el texto).
+    byok: {
+      title: 'Tu clave, tu cuenta y tu gasto',
+      body: 'Con tu propia clave, Lightwake llama al proveedor (Google, OpenAI, Anthropic…) en tu nombre, y el proveedor te factura a ti cada uso. Lightwake no controla ni paga ese gasto y no responde de él, tampoco si la clave se usa más de lo que esperabas.',
+      before: 'Antes de pegarla:',
+      steps: [
+        'Pon un tope de gasto y alertas en tu cuenta del proveedor.',
+        'Usa una clave solo para Lightwake, restringida a la API que necesita y en un proyecto aparte.',
+        'Revócala en el proveedor si sospechas que se ha filtrado, y bórrala aquí.',
+      ],
+      accept:
+        'He leído y acepto el aviso de responsabilidad sobre el uso de mi clave (versión {version}).',
+      guide: 'Cómo poner un tope de gasto',
+      stale:
+        'El aviso ha cambiado desde que abriste esta página. Recárgala para leerlo y aceptarlo.',
+    },
     fieldTitle: 'Clave de API',
     fieldHint:
       'Pégala desde {site}. «Probar conexión» se activa al pegarla; se guarda cifrada y después solo verás su final.',

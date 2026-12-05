@@ -229,6 +229,15 @@ class ProviderKey(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     provider: Mapped[str] = mapped_column(String(40))
     ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
     last4: Mapped[str] = mapped_column(String(4))
+    # The BYOK liability notice accepted when this key was stored (lightwake_domain.byok): which
+    # version, when and by whom. NULL on keys stored before the notice existed.
+    terms_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    terms_accepted_by: Mapped[str | None] = mapped_column(
+        Text, ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class WorkspaceIntegration(IdMixin, TimestampMixin, WorkspaceMixin, Base):
