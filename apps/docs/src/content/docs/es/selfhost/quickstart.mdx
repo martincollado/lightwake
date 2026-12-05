@@ -1,0 +1,135 @@
+---
+title: Inicio rápido con Docker Compose
+description: Levanta una instancia de Lightwake en un servidor propio con Docker Compose, Caddy y HTTPS automático.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import ByokNotice from '~/components/ByokNotice.astro';
+
+Docker Compose es la **única vía oficial de código abierto** por ahora. Levanta una instancia para un equipo: un PostgreSQL, un almacén de objetos (un volumen) y cuatro servicios detrás de Caddy. Es la edición Comunidad: un espacio, sin planes ni cuotas. Tú pones el dominio, el servidor de correo y las claves de IA.
+
+<Aside type="note" title="Helm">
+Un chart de Helm llegará más adelante, será privado y **no forma parte de la edición Comunidad**. El repositorio incluye un ejemplo de Kustomize (`deploy/kustomize/`), sin verificar contra un clúster.
+</Aside>
+
+<Aside type="caution" title="Qué está verificado">
+Esta guía sigue la del repositorio (`docs/self-hosting.md`). Lo que marca **verificado** lo ejecuta de punta a punta `scripts/smoke_deploy.sh` sobre una pila desechable, por HTTP y un único origen. Lo que marca **sin verificar** no se ha ejecutado: certificados reales de Let's Encrypt, proveedores Google, GitHub y OIDC, el consentimiento OAuth con un cliente real y el modo `vertex`.
+</Aside>
+
+## Requisitos
+
+- Un servidor pequeño: **2 vCPU y 4 GB de RAM** bastan para un equipo.
+- Docker con el plugin Compose **v2.24 o superior**.
+- Un nombre DNS que apunte al servidor y los puertos **80 y 443** abiertos (Caddy también publica 443/udp para HTTP/3).
+- Un servidor de correo SMTP si quieres entrar con enlace mágico, que es el único método que no necesita una cuenta externa.
+
+## Pasos
+
+<Steps>
+
+1. **Clona el repositorio.**
+
+   ```sh
+   git clone https://github.com/martincollado/lightwake.git
+   cd lightwake
+   ```
+
+2. **Construye las imágenes.** No hay imágenes publicadas hasta que exista la primera versión pública, así que se construyen desde la raíz del repositorio, porque el contexto de construcción tiene que ser la raíz (las imágenes de Python necesitan el espacio de trabajo de uv y la de la web el de pnpm). Verificado.
+
+   ```sh
+   for app in api mcp worker web; do
+     docker build -f apps/$app/Dockerfile -t myregistry/lightwake-$app:1 .
+   done
+   ```
+
+   Las cuatro imágenes son de varias etapas, corren como uid 1001 y no llevan secretos: la configuración se lee del entorno en tiempo de ejecución. En arm64 pesan unos 376 MB (api), 463 MB (mcp), 797 MB (web) y 923 MB (worker, que incluye ffmpeg); solo se ha construido arm64.
+
+3. **Crea la configuración.**
+
+   ```sh
+   cd deploy
+   cp .env.example .env
+   chmod 600 .env
+   ```
+
+4. **Rellena `deploy/.env`.** Estas variables son las imprescindibles (la tabla completa está en [Variables de entorno](/es/selfhost/environment/)):
+
+   | Variable | Qué poner |
+   | --- | --- |
+   | `LIGHTWAKE_REGISTRY` y `LIGHTWAKE_VERSION` | El prefijo y la etiqueta de las imágenes del paso 2 (`myregistry` y `1`). |
+   | `PUBLIC_HOST` y `PUBLIC_URL` | El dominio y su URL `https://`. |
+   | `ACME_EMAIL` | Un correo real. Caddy no arranca con uno vacío. |
+   | `OWNER_EMAIL` | **Ponlo siempre.** Solo esa dirección puede reclamar una instancia vacía. |
+   | `POSTGRES_ADMIN_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD` | Tres contraseñas **distintas**. |
+   | `SECRETS_KEY`, `BETTER_AUTH_SECRET`, `MCP_API_KEY`, `MCP_JWT_SECRET` | Aleatorias, una por variable. |
+
+   Genera los secretos con `openssl rand -base64 32`. Para las tres contraseñas de la base de datos usa mejor `openssl rand -hex 24`: Compose las inserta dentro de URLs de conexión y un carácter como `/`, `+` o `@` las rompería.
+
+   <Aside type="caution">
+   `.env` no se versiona nunca y no debe ser legible por otros usuarios. Copia `SECRETS_KEY` a un gestor de contraseñas, **separada de las copias de la base de datos**: sin ella, las claves de proveedor guardadas no se pueden descifrar.
+   </Aside>
+
+5. **Arranca.**
+
+   ```sh
+   docker compose --env-file .env -f compose.yml up -d --wait
+   ```
+
+   Orden de arranque (verificado): `postgres` (crea los roles `lightwake_owner` y `lightwake_app` la primera vez que arranca con un volumen vacío), `migrate` (una tarea que ejecuta `alembic upgrade head` como `lightwake_owner`), después `api`, `mcp`, `worker`, `web` y `caddy`. Los ficheros viven en el volumen `storage_data`. Compose fija `DEV_AUTH_BYPASS` a `false`.
+
+</Steps>
+
+## Verificación
+
+A través del único origen público (sustituye el dominio):
+
+```sh
+curl -fsS https://lightwake.example.com/api/healthz          # 200
+curl -s -o /dev/null -w '%{http_code}\n' https://lightwake.example.com/api/v1/me   # 401 sin sesión
+curl -si https://lightwake.example.com/mcp | head -n 5        # 401 con cabecera WWW-Authenticate
+curl -s -o /dev/null -w '%{http_code}\n' https://lightwake.example.com/.well-known/oauth-authorization-server   # 200
+```
+
+Verificado por la prueba de humo. El último punto solo responde si `MCP_JWT_SECRET` está definido, porque sin él OAuth está apagado. La web también responde `/healthz`, y `docker compose --env-file .env -f compose.yml ps` debe mostrar todos los servicios sanos.
+
+## Primer usuario
+
+Abre `https://<PUBLIC_HOST>` e inicia sesión con un proveedor que hayas activado. Quien entra con la dirección de `OWNER_EMAIL` reclama la instancia vacía y **se convierte en el propietario**. Después, la gente entra por invitación o por dominio permitido (`ALLOWED_EMAIL_DOMAINS`). El registro abierto está apagado. Una persona que entra no ve **ningún proyecto** hasta que el propietario la añade a uno, o la invita a un proyecto o a un equipo.
+
+Activa al menos un proveedor antes de contar con la instancia:
+
+- **Enlace mágico** (verificado sin conexión con Mailpit): `SMTP_URL` y `SMTP_FROM`. No necesita ninguna cuenta externa.
+- **Google** (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), **GitHub** (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`) y **OIDC genérico** (`OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`): **sin verificar**, necesitan cuentas reales. La URI de redirección que se registra en el proveedor es `https://<PUBLIC_HOST>/api/auth/callback/<proveedor>`.
+
+Tras cambiar proveedores, reinicia la web: `docker compose --env-file .env -f compose.yml up -d web`.
+
+## HTTPS con Caddy
+
+Caddy, que ya forma parte de la pila, obtiene y renueva los certificados de Let's Encrypt para `PUBLIC_HOST`. Para que funcione:
+
+1. El registro DNS A o AAAA de `PUBLIC_HOST` apunta al servidor **antes del primer arranque**.
+2. Los puertos 80 y 443 están abiertos hacia el servidor.
+3. `ACME_EMAIL` tiene un correo real.
+
+El `Caddyfile` de `deploy/` también reenvía `/mcp` al servicio MCP sin buffer, `/oauth/*` y `/.well-known/oauth-*` al MCP, `/api/v1/*` y `/api/healthz` a la API (quitando el prefijo `/api`), y todo lo demás a la web. Añade cabeceras de seguridad (`Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`). Los certificados reales de Let's Encrypt están **sin verificar**: la prueba de humo sirve HTTP. OAuth del MCP necesita https en producción.
+
+Si ya tienes otro proxy, puedes cambiar Caddy por Traefik u otro: el `Caddyfile` es solo un ejemplo.
+
+## IA con tus propias claves (opcional)
+
+La edición Comunidad **no trae credenciales de IA y nunca llama a un proveedor por su cuenta**. Todo lo que habla con un modelo está apagado hasta que pones `AI_NETWORK_ENABLED=true` y una clave que pagas tú. El resto de la aplicación, incluido el lienzo, la exportación de la guía y el MCP para tu propio Claude, funciona sin ninguna clave.
+
+<ByokNotice />
+
+Los dos modos (`keys` y `vertex`), dónde se pegan las claves y qué proveedor sirve a qué función están en [IA y claves propias](/es/ai/byok/).
+
+## Conectar Claude y agentes
+
+- **Agentes y Claude Code**: `https://<PUBLIC_HOST>/mcp` con `Authorization: Bearer $MCP_API_KEY` (verificado: `initialize` y `tools/list`). Esa clave actúa como propietaria con todos los permisos: trátala como una contraseña de administrador. Las personas pueden crear su propio token personal en Cuenta, Tokens del MCP.
+- **claude.ai y Claude Desktop**: con `MCP_JWT_SECRET` definido, añade un conector personalizado en `https://<PUBLIC_HOST>/mcp`. Los metadatos de descubrimiento responden (verificado); el flujo de consentimiento completo con un cliente real está **sin verificar**.
+
+## Siguientes pasos
+
+- [Operación](/es/selfhost/operations/): actualizar, copias de seguridad, restauración y solución de problemas.
+- [Variables de entorno](/es/selfhost/environment/): la tabla completa.
+- [Endurecimiento](/es/security/hardening/): qué revisar antes de exponer la instancia.

@@ -1,0 +1,144 @@
+---
+title: Operación
+description: Actualizar Lightwake, hacer y restaurar copias de seguridad, pasar variables que Compose no cablea y resolver problemas habituales.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Todos los comandos se ejecutan desde `deploy/`, con `--env-file .env -f compose.yml`. Con el modo `vertex`, añade `-f compose.vertex.yml` a **todos** los comandos de Compose.
+
+## Actualizar
+
+<Steps>
+
+1. Lee las notas de la versión y haz una copia de seguridad (ver más abajo). Compara tu `.env` con el nuevo `deploy/.env.example` por si se han añadido variables.
+2. Pon `LIGHTWAKE_VERSION=<etiqueta>` en `.env` y reconstruye (o descarga) las imágenes.
+3. Ejecuta la tarea de migración a mano y reinicia:
+
+   ```sh
+   docker compose --env-file .env -f compose.yml run --rm migrate
+   docker compose --env-file .env -f compose.yml up -d
+   ```
+
+</Steps>
+
+Ejecutar `migrate` a mano está **verificado**. Que un simple `up -d` la vuelva a ejecutar solo es **sin verificar**, por eso se pide explícitamente. Las migraciones no se revierten solas: para volver atrás, restaura la copia y la versión anterior en `LIGHTWAKE_VERSION`. Ejecuta el worker con una sola réplica.
+
+## Copias de seguridad
+
+El estado vive en tres sitios y los tres entran en la copia:
+
+1. **PostgreSQL.** Vuelca como el superusuario de arranque `lightwake` (solo se usa para esto y para el inicio), en formato personalizado:
+
+   ```sh
+   docker compose --env-file .env -f compose.yml exec -T postgres \
+     pg_dump -U lightwake -d lightwake -Fc > lightwake-$(date +%F).dump
+   ```
+
+   Programa el volcado (cron o un temporizador de systemd), conserva varias generaciones y **copia los ficheros fuera del servidor**. Si cambiaste `POSTGRES_DB`, usa ese nombre en `-d`.
+
+2. **Objetos** (viñetas, tomas de voz, música y guías exportadas), en el volumen `storage_data`:
+
+   ```sh
+   docker run --rm -v lightwake_storage_data:/data:ro -v "$PWD:/out" alpine \
+     tar czf /out/lightwake-storage-$(date +%F).tar.gz -C /data .
+   ```
+
+   El volumen se llama `<proyecto de compose>_storage_data` y el proyecto es `lightwake`. Con `STORAGE_BACKEND=gcs`, cubren la copia el borrado suave del bucket, el versionado de objetos o `gcloud storage rsync`.
+
+3. **Secretos.** Guarda `.env` (como mínimo `SECRETS_KEY`, `BETTER_AUTH_SECRET` y `MCP_API_KEY`) en un gestor de contraseñas, **separado de los volcados**. Sin `SECRETS_KEY` las claves de proveedor guardadas no se pueden descifrar.
+
+Los medios pesados de cámara no los guarda la aplicación y quedan fuera de este alcance. Un volcado cifrado y fuera del servidor es la práctica recomendada: ver [Endurecimiento](/es/security/hardening/).
+
+Un ejemplo de entrada de crontab para el volcado nocturno, ejecutada por un usuario que pueda usar Docker:
+
+```sh
+0 3 * * * cd /srv/lightwake/deploy && docker compose --env-file .env -f compose.yml exec -T postgres pg_dump -U lightwake -d lightwake -Fc > /srv/backups/lightwake-$(date +\%F).dump
+```
+
+## Restaurar
+
+<Steps>
+
+1. Para las aplicaciones y deja la base de datos en marcha:
+
+   ```sh
+   docker compose --env-file .env -f compose.yml stop api mcp worker web
+   ```
+
+2. Vuelve a crear la base de datos **con `lightwake_owner` como propietario** y carga el volcado. Los roles ya existen del primer arranque (en un servidor nuevo, arranca la pila una vez antes para crearlos). El propietario importa: las migraciones corren como `lightwake_owner` y no pueden modificar tablas de otro dueño.
+
+   ```sh
+   docker compose --env-file .env -f compose.yml exec -T postgres \
+     psql -U lightwake -d postgres -c 'DROP DATABASE IF EXISTS lightwake' \
+     -c 'CREATE DATABASE lightwake OWNER lightwake_owner' \
+     -c 'GRANT CONNECT ON DATABASE lightwake TO lightwake_app'
+   docker compose --env-file .env -f compose.yml exec -T postgres \
+     pg_restore -U lightwake -d lightwake --no-owner --role=lightwake_owner < lightwake-YYYY-MM-DD.dump
+   ```
+
+   Los permisos de las tablas y las políticas de seguridad por filas forman parte del volcado. Verificado en la pila de la prueba de humo restaurando en una base temporal: 51 tablas propiedad de `lightwake_owner`, con filas y permisos intactos.
+
+3. Restaura los objetos extrayendo el tar en el volumen (el paso de archivado está verificado; la extracción, no):
+
+   ```sh
+   docker run --rm -v lightwake_storage_data:/data -v "$PWD:/in" alpine \
+     tar xzf /in/lightwake-storage-YYYY-MM-DD.tar.gz -C /data
+   ```
+
+4. Arranca todo: `docker compose --env-file .env -f compose.yml up -d`.
+5. Entra y abre un proyecto para comprobar que los datos y las imágenes cargan.
+
+</Steps>
+
+Prueba este procedimiento en una máquina de repuesto **antes** de necesitarlo.
+
+## Pasar variables que Compose no cablea
+
+`compose.yml` declara de forma explícita las variables que llegan a cada servicio: **una variable que pongas en `deploy/.env` y que no esté en ese mapa no llega al contenedor**. La columna «Compose no la pasa» de la [tabla de variables](/es/selfhost/environment/) las marca; por ejemplo `REFERENCES_NETWORK_ENABLED`, `GEMINI_MODEL_*`, `TRUSTED_PROXIES`, `LIVE_*`, `CONTACT_EMAIL`, `LANDING_HOST` o `LIGHTWAKE_EXTENSIONS`.
+
+Para pasarlas, crea un fichero de override y pásalo con `-f` junto al principal. Cuando indicas `-f` de forma explícita, Compose **no** carga solo `compose.override.yml`, así que hay que nombrarlo:
+
+```yaml
+# deploy/compose.override.yml
+services:
+  api:
+    environment:
+      REFERENCES_NETWORK_ENABLED: "true"
+  mcp:
+    environment:
+      REFERENCES_NETWORK_ENABLED: "true"
+```
+
+```sh
+docker compose --env-file .env -f compose.yml -f compose.override.yml up -d
+```
+
+Este mecanismo es estándar de Compose, pero **no se ha verificado** sobre esta pila. Usa los mismos dos ficheros en todos los comandos posteriores. Para los textos legales (`LEGAL_DIR`) el procedimiento, con su volumen de solo lectura, está en la referencia de configuración del repositorio.
+
+## Solución de problemas
+
+Empieza siempre por el estado y los registros:
+
+```sh
+docker compose --env-file .env -f compose.yml ps
+docker compose --env-file .env -f compose.yml logs --tail=100 api
+```
+
+| Síntoma | Causa probable y qué hacer |
+| --- | --- |
+| Compose dice `set POSTGRES_APP_PASSWORD` (o similar) y no arranca | Falta una variable obligatoria en `.env`: `POSTGRES_*_PASSWORD`, `SECRETS_KEY`, `PUBLIC_URL`, `PUBLIC_HOST`, `MCP_API_KEY`, `BETTER_AUTH_SECRET` o `ACME_EMAIL`. |
+| Caddy no arranca | `ACME_EMAIL` vacío, o los puertos 80 y 443 ocupados por otro servicio. |
+| No se obtiene el certificado | El DNS de `PUBLIC_HOST` no apunta al servidor, o los puertos 80 y 443 no son alcanzables desde fuera. Sin verificar contra Let's Encrypt. |
+| `migrate` falla | Revisa `logs migrate`. Si restauraste una base creada con otro propietario, vuelve a crearla con `OWNER lightwake_owner`. |
+| Error de conexión a la base de datos tras cambiar contraseñas | Las contraseñas de los roles se fijan **la primera vez** que arranca un volumen vacío. Cambiar `.env` después no las cambia en Postgres: cámbialas con `ALTER ROLE` o recrea el volumen (perderías los datos). Una contraseña con `/`, `+` o `@` rompe las URLs de conexión. |
+| No puedo entrar / «no permitido» | Falta un proveedor activo, `OWNER_EMAIL` no coincide con la dirección con la que entras, o la persona no tiene invitación ni dominio permitido. Reinicia la web tras cambiar proveedores. |
+| El enlace mágico no llega | `SMTP_URL` vacío o incorrecto. Sin él no se pone nada en cola y las pantallas dicen que el correo no está configurado. Revisa también SPF, DKIM y DMARC. |
+| El conector de claude.ai no conecta | `MCP_JWT_SECRET` sin definir (OAuth apagado), instancia sin https, o un cliente que comprueba el emisor y llega por una redirección de la landing: usa siempre el origen del estudio. |
+| Las IA no hacen nada | `AI_NETWORK_ENABLED` está en `false` (por defecto), o falta la clave en Ajustes. |
+| Las descargas de resultados de IA se rechazan | `DOWNLOAD_ALLOWED_HOSTS` vacío rechaza toda descarga: añade los hosts desde los que tu proveedor sirve resultados. |
+| Las páginas no se actualizan en vivo | El WebSocket no atraviesa un proxy intermedio. Baja `LIVE_HEARTBEAT_S`. Con Caddy no hace falta ningún ajuste. |
+
+<Aside type="note" title="Prueba de humo">
+`scripts/smoke_deploy.sh` construye las imágenes, levanta la pila como el proyecto `lightwake-smoke` con secretos aleatorios en un fichero temporal, entra con un enlace mágico capturado por Mailpit, ejecuta las comprobaciones anteriores y las de copia de seguridad, y lo elimina todo. El flujo de GitHub Actions `Deploy smoke` que la ejecuta no se ha corrido todavía (**sin verificar**).
+</Aside>

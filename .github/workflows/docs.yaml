@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Docs
+
+# Builds the documentation site (apps/docs, Astro Starlight) when it changes. It is its own pnpm
+# project with its own lockfile, so it does not touch the web job in ci.yaml. It does not deploy.
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "apps/docs/**"
+      - ".github/workflows/docs.yaml"
+  workflow_dispatch:
+
+concurrency:
+  group: docs-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Docs (build, links, env table)
+    runs-on: ${{ vars.RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/docs
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.3.0
+          dest: ${{ runner.temp }}/setup-pnpm
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: apps/docs/pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Biome
+        run: pnpm run lint:check
+
+      - name: Variables table up to date and described
+        run: pnpm run check:env
+
+      - name: Same pages in Spanish and English
+        run: pnpm run check:parity
+
+      - name: Build (Pagefind and internal links validator included)
+        run: pnpm run build

@@ -1,0 +1,41 @@
+---
+title: Hardening
+description: A checklist to leave a self-hosted Lightwake instance well protected.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A list to go through before opening the instance to other people.
+
+## Server and network
+
+- Expose **only 80 and 443**. Close the rest with the server's or your provider's firewall; Compose does not publish the database or internal services and should not.
+- Keep the operating system and Docker up to date. SSH by key only, no password login.
+- Put the instance behind https (Caddy handles it with `ACME_EMAIL` and correct DNS). MCP OAuth requires it.
+- With a proxy in front, set `TRUSTED_PROXIES` so rate limits see the real client IP. Remember Compose does not pass this variable without an [override](/en/selfhost/operations/).
+
+## Secrets
+
+- `deploy/.env` with `600` permissions and outside any repository.
+- Generate each secret with a random generator (for example `openssl rand -hex 24`) and use **different values** for the three database passwords.
+- Keep `SECRETS_KEY` in a password manager, apart from backups. Without it stored provider keys cannot be decrypted.
+- Rotate `BETTER_AUTH_SECRET`, `MCP_API_KEY` and `MCP_JWT_SECRET` if you suspect a leak. Changing them ends sessions or invalidates tokens; plan for it.
+- Revoke and recreate provider keys in their consoles if one leaked, and set spending caps (see [AI and BYOK](/en/ai/byok/)).
+
+## Application
+
+- **`DEV_AUTH_BYPASS=false`**, always, outside your development machine.
+- Leave `AI_NETWORK_ENABLED` and the other external networks off until you need them.
+- Keep `DOWNLOAD_ALLOWED_HOSTS` to only the hosts your provider uses.
+- Set `OWNER_EMAIL` and limit who can sign up (invitations or allowed domains).
+- Review MCP token scopes and revoke the ones you do not use.
+
+## Data and backups
+
+- Schedule PostgreSQL and object-volume backups, **encrypt** them and keep them off the server (see [Operations](/en/selfhost/operations/)).
+- Test a restore on another machine.
+- Apply updates: read each release's notes and back up before migrating.
+
+<Aside type="note">
+This list covers the installation this documentation describes. It does not replace an audit of your environment or your organisation's policies.
+</Aside>

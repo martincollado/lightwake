@@ -1,0 +1,66 @@
+---
+title: IA y claves propias (BYOK)
+description: Qué hace la IA en Lightwake, cómo se guardan las claves de los proveedores y cómo limitar el gasto.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import ByokNotice from '../../../../components/ByokNotice.astro';
+
+<ByokNotice />
+
+## Apagada por defecto
+
+Una instancia nueva **no hace ninguna llamada de IA**. `AI_NETWORK_ENABLED` vale `false` y, mientras no la actives, ni la API, ni el MCP, ni el worker salen a internet para esto. Por separado hay interruptores para otras redes externas: `REFERENCES_NETWORK_ENABLED` (búsqueda de referencias), `DRONES_NETWORK_ENABLED` y `WEATHER_NETWORK_ENABLED`. Cada uno se enciende solo si lo necesitas.
+
+## Modos
+
+`AI_PROVIDER_MODE` elige quién pone las claves:
+
+- **`keys`** (por defecto): trae tus propias claves. Cada espacio guarda las suyas y paga a su proveedor directamente.
+- **`vertex`**: la instancia sirve Gemini con sus credenciales de Google Cloud. En este modo Anthropic queda sin uso y su clave se rechaza (respuesta 409 `vertex_managed`). Con `litellm`, la instancia pasa por una pasarela propia.
+
+La edición Comunidad autoalojada usa `keys`. Los modos gestionados son un asunto de quien opera la instancia.
+
+## Dónde se pegan las claves
+
+En **Ajustes → Integraciones**. Las claves se guardan **cifradas** y no se vuelven a mostrar. El cifrado usa `SECRETS_KEY` (la clave de cada espacio se deriva con HKDF-SHA256 de `SECRETS_KEY` y del identificador del espacio): guárdala aparte y no la cambies, o las claves guardadas dejarán de poder descifrarse.
+
+## Qué función usa cada proveedor
+
+| Proveedor | Para qué se usa |
+| --- | --- |
+| Anthropic | Asistente |
+| Gemini | Viñetas (imagen) y asistente. La música la sirve la instancia |
+| ElevenLabs | Voz, efectos de sonido y música |
+| Pexels, Unsplash | Búsqueda de referencias |
+| Aerset | Drones (apagada por defecto) |
+| MET Norway, Open-Meteo | Tiempo |
+
+Sin clave, la función correspondiente simplemente no está disponible; el resto de Lightwake funciona igual.
+
+## Descargas de resultados
+
+Cuando un proveedor devuelve un resultado por URL, Lightwake lo descarga solo desde los hosts de `DOWNLOAD_ALLOWED_HOSTS`. **Vacío significa que se rechazan todas las descargas.** Añade los hosts desde los que tu proveedor sirve resultados.
+
+## Control del gasto
+
+Lightwake lleva dos mecanismos propios:
+
+- Una **política de gasto** por espacio (`spend_policy`) que decide si las generaciones se aprueban a mano.
+- Un **tope mensual** en dólares (`monthly_cap_usd`) por espacio.
+
+Son una red de seguridad, no un sustituto de los límites del proveedor. Las estimaciones se registran **antes** de gastar; aprobar y ejecutar es siempre una decisión explícita de la persona propietaria.
+
+<Aside type="tip" title="Pon topes en el proveedor también">
+El gasto real lo factura el proveedor, no Lightwake. En cada consola crea una clave **solo para Lightwake**, con el menor alcance posible, y fija un límite de gasto y alertas:
+
+- Anthropic: [console.anthropic.com](https://console.anthropic.com/) (Plan y facturación, límites de gasto).
+- Google Cloud: [console.cloud.google.com](https://console.cloud.google.com/) (Facturación, presupuestos y alertas, y cuotas de la API).
+- ElevenLabs: [elevenlabs.io](https://elevenlabs.io/) (suscripción y límite de uso en la cuenta).
+
+Los nombres de los menús cambian con el tiempo: consulta la ayuda de cada consola.
+</Aside>
+
+## BYOK en Cloud
+
+Cómo funcionará BYOK en la edición Cloud está **en revisión** y **Próximamente**. Esta página no describe un comportamiento de Cloud que no esté decidido.

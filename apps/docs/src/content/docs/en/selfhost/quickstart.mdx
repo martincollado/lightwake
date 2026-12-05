@@ -1,0 +1,135 @@
+---
+title: Quick start with Docker Compose
+description: Bring up a Lightwake instance on your own server with Docker Compose, Caddy and automatic HTTPS.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import ByokNotice from '~/components/ByokNotice.astro';
+
+Docker Compose is the **only official open source route** for now. It brings up one instance for one team: one PostgreSQL, one object store (a volume) and four services behind Caddy. It is the Community edition: one workspace, no plans or quotas. You bring your own domain, mail server and AI keys.
+
+<Aside type="note" title="Helm">
+A Helm chart will come later, will be private and is **not part of the Community edition**. The repository includes a Kustomize example (`deploy/kustomize/`), unverified against a cluster.
+</Aside>
+
+<Aside type="caution" title="What is verified">
+This guide follows the one in the repository (`docs/self-hosting.md`). A step marked **verified** is run end to end by `scripts/smoke_deploy.sh` on a throwaway stack, over plain HTTP on one origin. A step marked **unverified** has not been run: real Let's Encrypt certificates, the Google, GitHub and OIDC providers, the OAuth consent flow with a real client and `vertex` mode.
+</Aside>
+
+## Requirements
+
+- A small server: **2 vCPU and 4 GB of RAM** is enough for a team.
+- Docker with the Compose plugin **v2.24 or newer**.
+- A DNS name pointing at the server and ports **80 and 443** open (Caddy also publishes 443/udp for HTTP/3).
+- An SMTP mail server if you want to sign in with a magic link, the only method that needs no external account.
+
+## Steps
+
+<Steps>
+
+1. **Clone the repository.**
+
+   ```sh
+   git clone https://github.com/martincollado/lightwake.git
+   cd lightwake
+   ```
+
+2. **Build the images.** There are no published images until the first public release, so they are built from the repository root, because the build context has to be the root (the Python images need the uv workspace and the web image the pnpm one). Verified.
+
+   ```sh
+   for app in api mcp worker web; do
+     docker build -f apps/$app/Dockerfile -t myregistry/lightwake-$app:1 .
+   done
+   ```
+
+   All four images are multi-stage, run as uid 1001 and carry no secrets: configuration is read from the environment at run time. On arm64 they are about 376 MB (api), 463 MB (mcp), 797 MB (web) and 923 MB (worker, which includes ffmpeg); only arm64 has been built.
+
+3. **Create the configuration.**
+
+   ```sh
+   cd deploy
+   cp .env.example .env
+   chmod 600 .env
+   ```
+
+4. **Fill in `deploy/.env`.** These variables are the essential ones (the full table is in [Environment variables](/en/selfhost/environment/)):
+
+   | Variable | What to put |
+   | --- | --- |
+   | `LIGHTWAKE_REGISTRY` and `LIGHTWAKE_VERSION` | The prefix and tag of the images from step 2 (`myregistry` and `1`). |
+   | `PUBLIC_HOST` and `PUBLIC_URL` | The domain and its `https://` URL. |
+   | `ACME_EMAIL` | A real address. Caddy does not start with an empty one. |
+   | `OWNER_EMAIL` | **Always set it.** Only that address can claim an empty instance. |
+   | `POSTGRES_ADMIN_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD` | Three **different** passwords. |
+   | `SECRETS_KEY`, `BETTER_AUTH_SECRET`, `MCP_API_KEY`, `MCP_JWT_SECRET` | Random, one per variable. |
+
+   Generate the secrets with `openssl rand -base64 32`. For the three database passwords prefer `openssl rand -hex 24`: Compose inserts them into connection URLs, and a character such as `/`, `+` or `@` would break them.
+
+   <Aside type="caution">
+   `.env` is never committed and must not be readable by other users. Copy `SECRETS_KEY` to a password manager, **apart from the database backups**: without it the stored provider keys cannot be decrypted.
+   </Aside>
+
+5. **Start it.**
+
+   ```sh
+   docker compose --env-file .env -f compose.yml up -d --wait
+   ```
+
+   Start-up order (verified): `postgres` (creates the `lightwake_owner` and `lightwake_app` roles the first time it starts on an empty volume), `migrate` (a one-shot job running `alembic upgrade head` as `lightwake_owner`), then `api`, `mcp`, `worker`, `web` and `caddy`. Files live in the `storage_data` volume. Compose hard-codes `DEV_AUTH_BYPASS` to `false`.
+
+</Steps>
+
+## Verification
+
+Through the single public origin (replace the domain):
+
+```sh
+curl -fsS https://lightwake.example.com/api/healthz          # 200
+curl -s -o /dev/null -w '%{http_code}\n' https://lightwake.example.com/api/v1/me   # 401 without a session
+curl -si https://lightwake.example.com/mcp | head -n 5        # 401 with a WWW-Authenticate header
+curl -s -o /dev/null -w '%{http_code}\n' https://lightwake.example.com/.well-known/oauth-authorization-server   # 200
+```
+
+Verified by the smoke test. The last one only answers when `MCP_JWT_SECRET` is set, because without it OAuth is off. The web app also answers `/healthz`, and `docker compose --env-file .env -f compose.yml ps` should show every service healthy.
+
+## First user
+
+Open `https://<PUBLIC_HOST>` and sign in with a provider you enabled. The person who signs in with the `OWNER_EMAIL` address claims the empty instance and **becomes the owner**. After that, people join by invitation or by an allowed domain (`ALLOWED_EMAIL_DOMAINS`). Open sign-up is off. A person who joins sees **no project** until the owner puts them on one, or invites them to a project or a team.
+
+Enable at least one provider before relying on the instance:
+
+- **Magic link** (verified offline with Mailpit): `SMTP_URL` and `SMTP_FROM`. It needs no external account.
+- **Google** (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), **GitHub** (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`) and **generic OIDC** (`OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`): **unverified**, they need real accounts. The redirect URI to register with the provider is `https://<PUBLIC_HOST>/api/auth/callback/<provider>`.
+
+After changing providers, restart the web app: `docker compose --env-file .env -f compose.yml up -d web`.
+
+## HTTPS with Caddy
+
+Caddy, already part of the stack, gets and renews Let's Encrypt certificates for `PUBLIC_HOST`. For it to work:
+
+1. The A or AAAA DNS record of `PUBLIC_HOST` points at the server **before the first start**.
+2. Ports 80 and 443 are open to the server.
+3. `ACME_EMAIL` holds a real address.
+
+The `Caddyfile` in `deploy/` also forwards `/mcp` to the MCP service unbuffered, `/oauth/*` and `/.well-known/oauth-*` to the MCP, `/api/v1/*` and `/api/healthz` to the API (stripping the `/api` prefix), and everything else to the web app. It adds security headers (`Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`). Real Let's Encrypt certificates are **unverified**: the smoke test serves HTTP. The MCP's OAuth needs https in production.
+
+If you already run another proxy you can swap Caddy for Traefik or something else: the `Caddyfile` is only an example.
+
+## AI with your own keys (optional)
+
+The Community edition **ships no AI credentials and never calls a provider on its own**. Everything that talks to a model is off until you set `AI_NETWORK_ENABLED=true` and give it a key you pay for. The rest of the app, including the canvas, the guide export and the MCP for your own Claude, works without any key.
+
+<ByokNotice />
+
+The two modes (`keys` and `vertex`), where the keys are pasted and which provider serves which feature are in [AI and own keys](/en/ai/byok/).
+
+## Connecting Claude and agents
+
+- **Agents and Claude Code**: `https://<PUBLIC_HOST>/mcp` with `Authorization: Bearer $MCP_API_KEY` (verified: `initialize` and `tools/list`). That key acts as the owner with every scope: treat it like an administrator password. People can create their own personal token under Account, MCP tokens.
+- **claude.ai and Claude Desktop**: with `MCP_JWT_SECRET` set, add a custom connector at `https://<PUBLIC_HOST>/mcp`. The discovery metadata is served (verified); the full consent flow with a real client is **unverified**.
+
+## Next steps
+
+- [Operations](/en/selfhost/operations/): upgrades, backups, restore and troubleshooting.
+- [Environment variables](/en/selfhost/environment/): the full table.
+- [Hardening](/en/security/hardening/): what to review before exposing the instance.

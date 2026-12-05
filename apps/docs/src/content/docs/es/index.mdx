@@ -1,0 +1,33 @@
+---
+title: Lightwake
+description: La plataforma abierta para preparar rodajes de vídeo y de foto, con IA que tú controlas.
+template: splash
+hero:
+  tagline: Prepara el rodaje antes de salir. Sitio real, sol, marea, permiso y estado de realidad en cada plano, con tu propia IA y en tus propios servidores.
+  image:
+    html: '<svg class="lw-arco" viewBox="0 0 64 64" fill="currentColor" role="img" aria-label="Lightwake"><circle cx="17.1" cy="27.1" r="7.5"/><circle cx="30.9" cy="20.8" r="2.5"/><circle cx="39.4" cy="22.2" r="2.5"/><circle cx="46.6" cy="26.8" r="2.5"/><circle cx="52.1" cy="33.5" r="2.5"/><rect x="4" y="40" width="56" height="6" rx="3"/></svg>'
+  actions:
+    - text: Inicio rápido
+      link: /es/selfhost/quickstart/
+      icon: right-arrow
+    - text: Qué es Lightwake
+      link: /es/start/introduction/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="Autoalójalo" icon="seti:docker">
+    Una sola vía oficial de código abierto: Docker Compose. Un servidor pequeño basta para un equipo. [Inicio rápido](/es/selfhost/quickstart/).
+  </Card>
+  <Card title="Tu IA, tus claves" icon="puzzle">
+    Nada llama a un proveedor de IA hasta que lo enciendes y pones una clave tuya. [IA y claves propias](/es/ai/byok/).
+  </Card>
+  <Card title="Aislamiento por diseño" icon="approve-check">
+    Seguridad por filas en PostgreSQL con un rol restringido, tokens con hash y ningún dato de telemetría. [Seguridad](/es/security/overview/).
+  </Card>
+  <Card title="Abierto" icon="github">
+    AGPL-3.0 para la base. Las funciones de empresa viven aparte, con otra licencia. [Contribuir](/es/contribute/overview/).
+  </Card>
+</CardGrid>

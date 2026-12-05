@@ -1,0 +1,174 @@
+---
+import { descriptions, type EnvGroup, groupTitles } from '../data/env.descriptions';
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Variable table: names, services, defaults and flags come from src/data/env.generated.json
+// (scripts/gen-env.mjs, extracted from the code); the prose comes from env.descriptions.ts.
+// `group` filters one group; `all` renders every group with its heading.
+import generated from '../data/env.generated.json';
+import { inline, localeOf } from '../lib/i18n';
+
+interface Props {
+  group?: EnvGroup;
+}
+const { group } = Astro.props;
+const locale = localeOf(Astro.url);
+const t = {
+  es: {
+    var: 'Variable',
+    services: 'Servicios',
+    def: 'Por defecto',
+    flags: 'Notas',
+    required: 'Obligatoria',
+    secret: 'Secreto',
+    fixed: 'Fijada por Compose',
+    noCompose: 'Compose no la pasa',
+    empty: 'vacío',
+    none: '—',
+    desc: 'Descripción',
+    when: 'Obligatoria',
+  },
+  en: {
+    var: 'Variable',
+    services: 'Services',
+    def: 'Default',
+    flags: 'Notes',
+    required: 'Required',
+    secret: 'Secret',
+    fixed: 'Fixed by Compose',
+    noCompose: 'Not passed by Compose',
+    empty: 'empty',
+    none: '—',
+    desc: 'Description',
+    when: 'Required',
+  },
+}[locale];
+
+const order = Object.keys(groupTitles) as EnvGroup[];
+const rowsOf = (g: EnvGroup) =>
+  generated
+    .filter((v) => descriptions[v.name]?.g === g)
+    .map((v) => ({ v, d: descriptions[v.name] }));
+const groupsShown = (group ? [group] : order).filter((g) => rowsOf(g).length > 0);
+const compose = (v: (typeof generated)[number]) =>
+  // services that run under Compose and are not wired by it need an override
+  v.scope === 'instance' && !v.compose && !v.services.every((s) => ['runner'].includes(s));
+---
+
+{groupsShown.map((g) => (
+  <section class="env-group" id={`env-${g}`}>
+    {!group && <h3 set:html={inline(groupTitles[g][locale])} />}
+    {!group && <p set:html={inline(groupTitles[g].intro[locale])} />}
+    <div class="scroll" tabindex="0" role="region" aria-label={groupTitles[g][locale]}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{t.var}</th>
+            <th scope="col">{t.services}</th>
+            <th scope="col">{t.def}</th>
+            <th scope="col">{t.desc}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rowsOf(g).map(({ v, d }) => (
+            <tr id={v.name}>
+              <th scope="row"><code>{v.name}</code></th>
+              <td class="svc">{v.services.join(', ')}</td>
+              <td class="def">
+                {v.secret ? <span class="tag secret">{t.secret}</span>
+                  : v.default === null ? t.none
+                  : v.default === '' ? <em>{t.empty}</em>
+                  : <code>{v.default}</code>}
+              </td>
+              <td>
+                <span set:html={inline(d[locale])} />
+                <span class="tags">
+                  {v.required && <span class="tag required">{t.required}</span>}
+                  {!v.required && d.requiredWhen && (
+                    <span class="tag required">{t.when}: {d.requiredWhen[locale]}</span>
+                  )}
+                  {v.fixedByCompose && <span class="tag">{t.fixed}</span>}
+                  {compose(v) && <span class="tag warn">{t.noCompose}</span>}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+))}
+
+<style>
+  .env-group {
+    margin-block: 1.5rem;
+  }
+  .scroll {
+    overflow-x: auto;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 0.625rem;
+  }
+  table {
+    width: 100%;
+    min-width: 46rem;
+    margin: 0;
+    border-collapse: collapse;
+    font-size: var(--sl-text-sm);
+  }
+  th,
+  td {
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid var(--sl-color-hairline);
+    text-align: start;
+    vertical-align: top;
+  }
+  thead th {
+    background: var(--sl-color-bg-nav);
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-2xs);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--sl-color-gray-3);
+  }
+  tbody th {
+    white-space: nowrap;
+    font-weight: 400;
+  }
+  tbody th code {
+    color: var(--sl-color-accent-high);
+    background: transparent;
+    padding: 0;
+  }
+  .svc {
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+  }
+  .def {
+    max-width: 14rem;
+    overflow-wrap: anywhere;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.35rem;
+  }
+  .tag {
+    padding: 0.05rem 0.5rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 99px;
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-2xs);
+    letter-spacing: 0.04em;
+    color: var(--sl-color-gray-3);
+  }
+  .tag.required {
+    border-color: var(--sl-color-accent);
+    color: var(--sl-color-accent-high);
+  }
+  .tag.secret,
+  .tag.warn {
+    border-color: var(--sl-color-orange);
+    color: var(--sl-color-orange-high);
+  }
+</style>

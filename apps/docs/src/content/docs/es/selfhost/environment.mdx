@@ -1,0 +1,17 @@
+---
+title: Variables de entorno
+description: Referencia de todas las variables de configuración de Lightwake, generada desde el código y filtrable por grupo.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import EnvTable from '../../../../components/EnvTable.astro';
+
+Esta tabla se **genera desde el código** (`apps/docs/scripts/gen-env.mjs`): los nombres, los servicios que las leen, los valores por defecto y qué pasa Compose salen de los Settings de la API, el MCP y el worker, de la web y de los ficheros `deploy/compose*.yml`. Las descripciones están escritas a mano y un comprobador (`pnpm check:env`) falla si falta alguna o si la tabla se ha quedado obsoleta.
+
+<Aside type="caution" title="Compose declara qué variables llegan">
+Una variable en `deploy/.env` solo llega a un contenedor si `compose.yml` la lista. Las que llevan la etiqueta «Compose no la pasa» requieren un fichero de override: ver [Operación](/es/selfhost/operations/). Las marcadas «Secreto» nunca muestran un valor por defecto aquí.
+</Aside>
+
+Para los grupos completos de la edición Comunidad empieza por «Despliegue» y «Base de datos»; el resto tiene valores por defecto razonables. La [guía de IA y BYOK](/es/ai/byok/) explica el grupo de IA.
+
+<EnvTable />

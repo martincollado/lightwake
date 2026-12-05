@@ -1,0 +1,171 @@
+/* Lightwake docs theme: tokens of DESIGN.md (section 2) mapped onto Starlight's variables.
+   Neutral greys, one accent (the tide teal), Space Grotesk for display, DM Sans for text and
+   JetBrains Mono for data and labels. Fonts are local files (OFL), never loaded from a CDN. */
+@import '@fontsource/space-grotesk/500.css';
+@import '@fontsource/space-grotesk/600.css';
+@import '@fontsource/dm-sans/400.css';
+@import '@fontsource/dm-sans/500.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+
+:root {
+  --sl-font: 'DM Sans', sans-serif;
+  --sl-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --lw-display: 'Space Grotesk', 'DM Sans', sans-serif;
+  --sl-line-height: 1.7;
+  --sl-content-width: 46rem;
+
+  /* dark (default) */
+  --sl-color-white: #fafafa; /* fg */
+  --sl-color-gray-1: #ededed;
+  --sl-color-gray-2: #c9c9c9;
+  --sl-color-gray-3: #a1a1a1; /* fg-muted */
+  --sl-color-gray-4: #717171; /* control-border */
+  --sl-color-gray-5: #262626; /* border */
+  --sl-color-gray-6: #141414; /* surface */
+  --sl-color-gray-7: #1f1f1f; /* surface-2 */
+  --sl-color-black: #0a0a0a; /* bg */
+
+  --sl-color-accent-low: #0f2a2d; /* accent-soft */
+  --sl-color-accent: #4fb6bf;
+  --sl-color-accent-high: #4fb6bf;
+  --sl-color-text-invert: #0a0a0a;
+
+  --sl-color-green: #56d980;
+  --sl-color-green-high: #56d980;
+  --sl-color-green-low: #12301d;
+  --sl-color-orange: #f5aa00;
+  --sl-color-orange-high: #f5aa00;
+  --sl-color-orange-low: #2e2105;
+  --sl-color-red: #ff6467;
+  --sl-color-red-high: #ff6467;
+  --sl-color-red-low: #331618;
+  --sl-color-blue: #60b0ff;
+  --sl-color-blue-high: #60b0ff;
+  --sl-color-blue-low: #10243a;
+
+  --sl-color-bg-nav: #0a0a0a;
+  --sl-color-bg-sidebar: #0a0a0a;
+  --sl-color-bg-inline-code: #1f1f1f;
+  --sl-color-hairline-light: #262626;
+  --sl-color-hairline: #262626;
+  --sl-color-hairline-shade: #141414;
+  --sl-color-backdrop-overlay: rgba(0, 0, 0, 0.7);
+}
+
+:root[data-theme='light'] {
+  --sl-color-white: #0a0a0a;
+  --sl-color-gray-1: #171717;
+  --sl-color-gray-2: #333333;
+  --sl-color-gray-3: #6f6f6f; /* fg-muted */
+  --sl-color-gray-4: #868686;
+  --sl-color-gray-5: #e5e5e5;
+  --sl-color-gray-6: #f5f5f5;
+  --sl-color-gray-7: #fafafa;
+  --sl-color-black: #ffffff;
+
+  --sl-color-accent-low: #e3f2f3;
+  --sl-color-accent: #0e6b75;
+  --sl-color-accent-high: #0e6b75;
+  --sl-color-text-invert: #ffffff;
+
+  --sl-color-green: #008235;
+  --sl-color-green-high: #006a2b;
+  --sl-color-green-low: #e0f3e7;
+  --sl-color-orange: #874f00;
+  --sl-color-orange-high: #6b3f00;
+  --sl-color-orange-low: #fdf1da;
+  --sl-color-red: #dd0000;
+  --sl-color-red-high: #b30000;
+  --sl-color-red-low: #fde8e8;
+  --sl-color-blue: #186bc5;
+  --sl-color-blue-high: #11559e;
+  --sl-color-blue-low: #e4f0fb;
+
+  --sl-color-bg-nav: #ffffff;
+  --sl-color-bg-sidebar: #ffffff;
+  --sl-color-bg-inline-code: #f5f5f5;
+  --sl-color-hairline-light: #e5e5e5;
+  --sl-color-hairline: #e5e5e5;
+  --sl-color-hairline-shade: #f5f5f5;
+  --sl-color-backdrop-overlay: rgba(0, 0, 0, 0.5);
+}
+
+/* Editorial type */
+h1,
+h2,
+h3,
+h4,
+.sl-markdown-content :is(h1, h2, h3, h4) {
+  font-family: var(--lw-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+h1 {
+  font-size: clamp(2rem, 4vw, 2.75rem);
+}
+.sl-markdown-content h2 {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--sl-color-hairline);
+}
+code,
+kbd,
+pre {
+  font-family: var(--sl-font-mono);
+}
+
+/* Data labels: mono, uppercase, tracked (DESIGN.md, section 3) */
+.sidebar-content .large,
+.sidebar-content summary .large,
+.right-sidebar h2,
+starlight-toc h2 {
+  font-family: var(--sl-font-mono);
+  font-size: var(--sl-text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-3);
+}
+.sidebar-content a[aria-current='page'] {
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-accent-high);
+  border-radius: 0.375rem; /* radius-sm */
+}
+.sl-markdown-content a:not(.sl-link-button) {
+  text-underline-offset: 0.2em;
+}
+
+/* Cards and asides at the 10 px radius of the system, almost no shadows */
+.sl-markdown-content :is(.card, aside) {
+  border-radius: 0.625rem;
+}
+.sl-markdown-content .card {
+  background: var(--sl-color-gray-6);
+  border-color: var(--sl-color-hairline);
+}
+.sl-link-button {
+  border-radius: 0.375rem;
+  font-weight: 500;
+}
+
+/* Home */
+.hero h1 {
+  font-family: var(--lw-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.hero .tagline {
+  color: var(--sl-color-gray-3);
+}
+.lw-arco {
+  width: min(100%, 22rem);
+  height: auto;
+  color: var(--sl-color-white);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}
