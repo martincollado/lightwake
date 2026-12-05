@@ -11,8 +11,8 @@ Lightwake guarda guiones, planos, tomas y claves de proveedores de terceros. El 
 
 ## Aislamiento entre espacios
 
-- **Seguridad por filas (RLS) en PostgreSQL.** Toda tabla con `workspace_id` tiene RLS activada y forzada, y las peticiones se ejecutan con el rol restringido `lightwake_app` (sin `BYPASSRLS`). El rol propietario, que sí la salta, solo lo usan las migraciones. Un fallo que permita saltarse el aislamiento se considera crítico.
-- **Permisos por rol.** Propietario, editor, lector y cliente. En la edición Comunidad los lectores y clientes son ilimitados; los asientos de editor, no.
+- **Seguridad por filas (RLS) en PostgreSQL.** Toda tabla con `workspace_id` tiene RLS activada y forzada, y las peticiones se ejecutan con el rol restringido `lightwake_app` (sin `BYPASSRLS`). El rol propietario, que sí la salta, lo usan las migraciones y la resolución del inicio de sesión (sesiones y primer propietario). Un fallo que permita saltarse el aislamiento se considera crítico.
+- **Permisos por rol.** Propietario, editor, lector (`viewer`) y cliente. En la edición Comunidad los lectores y clientes son ilimitados; los asientos de editor, no.
 
 ## Acceso
 
@@ -24,7 +24,7 @@ Lightwake guarda guiones, planos, tomas y claves de proveedores de terceros. El 
 ## Secretos y datos
 
 - Las claves de proveedores se cifran con Fernet; la clave de cada espacio se deriva (HKDF-SHA256) de `SECRETS_KEY` y del identificador del espacio.
-- Los objetos se guardan en el volumen de almacenamiento o en un bucket; las rutas no se pueden adivinar, pero la copia de seguridad debe cifrarse.
+- Los objetos se guardan en el volumen de almacenamiento o en un bucket; protégelos y cifra las copias de seguridad.
 - Lightwake **no envía telemetría** y este sitio de documentación tampoco carga recursos de terceros.
 
 ## Salidas a internet

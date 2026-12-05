@@ -9,6 +9,14 @@ on:
     paths:
       - "apps/docs/**"
       - ".github/workflows/docs.yaml"
+      # The variables table is generated from these (scripts/gen-env.mjs): a new variable must
+      # fail check:env here until it has a description.
+      - "apps/**/*.py"
+      - "packages/**/*.py"
+      - "ee/**/*.py"
+      - "apps/web/src/**"
+      - "deploy/**"
+      - "docs/configuration.md"
   workflow_dispatch:
 
 concurrency:

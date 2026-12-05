@@ -14,7 +14,7 @@ Una instancia nueva **no hace ninguna llamada de IA**. `AI_NETWORK_ENABLED` vale
 
 ## Modos
 
-`AI_PROVIDER_MODE` elige quién pone las claves:
+`AI_BACKEND` elige quién pone las claves:
 
 - **`keys`** (por defecto): trae tus propias claves. Cada espacio guarda las suyas y paga a su proveedor directamente.
 - **`vertex`**: la instancia sirve Gemini con sus credenciales de Google Cloud. En este modo Anthropic queda sin uso y su clave se rechaza (respuesta 409 `vertex_managed`). Con `litellm`, la instancia pasa por una pasarela propia.
@@ -36,7 +36,7 @@ En **Ajustes → Integraciones**. Las claves se guardan **cifradas** y no se vue
 | Aerset | Drones (apagada por defecto) |
 | MET Norway, Open-Meteo | Tiempo |
 
-Sin clave, la función correspondiente simplemente no está disponible; el resto de Lightwake funciona igual.
+Las funciones de IA que necesitan clave no están disponibles hasta que se pega la del proveedor; el resto de Lightwake funciona igual. El tiempo y las referencias gratuitas se comportan según las variables de su grupo.
 
 ## Descargas de resultados
 

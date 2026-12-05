@@ -109,7 +109,7 @@ const compose = (v: (typeof generated)[number]) =>
   }
   table {
     width: 100%;
-    min-width: 46rem;
+    min-width: 38rem;
     margin: 0;
     border-collapse: collapse;
     font-size: var(--sl-text-sm);
@@ -130,7 +130,8 @@ const compose = (v: (typeof generated)[number]) =>
     color: var(--sl-color-gray-3);
   }
   tbody th {
-    white-space: nowrap;
+    max-width: 13rem;
+    overflow-wrap: anywhere;
     font-weight: 400;
   }
   tbody th code {
@@ -144,7 +145,7 @@ const compose = (v: (typeof generated)[number]) =>
     color: var(--sl-color-gray-3);
   }
   .def {
-    max-width: 14rem;
+    max-width: 10rem;
     overflow-wrap: anywhere;
   }
   .tags {

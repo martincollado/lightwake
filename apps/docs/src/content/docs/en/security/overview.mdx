@@ -11,8 +11,8 @@ Lightwake stores scripts, shots, takes and third-party provider keys. The design
 
 ## Isolation between workspaces
 
-- **Row-level security (RLS) in PostgreSQL.** Every table with `workspace_id` has RLS enabled and forced, and requests run as the restricted `lightwake_app` role (no `BYPASSRLS`). The owner role, which can bypass it, is only used by migrations. A bypass of the isolation is treated as critical.
-- **Role-based permissions.** Owner, editor, reader and client. In the Community edition readers and clients are unlimited; editor seats are not.
+- **Row-level security (RLS) in PostgreSQL.** Every table with `workspace_id` has RLS enabled and forced, and requests run as the restricted `lightwake_app` role (no `BYPASSRLS`). The owner role, which can bypass it, is used by migrations and by sign-in resolution (sessions and the first owner). A bypass of the isolation is treated as critical.
+- **Role-based permissions.** Owner, editor, viewer and client. In the Community edition viewers and clients are unlimited; editor seats are not.
 
 ## Access
 
@@ -24,7 +24,7 @@ Lightwake stores scripts, shots, takes and third-party provider keys. The design
 ## Secrets and data
 
 - Provider keys are encrypted with Fernet; each workspace's key is derived (HKDF-SHA256) from `SECRETS_KEY` and the workspace id.
-- Objects live in the storage volume or a bucket; paths cannot be guessed, but backups must be encrypted.
+- Objects live in the storage volume or a bucket; protect them and encrypt backups.
 - Lightwake **sends no telemetry**, and this documentation site loads no third-party resources either.
 
 ## Outbound traffic

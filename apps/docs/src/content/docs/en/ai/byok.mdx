@@ -14,7 +14,7 @@ A fresh instance **makes no AI calls at all**. `AI_NETWORK_ENABLED` is `false` a
 
 ## Modes
 
-`AI_PROVIDER_MODE` chooses who supplies the keys:
+`AI_BACKEND` chooses who supplies the keys:
 
 - **`keys`** (default): bring your own keys. Each workspace stores its own and pays its provider directly.
 - **`vertex`**: the instance serves Gemini with its own Google Cloud credentials. In this mode Anthropic is unused and its key is refused (a 409 `vertex_managed` response). With `litellm`, the instance goes through a gateway of its own.
@@ -36,7 +36,7 @@ In **Settings → Integrations**. Keys are stored **encrypted** and never shown 
 | Aerset | Drones (off by default) |
 | MET Norway, Open-Meteo | Weather |
 
-Without a key, the matching feature is simply unavailable; the rest of Lightwake works as usual.
+AI features that need a key are unavailable until the provider key is pasted; the rest of Lightwake works as usual. Weather and free references behave according to the variables of their group.
 
 ## Result downloads
 
