@@ -71,6 +71,9 @@ export const landingAudioVoice = (): boolean => env('LANDING_AUDIO_VOICE') !== '
 /** Public address of the source code, linked from the landing. */
 export const SOURCE_URL = 'https://github.com/martincollado/lightwake';
 
+/** Lightwake Clipper en la Chrome Web Store (publicada el 2026-12-04). Por id, no por el slug del título. */
+export const CLIPPER_URL = 'https://chromewebstore.google.com/detail/nimiejpdhffjkpobdhhlehlpdmpmamdc';
+
 /** Public URL of the MCP server, shown in the "connect Claude Code" snippet. */
 export const mcpUrl = (): string =>
   (env('PUBLIC_MCP_URL') ?? 'http://localhost:8101/mcp').replace(/\/+$/, '');

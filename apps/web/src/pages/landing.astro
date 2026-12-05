@@ -19,6 +19,7 @@ import {
   landingAudioVoice,
   landingOrigin,
   SOURCE_URL,
+  CLIPPER_URL,
 } from '../lib/config.ts';
 import { fmt, LOCALES } from '../lib/i18n/index.ts';
 import { pad2 } from '../lib/landing/chapters.ts';
@@ -405,6 +406,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
       <span class="lw-after-links">
         {blog && <a href="/blog">{t.blog.nav}</a>}
         <a href="/ayuda">{l.footer.help}</a>
+        <a href={CLIPPER_URL} rel="noopener">{l.footer.clipper}</a>
         <a href={SOURCE_URL} rel="noopener">{l.footer.source}</a>
       </span>
       <LegalLinks />

@@ -185,7 +185,7 @@ export const helpEn: typeof helpEs = {
           title: 'The browser extension',
           body: [
             'The toolbar button (or Ctrl+Shift+S, Cmd+Shift+S on Mac) opens a window with three tabs: Page (link and title), Image (a screenshot of the visible tab or the image you right-clicked) and Selection (the selected text, saved as a quote). You can also right-click an image or some text and choose “Save to Lightwake”.',
-            'It is not published in any store: you build it and load it unpacked (docs/clipper.md, in the code). Connecting opens a Lightwake tab and, if you are already signed in, you only accept.',
+            'Install it from the Chrome Web Store as “Lightwake Clipper” (chromewebstore.google.com/detail/nimiejpdhffjkpobdhhlehlpdmpmamdc). On your own instance you can also build it and load it unpacked (docs/clipper.md, in the code). Connecting opens a Lightwake tab and, if you are already signed in, you only accept.',
           ],
         },
         'destino-y-formatos': {
