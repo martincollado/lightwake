@@ -186,7 +186,7 @@ export const helpEs = {
           title: 'La extensión del navegador',
           body: [
             'El botón de la barra (o Ctrl+Mayús+S, Cmd+Mayús+S en Mac) abre una ventana con tres pestañas: Página (enlace y título), Imagen (una captura de la pestaña visible o la imagen sobre la que hiciste clic derecho) y Selección (el texto seleccionado, guardado como cita). También puedes hacer clic derecho en una imagen o un texto y elegir «Guardar en Lightwake».',
-            'No está publicada en ninguna tienda: se compila y se carga sin empaquetar (docs/clipper.md, en el código). Al conectarla se abre una pestaña de Lightwake y, si ya has entrado, solo aceptas.',
+            'Se instala desde la Chrome Web Store, como «Lightwake Clipper» (chromewebstore.google.com/detail/nimiejpdhffjkpobdhhlehlpdmpmamdc). Si tienes tu propia instancia, también puedes compilarla y cargarla sin empaquetar (docs/clipper.md, en el código). Al conectarla se abre una pestaña de Lightwake y, si ya has entrado, solo aceptas.',
           ],
         },
         'destino-y-formatos': {
