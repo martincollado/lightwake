@@ -1,0 +1,10 @@
+# apps/docs is its own pnpm project: it is NOT part of the workspace at the repository root
+# (apps/web, packages/canvas-ui, apps/clipper), so it has its own lockfile and never changes theirs.
+packages:
+  - "."
+# Reject dependencies published less than 24h ago (same rule as the root workspace).
+minimumReleaseAge: 1440
+verifyDepsBeforeRun: false
+allowBuilds:
+  esbuild: false
+  sharp: true

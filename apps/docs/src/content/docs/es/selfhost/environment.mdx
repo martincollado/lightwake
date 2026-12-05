@@ -1,0 +1,93 @@
+---
+title: Variables de entorno
+description: Referencia de todas las variables de configuración de Lightwake, generada desde el código y filtrable por grupo.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import EnvTable from '../../../../components/EnvTable.astro';
+
+Esta tabla se **genera desde el código** (`apps/docs/scripts/gen-env.mjs`): los nombres, los servicios que las leen, los valores por defecto y qué pasa Compose salen de los Settings de la API, el MCP y el worker, de la web y de los ficheros `deploy/compose*.yml`. Las descripciones están escritas a mano y un comprobador (`pnpm check:env`) falla si falta alguna o si la tabla se ha quedado obsoleta.
+
+<Aside type="caution" title="Compose declara qué variables llegan">
+Una variable en `deploy/.env` solo llega a un contenedor si `compose.yml` la lista. Las que llevan la etiqueta «Compose no la pasa» requieren un fichero de override: ver [Operación](/es/selfhost/operations/). Las marcadas «Secreto» nunca muestran un valor por defecto aquí.
+</Aside>
+
+Para los grupos completos de la edición Comunidad empieza por «Despliegue» y «Base de datos»; el resto tiene valores por defecto razonables. La [guía de IA y BYOK](/es/ai/byok/) explica el grupo de IA.
+
+## Despliegue con Docker Compose
+
+Variables que lee Compose o Caddy en `deploy/.env`. No llegan a los servicios de la aplicación tal cual.
+
+<EnvTable group="deploy" />
+
+## Base de datos
+
+Tres roles de PostgreSQL con tres contraseñas distintas. La aplicación nunca se conecta como superusuario.
+
+<EnvTable group="database" />
+
+## Acceso, cuentas y proveedores de inicio de sesión
+
+Quién puede entrar y con qué método. Un proveedor con las variables vacías queda desactivado.
+
+<EnvTable group="auth" />
+
+## Ediciones y extensiones
+
+Límites de la instancia y registro de extensiones. La edición Comunidad no necesita ninguna.
+
+<EnvTable group="edition" />
+
+## Almacenamiento
+
+Dónde se guardan viñetas, tomas de voz, música y guías exportadas.
+
+<EnvTable group="storage" />
+
+## IA
+
+Todo está apagado por defecto. Ver la página de IA y claves propias.
+
+<EnvTable group="ai" />
+
+## MCP y OAuth
+
+Acceso de agentes y de Claude al servidor MCP, y cifrado de secretos.
+
+<EnvTable group="mcp" />
+
+## Integraciones de datos (tiempo, mareas, referencias, drones)
+
+Cada una sale a la red solo si enciendes su interruptor. Apagadas, la aplicación responde «sin conexión» o «compruébalo».
+
+<EnvTable group="integrations" />
+
+## Colaboración en vivo (WebSocket)
+
+En una instalación de un solo servidor no hace falta tocar nada.
+
+<EnvTable group="live" />
+
+## Worker y rendimiento
+
+Memoria y cola de trabajos del worker.
+
+<EnvTable group="worker" />
+
+## Web, landing y textos legales
+
+Ajustes de la aplicación web. La landing, el blog y la mesa de soporte son opcionales.
+
+<EnvTable group="web" />
+
+## Runner del Mac (lightwake-local)
+
+Se leen en el Mac del usuario, no en el servidor.
+
+<EnvTable group="runner" />
+
+## Desarrollo y pruebas
+
+Solo para desarrollar Lightwake o ejecutar la prueba de humo. No son para una instancia real.
+
+<EnvTable group="dev" />

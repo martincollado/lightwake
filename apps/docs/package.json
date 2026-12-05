@@ -1,0 +1,34 @@
+{
+  "name": "lightwake-docs",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "gen:env": "node scripts/gen-env.mjs",
+    "check:env": "node scripts/gen-env.mjs --check",
+    "check:parity": "node scripts/check-parity.mjs",
+    "lint": "biome check --write .",
+    "lint:check": "biome check ."
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.2",
+    "@fontsource/dm-sans": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
+    "astro": "^7.4.14",
+    "starlight-links-validator": "^0.27.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@biomejs/biome": "^2.6.10",
+    "typescript": "~6.0.3"
+  }
+}

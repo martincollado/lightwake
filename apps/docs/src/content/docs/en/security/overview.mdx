@@ -1,0 +1,52 @@
+---
+title: Security
+description: Lightwake's threat model, how data is protected and how to report a vulnerability.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+## What Lightwake protects
+
+Lightwake stores scripts, shots, takes and third-party provider keys. The design rests on three assumptions: several people and workspaces share one instance, clients and readers must not see what is not shared with them, and a fault in one component must not open the others.
+
+## Isolation between workspaces
+
+- **Row-level security (RLS) in PostgreSQL.** Every table with `workspace_id` has RLS enabled and forced, and requests run as the restricted `lightwake_app` role (no `BYPASSRLS`). The owner role, which can bypass it, is used by migrations and by sign-in resolution (sessions and the first owner). A bypass of the isolation is treated as critical.
+- **Role-based permissions.** Owner, editor, viewer and client. In the Community edition viewers and clients are unlimited; editor seats are not.
+
+## Access
+
+- **Sign-in** by magic link or OIDC providers; a provider with empty variables is disabled.
+- **MCP tokens**: `rdj_<prefix>_<secret>`. Only a salted digest (sha256) is stored, so the secret is shown once.
+- **MCP OAuth** (for the claude.ai connector): signed JWT tokens (HS256) with a different audience per resource. It is only active with `MCP_JWT_SECRET` and needs https.
+- **`MCP_API_KEY`** equals an owner with every scope: treat it like an admin password.
+
+## Secrets and data
+
+- Provider keys are encrypted with Fernet; each workspace's key is derived (HKDF-SHA256) from `SECRETS_KEY` and the workspace id.
+- Objects live in the storage volume or a bucket; protect them and encrypt backups.
+- Lightwake **sends no telemetry**, and this documentation site loads no third-party resources either.
+
+## Outbound traffic
+
+Everything that goes out to the internet is **off by default**: `AI_NETWORK_ENABLED`, `REFERENCES_NETWORK_ENABLED`, `DRONES_NETWORK_ENABLED` and `WEATHER_NETWORK_ENABLED`. Result downloads only happen from `DOWNLOAD_ALLOWED_HOSTS` (empty refuses all). Details in [AI and BYOK](/en/ai/byok/).
+
+## Public surface
+
+With the Compose stack only Caddy listens outward (80 and 443). The database and internal services publish no ports. The API answers 401 without credentials and the MCP answers 401 with `WWW-Authenticate`.
+
+## Out of scope
+
+- `DEV_AUTH_BYPASS` disables sign-in and exists for local development only. A report that depends on it being enabled on an exposed instance is not a vulnerability.
+- A poorly protected server (open SSH, weak passwords, unencrypted backups) is the operator's responsibility: see [Hardening](/en/security/hardening/).
+- The Enterprise edition includes SCIM; SAML is not available yet.
+
+## Reporting a vulnerability
+
+**Do not open a public issue.** Use "Report a vulnerability" (GitHub's private security advisory) on the repository. Include what you found, how to reproduce it and the version or commit. If you cannot use GitHub advisories, contact the maintainers at the address published on the repository profile.
+
+You can expect an acknowledgement within 5 working days and a status update within 14 days. Reporters are credited in the release notes unless they prefer otherwise.
+
+<Aside type="note">
+The policy in force is [`SECURITY.md`](https://github.com/martincollado/lightwake/blob/develop/SECURITY.md) in the repository. If this page and that file differ, the file wins. Until the first stable release only the latest commit on `main` is supported.
+</Aside>
