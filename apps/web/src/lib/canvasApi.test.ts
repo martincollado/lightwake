@@ -178,6 +178,32 @@ test('a note linked or given a photo by the mobile app still shows its text', ()
   assert.deepEqual(photoOnly.nodes[0]?.content, { text: '', asset: 'ghi' });
 });
 
+test('a note with photos in `assets` keeps its text; one with a pin or tags keeps its object', () => {
+  const view = toCanvasView({
+    canvas: { id: 'c1', name: 'Ideas', viewport: null },
+    nodes: [
+      { id: 'a', kind: 'note', x: 0, y: 0, content: { text: 'Hola', assets: ['p1', 'p2'] } },
+      { id: 'b', kind: 'note', x: 0, y: 0, content: { text: '', assets: ['p1'] } },
+      { id: 'c', kind: 'note', x: 0, y: 0, content: { text: 'Fija', pinned: true } },
+      {
+        id: 'd',
+        kind: 'note',
+        x: 0,
+        y: 0,
+        content: { text: 'Con tags', tags: ['luz'], shot: 'x' },
+      },
+      { id: 'e', kind: 'note', x: 0, y: 0, content: { text: 'Sin nada', tags: [], pinned: false } },
+    ],
+    edges: [],
+  });
+  const [a, b, c, d, e] = view.nodes.map((n) => n.content);
+  assert.equal(a, 'Hola');
+  assert.deepEqual(b, { text: '', assets: ['p1'] });
+  assert.deepEqual(c, { text: 'Fija', pinned: true });
+  assert.deepEqual(d, { text: 'Con tags', tags: ['luz'], shot: 'x' });
+  assert.equal(e, 'Sin nada');
+});
+
 test('toNodeIn wraps free text as {text} and drops empty text', () => {
   const base = { kind: 'note', x: 1, y: 2, width: 220, height: 120, data: null } as const;
   assert.deepEqual(toNodeIn({ ...base, content: 'hi' }).content, { text: 'hi' });
