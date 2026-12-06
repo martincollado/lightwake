@@ -4,7 +4,7 @@ One server, one command. The stack runs PostgreSQL (with pgvector), the API, the
 worker and the web app behind Caddy, which gets the TLS certificate and is the only thing that
 listens on the network (ports 80 and 443). Nothing is published for the database.
 
-Images are pulled from Docker Hub: `docker.io/martincollado/lightwake-{api,mcp,worker,web}`. The
+Images are pulled from Docker Hub: `docker.io/mcolladodev/lightwake-{api,mcp,worker,web}`. The
 four services are versioned separately, so the compose file has one tag per service
 (`LIGHTWAKE_API_TAG`, `LIGHTWAKE_MCP_TAG`, `LIGHTWAKE_WORKER_TAG`, `LIGHTWAKE_WEB_TAG`).
 
@@ -92,7 +92,7 @@ Images are signed keyless with cosign by the publishing workflow. Verify an imag
 it, using its tag or, better, its digest:
 
 ```sh
-cosign verify docker.io/martincollado/lightwake-api:2.6.0 \
+cosign verify docker.io/mcolladodev/lightwake-api:2.6.0 \
   --certificate-identity "https://github.com/martincollado/lightwake-deploy/.github/workflows/publish-oss-images.yaml@refs/heads/main" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 ```

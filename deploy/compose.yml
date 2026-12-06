@@ -2,7 +2,7 @@
 # Self-hosting stack. Copy deploy/.env.example to deploy/.env, fill it in (deploy/README.md has the
 # six steps, including how to generate the secrets without printing them), then, from deploy/:
 #   docker compose up -d --wait
-# Images come from Docker Hub (LIGHTWAKE_REGISTRY, default docker.io/martincollado), one tag per
+# Images come from Docker Hub (LIGHTWAKE_REGISTRY, default docker.io/mcolladodev), one tag per
 # service because the services are versioned separately (LIGHTWAKE_{API,MCP,WORKER,WEB}_TAG). Set
 # LIGHTWAKE_REGISTRY to the prefix of images you built yourself to run those instead (docs/self-hosting.md).
 # Every variable is documented in docs/configuration.md.
@@ -109,7 +109,7 @@ services:
 
   # One-shot: applies Alembic migrations as the owner role, then exits.
   migrate:
-    image: ${LIGHTWAKE_REGISTRY:-docker.io/martincollado}/lightwake-api:${LIGHTWAKE_API_TAG:-2.6.0}
+    image: ${LIGHTWAKE_REGISTRY:-docker.io/mcolladodev}/lightwake-api:${LIGHTWAKE_API_TAG:-2.6.0}
     restart: "no"
     read_only: true
     cap_drop: [ALL]
@@ -125,7 +125,7 @@ services:
 
   api:
     <<: *hardened
-    image: ${LIGHTWAKE_REGISTRY:-docker.io/martincollado}/lightwake-api:${LIGHTWAKE_API_TAG:-2.6.0}
+    image: ${LIGHTWAKE_REGISTRY:-docker.io/mcolladodev}/lightwake-api:${LIGHTWAKE_API_TAG:-2.6.0}
     environment:
       <<: *app-env
       OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
@@ -153,7 +153,7 @@ services:
 
   mcp:
     <<: *hardened
-    image: ${LIGHTWAKE_REGISTRY:-docker.io/martincollado}/lightwake-mcp:${LIGHTWAKE_MCP_TAG:-0.30.0}
+    image: ${LIGHTWAKE_REGISTRY:-docker.io/mcolladodev}/lightwake-mcp:${LIGHTWAKE_MCP_TAG:-0.30.0}
     environment:
       <<: *app-env
       MCP_API_KEY: ${MCP_API_KEY:?set MCP_API_KEY (openssl rand -base64 32)}
@@ -185,7 +185,7 @@ services:
 
   worker:
     <<: *hardened
-    image: ${LIGHTWAKE_REGISTRY:-docker.io/martincollado}/lightwake-worker:${LIGHTWAKE_WORKER_TAG:-0.30.0}
+    image: ${LIGHTWAKE_REGISTRY:-docker.io/mcolladodev}/lightwake-worker:${LIGHTWAKE_WORKER_TAG:-0.30.0}
     environment:
       <<: *app-env
       OWNER_DATABASE_URL: postgresql+asyncpg://lightwake_owner:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
@@ -214,7 +214,7 @@ services:
 
   web:
     <<: *hardened
-    image: ${LIGHTWAKE_REGISTRY:-docker.io/martincollado}/lightwake-web:${LIGHTWAKE_WEB_TAG:-1.21.0}
+    image: ${LIGHTWAKE_REGISTRY:-docker.io/mcolladodev}/lightwake-web:${LIGHTWAKE_WEB_TAG:-1.21.0}
     environment:
       WEB_DATABASE_URL: postgresql://lightwake_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-lightwake}
       API_URL: http://api:8000

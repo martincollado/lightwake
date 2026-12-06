@@ -398,7 +398,7 @@ else sees only the projects they are on (directly or through a team), with a rol
 | `PUBLIC_HOST` | Hostname Caddy serves and gets a certificate for. |
 | `PUBLIC_URL` | Full public URL (`https://` + host). Feeds `WEB_ORIGIN` and `BETTER_AUTH_URL`. |
 | `ACME_EMAIL` | Contact email for Let's Encrypt. |
-| `LIGHTWAKE_REGISTRY` | Registry namespace of the images (default `docker.io/martincollado`), or the prefix of images you built yourself. |
+| `LIGHTWAKE_REGISTRY` | Registry namespace of the images (default `docker.io/mcolladodev`), or the prefix of images you built yourself. |
 | `LIGHTWAKE_API_TAG`, `LIGHTWAKE_MCP_TAG`, `LIGHTWAKE_WORKER_TAG`, `LIGHTWAKE_WEB_TAG` | Image tag of each service (they are versioned separately; the defaults are the latest stable versions). Pin by digest with `<tag>@sha256:<digest>`. |
 
 ## Local development

@@ -13,7 +13,7 @@ on one loopback origin. Steps marked **unverified** have not been run.
 
 ## 1. Images
 
-The stack pulls signed Community images from Docker Hub: `docker.io/martincollado/lightwake-api`,
+The stack pulls signed Community images from Docker Hub: `docker.io/mcolladodev/lightwake-api`,
 `-mcp`, `-worker` and `-web` (the namespace is the `LIGHTWAKE_REGISTRY` variable). The services are
 versioned separately, so each has its own tag variable (`LIGHTWAKE_API_TAG`, `LIGHTWAKE_MCP_TAG`,
 `LIGHTWAKE_WORKER_TAG`, `LIGHTWAKE_WEB_TAG`); `compose.yml` carries the latest stable version of
