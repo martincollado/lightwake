@@ -48,8 +48,12 @@ manager. Do not keep it next to the dumps.
    ```sh
    docker compose --env-file .env -f compose.yml exec -T postgres \
      psql -U lightwake -d postgres -c 'DROP DATABASE IF EXISTS lightwake' -c 'CREATE DATABASE lightwake OWNER lightwake_owner' -c 'GRANT CONNECT ON DATABASE lightwake TO lightwake_app'
+   # pgvector is not a trusted extension: the superuser creates it before the restore (ADR-030),
+   # and --no-comments skips the comment on it, which only its owner may set
    docker compose --env-file .env -f compose.yml exec -T postgres \
-     pg_restore -U lightwake -d lightwake --no-owner --role=lightwake_owner < lightwake-YYYY-MM-DD.dump
+     psql -U lightwake -d lightwake -c 'CREATE EXTENSION IF NOT EXISTS vector'
+   docker compose --env-file .env -f compose.yml exec -T postgres \
+     pg_restore -U lightwake -d lightwake --no-owner --no-comments --role=lightwake_owner < lightwake-YYYY-MM-DD.dump
    ```
 
    Table grants and row-level-security policies are part of the dump. (Verified on the smoke
