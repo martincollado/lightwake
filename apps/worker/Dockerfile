@@ -116,7 +116,10 @@ RUN apt-get update \
     && ln -s "/usr/lib/$(uname -m)-linux-gnu/libjemalloc.so.2" /usr/local/lib/libjemalloc.so.2 \
     && test -e /usr/local/lib/libjemalloc.so.2 \
     && groupadd --gid 1001 app \
-    && useradd --uid 1001 --gid 1001 --no-create-home --shell /usr/sbin/nologin app
+    && useradd --uid 1001 --gid 1001 --no-create-home --shell /usr/sbin/nologin app \
+    # pip is not needed at runtime (the venv is copied in) and vendors urllib3, msgpack and setuptools
+    # that the scanners report (CVE-2026-97687, CVE-2026-114613, CVE-2025-47273): remove it.
+    && /usr/local/bin/python3 -m pip uninstall -y pip
 
 COPY --from=ffmpeg /opt/ffmpeg/ffmpeg /opt/ffmpeg/ffprobe /usr/local/bin/
 COPY --from=jxl /opt/jxl/tools/ssimulacra2 /opt/jxl/tools/butteraugli_main /usr/local/bin/
