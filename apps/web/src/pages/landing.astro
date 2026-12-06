@@ -14,6 +14,7 @@ import Base from '../layouts/Base.astro';
 import {
   authBaseUrl,
   blogSanity,
+  CLIPPER_URL,
   cloudUrl,
   landingAudioUrl,
   landingAudioVoice,
@@ -405,6 +406,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
       <span class="lw-after-links">
         {blog && <a href="/blog">{t.blog.nav}</a>}
         <a href="/ayuda">{l.footer.help}</a>
+        <a href={CLIPPER_URL} rel="noopener">{l.footer.clipper}</a>
         <a href={SOURCE_URL} rel="noopener">{l.footer.source}</a>
       </span>
       <LegalLinks />

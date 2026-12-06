@@ -58,6 +58,8 @@ ALLOWLIST: dict[str, str] = {
             "/v1/mobile/projects/{ref}/sites",
             "/v1/mobile/projects/{ref}/notes",
             "/v1/mobile/projects/{ref}/notes/{node_id}",
+            "/v1/mobile/projects/{ref}/notes/{node_id}/promote",
+            "/v1/mobile/projects/{ref}/parts",
             "/v1/mobile/projects/{ref}/photos",
             "/v1/mobile/projects/{ref}/images/{asset_id}",
             "/v1/mobile/projects/{ref}/sketches",

@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Keeps the base images (pinned by tag and digest), the compose images and the Actions up to date.
+# Updates are grouped per ecosystem so a base bump is one PR for the four services.
+# Pull requests go to develop (the integration branch; main only receives promotions).
+# Note: a Dockerfile change counts as a change of that service in release.toml.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories:
+      - /apps/api
+      - /apps/mcp
+      - /apps/worker
+      - /apps/web
+    schedule:
+      interval: weekly
+    target-branch: develop
+    groups:
+      base-images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    target-branch: develop
+    groups:
+      compose-images:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    target-branch: develop
+    groups:
+      actions:
+        patterns: ["*"]

@@ -169,6 +169,7 @@ export const landingEn: typeof landingEs = {
   },
   footer: {
     help: 'Help',
+    clipper: 'Chrome extension',
     source: 'GitHub',
     rights: '© {year} Lightwake · AGPL-3.0',
   },

@@ -7,6 +7,8 @@ export interface Messages {
     proposal: string;
     essential: string;
     convertToShot: string;
+    imageChip: string;
+    pinned: string;
     photoNote: string;
     noFrame: string;
     noImage: string;

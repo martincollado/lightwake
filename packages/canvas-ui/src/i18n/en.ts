@@ -7,6 +7,8 @@ export const en: Messages = {
     proposal: "PROPOSAL",
     essential: "Essential",
     convertToShot: "Convert to shot",
+    imageChip: "Image",
+    pinned: "Pinned",
     photoNote: "📷 Photo",
     noFrame: "No frame",
     noImage: "No image",

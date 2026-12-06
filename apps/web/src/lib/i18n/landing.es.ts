@@ -182,6 +182,7 @@ export const landingEs = {
   },
   footer: {
     help: 'Ayuda',
+    clipper: 'Extensión para Chrome',
     source: 'GitHub',
     rights: '© {year} Lightwake · AGPL-3.0',
   },
