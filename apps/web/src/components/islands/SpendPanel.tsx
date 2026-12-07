@@ -47,11 +47,11 @@ import {
   idsByProject,
   isBulkable,
   lacksProvider,
-  readyFrom,
   providerName,
   pruneSelection,
   type Ready,
   RUN_CHUNK,
+  readyFrom,
   SET_MAX,
   toggle,
 } from '../../lib/spendBulk.ts';

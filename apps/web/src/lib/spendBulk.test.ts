@@ -8,10 +8,10 @@ import {
   idsByProject,
   isBulkable,
   lacksProvider,
-  readyFrom,
   providerName,
   pruneSelection,
   RUN_CHUNK,
+  readyFrom,
   SET_MAX,
   toggle,
 } from './spendBulk.ts';
