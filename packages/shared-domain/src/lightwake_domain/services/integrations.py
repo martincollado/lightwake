@@ -22,6 +22,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lightwake_domain.ai.endpoints import kinds_served
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import (
@@ -31,6 +32,7 @@ from lightwake_domain.errors import (
     VertexManagedError,
 )
 from lightwake_domain.integrations import (
+    KIND_CAPABILITY,
     REGISTRY,
     CredentialField,
     FieldKind,
@@ -70,6 +72,9 @@ class IntegrationState:
     # False when the instance lists it but uses another one for the same job (the forecast
     # provider it does not ask): then it is neither enabled nor active.
     in_use: bool = True
+    # Capabilities the instance serves although the workspace keeps its own credential for the
+    # rest (ElevenLabs voice through LiteLLM, ADR-053): "Lo pone tu instancia" for these only.
+    instance_capabilities: tuple[str, ...] = ()
 
 
 def _registry(registry: Registry | None) -> Registry:
@@ -170,6 +175,11 @@ def _state(
         last_test_result=row.last_test_result if row else None,
         last_test_status=row.last_test_status if row else None,
         last_tested_at=row.last_tested_at if row else None,
+        instance_capabilities=tuple(
+            sorted(KIND_CAPABILITY[k] for k in kinds_served(managed, i.id) if k in KIND_CAPABILITY)
+        )
+        if origin is Origin.WORKSPACE
+        else (),
     )
 
 

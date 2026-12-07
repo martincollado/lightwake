@@ -86,6 +86,8 @@ def _out(s: svc.IntegrationState, settings: Settings) -> dict[str, Any]:
         "configured": s.configured,
         "active": s.active,
         "in_use": s.in_use,  # False: the instance lists it and uses another one (the forecast)
+        # served by the instance although the workspace keeps its key for the rest (ElevenLabs voice)
+        "instance_capabilities": list(s.instance_capabilities),
         # the instance-wide switch can still silence an active integration; the screen says so
         "network_allowed": network is Network.NONE or network in networks(settings),
         "plan": _plan(s.id, settings),

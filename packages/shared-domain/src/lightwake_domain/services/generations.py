@@ -156,7 +156,8 @@ async def budget(
         workspace_id=actor.workspace_id,
         project_id=project_id,
         provider=provider.provider,
-        model=provider.model,
+        # an adapter that lets the params pick the model says which one it priced
+        model=str(est.detail.get("model") or provider.model),
         kind=kind,
         target=target,
         params=params,

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Paid generation adapters (ADR-013): image (Gemini) and voice (ElevenLabs).
+"""Paid generation adapters (ADR-013): image (Gemini), voice, music and effects (ElevenLabs).
 
 An adapter estimates cost without any call (`estimate`) and builds the provider request
 (`build_request`); `generate` sends it through an injected transport. Prices are configurable
@@ -17,9 +17,9 @@ from typing import Any, Final, Protocol
 import uuid
 import wave
 
-from lightwake_domain.ai import gemini_models, music_models
-from lightwake_domain.ai.endpoints import GeminiEndpoint
-from lightwake_domain.ai.gateway_scope import gateway_call_id, gateway_cost
+from lightwake_domain.ai import gemini_models, music_models, voice_models
+from lightwake_domain.ai.endpoints import GeminiEndpoint, VertexConfig
+from lightwake_domain.ai.gateway_scope import current_call, gateway_call_id, gateway_cost
 from lightwake_domain.ai.transport import HttpRequest, HttpResponse, ProviderError, Transport
 from lightwake_domain.errors import ValidationError
 
@@ -210,40 +210,85 @@ _VOICE_ID = re.compile(r"[A-Za-z0-9]{1,64}")
 
 
 class ElevenLabs(_HttpGenerator):
-    """ElevenLabs text to speech. Estimate by characters (USD per 1000, configurable)."""
+    """ElevenLabs text to speech, estimated by characters (USD per 1000, per model in
+    `voice_models`, or `price_per_1k_chars`). `params.model_id` picks one of `voice_models.MODELS`
+    (the default when absent); for a model that would read audio tags aloud they are removed first,
+    in the estimate and in the request alike.
+
+    With the workspace key it calls ElevenLabs. With `gateway` (a LiteLLM instance that serves
+    ElevenLabs voice, ADR-053) it calls the gateway's `/v1/audio/speech` with the virtual key of the
+    workspace's scope (`gateway_scope`), and the gateway reports the cost."""
 
     provider = "elevenlabs"
     kind = "voice"
-    DEFAULT_MODEL: Final = "eleven_multilingual_v2"
+    DEFAULT_MODEL: Final = voice_models.DEFAULT_MODEL
 
     def __init__(
         self,
         api_key: str,
         transport: Transport,
         model: str = DEFAULT_MODEL,
-        price_per_1k_chars: Decimal = Decimal("0.18"),
+        price_per_1k_chars: Decimal | None = None,
+        gateway: VertexConfig | None = None,
     ) -> None:
-        super().__init__(api_key, transport, model)
+        if gateway is not None and gateway.gateway is None:
+            raise ValidationError("ElevenLabs through the instance needs the LiteLLM gateway")
+        super().__init__(api_key, gateway.bind(transport) if gateway else transport, model)
         self.price_per_1k_chars = price_per_1k_chars
+        self._gateway = gateway.gateway if gateway else None
+
+    def _voice_model(self, params: dict[str, Any]) -> voice_models.VoiceModel:
+        return voice_models.model(params.get("model_id") or self.model)
+
+    def _text(self, params: dict[str, Any]) -> tuple[str, voice_models.VoiceModel]:
+        vm = self._voice_model(params)
+        return voice_models.spoken_text(str(params.get("text", "")), vm), vm
 
     def estimate(self, params: dict[str, Any]) -> Estimate:
-        chars = len(str(params.get("text", "")))
-        cost = (Decimal(chars) / 1000 * self.price_per_1k_chars).quantize(Decimal("0.0001"))
-        return Estimate(cost=cost, detail={"characters": chars})
+        text, vm = self._text(params)
+        price = self.price_per_1k_chars or vm.usd_per_1k_chars
+        cost = (Decimal(len(text)) / 1000 * price).quantize(Decimal("0.0001"))
+        detail: dict[str, Any] = {"characters": len(text), "model": vm.id}
+        if not vm.audio_tags and voice_models.has_tags(str(params.get("text", ""))):
+            # said, not hidden: the owner sees the tags will not be performed with this model
+            detail["audio_tags_removed"] = True
+        return Estimate(cost=cost, detail=detail)
 
     def build_request(self, params: dict[str, Any]) -> HttpRequest:
-        text, voice = str(params.get("text", "")).strip(), params.get("voice_id")
+        (text, vm), voice = self._text(params), params.get("voice_id")
         if not text or not voice:
             raise ValidationError("text and voice_id are required")
         if not _VOICE_ID.fullmatch(str(voice)):  # it goes into the URL path
             raise ValidationError("voice_id must be 1-64 letters or digits")
         settings = {k: params[k] for k in ("stability", "similarity_boost", "style") if k in params}
+        if self._gateway is not None:
+            call = current_call()
+            body: dict[str, Any] = {
+                "model": f"elevenlabs/{vm.id}",
+                "input": text,
+                "voice": voice,
+                "response_format": "mp3",
+                "metadata": {"app": "lightwake", **(call.metadata() if call else {})},
+            }
+            if settings:
+                body["extra_body"] = {"voice_settings": settings}
+            return HttpRequest(
+                method="POST",
+                url=self._gateway.speech_url(),
+                headers={"content-type": "application/json"},
+                json_body=body,
+                timeout_s=120.0,
+            )
         return HttpRequest(
             method="POST",
             url=f"https://api.elevenlabs.io/v1/text-to-speech/{voice}",
             headers={"xi-api-key": self._api_key, "content-type": "application/json"},
-            json_body={"text": text, "model_id": self.model, "voice_settings": settings},
+            json_body={"text": text, "model_id": vm.id, "voice_settings": settings},
         )
+
+    async def generate(self, params: dict[str, Any]) -> GenerationResult:
+        result = await super().generate(params)
+        return replace(result, model=self._voice_model(params).id)
 
     def parse(self, response_body: bytes, status: int) -> GenerationResult:
         if not response_body:

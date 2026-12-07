@@ -19,7 +19,7 @@ from lightwake_api.settings import Settings
 from lightwake_domain import drone_briefing, weather
 from lightwake_domain.ai.agents import AgentAssistant, claude_choice, gemini_choice
 from lightwake_domain.ai.assistant import AssistantProvider, FakeAssistant
-from lightwake_domain.ai.endpoints import GeminiEndpoint, VertexConfig, gemini_endpoint
+from lightwake_domain.ai.endpoints import GeminiEndpoint, VertexConfig, gemini_endpoint, serves
 from lightwake_domain.ai.gemini_models import VERTEX_IMAGE_MODEL
 from lightwake_domain.ai.generators import (
     ElevenLabs,
@@ -269,7 +269,10 @@ def default_generator_factory(
     transport: Transport | None = None,
     vertex: VertexConfig | None = None,
     music_location: str | None = None,
+    voice_gateway: bool = False,
 ) -> Generator:
+    """`voice_gateway`: the instance's LiteLLM gateway serves ElevenLabs voice (ADR-053); with no
+    workspace key, voice goes through it."""
     transport = transport or HttpxTransport()
     if (provider, kind) == ("gemini", "image"):
         return GeminiImage(
@@ -279,6 +282,8 @@ def default_generator_factory(
             endpoint=gemini_endpoint(api_key, vertex),
         )
     if (provider, kind) == ("elevenlabs", "voice"):
+        if api_key is None and voice_gateway and vertex is not None and vertex.gateway:
+            return ElevenLabs("", transport, gateway=vertex)
         return ElevenLabs(api_key or "", transport)
     if (provider, kind) == ("elevenlabs", "music"):
         return ElevenLabsMusic(api_key or "", transport)
@@ -294,16 +299,19 @@ def default_generator_factory(
 def get_generator_factory(request: Request) -> GeneratorFactory:
     settings = request.app.state.settings
     vertex, where = settings.vertex, settings.vertex_music_location
+    voice = serves(settings.managed_providers, "elevenlabs", "voice")
     return lambda provider, kind, key: default_generator_factory(
-        provider, kind, key, vertex=vertex, music_location=where
+        provider, kind, key, vertex=vertex, music_location=where, voice_gateway=voice
     )
 
 
 async def key_for(
-    session: AsyncSession, actor: Actor, settings: Settings, provider: str
+    session: AsyncSession, actor: Actor, settings: Settings, provider: str, kind: str | None = None
 ) -> str | None:
-    """The workspace key an adapter needs; None when the instance serves the provider (Vertex)."""
-    if provider in settings.managed_providers:
+    """The workspace key an adapter needs; None when the instance serves the provider (Vertex), or
+    serves it for this kind (ElevenLabs voice through LiteLLM, ADR-053: the instance wins over a
+    stored workspace key, which still pays for music and effects)."""
+    if serves(settings.managed_providers, provider, kind):
         return None
     return await provider_keys.load_for_adapter(
         session, actor, provider, secrets_key=settings.secrets_key

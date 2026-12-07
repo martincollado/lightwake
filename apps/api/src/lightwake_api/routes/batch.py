@@ -128,7 +128,9 @@ async def run_batch(
         raise ConflictError("AI network access is disabled on this instance")
 
     async def make_provider(gen: Generation):
-        return factory(gen.provider, gen.kind, await key_for(db, actor, settings, gen.provider))
+        return factory(
+            gen.provider, gen.kind, await key_for(db, actor, settings, gen.provider, gen.kind)
+        )
 
     outcome = await generations.run_batch(
         db,
