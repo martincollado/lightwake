@@ -42,3 +42,25 @@ async def test_a_failing_job_leaks_no_key(
         assert CANARY not in everything and CANARY[:8] not in everything
     finally:
         structlog.reset_defaults()
+
+
+async def _returns_a_failure(ctx):
+    # a handler that does not raise but reports the failure, exception text included
+    return {"ok": False, "error": f"provider refused {CANARY}", "detail": [f"apikey={CANARY}"]}
+
+
+async def test_a_failure_result_returned_normally_is_redacted_before_it_is_stored(
+    scope, owner, owner_factory, app_factory, storage, make_http
+):
+    logsafe.forget_secrets()
+    async with scope(owner) as s:
+        await jobs.enqueue(s, owner, "soft")
+    async with make_http(lambda r: httpx.Response(500)) as http:
+        assert await process_one(
+            owner_factory, app_factory, storage, http, {"soft": _returns_a_failure}
+        )
+    async with scope(owner) as s:
+        job = (await s.execute(select(Job))).scalar_one()
+        stored = str(job.result)
+    assert "provider refused" in stored and job.status == "done"
+    assert CANARY not in stored and CANARY[:8] not in stored

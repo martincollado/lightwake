@@ -136,3 +136,37 @@ async def test_keys_have_a_minimum_length_and_short_ones_show_no_ending(client):
     medium = await client.put("/v1/settings/provider-keys/pexels", json={"api_key": "k" * 16})
     assert medium.status_code == 200 and medium.json()["last4"] == "****"
     await client.delete("/v1/settings/provider-keys/pexels")
+
+
+async def test_a_pasted_key_spends_the_write_budget_and_stays_out_of_transport_errors(client):
+    from lightwake_api import ratelimit
+    from lightwake_api.main import app
+    from lightwake_api.providers import get_transport
+    from lightwake_domain.ai.transport import HttpRequest, HttpResponse
+
+    hexkey = "0123456789abcdef0123456789abcdef"  # no recognisable prefix
+    calls: list[HttpRequest] = []
+
+    async def broken(request: HttpRequest) -> HttpResponse:
+        calls.append(request)
+        raise ConnectionError(f"cannot reach host with {hexkey}")
+
+    app.dependency_overrides[get_transport] = lambda: broken
+    app.state.settings.ai_network_enabled = True
+    try:
+        with pytest.raises(Exception) as caught:
+            await client.post("/v1/integrations/elevenlabs/test", json={"secret": hexkey})
+        assert hexkey not in str(caught.value) and hexkey not in repr(caught.value)
+        assert hexkey not in "".join(str(a) for a in caught.value.args)
+        assert len(calls) == 1
+        ratelimit.reset()
+        for _ in range(10):  # the test budget is separate: fill only the write one
+            ok = await client.put("/v1/integrations/elevenlabs/credential", json={"secret": CANARY})
+            assert ok.status_code == 200
+        before = len(calls)
+        capped = await client.post("/v1/integrations/elevenlabs/test", json={"secret": hexkey})
+        assert capped.status_code == 429 and len(calls) == before  # before the provider
+    finally:
+        app.state.settings.ai_network_enabled = False
+        app.dependency_overrides.pop(get_transport, None)
+        ratelimit.reset()

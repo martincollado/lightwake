@@ -122,3 +122,29 @@ def test_start_up_check_is_strict_outside_development_only():
     ring = secrets_policy.check_secrets_key(good, SecretStr("o" * 40), environment="pro")
     assert ring.previous == "o" * 40
     assert "o" * 40 not in repr(ring) and "g" * 48 not in repr(ring)
+
+
+def test_a_field_named_exactly_key_is_censored_but_its_relatives_are_not():
+    out = logsafe.censor(
+        None,
+        "info",
+        {"key": "0123456789abcdef", "key_id": "k-123", "prefix": "sk-ant-", "last4": "1234"},
+    )
+    assert out == {"key": "[redacted]", "key_id": "k-123", "prefix": "sk-ant-", "last4": "1234"}
+
+
+def test_a_bearer_token_without_a_digit_is_masked_and_a_word_is_not():
+    token = "abcdefghijklmnopqrstuvwxyz"
+    assert token not in logsafe.redact(f"Authorization: Bearer {token}")
+    assert logsafe.redact("Bearer authentication is missing") == "Bearer authentication is missing"
+
+
+def test_extra_fields_of_a_log_record_are_censored(caplog):
+    logsafe.install()
+    with caplog.at_level(logging.INFO):
+        logging.getLogger("lightwake.test").info(
+            "called", extra={"api_key": "plain-secret-value-1", "url": f"x?apikey={ANTHROPIC}"}
+        )
+    record = next(r for r in caplog.records if r.getMessage() == "called")
+    assert record.api_key == "[redacted]"  # ty: ignore[unresolved-attribute]
+    assert ANTHROPIC not in record.url  # ty: ignore[unresolved-attribute]

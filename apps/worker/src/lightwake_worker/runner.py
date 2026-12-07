@@ -16,7 +16,7 @@ from lightwake_domain.ai.specs_researchers import SpecsResearcherFactory
 from lightwake_domain.auth import Actor, system_actor
 from lightwake_domain.db import owner_scope, workspace_scope
 from lightwake_domain.enums import JobStatus
-from lightwake_domain.logsafe import redact
+from lightwake_domain.logsafe import redact, sanitize
 from lightwake_domain.persistence.models import Export
 from lightwake_domain.services import jobs
 from lightwake_domain.services.provider_keys import SecretsKey
@@ -126,6 +126,7 @@ async def process_one(
             await _fail_export(app, ws, str(payload["export_id"]), error)
         return True
     async with owner_scope(owner) as s:
-        await jobs.mark_done(s, job_id, result)
+        # a handler may return a failure result that carries the text of an exception
+        await jobs.mark_done(s, job_id, sanitize(result))
     bound.info("job.done")
     return True

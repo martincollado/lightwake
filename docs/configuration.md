@@ -305,6 +305,8 @@ Heavy camera media (RAW, proxies) never goes to storage: it stays on the machine
 | `SECRETS_KEY` | api, mcp, worker | Encrypts the provider API keys stored per workspace (ADR-024). Random, `openssl rand -base64 48`; at least 32 characters. With `ENVIRONMENT` set to anything but `dev`, `local` or `test`, an empty, short or sample value stops the start-up (in development it is a warning). **Losing it makes stored provider keys unreadable**; back it up with the database. |
 | `SECRETS_KEY_PREVIOUS` | api, mcp, worker | Only while rotating `SECRETS_KEY`: the value it replaces. Stored keys under it stay readable; new ones always use `SECRETS_KEY`. Run `python -m lightwake_api.scripts.rotate_secrets_key` (idempotent) to re-encrypt what is stored, then remove it. |
 
+**Rotating `SECRETS_KEY` safely.** Deploy `SECRETS_KEY_PREVIOUS` (the current value) to every pod first (api, mcp and worker, in the deployment overlay too), wait until no old pod is left, and only then change `SECRETS_KEY` to the new value. Changing both in one step lets a pod that still runs the old configuration fail to read what a pod with the new one has stored. Then run the re-encrypt command and remove `SECRETS_KEY_PREVIOUS`.
+
 ### Connecting claude.ai or Claude Desktop
 
 With `MCP_JWT_SECRET` set, the MCP serves an OAuth 2.1 server on the same origin as the web app

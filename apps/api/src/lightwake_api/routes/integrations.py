@@ -19,7 +19,13 @@ from lightwake_api.providers import (
     connection_check,
 )
 from lightwake_api.settings import Settings
-from lightwake_domain.errors import ConflictError, ValidationError, VertexManagedError
+from lightwake_domain import logsafe
+from lightwake_domain.errors import (
+    ConflictError,
+    DomainError,
+    ValidationError,
+    VertexManagedError,
+)
 from lightwake_domain.integrations import Network, Origin
 from lightwake_domain.services import integrations as svc
 from lightwake_domain.services import provider_keys
@@ -209,7 +215,16 @@ async def test_connection(
             raise VertexManagedError("the instance serves this integration", provider=s.id)
         if len(candidate) < provider_keys.MIN_KEY_LENGTH:
             raise ValidationError("api key is too short", minimum=provider_keys.MIN_KEY_LENGTH)
-        result, status = await connection_check(settings, s.id, candidate, transport)
+        # a pasted key that works is stored: it spends the same budget as any other write, and
+        # before the provider is called
+        ratelimit.hit("credential_write", str(actor.workspace_id))
+        logsafe.register_secret(candidate)  # found by value in anything the transport raises
+        try:
+            result, status = await connection_check(settings, s.id, candidate, transport)
+        except DomainError:
+            raise
+        except Exception as exc:  # whatever the transport says, the candidate stays out of it
+            raise RuntimeError(logsafe.redact(f"{type(exc).__name__}: {exc}")) from None
         saved = result == "ok"
         if saved:
             await svc.set_credential(

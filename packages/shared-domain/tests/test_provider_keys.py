@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from pydantic import SecretStr
 import pytest
-from sqlalchemy import text
+from sqlalchemy import text, update
 
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ForbiddenError, NotFoundError, ValidationError
+from lightwake_domain.persistence.models import ProviderKey
 from lightwake_domain.services import provider_keys as pk
 
 SECRET = "instance-secret-for-tests"
@@ -127,3 +128,30 @@ async def test_rotation_keeps_the_date_the_owner_pasted_the_key(scope, owner):
         (info,) = await pk.list_keys(s, owner)
         assert info.updated_at is not None and info.updated_at.year == 2026
         assert (info.updated_at.month, info.updated_at.day) == (1, 2)
+
+
+async def test_rotation_does_not_overwrite_a_key_replaced_while_it_ran(scope, owner, monkeypatch):
+    old, new = "old-secret-" + "o" * 30, "new-secret-" + "n" * 30
+    pasted = KEY + "-pasted"
+    async with scope(owner) as s:
+        await pk.set_key(s, owner, "anthropic", KEY, secrets_key=old)
+        real_execute = s.execute
+        replaced = False
+
+        async def execute(statement, *args, **kwargs):
+            nonlocal replaced
+            if not replaced and str(statement).startswith("UPDATE provider_keys"):
+                replaced = (
+                    True  # the owner's new key lands after the read, before the rotation writes
+                )
+                await real_execute(
+                    update(ProviderKey).values(
+                        ciphertext=pk.encrypt(new, owner.workspace_id, pasted)
+                    )
+                )
+            return await real_execute(statement, *args, **kwargs)
+
+        monkeypatch.setattr(s, "execute", execute)
+        report = await pk.rotate_workspace(s, owner.workspace_id, pk.Keyring(new, old))
+        assert report.rotated == 0  # skipped, not overwritten
+        assert await pk.load_for_adapter(s, owner, "anthropic", secrets_key=new) == pasted

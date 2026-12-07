@@ -36,7 +36,8 @@ LIMITS: dict[str, tuple[int, float]] = {
     "mobile_image": (600, 60.0),  # a list of shots loads one image each, like the share page
     # Per workspace (not per person: the owner is who may do either). Pasting a provider key and
     # testing one (a real call to the provider) are rare, deliberate acts: the cap bounds repeated
-    # attempts and the calls they make to the provider.
+    # attempts and the calls they make to the provider. Like every bucket here the counters live in
+    # the memory of one process: the cap is per replica, so N replicas allow up to N times as many.
     "credential_write": (10, 3600.0),
     "credential_test": (10, 3600.0),
 }

@@ -30,6 +30,8 @@ SENSITIVE_NAME = re.compile(
     r"api[_-]?key|apikey|authorization|secret|token|password|cookie|credential|ciphertext",
     re.IGNORECASE,
 )
+#: names that are a credential only when they are exactly this (`key_id`, `prefix` or `last4` are not)
+SENSITIVE_EXACT = frozenset({"key"})
 REDACTED = "[redacted]"
 _ELLIPSIS = "…"
 #: the last four characters are shown only on values at least this long (a short value would
@@ -43,9 +45,10 @@ _VALUE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(rf"(?<![A-Za-z0-9_-])(sk-ant-|sk-|sk_)({_TAIL}{{16,}})"),
     re.compile(rf"(?<![A-Za-z0-9_-])(AIza)({_TAIL}{{30,}})"),
     re.compile(rf"(?<![A-Za-z0-9_-])(rdj_|lws_|aek_)({_TAIL}{{12,}})"),
-    # a scheme followed by something that looks like a token (long, with a digit), not a word
+    # a scheme followed by something long that looks like a token (a token need not have a digit;
+    # a prose word after "Bearer" is shorter than sixteen characters)
     re.compile(
-        r"(?<![A-Za-z0-9_-])((?:Bearer|Basic)\s+)((?=[A-Za-z0-9._~+/=\-]*\d)[A-Za-z0-9._~+/=\-]{16,})",
+        r"(?<![A-Za-z0-9_-])((?:Bearer|Basic)\s+)([A-Za-z0-9._~+/=\-]{16,})",
         re.IGNORECASE,
     ),
 )
@@ -124,9 +127,17 @@ def _clean(value: Any) -> Any:
     return value
 
 
+def sanitize(value: Any) -> Any:
+    """`redact` applied to every string inside `value` (dicts and lists too), and field names that
+    say they are a credential blanked. For results and payloads that are about to be stored."""
+    return _clean(value)
+
+
 def _clean_field(name: Any, value: Any) -> Any:
     # numbers and flags are counters (`max_tokens`), not credentials
-    if isinstance(name, str) and SENSITIVE_NAME.search(name):
+    if isinstance(name, str) and (
+        SENSITIVE_NAME.search(name) or name.strip().lower() in SENSITIVE_EXACT
+    ):
         if value is None or isinstance(value, bool | int | float):
             return value
         return REDACTED
@@ -140,10 +151,22 @@ def censor(
     return {k: _clean_field(k, v) for k, v in event_dict.items()}
 
 
+_STD_ATTRS = frozenset(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {
+    "message",
+    "asctime",
+    "taskName",
+}
+
+
 class RedactingFilter(logging.Filter):
-    """Masks credentials in the formatted message, the traceback and the stack of a record."""
+    """Masks credentials in the formatted message, the traceback, the stack and the `extra` fields
+    of a record."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        # `extra={...}` fields are set on the record after the factory made it, so they are cleaned
+        # here too (this filter also sits on the handlers and in `Logger.makeRecord`).
+        for name in [k for k in record.__dict__ if k not in _STD_ATTRS]:
+            record.__dict__[name] = _clean_field(name, record.__dict__[name])
         try:
             message = record.getMessage()
         except Exception:  # a broken format string is the logger's problem, not ours
@@ -182,6 +205,15 @@ def install() -> None:
         return record
 
     logging.setLogRecordFactory(factory)
+
+    original_make_record = logging.Logger.makeRecord
+
+    def make_record(self: logging.Logger, *args: Any, **kwargs: Any) -> logging.LogRecord:
+        record = original_make_record(self, *args, **kwargs)  # `extra` is applied in here
+        _FILTER.filter(record)
+        return record
+
+    logging.Logger.makeRecord = make_record
 
 
 def quiet_http_clients() -> None:

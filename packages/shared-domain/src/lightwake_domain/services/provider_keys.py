@@ -295,11 +295,17 @@ async def rotate_workspace(
             report += RotationReport(already_current=1)
         else:
             # `updated_at` is when the owner pasted the key (the web shows it): not touched
-            await session.execute(
+            # only if nobody replaced the key since it was read: an owner pasting a new key
+            # meanwhile wins, and its (already current) ciphertext is not overwritten
+            done = await session.execute(
                 update(ProviderKey)
-                .where(ProviderKey.id == row.id)
+                .where(ProviderKey.id == row.id, ProviderKey.ciphertext == bytes(row.ciphertext))
                 .values(ciphertext=fresh, updated_at=ProviderKey.updated_at)
+                .returning(ProviderKey.id)
             )
-            report += RotationReport(rotated=1)
+            if done.first() is not None:
+                report += RotationReport(rotated=1)
+            else:
+                report += RotationReport(already_current=1)  # replaced meanwhile: skipped
     session.expire_all()  # the rewrites bypassed the loaded rows
     return report
