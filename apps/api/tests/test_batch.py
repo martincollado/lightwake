@@ -193,9 +193,7 @@ async def test_budget_estimates_n_images_and_spends_and_sends_nothing(client, ge
     assert one.status_code == 200 and one.json()["count"] == 3
 
 
-async def test_prompt_is_shot_plus_project_style_plus_references(
-    client, app, generators, network
-):
+async def test_prompt_is_shot_plus_project_style_plus_references(client, app, generators, network):
     seen, _ = generators
     slug = await project(client, "Batch prompt", shots=1)
     ref = await upload(client, slug, 9)
@@ -268,6 +266,8 @@ async def test_one_approve_then_run_makes_every_image_a_frame_version(
     body = (await client.get(url(slug, batch))).json()
     assert body["counts"] == {"completed": 3} and len(seen) == 3
     assert [i["run"]["state"] for i in body["items"]] == ["done"] * 3
+    # the finished run names its asset: the dialog shows the test image from it
+    assert all(i["run"]["asset_id"] for i in body["items"])
     # shot 1.1 already had an active frame: the new one is a new, inactive version
     one = await frames(client, slug, "1.1")
     assert [(f["version"], f["active"]) for f in one] == [(1, True), (2, False)]

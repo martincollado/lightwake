@@ -3,6 +3,7 @@
 // two explicit buttons mean at each point, what is left to approve, how a batch is summed up.
 // No React and no fetching here, so it is tested on its own.
 import type { BudgetedGeneration } from './frames.ts';
+import type { QueuedOut } from './spendRun.ts';
 import type { SpendRow } from './types.ts';
 
 /** What the batch routes return: the members in order plus the sums the dialog shows. */
@@ -19,8 +20,8 @@ export interface BatchOut {
   items: BudgetedGeneration[];
 }
 
-export interface BatchRunOut {
-  ran: { id: string; status: string; asset_id: string | null; error: string | null }[];
+/** What `…/batch/{id}/run` answers (202): queued, nothing generated yet; poll the batch. */
+export interface BatchQueuedOut extends QueuedOut {
   batch: BatchOut;
 }
 

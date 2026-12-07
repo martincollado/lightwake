@@ -3,7 +3,10 @@
 // go in a set, what one confirmation approves, runs and discards, the totals by kind, and the
 // calls per project. No React and no fetching here, so it is tested on its own.
 import type { BudgetedGeneration } from './frames.ts';
+import { isActive, RUNNABLE_KINDS } from './spendRun.ts';
 import type { SpendRow } from './types.ts';
+
+export { RUNNABLE_KINDS };
 
 /** What the set routes return: the ids the call acted on, and every member as it is now. */
 export interface SetOut {
@@ -12,19 +15,7 @@ export interface SetOut {
   items: BudgetedGeneration[];
 }
 
-export interface SetRunOut {
-  ran: { id: string; status: string; asset_id: string | null; error: string | null }[];
-  items: BudgetedGeneration[];
-}
-
-/** The kinds the app runs itself (a gear sheet has its own runner and never goes in a set). */
-export const RUNNABLE_KINDS: readonly string[] = ['image', 'voice', 'music', 'sfx'];
-
-/** How many generations each run call carries: one, so no request waits on several slow clips
- * (a proxy in front may cut it) and the progress moves after each one. */
-export const RUN_CHUNK = 1;
-
-/** The most ids one approve or discard call takes (the API refuses more: `MAX_SET`). */
+/** The most ids one approve, run, retry or discard call takes (the API refuses more: `MAX_SET`). */
 export const SET_MAX = 200;
 
 /** The providers that can run right now (`generation_providers` of `GET /v1/settings`); null
@@ -35,7 +26,8 @@ export type Ready = ReadonlySet<string> | null;
 function open(row: SpendRow): boolean {
   if (row.project_slug === null || row.external) return false;
   if (!RUNNABLE_KINDS.includes(row.kind)) return false;
-  if (row.status === 'approved') return true;
+  // queued or generating already: the worker has it, asking again would change nothing
+  if (row.status === 'approved') return !isActive(row);
   return row.status === 'budgeted' && row.estimated_cost !== null;
 }
 
@@ -165,9 +157,13 @@ export type Failure =
   | { kind: 'rateLimited' }
   | { kind: 'providerDown'; status: number }
   | { kind: 'refused'; status: number }
+  | { kind: 'interrupted' }
   | { kind: 'other'; text: string };
 
-export function classifyFailure(raw: string): Failure {
+export function classifyFailure(input: string): Failure {
+  // a run the worker stopped because a sibling hit a refusal keeps that refusal after the prefix
+  const raw = input.replace(/^stopped: /, '');
+  if (/^interrupted\b/i.test(raw)) return { kind: 'interrupted' };
   if (/no key stored/i.test(raw)) return { kind: 'noKey' };
   if (/switched off/i.test(raw)) return { kind: 'switchedOff' };
   const status = Number(/\bHTTP (\d{3})\b/.exec(raw)?.[1] ?? Number.NaN);

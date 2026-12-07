@@ -39,7 +39,12 @@ async def drain_generation_jobs(
             job = await jobs.claim_next(s, now(), kinds={generation_runs.RUN_JOB})
             if job is None:
                 return picks
-            job_id, ws, payload, attempts = job.id, job.workspace_id, dict(job.payload), job.attempts
+            job_id, ws, payload, attempts = (
+                job.id,
+                job.workspace_id,
+                dict(job.payload),
+                job.attempts,
+            )
         async with workspace_scope(app, ws) as session:
             outcome = await generation_runs.run_job(
                 session,

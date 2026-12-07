@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Types of the API contract (document format "lightwake/1"). Enumerations follow docs/glossary.md.
+import type { RunState } from './spendRun.ts';
 
 export type ProjectKind = 'video' | 'photo';
 export type Privacy = 'public' | 'private';
@@ -508,6 +509,8 @@ export interface SpendRow {
   created_at: string | null;
   approved_at: string | null;
   error: string | null;
+  /** The latest queued run (E2E-08); null or absent when it never went through the queue. */
+  run?: RunState | null;
 }
 
 export interface SpendSummary {

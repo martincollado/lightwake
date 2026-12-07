@@ -207,6 +207,7 @@ class RunState:
     error: str | None = None
     index: int | None = None
     size: int | None = None
+    asset_id: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -217,6 +218,7 @@ class RunState:
             "error": self.error,
             "index": self.index,
             "size": self.size,
+            "asset_id": self.asset_id,
         }
 
 
@@ -273,6 +275,7 @@ async def run_states(
             error=job.error if state in ("retrying", "stopped") else gen.error,
             index=job.payload.get("run_index"),
             size=job.payload.get("run_size"),
+            asset_id=(job.result or {}).get("asset_id") if state == "done" else None,
         )
     return out
 

@@ -1086,6 +1086,27 @@ export const en: Messages = {
       rateLimited: '{provider} is limiting the rate. Wait a minute and generate again.',
       providerDown: '{provider} is not answering right now (HTTP {status}). Try again later.',
       refused: '{provider} refused the request (HTTP {status}). Check the key.',
+      interrupted:
+        'It was cut off while generating and is not sent again by itself. Retry it if you want.',
+    },
+    queue: {
+      queued: 'Queued',
+      retrying: '{provider} is limiting the rate; it will be retried at {time}.',
+      retryingSoon: '{provider} is limiting the rate; it will be retried.',
+      stopped: 'Stopped: {reason} It stays approved: you can generate or discard it.',
+      progress: 'Generating {done}/{n}',
+      progressFailed: { one: '{n} failed', other: '{n} failed' },
+      queuedN: {
+        one: '{n} generation queued. Progress shows here.',
+        other: '{n} generations queued. Progress shows here.',
+      },
+      alreadyN: { one: '{n} was already queued.', other: '{n} were already queued.' },
+      retry: 'Retry · {cost}',
+      retryGroup: 'Retry the failed · {cost}',
+      retryTitle: 'Retry',
+      retryBody:
+        'What failed is approved again, without a new budget: it counts against the month cap like an approval and the server generates it from the queue.',
+      retryTarget: { one: '{n} failed generation', other: '{n} failed generations' },
     },
     noProject: 'No project',
     external: 'Registered from outside',
@@ -1144,12 +1165,12 @@ export const en: Messages = {
       dialogTitle: 'Approve and generate',
       dialogTitleOffline: 'Approve',
       dialogBody:
-        'One yes for everything on the list. It is approved and generated straight away, one at a time; if one fails it stops and the rest stays approved.',
+        'One yes for everything on the list. It is approved and the server generates it from a queue, at the pace each provider accepts; a rate limit is retried by itself. You can close the page.',
       dialogBodyOffline:
         'AI network access is off on this instance: this only approves and reserves the amount. Nothing is generated until it is switched on.',
       dialogTitleRunOnly: 'Generate the approved',
       dialogBodyRunOnly:
-        'It is already approved: it is only generated, one at a time. If one fails it stops and the rest stays approved.',
+        "It is already approved: it is only generated, from the queue and at each provider's pace. A rate limit is retried by itself.",
       colKind: 'Kind',
       colCount: 'How many',
       colCost: 'Estimated cost',
@@ -1163,7 +1184,7 @@ export const en: Messages = {
       confirm: 'Approve and generate · {cost}',
       confirmOffline: 'Approve · {cost}',
       confirmRunOnly: 'Generate · {cost}',
-      progress: 'Generating {done} of {n}…',
+      progress: 'Queuing {done} of {n}…',
       done: { one: '{n} generation ready.', other: '{n} generations ready.' },
       approvedOnly: {
         one: '{n} generation approved. Nothing was generated: AI network access is off.',
