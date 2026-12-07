@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { chooseSides, handleId } from "./edges/geometry";
 import type { RjEdge } from "./edges/ShotEdge";
+import { groupKeyOf } from "./history";
 import type { RjNode } from "./nodes/shell";
 import type { CanvasEdge, CanvasNode } from "./types";
 
@@ -12,6 +13,7 @@ export function toRfNode(
   /** The sketch being drawn on: not draggable, so React Flow drops its `nopan` and fingers can pan over it. */
   editing = false,
 ): RjNode {
+  const backdrop = n.kind === "part" || groupKeyOf(n) !== null;
   return {
     id: n.id,
     type: n.kind,
@@ -28,10 +30,11 @@ export function toRfNode(
       ...(PINNED_HEIGHT.has(n.kind) ? { height: n.height } : { minHeight: n.height }),
     },
     // Ghost nodes cannot be dragged or connected until accepted.
-    // Part frames are backdrops: not selectable/draggable, so React Flow lets pointer events
-    // through to the pane (marquee selection over a part must select its shots, not move it).
-    selectable: n.kind !== "part",
-    draggable: !editing && n.proposal == null && n.kind !== "part",
+    // Part frames and the frames of «Arrange by kind / by tags» are backdrops: not selectable or
+    // draggable, so React Flow lets pointer events through to the pane (a marquee over a frame
+    // selects its cards instead of moving the frame alone).
+    selectable: !backdrop,
+    draggable: !editing && n.proposal == null && !backdrop,
     connectable: n.proposal == null,
     deletable: n.proposal == null,
   };

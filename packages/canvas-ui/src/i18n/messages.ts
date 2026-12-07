@@ -296,7 +296,7 @@ export interface Messages {
     create: string; // "Create «{tag}»"
     onBoard: string;
     none: string;
-    hint: string; // "↵ add to the {n} · Esc close"
+    hint: { one: string; many: string }; // "↵ add to the {n} · Esc close"
     failed: string;
     chips: string;
   };

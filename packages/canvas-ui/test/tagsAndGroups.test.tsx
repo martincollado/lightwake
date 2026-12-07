@@ -206,7 +206,7 @@ describe("on the board", () => {
     fireEvent.keyDown(window, { key: "t" });
     const pop = await screen.findByRole("dialog", { name: "Tag the selection" });
     // «niebla» is on one of the three: mixed
-    expect(inside(pop).getByRole("checkbox", { name: "niebla" })).toHaveAttribute(
+    expect(inside(pop).getByRole("checkbox", { name: /^niebla/ })).toHaveAttribute(
       "aria-checked",
       "mixed",
     );
@@ -220,7 +220,7 @@ describe("on the board", () => {
     await waitFor(() => expect(undoBtn().title).toMatch(/^Undo: tag 3 nodes/));
 
     // clicking a mixed tag gives it to all
-    await userEvent.click(inside(pop).getByRole("checkbox", { name: "niebla" }));
+    await userEvent.click(inside(pop).getByRole("checkbox", { name: /^niebla/ }));
     await waitFor(() => expect(s.api.setTags).toHaveBeenCalledTimes(2));
     expect(s.view.nodes.every((n) => n.tags?.includes("niebla"))).toBe(true);
 
@@ -236,5 +236,36 @@ describe("on the board", () => {
       ["amanecer"],
       ["amanecer"],
     ]);
+  });
+
+  it("two tags given in a row, before the board reloads, are both kept", async () => {
+    let slow = Promise.resolve();
+    const s = makeServer(START);
+    const store = s.api.setTags as (items: NodeTags[]) => Promise<void>;
+    s.api.setTags = vi.fn(async (items: NodeTags[]) => {
+      slow = new Promise((r) => setTimeout(r, 40));
+      await slow;
+      await store(items);
+    });
+    const { container } = render(<ProjectCanvas api={s.api} locale="en" />);
+    await screen.findAllByTestId("tag-chips");
+    fireEvent.click(container.querySelectorAll(".react-flow__node")[1] as Element);
+    fireEvent.keyDown(window, { key: "t" });
+    const pop = await screen.findByRole("dialog", { name: "Tag the selection" });
+    expect(inside(pop).getByText(/add to the node/)).toBeTruthy();
+    const field = inside(pop).getByRole("textbox", { name: "Tag" });
+    fireEvent.change(field, { target: { value: "uno" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.change(field, { target: { value: "dos" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(s.api.setTags).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(s.view.nodes.find((n) => n.id === "b")?.tags).toEqual(["uno", "dos"]),
+    );
+    // and the second undo step only takes «dos» back
+    await waitFor(() => expect(undoBtn().disabled).toBe(false));
+    fireEvent.click(undoBtn());
+    await waitFor(() => expect(s.api.setTags).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(s.view.nodes.find((n) => n.id === "b")?.tags).toEqual(["uno"]));
   });
 });

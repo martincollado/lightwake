@@ -305,7 +305,7 @@ export const es: Messages = {
     create: "Crear «{tag}»",
     onBoard: "En el lienzo",
     none: "Aún no hay etiquetas en este lienzo",
-    hint: "↵ poner a los {n} · Esc cerrar",
+    hint: { one: "↵ poner al nodo · Esc cerrar", many: "↵ poner a los {n} · Esc cerrar" },
     failed: "No se pudieron guardar las etiquetas",
     chips: "Etiquetas",
   },

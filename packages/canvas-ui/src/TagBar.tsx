@@ -13,11 +13,16 @@ export function normalizeTag(raw: string): string {
   return raw.trim().replace(/\s+/g, " ").toLowerCase().slice(0, TAG_MAX_LEN).trim();
 }
 
-/** The tags on the board, most used first (then by name). */
-export function boardTags(nodes: readonly { tags?: string[] }[]): string[] {
+/** How many nodes carry each tag on the board. */
+export function tagCounts(nodes: readonly { tags?: string[] }[]): Map<string, number> {
   const count = new Map<string, number>();
   for (const n of nodes) for (const t of n.tags ?? []) count.set(t, (count.get(t) ?? 0) + 1);
-  return [...count.entries()]
+  return count;
+}
+
+/** The tags on the board, most used first (then by name). */
+export function boardTags(nodes: readonly { tags?: string[] }[]): string[] {
+  return [...tagCounts(nodes).entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([t]) => t);
 }
@@ -142,6 +147,8 @@ export interface TagPopoverProps {
   selection: NodeTags[];
   /** Every tag on the board, most used first. */
   known: string[];
+  /** How many nodes on the board carry each tag. */
+  counts?: ReadonlyMap<string, number>;
   onAdd: (tag: string) => void;
   onRemove: (tag: string) => void;
   onClose: () => void;
@@ -242,6 +249,11 @@ export function TagPopover(p: TagPopoverProps) {
                   <span className="flex-1 font-[family-name:var(--font-mono)] text-[0.6875rem] uppercase tracking-[1px]">
                     {tag}
                   </span>
+                  {p.counts?.has(tag) && (
+                    <span className="font-[family-name:var(--font-mono)] text-[0.6875rem] tabular-nums text-[var(--fg-muted)]">
+                      {p.counts.get(tag)}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -251,7 +263,7 @@ export function TagPopover(p: TagPopoverProps) {
         )}
       </div>
       <p className="border-t border-[var(--border)] px-3 py-2 font-[family-name:var(--font-mono)] text-[0.5625rem] uppercase tracking-[1.5px] text-[var(--fg-muted)]">
-        {format(m.hint, { n: p.selection.length })}
+        {format(p.selection.length === 1 ? m.hint.one : m.hint.many, { n: p.selection.length })}
       </p>
       {p.error && (
         <p role="alert" className="px-3 pb-2 text-[0.75rem] text-[var(--warn)]">

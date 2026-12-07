@@ -298,7 +298,7 @@ export const en: Messages = {
     create: "Create «{tag}»",
     onBoard: "On the board",
     none: "No tags on this board yet",
-    hint: "↵ add to the {n} · Esc close",
+    hint: { one: "↵ add to the node · Esc close", many: "↵ add to the {n} · Esc close" },
     failed: "Could not save the tags",
     chips: "Tags",
   },

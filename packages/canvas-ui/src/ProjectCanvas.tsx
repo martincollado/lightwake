@@ -96,7 +96,7 @@ import {
   parseSketch,
   type SketchContent,
 } from "./sketch/model";
-import { boardTags, normalizeTag, SelectionBar, TagPopover } from "./TagBar";
+import { boardTags, normalizeTag, SelectionBar, TagPopover, tagCounts } from "./TagBar";
 import { isApplePlatform, Toolbar } from "./Toolbar";
 import type {
   CanvasNode,
@@ -1308,25 +1308,34 @@ function Inner(props: ProjectCanvasProps) {
   useEffect(() => {
     if (taggable.length === 0) setTagging(false);
   }, [taggable.length]);
+  // Writes set the exact tags, so a second click before the board reloads must start from what
+  // the first one wrote: tags sent but not read back yet are kept here until every write is in.
+  const sentTags = useRef(new Map<string, string[]>());
+  const tagWrites = useRef(0);
   const changeTags = async (change: (tags: string[]) => string[]) => {
     const setTags = api.setTags;
     if (!setTags) return;
     const before = taggableRef.current.map((n) => ({
       id: n.id,
-      tags: [...(n.data.node.tags ?? [])],
+      tags: [...(sentTags.current.get(n.id) ?? n.data.node.tags ?? [])],
     }));
     const after = before.map((t) => ({ id: t.id, tags: change(t.tags) }));
     const entry = tagEntry(before, after);
     if (!entry || entry.redo.kind !== "tags") return;
     const items = entry.redo.tags;
+    for (const t of items) sentTags.current.set(t.id, t.tags);
+    tagWrites.current += 1;
     setTagError(false);
     try {
       await enqueue(() => setTags(items));
       record(entry);
     } catch {
       setTagError(true);
+      for (const t of items) sentTags.current.delete(t.id);
     }
     await refresh();
+    tagWrites.current -= 1;
+    if (tagWrites.current === 0) sentTags.current.clear();
   };
   const addTag = (raw: string) => {
     const tag = normalizeTag(raw);
@@ -1569,6 +1578,21 @@ function Inner(props: ProjectCanvasProps) {
       </div>
     );
   }
+
+  // «Etiquetar» opens under the bar of the selection (the batch bar of shots, or the plain one)
+  const tagPopover =
+    tagging && taggable.length > 0 ? (
+      <TagPopover
+        messages={messages}
+        selection={taggable.map((n) => ({ id: n.id, tags: n.data.node.tags ?? [] }))}
+        known={boardTags(view?.nodes ?? [])}
+        counts={tagCounts(view?.nodes ?? [])}
+        onAdd={addTag}
+        onRemove={removeTag}
+        onClose={() => setTagging(false)}
+        error={tagError}
+      />
+    ) : null;
 
   const selecting = tool === "select";
   const inset = normalizeInsets(props.insets);
@@ -1894,7 +1918,7 @@ function Inner(props: ProjectCanvasProps) {
             <div
               data-testid="batch-bar-slot"
               style={{ ...freeStyle, top: inset.top + TOOLBAR_GAP_PX + BATCH_BAR_OFFSET_PX }}
-              className="pointer-events-none absolute z-10 flex justify-center"
+              className="pointer-events-none absolute z-20 flex flex-col items-center gap-2"
             >
               <BatchBar
                 messages={messages}
@@ -1912,10 +1936,11 @@ function Inner(props: ProjectCanvasProps) {
                 }
                 onRemove={remove}
               />
+              {tagPopover}
             </div>
           )}
 
-          {(tagging || (selectedShots.length < 2 && taggable.length >= 2)) && (
+          {selectedShots.length < 2 && (tagging || taggable.length >= 2) && (
             <div
               data-testid="selection-bar-slot"
               style={{ ...freeStyle, top: inset.top + TOOLBAR_GAP_PX + BATCH_BAR_OFFSET_PX }}
@@ -1931,22 +1956,7 @@ function Inner(props: ProjectCanvasProps) {
                   onRemove={remove}
                 />
               )}
-              {tagging && taggable.length > 0 && (
-                <div className={selectedShots.length >= 2 ? "mt-14" : ""}>
-                  <TagPopover
-                    messages={messages}
-                    selection={taggable.map((n) => ({
-                      id: n.id,
-                      tags: n.data.node.tags ?? [],
-                    }))}
-                    known={boardTags(view?.nodes ?? [])}
-                    onAdd={addTag}
-                    onRemove={removeTag}
-                    onClose={() => setTagging(false)}
-                    error={tagError}
-                  />
-                </div>
-              )}
+              {tagPopover}
             </div>
           )}
 
