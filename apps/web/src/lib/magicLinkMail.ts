@@ -62,6 +62,7 @@ export function plainMail(url: string, minutes: number): Mail {
 export async function magicLinkMail(
   url: string,
   locale: string,
+  email: string,
   fetchImpl: Fetch = fetch,
   base: string = apiUrl(),
 ): Promise<Mail> {
@@ -70,7 +71,7 @@ export async function magicLinkMail(
     const res = await fetchImpl(`${base}/internal/mail/magic-link`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ url, locale, minutes }),
+      body: JSON.stringify({ url, locale, minutes, email }),
       signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return fallback(url, minutes, `status ${res.status}`);

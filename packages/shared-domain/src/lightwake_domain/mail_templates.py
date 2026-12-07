@@ -59,6 +59,20 @@ COPY: dict[str, dict[str, Any]] = {
         "hero_caption": "1.1 · Marea baja · Viñeta",
         "hero_alt": "Plano aéreo de un pueblo de costa al atardecer",
         "fallback": "Si el botón no funciona, copia este enlace en el navegador:",
+        "months_long": [
+            "enero",
+            "febrero",
+            "marzo",
+            "abril",
+            "mayo",
+            "junio",
+            "julio",
+            "agosto",
+            "septiembre",
+            "octubre",
+            "noviembre",
+            "diciembre",
+        ],
         "months": [
             "ene",
             "feb",
@@ -74,8 +88,8 @@ COPY: dict[str, dict[str, Any]] = {
             "dic",
         ],
         "why": (
-            "Recibes este correo porque activaste el aviso por correo de «{kind}» en "
-            "Lightwake. Puedes cambiarlo en"
+            "Recibes este correo porque activaste el aviso por correo de «{kind}». "
+            "Puedes cambiarlo en"
         ),
         "why_link": "Cuenta → Notificaciones",
         "someone": "Alguien",
@@ -94,10 +108,10 @@ COPY: dict[str, dict[str, Any]] = {
         "slate": {
             "mention": "Mención",
             "reply": "Respuesta",
-            "approval_request": "Aprobación",
-            "approval_result": "Aprobación",
-            "access_granted": "Acceso",
-            "proposal_accepted": "Propuesta",
+            "approval_request": "Aprobación · Gasto",
+            "approval_result": "Aprobación · Resuelta",
+            "access_granted": "Acceso · Proyecto",
+            "proposal_accepted": "Propuesta · Aceptada",
         },
         "roles": {
             "editor": "editor",
@@ -114,13 +128,13 @@ COPY: dict[str, dict[str, Any]] = {
             "cost": "Coste",
         },
         "subject": {
-            "mention": "{by} te ha mencionado en «{project}»",
-            "reply": "{by} ha contestado en «{project}»",
-            "approval_request": "{by} pide aprobar un gasto en «{project}»",
+            "mention": "{first} te ha mencionado en «{project}»",
+            "reply": "{first} ha contestado en «{project}»",
+            "approval_request": "{first} pide aprobar un gasto en «{project}»",
             "approval_result_approved": "Tu gasto ha sido aprobado",
             "approval_result_rejected": "Tu gasto ha sido rechazado",
             "access_granted": "Ya tienes acceso a «{project}»",
-            "proposal_accepted": "{by} ha aceptado tu propuesta en «{project}»",
+            "proposal_accepted": "{first} ha aceptado tu propuesta en «{project}»",
         },
         "kicker": {
             "mention": "Mención · {project}",
@@ -128,21 +142,43 @@ COPY: dict[str, dict[str, Any]] = {
             "approval_request": "Aprobación · Pendiente",
             "approval_result_approved": "Aprobación · Aprobada",
             "approval_result_rejected": "Aprobación · Rechazada",
-            "access_granted": "Acceso · {project}",
-            "proposal_accepted": "Propuesta · Aceptada",
+            "access_granted": "Acceso · {role}",
+            "proposal_accepted": "Propuesta · {applied} cambios",
         },
         "title": {
             "mention": "{first} te ha mencionado",
-            "reply": "{first} ha contestado",
+            "reply": "{first} ha contestado en un hilo",
             "approval_request": "{first} pide aprobar un gasto",
-            "approval_result_approved": "Tu gasto ha sido aprobado",
-            "approval_result_rejected": "Tu gasto ha sido rechazado",
+            "approval_result_approved": "Tu gasto está aprobado",
+            "approval_result_rejected": "Tu gasto está rechazado",
             "access_granted": "Ya tienes acceso a «{project}»",
             "proposal_accepted": "{first} ha aceptado tu propuesta",
         },
+        "lead": {
+            "mention": "En un comentario {where}:",
+            "reply": "En el hilo {where} en el que escribiste:",
+            "approval_request": "No se gasta nada hasta que lo apruebes.",
+            "approval_result_approved": "El propietario ha aprobado el gasto «{what}».",
+            "approval_result_rejected": "El propietario ha rechazado el gasto «{what}».",
+            "access_granted_read": (
+                "Puedes ver el proyecto como {role}: planos, sitios, permisos y la guía de rodaje."
+            ),
+            "access_granted_write": (
+                "Puedes trabajar en el proyecto como {role}: planos, sitios, permisos y la guía "
+                "de rodaje."
+            ),
+            "proposal_accepted": "Se han aplicado {applied} cambios en «{project}»:",
+        },
+        "preheader": {
+            "approval_request": "{cost} {unit}. No se gasta nada hasta que lo apruebes.",
+            "approval_result_approved": "{what}.",
+            "approval_result_rejected": "{what}.",
+            "access_granted": "Entras como {role}.",
+            "proposal_accepted": "{applied} cambios aplicados.",
+        },
         "body": {
             "mention": "{by} te ha mencionado en un comentario {where} en «{project}»:",
-            "reply": "{by} ha contestado en un hilo {where} en «{project}»:",
+            "reply": "{by} ha contestado en el hilo {where} en «{project}» en el que escribiste:",
             "approval_request": (
                 "{by} pide que apruebes un gasto de {cost} {unit} en «{project}»: {what}. "
                 "No se gasta nada hasta que lo apruebes."
@@ -152,11 +188,10 @@ COPY: dict[str, dict[str, Any]] = {
             "access_granted": "Tienes acceso a «{project}» como {role}.",
             "proposal_accepted": "{by} ha aceptado tu propuesta en «{project}» ({applied} cambios):",
         },
-        "approval_lead": "En «{project}». No se gasta nada hasta que lo apruebes.",
         "cta": {
             "mention": "Abrir el comentario",
             "reply": "Abrir el hilo",
-            "approval_request": "Revisar la petición",
+            "approval_request": "Revisar el gasto",
             "approval_result_approved": "Abrir en Lightwake",
             "approval_result_rejected": "Abrir en Lightwake",
             "access_granted": "Abrir el proyecto",
@@ -165,10 +200,11 @@ COPY: dict[str, dict[str, Any]] = {
         "invite_slate": "Invitación · {date}",
         "invite_kicker": "Invitación · {role}",
         "invite_title": "{first} te invita a {workspace}",
-        "invite_preheader": "Entrarás como {role}. La invitación caduca el {date}.",
+        "invite_preheader": "Entrarás como {role}. La invitación caduca el {long_date}.",
         "invite_preheader_plain": "Entrarás como {role}.",
         "invite_subject": "{inviter} te invita a {workspace} en Lightwake",
         "invite_body": "{inviter} te ha invitado a {workspace} en Lightwake como {role}.",
+        "invite_lead": "{inviter} te ha invitado a su espacio de Lightwake, donde planifica sus rodajes.",
         "invite_project": "Tendrás acceso al proyecto «{project}».",
         "invite_cta": "Aceptar la invitación",
         "invite_expires": "La invitación caduca el {date}.",
@@ -182,15 +218,13 @@ COPY: dict[str, dict[str, Any]] = {
         "login_slate": "Acceso · {date}",
         "login_kicker": "Acceso · Enlace de entrada",
         "login_title": "Entra en Lightwake",
-        "login_body": (
-            "Has pedido entrar en Lightwake con esta dirección. Pulsa el botón y entrarás sin "
-            "contraseña."
-        ),
+        "login_body": "Pulsa el botón para entrar en el estudio con {email}.",
+        "login_body_plain": "Pulsa el botón para entrar en el estudio.",
         "login_cta": "Entrar en Lightwake",
         "login_note": "Caduca en {minutes} minutos · Un solo uso",
         "login_why": (
             "Recibes este correo porque alguien pidió entrar en Lightwake con esta dirección. Si no "
-            "has sido tú, ignóralo: sin abrir el enlace no pasa nada."
+            "fuiste tú, ignóralo: sin abrir el enlace no pasa nada."
         ),
         "login_link_label": "Enlace para entrar:",
     },
@@ -202,6 +236,20 @@ COPY: dict[str, dict[str, Any]] = {
         "hero_caption": "1.1 · Low tide · Frame",
         "hero_alt": "Aerial shot of a seaside town at dusk",
         "fallback": "If the button does not work, copy this link into your browser:",
+        "months_long": [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ],
         "months": [
             "Jan",
             "Feb",
@@ -217,7 +265,7 @@ COPY: dict[str, dict[str, Any]] = {
             "Dec",
         ],
         "why": (
-            "You get this email because you turned on email alerts for “{kind}” in Lightwake. "
+            "You get this email because you turned on email alerts for “{kind}”. "
             "You can change it in"
         ),
         "why_link": "Account → Notifications",
@@ -237,10 +285,10 @@ COPY: dict[str, dict[str, Any]] = {
         "slate": {
             "mention": "Mention",
             "reply": "Reply",
-            "approval_request": "Approval",
-            "approval_result": "Approval",
-            "access_granted": "Access",
-            "proposal_accepted": "Proposal",
+            "approval_request": "Approval · Spend",
+            "approval_result": "Approval · Settled",
+            "access_granted": "Access · Project",
+            "proposal_accepted": "Proposal · Accepted",
         },
         "roles": {"editor": "editor", "viewer": "viewer", "client": "client", "owner": "owner"},
         "keys": {
@@ -252,13 +300,13 @@ COPY: dict[str, dict[str, Any]] = {
             "cost": "Cost",
         },
         "subject": {
-            "mention": "{by} mentioned you in “{project}”",
-            "reply": "{by} replied in “{project}”",
-            "approval_request": "{by} asks you to approve a spend in “{project}”",
+            "mention": "{first} mentioned you in “{project}”",
+            "reply": "{first} replied in “{project}”",
+            "approval_request": "{first} asks you to approve a spend in “{project}”",
             "approval_result_approved": "Your spend was approved",
             "approval_result_rejected": "Your spend was rejected",
             "access_granted": "You now have access to “{project}”",
-            "proposal_accepted": "{by} accepted your proposal in “{project}”",
+            "proposal_accepted": "{first} accepted your proposal in “{project}”",
         },
         "kicker": {
             "mention": "Mention · {project}",
@@ -266,21 +314,43 @@ COPY: dict[str, dict[str, Any]] = {
             "approval_request": "Approval · Pending",
             "approval_result_approved": "Approval · Approved",
             "approval_result_rejected": "Approval · Rejected",
-            "access_granted": "Access · {project}",
-            "proposal_accepted": "Proposal · Accepted",
+            "access_granted": "Access · {role}",
+            "proposal_accepted": "Proposal · {applied} changes",
         },
         "title": {
             "mention": "{first} mentioned you",
-            "reply": "{first} replied",
+            "reply": "{first} replied in a thread",
             "approval_request": "{first} asks you to approve a spend",
-            "approval_result_approved": "Your spend was approved",
-            "approval_result_rejected": "Your spend was rejected",
+            "approval_result_approved": "Your spend is approved",
+            "approval_result_rejected": "Your spend is rejected",
             "access_granted": "You now have access to “{project}”",
             "proposal_accepted": "{first} accepted your proposal",
         },
+        "lead": {
+            "mention": "In a comment {where}:",
+            "reply": "In the thread {where} you wrote in:",
+            "approval_request": "Nothing is spent until you approve it.",
+            "approval_result_approved": "The owner approved the spend “{what}”.",
+            "approval_result_rejected": "The owner rejected the spend “{what}”.",
+            "access_granted_read": (
+                "You can see the project as {role}: shots, places, permits and the shooting guide."
+            ),
+            "access_granted_write": (
+                "You can work on the project as {role}: shots, places, permits and the shooting "
+                "guide."
+            ),
+            "proposal_accepted": "{applied} changes were applied in “{project}”:",
+        },
+        "preheader": {
+            "approval_request": "{cost} {unit}. Nothing is spent until you approve it.",
+            "approval_result_approved": "{what}.",
+            "approval_result_rejected": "{what}.",
+            "access_granted": "You join as {role}.",
+            "proposal_accepted": "{applied} changes applied.",
+        },
         "body": {
             "mention": "{by} mentioned you in a comment {where} in “{project}”:",
-            "reply": "{by} replied in a thread {where} in “{project}”:",
+            "reply": "{by} replied in the thread {where} in “{project}” you wrote in:",
             "approval_request": (
                 "{by} asks you to approve a spend of {cost} {unit} in “{project}”: {what}. "
                 "Nothing is spent until you approve it."
@@ -290,11 +360,10 @@ COPY: dict[str, dict[str, Any]] = {
             "access_granted": "You now have access to “{project}” as {role}.",
             "proposal_accepted": "{by} accepted your proposal in “{project}” ({applied} changes):",
         },
-        "approval_lead": "In “{project}”. Nothing is spent until you approve it.",
         "cta": {
             "mention": "Open the comment",
             "reply": "Open the thread",
-            "approval_request": "Review the request",
+            "approval_request": "Review the spend",
             "approval_result_approved": "Open in Lightwake",
             "approval_result_rejected": "Open in Lightwake",
             "access_granted": "Open the project",
@@ -303,10 +372,11 @@ COPY: dict[str, dict[str, Any]] = {
         "invite_slate": "Invitation · {date}",
         "invite_kicker": "Invitation · {role}",
         "invite_title": "{first} invites you to {workspace}",
-        "invite_preheader": "You will join as {role}. The invitation expires on {date}.",
+        "invite_preheader": "You will join as {role}. The invitation expires on {long_date}.",
         "invite_preheader_plain": "You will join as {role}.",
         "invite_subject": "{inviter} invites you to {workspace} on Lightwake",
         "invite_body": "{inviter} invited you to {workspace} on Lightwake as {role}.",
+        "invite_lead": "{inviter} invited you to their Lightwake workspace, where they plan their shoots.",
         "invite_project": "You will have access to the project “{project}”.",
         "invite_cta": "Accept the invitation",
         "invite_expires": "The invitation expires on {date}.",
@@ -320,10 +390,8 @@ COPY: dict[str, dict[str, Any]] = {
         "login_slate": "Sign-in · {date}",
         "login_kicker": "Sign-in · Login link",
         "login_title": "Sign in to Lightwake",
-        "login_body": (
-            "You asked to sign in to Lightwake with this address. Press the button and you are in, "
-            "no password needed."
-        ),
+        "login_body": "Press the button to sign in to the studio as {email}.",
+        "login_body_plain": "Press the button to sign in to the studio.",
         "login_cta": "Sign in to Lightwake",
         "login_note": "Expires in {minutes} minutes · Single use",
         "login_why": (
@@ -455,8 +523,11 @@ def render_notification(
         f"{why} {c['why_link']}" + (f": {settings_url}" if settings_url else "."),
     ]
 
-    lead = c["approval_lead"].format(**values) if kind == "approval_request" else body
-    blocks = [t.paragraph(lead)]
+    lead_key = key
+    if kind == "access_granted":
+        writes = str(payload.get("role")) in ("editor", "owner")
+        lead_key = "access_granted_write" if writes else "access_granted_read"
+    blocks = [t.paragraph(c["lead"][lead_key].format(**values))]
     if excerpt:
         blocks.append(t.quote(excerpt))
     if kind == "approval_request":
@@ -470,15 +541,15 @@ def render_notification(
                 ]
             )
         )
-    elif kind == "access_granted":
-        k = c["keys"]
-        blocks.append(t.rows([(k["project"], project), (k["role"], values["role"])]))
     if link:
         blocks.append(t.button(c["cta"][key], link))
     slate = " · ".join(p for p in (c["slate"].get(kind, ""), _slate_target(c, label)) if p)
+    preheader = f"«{excerpt}»" if excerpt and kind in ("mention", "reply") else ""
+    if not preheader:
+        preheader = c["preheader"].get(key, "").format(**values) or body
     html = t.page(
         lang=language,
-        preheader=excerpt or body,
+        preheader=preheader,
         slate=slate,
         kicker=c["kicker"][key].format(**values),
         title=c["title"][key].format(**values),
@@ -509,12 +580,20 @@ def render_invitation(
     ws = clean(workspace, 120) or "Lightwake"
     role_name = c["roles"].get(role, clean(role, 20))
     values = {"inviter": who, "first": first_name(who), "workspace": ws, "role": role_name}
+    long_date = ""
     if isinstance(expires, str):
         try:
             expires = date.fromisoformat(expires[:10])
         except ValueError:
             expires = None
     expires_text = short_date(expires, language) if expires else ""
+    if expires:
+        months = c["months_long"]
+        long_date = (
+            f"{expires.day} de {months[expires.month - 1]}"
+            if language == "es"
+            else f"{months[expires.month - 1]} {expires.day}"
+        )
     subject = c["invite_subject"].format(**values)
     lines = [c["hello_plain"], c["invite_body"].format(**values)]
     project = clean(project_title, 120) if project_title else ""
@@ -528,7 +607,7 @@ def render_invitation(
     html = t.page(
         lang=language,
         preheader=(
-            c["invite_preheader"].format(role=role_name, date=expires_text)
+            c["invite_preheader"].format(role=role_name, long_date=long_date)
             if expires_text
             else c["invite_preheader_plain"].format(role=role_name)
         ),
@@ -537,7 +616,7 @@ def render_invitation(
         title=c["invite_title"].format(**values),
         hero=door_hero(language, origin),
         blocks=[
-            t.paragraph(c["invite_body"].format(**values)),
+            t.paragraph(c["invite_lead"].format(**values)),
             t.rows(
                 [
                     (k["workspace"], ws),
@@ -556,17 +635,22 @@ def render_invitation(
 
 
 def render_magic_link(
-    *, lang: str, url: str, minutes: int, origin: str = "", today: date | None = None
+    *,
+    lang: str,
+    url: str,
+    minutes: int,
+    origin: str = "",
+    email: str = "",
+    today: date | None = None,
 ) -> Rendered:
     """The sign-in link (Better Auth's magic link): the web app sends it, the API renders it."""
     language = pick_language(lang)
     c = COPY[language]
     note = c["login_note"].format(minutes=minutes)
+    address = clean(email, 320)
+    body = c["login_body"].format(email=address) if address else c["login_body_plain"]
     why = c["login_why"]
-    text = (
-        f"{c['login_title']}\n\n{c['login_body']}\n\n{c['login_cta']}: {url}\n\n"
-        f"{note}\n\n--\n{why}\n"
-    )
+    text = f"{c['login_title']}\n\n{body}\n\n{c['login_cta']}: {url}\n\n{note}\n\n--\n{why}\n"
     html = t.page(
         lang=language,
         preheader=c["login_preheader"].format(minutes=minutes),
@@ -575,7 +659,7 @@ def render_magic_link(
         title=c["login_title"],
         hero=door_hero(language, origin),
         blocks=[
-            t.paragraph(c["login_body"]),
+            t.paragraph(body),
             t.button(c["login_cta"], url),
             t.note(note),
             t.fallback_link(c["fallback"], url),

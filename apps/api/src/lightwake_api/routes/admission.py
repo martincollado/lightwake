@@ -42,6 +42,8 @@ class MagicLinkIn(BaseModel):
     url: str = Field(min_length=1, max_length=2000, pattern=r"^https?://")
     locale: str = Field(default="", max_length=35)
     minutes: int = Field(ge=1, le=MAX_LINK_MINUTES)
+    #: the address the link was asked for: the mail names it («entrar … con ana@…»)
+    email: str = Field(default="", max_length=320)
 
 
 @router.post("/mail/magic-link")
@@ -54,6 +56,7 @@ async def magic_link_mail(data: MagicLinkIn, request: Request) -> dict[str, str]
         lang=mail_templates.pick_language(data.locale),
         url=data.url,
         minutes=data.minutes,
+        email=data.email,
         origin=request.app.state.settings.web_origin.rstrip("/"),
     )
     return {"subject": rendered.subject, "text": rendered.text, "html": rendered.html}

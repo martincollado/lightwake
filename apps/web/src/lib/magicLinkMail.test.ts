@@ -11,12 +11,12 @@ test('asks the API for the designed mail with the link, the language and the lif
     calls.push({ url: String(input), body: JSON.parse(String(init?.body)) });
     return Response.json({ subject: 'S', text: 'T', html: '<p>H</p>' });
   }) as typeof fetch;
-  const mail = await magicLinkMail(URL_, 'en', impl, 'http://api:8000');
+  const mail = await magicLinkMail(URL_, 'en', 'ana@example.com', impl, 'http://api:8000');
   assert.deepEqual(mail, { subject: 'S', text: 'T', html: '<p>H</p>' });
   assert.deepEqual(calls, [
     {
       url: 'http://api:8000/internal/mail/magic-link',
-      body: { url: URL_, locale: 'en', minutes: MAGIC_LINK_SECONDS / 60 },
+      body: { url: URL_, locale: 'en', minutes: MAGIC_LINK_SECONDS / 60, email: 'ana@example.com' },
     },
   ]);
 });
@@ -28,7 +28,7 @@ test('falls back to the plain link when the API fails or answers nonsense', asyn
   const odd = (async () => Response.json({ nope: 1 })) as typeof fetch;
   const error = (async () => new Response('x', { status: 500 })) as typeof fetch;
   for (const impl of [down, odd, error]) {
-    const mail = await magicLinkMail(URL_, 'es', impl, 'http://api:8000');
+    const mail = await magicLinkMail(URL_, 'es', 'ana@example.com', impl, 'http://api:8000');
     assert.equal(mail.html, undefined);
     assert.ok(mail.text.includes(URL_));
   }

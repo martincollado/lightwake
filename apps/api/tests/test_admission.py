@@ -142,7 +142,8 @@ async def test_the_admission_route_is_not_under_the_public_prefix(client):
 async def test_the_sign_in_mail_is_rendered_in_the_readers_language(client):
     url = "https://studio.example/api/auth/magic-link/verify?token=abc"
     es = await client.post(
-        "/internal/mail/magic-link", json={"url": url, "locale": "es-ES", "minutes": 5}
+        "/internal/mail/magic-link",
+        json={"url": url, "locale": "es-ES", "minutes": 5, "email": "ana@example.org"},
     )
     en = await client.post(
         "/internal/mail/magic-link", json={"url": url, "locale": "en", "minutes": 5}
@@ -152,7 +153,7 @@ async def test_the_sign_in_mail_is_rendered_in_the_readers_language(client):
     assert en.json()["subject"] == "Your link to sign in to Lightwake"
     body = es.json()
     assert url.replace("&", "&amp;") in body["html"] and url in body["text"]
-    assert "5 minutos" in body["text"]
+    assert "5 minutos" in body["text"] and "ana@example.org" in body["html"]
 
 
 async def test_the_sign_in_mail_refuses_odd_links_and_lifetimes(client):

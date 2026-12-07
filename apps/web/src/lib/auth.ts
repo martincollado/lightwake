@@ -97,6 +97,7 @@ function createAuth() {
                 const mail = await magicLinkMail(
                   url,
                   mailLocale(ctx?.headers ?? ctx?.request?.headers),
+                  email,
                 );
                 await transport.sendMail({ from: smtp.from, to: email, ...mail });
               },

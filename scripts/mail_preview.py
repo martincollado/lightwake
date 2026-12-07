@@ -33,6 +33,7 @@ def cases(origin: str) -> dict[str, m.Rendered]:
             url=f"{origin}/api/auth/magic-link/verify?token=EXAMPLE",
             minutes=5,
             origin=origin,
+            email="lucia@productoranorte.es",
             today=TODAY,
         )
         out[f"{lang}-02-invitation"] = m.render_invitation(
@@ -52,30 +53,36 @@ def cases(origin: str) -> dict[str, m.Rendered]:
         )
         out[f"{lang}-04-reply"] = m.render_notification(
             "reply",
-            {"label": "canvas", "excerpt": "Hecho: la he movido a las 7:30."},
+            {
+                "label": "4.2",
+                "excerpt": "Perfecto, lo dejo a las 7:30. Llevo el filtro ND y el trípode bajo.",
+            },
             lang=lang,
             **common,
         )
         out[f"{lang}-05-approval-request"] = m.render_notification(
             "approval_request",
-            {"label": "Viñetas · parte 2", "cost": "0.36", "unit": "USD"},
+            {"label": "Fotograma del plano 4.2 · 4 variantes", "cost": "0.36", "unit": "USD"},
             lang=lang,
             **common,
         )
         out[f"{lang}-06-approval-result"] = m.render_notification(
             "approval_result",
-            {"label": "Viñetas · parte 2", "status": "approved"},
+            {"label": "Fotograma del plano 4.2 · 4 variantes", "status": "approved"},
             lang=lang,
             **common,
         )
         out[f"{lang}-07-access"] = m.render_notification(
-            "access_granted", {"role": "editor"}, lang=lang, **common
+            "access_granted", {"role": "viewer"}, lang=lang, **common
         )
         out[f"{lang}-08-proposal"] = m.render_notification(
             "proposal_accepted",
             {
-                "applied": 3,
-                "summary": "Mover la parte 3 al amanecer y añadir dos planos de recurso en el puerto.",
+                "applied": 6,
+                "summary": (
+                    "Reordena la escena 4 para rodar con la marea baja y añade dos planos de "
+                    "recurso del puerto."
+                ),
             },
             lang=lang,
             **common,
