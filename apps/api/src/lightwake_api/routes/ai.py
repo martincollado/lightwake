@@ -21,8 +21,8 @@ from lightwake_api.routes.projects import _proposal
 from lightwake_api.settings import Settings
 from lightwake_domain import criteria
 from lightwake_domain.ai.assistant import ask_canvas
-from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.ai.endpoints import kinds_served
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ConflictError, VertexManagedError
 from lightwake_domain.persistence.models import Generation
