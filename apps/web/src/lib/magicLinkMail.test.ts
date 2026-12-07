@@ -37,6 +37,9 @@ test('falls back to the plain link when the API fails or answers nonsense', asyn
 test('reads the language from the cookies, then Accept-Language', () => {
   assert.equal(mailLocale(new Headers({ cookie: 'a=1; rd_lang=en' })), 'en');
   assert.equal(mailLocale(new Headers({ cookie: 'rd_lang=es; rd_lang_all=en' })), 'en');
-  assert.equal(mailLocale(new Headers({ 'accept-language': 'en-GB,en;q=0.9' })), 'en-GB');
+  assert.equal(mailLocale(new Headers({ 'accept-language': 'en-GB,en;q=0.9' })), 'en');
+  assert.equal(mailLocale(new Headers({ 'accept-language': 'fr-FR;q=1, en;q=0.8' })), 'en');
+  assert.equal(mailLocale(new Headers({ cookie: 'rd_lang=fr', 'accept-language': 'es' })), 'es');
+  assert.equal(mailLocale(new Headers({ cookie: 'rd_lang=%E0%A4%A' })), '');
   assert.equal(mailLocale(undefined), '');
 });

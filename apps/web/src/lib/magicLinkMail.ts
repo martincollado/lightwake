@@ -19,17 +19,36 @@ export interface Mail {
 
 type Fetch = typeof fetch;
 
-/** The language this browser chose (the shared cookie first), else its `Accept-Language`. */
+const MAIL_LANGUAGES = ['es', 'en'];
+
+/** A language the mails are written in, from a tag like `en-GB`; otherwise undefined. */
+function supported(tag: string | undefined): string | undefined {
+  const code = (tag ?? '').trim().toLowerCase().split(/[-;]/, 1)[0];
+  return code && MAIL_LANGUAGES.includes(code) ? code : undefined;
+}
+
+/** The language this browser chose (the shared cookie first), else the first supported one in its
+ * `Accept-Language`; "" when none is (the API then writes in the instance's default). */
 export function mailLocale(headers: Headers | undefined | null): string {
   const cookies = headers?.get('cookie') ?? '';
-  const read = (name: string) =>
-    cookies
+  const read = (name: string) => {
+    const raw = cookies
       .split(';')
       .map((part) => part.trim().split('='))
       .find(([key]) => key === name)?.[1];
-  const chosen = read(SHARED_LOCALE_COOKIE) ?? read(LOCALE_COOKIE);
-  if (chosen) return decodeURIComponent(chosen);
-  return (headers?.get('accept-language') ?? '').split(',')[0]?.trim() ?? '';
+    try {
+      return raw === undefined ? undefined : decodeURIComponent(raw);
+    } catch {
+      return undefined;
+    }
+  };
+  const chosen = supported(read(SHARED_LOCALE_COOKIE)) ?? supported(read(LOCALE_COOKIE));
+  if (chosen) return chosen;
+  for (const tag of (headers?.get('accept-language') ?? '').split(',')) {
+    const code = supported(tag);
+    if (code) return code;
+  }
+  return '';
 }
 
 /** The plain mail, for when the API cannot render the designed one. */
@@ -54,17 +73,23 @@ export async function magicLinkMail(
       body: JSON.stringify({ url, locale, minutes }),
       signal: AbortSignal.timeout(3000),
     });
-    if (!res.ok) return plainMail(url, minutes);
+    if (!res.ok) return fallback(url, minutes, `status ${res.status}`);
     const body = (await res.json()) as Partial<Mail>;
     if (typeof body.subject !== 'string' || typeof body.text !== 'string') {
-      return plainMail(url, minutes);
+      return fallback(url, minutes, 'unexpected answer');
     }
     return {
       subject: body.subject,
       text: body.text,
       ...(typeof body.html === 'string' ? { html: body.html } : {}),
     };
-  } catch {
-    return plainMail(url, minutes);
+  } catch (error) {
+    return fallback(url, minutes, error instanceof Error ? error.name : 'error');
   }
+}
+
+/** The plain mail, saying why in the log (never the link: it is a login token). */
+function fallback(url: string, minutes: number, why: string): Mail {
+  console.warn(`sign-in mail: the API did not render it (${why}); sending the plain link`);
+  return plainMail(url, minutes);
 }

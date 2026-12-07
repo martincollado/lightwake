@@ -138,4 +138,4 @@ def test_sign_in_mail_says_its_lifetime_and_carries_the_link():
     )
     assert r.subject == "Your link to sign in to Lightwake"
     assert "https://lw.example/v?token=a&b=1" in r.text and "5 minutes" in r.text
-    assert "https://lw.example/v?token=a&amp;b=1" in r.html and "06.12" in r.html
+    assert "https://lw.example/v?token=a&amp;b=1" in r.html and "6 Dec" in r.html

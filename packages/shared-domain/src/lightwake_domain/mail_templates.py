@@ -360,8 +360,11 @@ def short_date(value: date, lang: str) -> str:
     return f"{value.day} {c['months'][value.month - 1]} {value.year}"
 
 
-def slate_date(value: date) -> str:
-    """«06.12»: the day the mail goes, in the slate."""
+def slate_date(value: date, lang: str = "es") -> str:
+    """The day the mail goes, in the slate: «06.12» in Spanish, «6 Dec» in English (where 06.12
+    reads as June)."""
+    if pick_language(lang) == "en":
+        return f"{value.day} {COPY['en']['months'][value.month - 1]}"
     return f"{value.day:02d}.{value.month:02d}"
 
 
@@ -529,7 +532,7 @@ def render_invitation(
             if expires_text
             else c["invite_preheader_plain"].format(role=role_name)
         ),
-        slate=c["invite_slate"].format(date=slate_date(today or date.today())),
+        slate=c["invite_slate"].format(date=slate_date(today or date.today(), language)),
         kicker=c["invite_kicker"].format(role=role_name),
         title=c["invite_title"].format(**values),
         hero=door_hero(language, origin),
@@ -567,7 +570,7 @@ def render_magic_link(
     html = t.page(
         lang=language,
         preheader=c["login_preheader"].format(minutes=minutes),
-        slate=c["login_slate"].format(date=slate_date(today or date.today())),
+        slate=c["login_slate"].format(date=slate_date(today or date.today(), language)),
         kicker=c["login_kicker"],
         title=c["login_title"],
         hero=door_hero(language, origin),

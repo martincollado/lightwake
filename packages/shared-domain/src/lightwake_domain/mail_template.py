@@ -34,10 +34,11 @@ Every block takes PLAIN text and escapes it here: names, workspaces, excerpts an
 are written by other people.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import wraps
 from html import escape
-from typing import Literal
+from typing import Literal, NewType
 
 # ── palette: dark (inline) ────────────────────────────────────────────────────
 #: not a token: one step below `--bg`, so the card reads as a sheet on the canvas
@@ -86,6 +87,16 @@ HERO_PATH = "/correo/plano-1200.jpg"
 HERO_HEIGHT = 251  # at 600 px wide
 
 Tone = Literal["accent", "warn"]
+#: an HTML fragment made by one of the block helpers below (already escaped); `page` takes only these
+Block = NewType("Block", str)
+
+
+def _block[**P](helper: Callable[P, str]) -> Callable[P, Block]:
+    @wraps(helper)
+    def made(*args: P.args, **kwargs: P.kwargs) -> Block:
+        return Block(helper(*args, **kwargs))
+
+    return made
 
 
 @dataclass(frozen=True)
@@ -128,6 +139,7 @@ def _href(value: str) -> str:
 # ── blocks ───────────────────────────────────────────────────────────────────
 
 
+@_block
 def paragraph(text: str) -> str:
     """A paragraph of body copy (plain text)."""
     return (
@@ -136,6 +148,7 @@ def paragraph(text: str) -> str:
     )
 
 
+@_block
 def quote(text: str) -> str:
     """A quoted excerpt (a comment): panel with the accent rule on the left. The rule is a cell,
     not a `border-left`: Word's engine paints borders unevenly, a 2 px cell always."""
@@ -152,6 +165,7 @@ def quote(text: str) -> str:
 </table>"""
 
 
+@_block
 def rows(items: Sequence[tuple[str, str]]) -> str:
     """Key/value rows on a panel («ESPACIO · Productora Norte»), hairline separators. Empty values
     are left out; no rows, no block."""
@@ -179,6 +193,7 @@ def rows(items: Sequence[tuple[str, str]]) -> str:
 </table>"""
 
 
+@_block
 def button(label: str, href: str) -> str:
     """The mail's one action. A table, not a padded `<a>`: Outlook ignores a link's padding."""
     return f"""\
@@ -189,6 +204,7 @@ def button(label: str, href: str) -> str:
 </table>"""
 
 
+@_block
 def note(text: str) -> str:
     """Small print in mono caps under the button («CADUCA EN 5 MINUTOS · UN SOLO USO»)."""
     return (
@@ -197,6 +213,7 @@ def note(text: str) -> str:
     )
 
 
+@_block
 def fallback_link(lead: str, href: str) -> str:
     """«If the button does not work, copy this link…» with the whole URL, which may wrap."""
     url = _href(href)
@@ -278,7 +295,7 @@ def page(
     slate: str,
     kicker: str,
     title: str,
-    blocks: Sequence[str],
+    blocks: Sequence[Block],
     reason: str,
     signature: str,
     tone: Tone = "accent",
