@@ -155,3 +155,34 @@ async def test_rotation_does_not_overwrite_a_key_replaced_while_it_ran(scope, ow
         report = await pk.rotate_workspace(s, owner.workspace_id, pk.Keyring(new, old))
         assert report.rotated == 0  # skipped, not overwritten
         assert await pk.load_for_adapter(s, owner, "anthropic", secrets_key=new) == pasted
+
+
+async def test_nothing_a_caller_submits_joins_the_process_wide_registry(scope, owner):
+    """The registry is shared by every tenant: a submitted string must never rewrite other text,
+    and only a key that came out of `decrypt` is found by value."""
+    from lightwake_domain import logsafe
+
+    logsafe.forget_secrets()
+    try:
+        garbage = "ProviderError: provider unreachable"  # >= the minimum key length
+        async with scope(owner) as s:
+            await pk.set_key(s, owner, "pexels", garbage, secrets_key=SECRET)
+            assert logsafe.redact(f"1: {garbage}") == f"1: {garbage}"  # stored, not registered
+            # decrypted too (the adapter is built): a sentence is not key-shaped, so not registered
+            assert await pk.load_for_adapter(s, owner, "pexels", secrets_key=SECRET) == garbage
+            assert logsafe.redact(f"1: {garbage}") == f"1: {garbage}"
+            hexkey = "0123456789abcdef0123456789abcdef"
+            await pk.set_key(s, owner, "elevenlabs", hexkey, secrets_key=SECRET)
+            assert logsafe.redact(f"2: {hexkey}") == f"2: {hexkey}"
+            assert await pk.load_for_adapter(s, owner, "elevenlabs", secrets_key=SECRET) == hexkey
+            assert hexkey not in logsafe.redact(f"2: {hexkey}")  # decrypted: now masked by value
+            assert logsafe.redact(f"1: {garbage}") == f"1: {garbage}"  # and nothing else changed
+            assert logsafe.redact("unrelated text") == "unrelated text"
+            # many submissions cannot push the decrypted key out
+            for i in range(600):
+                await pk.set_key(
+                    s, owner, "pexels", f"flood-{i:06d}-0123456789abcdef", secrets_key=SECRET
+                )
+            assert hexkey not in logsafe.redact(f"3: {hexkey}")
+    finally:
+        logsafe.forget_secrets()

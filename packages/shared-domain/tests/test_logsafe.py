@@ -150,3 +150,194 @@ def test_extra_fields_of_a_log_record_are_censored(caplog):
     record = next(r for r in caplog.records if r.getMessage() == "called")
     assert record.api_key == "[redacted]"  # ty: ignore[unresolved-attribute]
     assert ANTHROPIC not in record.url  # ty: ignore[unresolved-attribute]
+
+
+# ── the registry cannot be poisoned or flooded ────────────────────────────────
+
+
+def test_a_candidate_under_test_is_masked_in_its_own_context_only():
+    text = "ProviderError: provider unreachable"
+    assert logsafe.redact(text) == text
+    with logsafe.scoped_secret(text):
+        assert "unreachable" not in logsafe.redact(text)
+    assert logsafe.redact(text) == text  # nothing was left behind
+
+
+def test_registry_entries_need_twenty_characters():
+    assert logsafe._KNOWN_MIN_LEN >= 20
+    logsafe.register_secret("a" * 19)
+    assert "a" * 19 in logsafe.redact("x " + "a" * 19)
+    logsafe.register_secret("b" * 20)
+    assert "b" * 20 not in logsafe.redact("x " + "b" * 20)
+
+
+def test_flooding_the_registry_does_not_evict_a_real_key_before_thousands_of_entries():
+    real = "563492ad6f91700001000001a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    logsafe.register_secret(real)
+    for i in range(1000):  # far more than the old cap of 256
+        logsafe.register_secret(f"flood-entry-{i:08d}-xxxxxxxxxxxx")
+    assert real not in logsafe.redact(f"leak {real}")
+    assert logsafe._KNOWN_MAX >= 4096
+
+
+def test_only_key_shaped_values_are_registered():
+    for prose in (
+        "ProviderError: provider unreachable",
+        "a long sentence with spaces in it, twenty-plus",
+        '"quoted":value-that-is-long-enough',
+    ):
+        logsafe.register_secret(prose)
+        assert logsafe.redact(prose) == prose
+    token = "AbCdEfGhIjKlMnOpQrSt0123456789"
+    logsafe.register_secret(token)
+    assert token not in logsafe.redact(f"x {token} y")
+    # a longer entry is replaced before a shorter one it contains
+    logsafe.register_secret(token + "tail" + "9" * 10)
+    assert logsafe.redact(f"y {token}tail{'9' * 10}") == f"y …{'9' * 4}"
+    logsafe.forget_secrets()
+    assert logsafe.redact(f"x {token} y") == f"x {token} y"
+
+
+def test_the_scoped_secret_is_per_context_and_ends_with_the_block():
+    import contextvars
+
+    candidate = "0123456789abcdef0123456789abcdef"
+    other = contextvars.copy_context()
+    with logsafe.scoped_secret(candidate):
+        assert candidate not in logsafe.redact(f"echoed {candidate}")
+        # a context that did not inherit the value (another request) sees the text as it is
+        assert other.run(logsafe.redact, f"echoed {candidate}") == f"echoed {candidate}"
+    assert logsafe.redact(f"echoed {candidate}") == f"echoed {candidate}"
+    assert candidate not in logsafe.redact(f"echoed {candidate}", also=(candidate,))
+
+
+# ── values that are not strings ──────────────────────────────────────────────
+
+
+def test_an_exception_in_an_event_is_censored_before_the_renderer_prints_it():
+    out = logsafe.censor(None, "error", {"event": "x", "error": ValueError(f"bad {ANTHROPIC}")})
+    assert isinstance(out["error"], str)
+    assert out["error"] == "ValueError: bad sk-ant-…cd34"
+    assert ANTHROPIC not in str(out)
+
+
+def test_bytes_sets_and_namedtuples_are_censored_and_never_raise():
+    from collections import namedtuple
+    import json
+
+    Pair = namedtuple("Pair", "a b")
+    event = {
+        "event": "x",
+        "raw": ANTHROPIC.encode(),
+        "ba": bytearray(f"k {ANTHROPIC}".encode()),
+        "seen": {ANTHROPIC, "ok"},
+        "frozen": frozenset({f"Bearer {'z' * 24}"}),
+        "pair": Pair(ANTHROPIC, 1),
+        "nested": [(ANTHROPIC,), {"k": {ANTHROPIC}}],
+        "obj": object(),
+    }
+    out = logsafe.censor(None, "info", event)
+    assert ANTHROPIC not in str(out) and "z" * 24 not in str(out)
+    assert out["pair"] == ("sk-ant-…cd34", 1)
+    assert sorted(out["seen"]) == ["ok", "sk-ant-…cd34"]
+    assert out["raw"] == "sk-ant-…cd34"
+    json.dumps(out, default=str)
+    # data that is not text stays as it is
+    import datetime as dt
+    from decimal import Decimal
+    import uuid
+
+    keep = {"n": 3, "f": 1.5, "b": True, "none": None, "d": Decimal(1), "u": uuid.uuid4()}
+    keep["t"] = dt.datetime.now(dt.UTC)
+    assert logsafe.censor(None, "info", keep) == keep
+
+
+def test_the_processor_never_raises():
+    class Hostile:
+        def __str__(self) -> str:
+            raise RuntimeError("no")
+
+    cyclic: list = []
+    cyclic.append(cyclic)
+    out = logsafe.censor(None, "info", {"event": "x", "h": Hostile(), "c": cyclic, "ok": "fine"})
+    assert out["h"] == "[redacted]" and out["c"] == "[redacted]" and out["ok"] == "fine"
+
+
+# ── more shapes ──────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        ("xi-api-key: 0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef"),
+        ("x-goog-api-key: 0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef"),
+        ("{'xi-api-key': 'f00dfeedf00dfeedf00dfeedf00dfeed'}", "f00dfeedf00dfeedf00dfeed"),
+        ("Authorization: token abcdefghijklmnop0123", "abcdefghijklmnop0123"),
+        ("Authorization: 563492ad6f91700001000001a1b2c3d4", "563492ad6f91700001000001a1b2c3d4"),
+        ("Authorization: Basic dXNlcjpwYXNzd29yZDEyMzQ1Ng==", "dXNlcjpwYXNzd29yZDEyMzQ1Ng"),
+        ("sent Api-Key 0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef"),
+        ("Authorization: Client-ID 0a1b2c3d4e5f60718293a4b5c6d7", "0a1b2c3d4e5f60718293a4b5c6d7"),
+        ("sent Client-ID 0a1b2c3d4e5f60718293a4b5c6d7e8f9", "0a1b2c3d4e5f60718293a4b5c6d7e8f9"),
+        ("GET https://deploy:s3cr3tPassw0rd@git.example.test/x.git", "s3cr3tPassw0rd"),
+        ("postgresql://u:pw-long-enough@db:5432/x", "pw-long-enough"),
+        ("replicate r8_" + "abcdEFGH0123" * 3, "abcdEFGH0123"),
+        ("token ghp_" + "abcdEFGH0123" * 3, "abcdEFGH0123"),
+        ("token github_pat_" + "abcdEFGH0123" * 3, "abcdEFGH0123"),
+    ],
+)
+def test_more_credential_shapes_are_masked(text, secret):
+    out = logsafe.redact(text)
+    assert secret not in out, out
+    assert logsafe.redact(out) == out  # idempotent
+    assert "…" in out
+
+
+def test_the_new_shapes_keep_the_names_and_leave_prose_alone():
+    assert logsafe.redact("Authorization: Bearer abc") == "Authorization: Bearer abc"
+    assert logsafe.redact("the Api-Key authentication-methods page") == (
+        "the Api-Key authentication-methods page"
+    )
+    assert logsafe.redact("https://user@host.test/x and http://h.test:8080/p") == (
+        "https://user@host.test/x and http://h.test:8080/p"
+    )
+    assert logsafe.redact("Authorization: token abcdefghijklmnop0123").startswith(
+        "Authorization: token …"
+    )
+    assert logsafe.redact("xi-api-key: 0123456789abcdef0123456789abcdef").startswith(
+        "xi-api-key: …"
+    )
+
+
+def test_the_patterns_stay_linear_on_adversarial_input():
+
+    blocks = [
+        "a" * 100_000,
+        "authorization: " + " " * 100_000,
+        "authorization: bearer " + " " * 100_000 + "x",
+        "authorization: " * 6_000,
+        "authorization:" + "a" * 100_000,
+        "Api-Key " + "-" * 100_000,
+        "Client-ID " * 10_000,
+        "https://" + "a:" * 50_000,
+        "a://" * 25_000,
+        ("a" * 15 + "://" + "u" * 100 + ":") * 800,
+        "http://" + "u" * 100_000 + ":",
+        "xi-api-key:" + "9" * 100_000,
+        "xi-api-key " * 9_000,
+        "ghp_" + "_" * 100_000,
+        "github_pat_" + "a" * 100_000,
+        "key=" * 25_000,
+        "Bearer " + "." * 100_000,
+        "sk-" + "a" * 100_000,
+    ]
+    for text in blocks:
+        best = min(_timed(text) for _ in range(3))  # best of three: a busy CI box is not a regex
+        assert best < 0.05, (text[:30], best)
+
+
+def _timed(text: str) -> float:
+    import time
+
+    start = time.perf_counter()
+    logsafe.redact(text)
+    return time.perf_counter() - start

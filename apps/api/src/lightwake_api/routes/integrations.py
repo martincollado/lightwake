@@ -200,8 +200,11 @@ async def test_connection(
     is stored (the stored key, if any, stays). Without it, the stored credential (or, when the
     instance serves it, the app's identity) is tested and the outcome kept. With the instance
     network off nothing leaves and the answer is `network_off`. The key never comes back."""
-    actor.admin()
-    ratelimit.hit("credential_test", str(actor.workspace_id))  # 429 before any provider call
+    actor.admin()  # before the limiter: somebody who may not do this cannot spend the budget
+    candidate = data.secret.strip() if data and data.secret is not None else None
+    if candidate is not None and len(candidate) < provider_keys.MIN_KEY_LENGTH:
+        # refused before it costs anything: an empty or short key does not spend the test budget
+        raise ValidationError("api key is too short", minimum=provider_keys.MIN_KEY_LENGTH)
     managed = _managed(settings)
     s = await svc.get_integration(
         db, actor, integration_id, managed=managed, idle=settings.idle_integrations
@@ -210,31 +213,34 @@ async def test_connection(
         raise ConflictError("this integration is not available yet", integration=s.id)
     if s.id in settings.refused_providers - managed:  # Claude on a Vertex instance
         raise VertexManagedError("this provider is not used on this instance", provider=s.id)
-    candidate = data.secret.strip() if data and data.secret is not None else None
     instance = s.origin == Origin.INSTANCE.value
+    if candidate is not None and instance:
+        raise VertexManagedError("the instance serves this integration", provider=s.id)
+    # One attempt, counted once, after every refusal that costs nothing (role, empty or short key,
+    # unavailable, refused, instance-served). A pasted key that works is stored by the service
+    # below, which does not go through the credential_write limiter again. 429 before any call.
+    ratelimit.hit("credential_test", str(actor.workspace_id))
     if candidate is not None:
-        if instance:
-            raise VertexManagedError("the instance serves this integration", provider=s.id)
-        if len(candidate) < provider_keys.MIN_KEY_LENGTH:
-            raise ValidationError("api key is too short", minimum=provider_keys.MIN_KEY_LENGTH)
-        # a pasted key that works is stored: it spends the same budget as any other write, and
-        # before the provider is called
-        ratelimit.hit("credential_write", str(actor.workspace_id))
-        logsafe.register_secret(candidate)  # found by value in anything the transport raises
         try:
-            result, status = await connection_check(settings, s.id, candidate, transport)
+            # the candidate is masked in this request only (whatever happens in the block, the
+            # storing included): a submitted string is never added to the process-wide registry
+            # (it would rewrite other tenants' text)
+            with logsafe.scoped_secret(candidate):
+                result, status = await connection_check(settings, s.id, candidate, transport)
+                saved = result == "ok"
+                if saved:
+                    await svc.set_credential(
+                        db, actor, s.id, candidate, secrets_key=settings.keyring, managed=managed
+                    )
+                    if not s.enabled:
+                        await svc.set_enabled(db, actor, s.id, True, managed=managed)
+                    s = await svc.record_test(db, actor, s.id, result, status, managed=managed)
         except DomainError:
             raise
         except Exception as exc:  # whatever the transport says, the candidate stays out of it
-            raise RuntimeError(logsafe.redact(f"{type(exc).__name__}: {exc}")) from None
-        saved = result == "ok"
-        if saved:
-            await svc.set_credential(
-                db, actor, s.id, candidate, secrets_key=settings.keyring, managed=managed
-            )
-            if not s.enabled:
-                await svc.set_enabled(db, actor, s.id, True, managed=managed)
-            s = await svc.record_test(db, actor, s.id, result, status, managed=managed)
+            raise RuntimeError(
+                logsafe.redact(f"{type(exc).__name__}: {exc}", also=(candidate,))
+            ) from None
         return {
             "result": result,
             "status": status,

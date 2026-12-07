@@ -138,18 +138,19 @@ async def test_keys_have_a_minimum_length_and_short_ones_show_no_ending(client):
     await client.delete("/v1/settings/provider-keys/pexels")
 
 
-async def test_a_pasted_key_spends_the_write_budget_and_stays_out_of_transport_errors(client):
+async def test_a_pasted_key_spends_one_test_attempt_and_stays_out_of_transport_errors(client):
     from lightwake_api import ratelimit
     from lightwake_api.main import app
     from lightwake_api.providers import get_transport
     from lightwake_domain.ai.transport import HttpRequest, HttpResponse
 
     hexkey = "0123456789abcdef0123456789abcdef"  # no recognisable prefix
+    prose = "ProviderError: provider unreachable"
     calls: list[HttpRequest] = []
 
     async def broken(request: HttpRequest) -> HttpResponse:
         calls.append(request)
-        raise ConnectionError(f"cannot reach host with {hexkey}")
+        raise ConnectionError(f"cannot reach host with {request.headers['xi-api-key']}")
 
     app.dependency_overrides[get_transport] = lambda: broken
     app.state.settings.ai_network_enabled = True
@@ -159,13 +160,56 @@ async def test_a_pasted_key_spends_the_write_budget_and_stays_out_of_transport_e
         assert hexkey not in str(caught.value) and hexkey not in repr(caught.value)
         assert hexkey not in "".join(str(a) for a in caught.value.args)
         assert len(calls) == 1
+        # the candidate was masked for its own request only: nothing was registered for everybody
+        assert logsafe.redact(f"later: {hexkey}") == f"later: {hexkey}"
+        # a submitted sentence does not rewrite anybody's text, whatever its length
+        with pytest.raises(RuntimeError):
+            await client.post("/v1/integrations/elevenlabs/test", json={"secret": prose})
+        assert logsafe.redact(f"others see: {prose}") == f"others see: {prose}"
+
         ratelimit.reset()
-        for _ in range(10):  # the test budget is separate: fill only the write one
+        for _ in range(10):  # the write budget is separate: fill it, the test still goes through
             ok = await client.put("/v1/integrations/elevenlabs/credential", json={"secret": CANARY})
             assert ok.status_code == 200
         before = len(calls)
-        capped = await client.post("/v1/integrations/elevenlabs/test", json={"secret": hexkey})
-        assert capped.status_code == 429 and len(calls) == before  # before the provider
+        with pytest.raises(RuntimeError):
+            await client.post("/v1/integrations/elevenlabs/test", json={"secret": hexkey})
+        assert len(calls) == before + 1  # not stopped by the write budget
+    finally:
+        app.state.settings.ai_network_enabled = False
+        app.dependency_overrides.pop(get_transport, None)
+        ratelimit.reset()
+
+
+async def test_a_pasted_key_counts_once_and_only_after_it_passes_validation(client):
+    from lightwake_api import ratelimit
+    from lightwake_api.main import app
+    from lightwake_api.providers import get_transport
+    from lightwake_domain.ai.transport import HttpRequest, HttpResponse
+
+    calls: list[HttpRequest] = []
+
+    async def refuse(request: HttpRequest) -> HttpResponse:
+        calls.append(request)
+        return HttpResponse(status=401, body=b"{}")
+
+    app.dependency_overrides[get_transport] = lambda: refuse
+    app.state.settings.ai_network_enabled = True
+    ratelimit.reset()
+    try:
+        for bad in ("", "   ", "short"):  # refused as invalid: no budget, no provider call
+            r = await client.post("/v1/integrations/elevenlabs/test", json={"secret": bad})
+            assert r.status_code == 422
+        assert not calls
+        for _ in range(10):  # ten attempts fit in the budget: each one counted exactly once
+            r = await client.post("/v1/integrations/elevenlabs/test", json={"secret": CANARY})
+            assert r.status_code == 200 and r.json()["saved"] is False
+        assert len(calls) == 10
+        # the write budget was not spent by any of them
+        stored = await client.put("/v1/integrations/elevenlabs/credential", json={"secret": CANARY})
+        assert stored.status_code == 200
+        eleventh = await client.post("/v1/integrations/elevenlabs/test", json={"secret": CANARY})
+        assert eleventh.status_code == 429 and len(calls) == 10
     finally:
         app.state.settings.ai_network_enabled = False
         app.dependency_overrides.pop(get_transport, None)

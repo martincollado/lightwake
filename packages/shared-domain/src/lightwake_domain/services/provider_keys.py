@@ -158,7 +158,6 @@ async def set_key(
     api_key = api_key.strip()
     if len(api_key) < MIN_KEY_LENGTH:
         raise ValidationError("api key is too short", minimum=MIN_KEY_LENGTH)
-    register_secret(api_key)
     ending = _last4(api_key)
     ciphertext = encrypt(secrets_key, actor.workspace_id, api_key)
     row = await _row(session, actor, provider)
@@ -255,7 +254,9 @@ async def load_for_adapter(
     if row is None:
         raise NotFoundError("no key stored for this provider", provider=provider)
     key = decrypt(secrets_key, actor.workspace_id, row.ciphertext)
-    register_secret(key)  # so a log line or an error that echoes it is censored by value
+    # only what came out of `decrypt` is registered (never a submitted string): a log line or an
+    # error that echoes the stored key is then censored by value
+    register_secret(key)
     return key
 
 
