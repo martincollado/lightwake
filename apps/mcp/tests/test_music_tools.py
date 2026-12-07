@@ -10,6 +10,7 @@ from fastmcp.exceptions import ToolError
 import pytest
 
 from lightwake_domain.enums import Role
+from lightwake_mcp.tools.ai_budget import AUDIO_TAGS_REMOVED
 
 from .conftest import API_KEY
 from .test_user_tokens import _token_for
@@ -221,6 +222,16 @@ async def test_music_and_sfx_can_be_budgeted_only(connect, engines):
             params={"prompt": "slow strings", "music_length_ms": 60000},
         )  # fmt: skip
         assert music["generation"]["estimated_cost"] == pytest.approx(0.18)
+        tagged = {"text": "[warmly] Hola", "voice_id": "v1"}
+        v2 = await call(
+            c, "budget_generation", project=slug, kind="voice", provider="elevenlabs", params=tagged,
+        )  # fmt: skip
+        assert v2["warning"] == AUDIO_TAGS_REMOVED
+        v4 = await call(
+            c, "budget_generation", project=slug, kind="voice", provider="elevenlabs",
+            params={**tagged, "model_id": "eleven_v4"},
+        )  # fmt: skip
+        assert "warning" not in v4
         for bad in (  # Lyria needs Vertex; an effect needs its cue and a duration
             {"kind": "music", "provider": "gemini", "params": {"prompt": "x"}},
             {

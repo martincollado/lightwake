@@ -17,6 +17,7 @@ import structlog
 
 from lightwake_domain import mail
 from lightwake_domain.ai import tracing
+from lightwake_domain.ai.endpoints import serves
 from lightwake_domain.ai.factory import default_generator_factory
 from lightwake_domain.ai.specs_researchers import default_researcher
 from lightwake_domain.db import make_engine, make_sessionmaker, owner_scope
@@ -94,6 +95,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
                 key,
                 vertex=settings.vertex,
                 music_location=settings.vertex_music_location,
+                voice_gateway=serves(settings.managed_providers, "elevenlabs", "voice"),
             ),
             pacing=settings.pacing_rules,
             max_attempts=settings.generation_max_attempts,

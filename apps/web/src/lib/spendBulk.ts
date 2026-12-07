@@ -18,9 +18,23 @@ export interface SetOut {
 /** The most ids one approve, run, retry or discard call takes (the API refuses more: `MAX_SET`). */
 export const SET_MAX = 200;
 
-/** The providers that can run right now (`generation_providers` of `GET /v1/settings`); null
+/** What can run right now: provider names (`generation_providers` of `GET /v1/settings`) and
+ * `provider:kind` for a kind the instance serves (`ai_backend.instance_kinds`, ADR-053); null
  * while unknown, which leaves nobody out. */
 export type Ready = ReadonlySet<string> | null;
+
+/** The `Ready` set from `GET /v1/settings`, or null when it does not say. */
+export function readyFrom(settings: {
+  generation_providers?: string[];
+  ai_backend?: { instance_kinds?: Record<string, string[]> };
+}): Ready {
+  if (!settings.generation_providers) return null;
+  const ready = new Set(settings.generation_providers);
+  for (const [provider, kinds] of Object.entries(settings.ai_backend?.instance_kinds ?? {})) {
+    for (const kind of kinds) ready.add(`${provider}:${kind}`);
+  }
+  return ready;
+}
 
 /** Waiting to run (or to be approved and run) and of a kind the app runs. */
 function open(row: SpendRow): boolean {
@@ -31,9 +45,11 @@ function open(row: SpendRow): boolean {
   return row.status === 'budgeted' && row.estimated_cost !== null;
 }
 
-/** An open row whose provider cannot run now (no key, or switched off). */
+/** An open row whose provider cannot run now (no key, or switched off, and the instance does
+ * not serve its kind). */
 export function lacksProvider(row: SpendRow, ready: Ready): boolean {
-  return ready !== null && open(row) && !ready.has(row.provider);
+  if (ready === null || !open(row)) return false;
+  return !ready.has(row.provider) && !ready.has(`${row.provider}:${row.kind}`);
 }
 
 /**

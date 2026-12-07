@@ -29,7 +29,10 @@ def default_generator_factory(
     transport: Transport | None = None,
     vertex: VertexConfig | None = None,
     music_location: str | None = None,
+    voice_gateway: bool = False,
 ) -> Generator:
+    """`voice_gateway`: the instance's LiteLLM gateway serves ElevenLabs voice (ADR-053); with no
+    workspace key, voice goes through it."""
     transport = transport or HttpxTransport()
     if (provider, kind) == ("gemini", "image"):
         return GeminiImage(
@@ -39,6 +42,8 @@ def default_generator_factory(
             endpoint=gemini_endpoint(api_key, vertex),
         )
     if (provider, kind) == ("elevenlabs", "voice"):
+        if api_key is None and voice_gateway and vertex is not None and vertex.gateway:
+            return ElevenLabs("", transport, gateway=vertex)
         return ElevenLabs(api_key or "", transport)
     if (provider, kind) == ("elevenlabs", "music"):
         return ElevenLabsMusic(api_key or "", transport)

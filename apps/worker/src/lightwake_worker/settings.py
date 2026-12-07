@@ -9,6 +9,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from lightwake_domain import weather
 from lightwake_domain.ai.endpoints import (
+    GATEWAY_KINDS,
+    ManagedAI,
     VertexConfig,
     managed_providers,
     refused_providers,
@@ -90,6 +92,9 @@ class Settings(BaseSettings):
     litellm_api_key: SecretStr = SecretStr("")
     # The gateway registers its Vertex models as `vertex_ai/<id>`; our ids stay unprefixed.
     litellm_model_prefix: str = "vertex_ai/"
+    # ElevenLabs voice through the LiteLLM gateway (ADR-053), the same switch as the API's: on, a
+    # queued voice runs with no workspace key. Only with AI_BACKEND=litellm; ignored otherwise.
+    litellm_elevenlabs_voice: bool = False
     # Traces of the worker's paid calls (spec research) to Lens through the gateway, like the API's
     # (ADR-040 addendum). Only with AI_BACKEND=litellm. `environment` names the trace's environment.
     lens_tracing_enabled: bool = False
@@ -160,8 +165,9 @@ class Settings(BaseSettings):
         )
 
     @property
-    def managed_providers(self) -> frozenset[str]:
-        return managed_providers(self.ai_backend)
+    def managed_providers(self) -> ManagedAI:
+        kinds = GATEWAY_KINDS if self.litellm_elevenlabs_voice else frozenset()
+        return managed_providers(self.ai_backend, kinds)
 
     @property
     def refused_providers(self) -> frozenset[str]:

@@ -163,7 +163,8 @@ async def budget(
         workspace_id=actor.workspace_id,
         project_id=project_id,
         provider=provider.provider,
-        model=provider.model,
+        # an adapter that lets the params pick the model says which one it priced
+        model=str(est.detail.get("model") or provider.model),
         kind=kind,
         target=target,
         params=params,
@@ -411,7 +412,8 @@ async def _call_provider_raw(
 ) -> tuple[GenerationResult | None, str | None, str, int | None]:
     with tracing.generation_span(
         provider=gen.provider,
-        model=provider.model or gen.model or "",
+        # the model the generation was budgeted with (a voice picks its own), else the adapter's
+        model=gen.model or provider.model or "",
         kind=str(gen.kind),
         generation_id=str(gen.id),
         project_id=str(gen.project_id or ""),

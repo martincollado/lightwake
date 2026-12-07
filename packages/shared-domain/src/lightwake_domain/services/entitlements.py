@@ -25,6 +25,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
 
+from lightwake_domain.ai.endpoints import serves
 from lightwake_domain.ai.gateway_scope import GatewayCall
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import ProjectStatus
@@ -146,12 +147,15 @@ async def account_deletion_blockers(
 # -- AI usage (the metering point) ---------------------------------------------------------------
 
 
-def origin_of(provider: str, managed: Collection[str]) -> Origin:
+def origin_of(provider: str, managed: Collection[str], kind: str | None = None) -> Origin:
     """Who serves the AI of this generation: the instance when it serves `provider` itself (the
-    `managed` set the API layer knows, as in `integrations._origin`), else the workspace's own key.
+    `managed` set the API layer knows, as in `integrations._origin`) or serves it for this `kind`
+    (ElevenLabs voice through LiteLLM, ADR-053), else the workspace's own key.
     """
     known = REGISTRY.get(provider)
     served = provider in managed and (known is None or Origin.INSTANCE in known.origins)
+    if not served and kind is not None:
+        served = serves(managed, provider, kind)
     return Origin.INSTANCE if served else Origin.WORKSPACE
 
 
@@ -172,7 +176,7 @@ async def charge_generation(
     """Asks the metering to charge one paid generation that is being approved. Raises
     `EntitlementDeniedError` (`credits_insufficient` / `credits_cap_reached`) when it refuses.
     A refusal for the workspace's own key is not enforced."""
-    origin = origin_of(provider, managed)
+    origin = origin_of(provider, managed, kind)
     result = await get_extensions().metering.charge(
         AIUsage(
             workspace_id=workspace_id,
@@ -234,7 +238,7 @@ async def meter_settled_usage(
     (`ai_usage_refused`, `ai_metering_failed`) and the turn stays. Idempotent for the metering."""
     if cost <= Decimal(0):
         return
-    origin = origin_of(provider, managed)
+    origin = origin_of(provider, managed, kind)
     try:
         result = await get_extensions().metering.charge(
             AIUsage(

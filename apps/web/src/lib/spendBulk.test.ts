@@ -10,6 +10,7 @@ import {
   lacksProvider,
   providerName,
   pruneSelection,
+  readyFrom,
   SET_MAX,
   toggle,
 } from './spendBulk.ts';
@@ -213,4 +214,16 @@ test('classifyFailure names an empty answer and an unreachable provider', () => 
     kind: 'other',
     text: 'generation provider error',
   });
+});
+
+test('a kind the instance serves runs with no workspace key; the rest of that provider does not', () => {
+  const ready = readyFrom({
+    generation_providers: ['gemini'],
+    ai_backend: { instance_kinds: { elevenlabs: ['voice'] } },
+  });
+  const voice = row({ kind: 'voice', provider: 'elevenlabs', estimated_cost: 0.0148 });
+  const music = row({ kind: 'music', provider: 'elevenlabs', estimated_cost: 0.09 });
+  assert.equal(lacksProvider(voice, ready), false);
+  assert.equal(lacksProvider(music, ready), true);
+  assert.equal(readyFrom({}), null);
 });

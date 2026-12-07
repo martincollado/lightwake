@@ -19,7 +19,7 @@ from lightwake_api.settings import Settings
 from lightwake_domain import drone_briefing, weather
 from lightwake_domain.ai.agents import AgentAssistant, claude_choice, gemini_choice
 from lightwake_domain.ai.assistant import AssistantProvider, FakeAssistant
-from lightwake_domain.ai.endpoints import VertexConfig, gemini_endpoint
+from lightwake_domain.ai.endpoints import VertexConfig, gemini_endpoint, serves
 from lightwake_domain.ai.factory import GeneratorFactory, default_generator_factory
 from lightwake_domain.ai.httpx_transport import HttpxTransport
 from lightwake_domain.ai.specs_researchers import (
@@ -253,16 +253,19 @@ def get_transport() -> Transport:
 def get_generator_factory(request: Request) -> GeneratorFactory:
     settings = request.app.state.settings
     vertex, where = settings.vertex, settings.vertex_music_location
+    voice = serves(settings.managed_providers, "elevenlabs", "voice")
     return lambda provider, kind, key: default_generator_factory(
-        provider, kind, key, vertex=vertex, music_location=where
+        provider, kind, key, vertex=vertex, music_location=where, voice_gateway=voice
     )
 
 
 async def key_for(
-    session: AsyncSession, actor: Actor, settings: Settings, provider: str
+    session: AsyncSession, actor: Actor, settings: Settings, provider: str, kind: str
 ) -> str | None:
-    """The workspace key an adapter needs; None when the instance serves the provider (Vertex)."""
-    if provider in settings.managed_providers:
+    """The workspace key an adapter needs; None when the instance serves the provider (Vertex), or
+    serves it for this kind (ElevenLabs voice through LiteLLM, ADR-053: the instance wins over a
+    stored workspace key, which still pays for music and effects)."""
+    if serves(settings.managed_providers, provider, kind):
         return None
     return await provider_keys.load_for_adapter(
         session, actor, provider, secrets_key=settings.secrets_key

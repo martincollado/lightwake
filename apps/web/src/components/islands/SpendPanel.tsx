@@ -52,6 +52,7 @@ import {
   providerName,
   pruneSelection,
   type Ready,
+  readyFrom,
   SET_MAX,
   toggle,
 } from '../../lib/spendBulk.ts';
@@ -173,7 +174,7 @@ export default function SpendPanel({
       .settings()
       .then((settings) => {
         setCanSpend(settings.can_spend !== false);
-        if (settings.generation_providers) setReady(new Set(settings.generation_providers));
+        setReady(readyFrom(settings));
       })
       .catch(() => setCanSpend(true))
       .finally(() => setSettled(true));

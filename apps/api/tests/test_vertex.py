@@ -49,6 +49,7 @@ async def test_settings_say_where_ai_runs(client, vertex_mode):
         "gateway": None,
         "vertex": {"project": "my-project", "location": "global"},
         "providers": {"gemini": "vertex", "anthropic": "not_used"},
+        "instance_kinds": {},
     }
     vertex_mode.ai_backend = "keys"
     assert (await client.get("/v1/settings")).json()["ai_backend"]["backend"] == "keys"

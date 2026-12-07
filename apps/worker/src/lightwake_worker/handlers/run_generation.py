@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 import uuid
 
+from lightwake_domain.ai.endpoints import serves
 from lightwake_domain.ai.generators import Generator
 from lightwake_domain.persistence.models import Generation
 from lightwake_domain.services import generation_runs, provider_keys
@@ -27,8 +28,8 @@ async def run_generation(ctx: Context) -> dict[str, Any]:
 
     async def make_provider(gen: Generation) -> Generator:
         key = (
-            None
-            if gen.provider in ai.managed_providers
+            None  # the instance serves it, or this kind of it (ElevenLabs voice, ADR-053)
+            if serves(ai.managed_providers, gen.provider, str(gen.kind))
             else await provider_keys.load_for_adapter(
                 ctx.session, ctx.actor, gen.provider, secrets_key=ai.secrets_key
             )

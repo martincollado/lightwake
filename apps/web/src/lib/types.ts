@@ -599,6 +599,9 @@ export interface AiBackend {
   gateway?: 'litellm' | null;
   vertex: { project: string; location: string } | null;
   providers: Record<string, 'vertex' | 'not_used'>;
+  /** Kinds the instance serves for a provider that keeps the workspace key for the rest:
+   *  `{ elevenlabs: ['voice'] }` (ADR-053). */
+  instance_kinds?: Record<string, string[]>;
 }
 
 /** E20b · `GET /v1/settings/provider-keys` (owner only): never the key, only its ending. */
@@ -630,6 +633,9 @@ export interface IntegrationInfo {
   plan?: 'free' | 'commercial' | 'free_any_use' | null;
   /** False when the instance lists it but uses another one for the same job (the forecast). */
   in_use?: boolean;
+  /** Capabilities the instance serves although the workspace keeps its key for the rest
+   *  (ElevenLabs voice through LiteLLM, ADR-053): `['tts']`. */
+  instance_capabilities?: string[];
   config: Record<string, string>;
   /** Owner only. */
   last4: string | null;

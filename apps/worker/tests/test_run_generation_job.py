@@ -13,6 +13,7 @@ import uuid
 import pytest
 from sqlalchemy import select, update
 
+from lightwake_domain.ai.endpoints import ManagedAI
 from lightwake_domain.ai.generators import FakeGenerator
 from lightwake_domain.ai.transport import ProviderError
 from lightwake_domain.auth import Actor
@@ -264,6 +265,34 @@ async def test_a_provider_the_instance_serves_shares_one_bucket_and_needs_no_key
     async with owner_factory() as s:
         (row,) = (await s.execute(select(GenerationPacing))).scalars()
     assert row.bucket == "gemini/fake-1"
+
+
+@pytest.mark.parametrize(
+    ("served", "expect_key"), [(("gemini", "image"), False), (("gemini", "music"), True)]
+)
+async def test_a_kind_the_instance_serves_runs_without_the_workspace_key(
+    scope, owner, owner_factory, app_factory, storage, make_http, served, expect_key
+):
+    """ADR-053: the instance may serve one kind of a provider (ElevenLabs voice through LiteLLM).
+    That kind runs with no workspace key even when one is stored; other kinds keep the key."""
+    slug, ids = await _approved_frames(scope, owner, 1)
+    await _queue(scope, owner, slug, ids)
+    keys: list[str | None] = []
+    calls: list[dict[str, Any]] = []
+
+    def factory(provider, kind, key):
+        keys.append(key)
+        return Provider([], calls)
+
+    ai = AIConfig(
+        network_enabled=True,
+        secrets_key=SECRETS,
+        generators=factory,
+        managed_providers=ManagedAI((), kinds={served}),
+        pacing=UNPACED,
+    )
+    await _work(owner_factory, app_factory, storage, make_http, ai)
+    assert len(calls) == 1 and (keys[0] is not None) is expect_key
 
 
 async def test_a_call_cut_by_a_dead_worker_is_failed_as_interrupted_not_sent_again(

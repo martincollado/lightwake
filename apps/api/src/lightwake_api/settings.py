@@ -9,6 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from lightwake_domain import weather
 from lightwake_domain.ai.endpoints import (
+    GATEWAY_KINDS,
+    ManagedAI,
     VertexConfig,
     managed_providers,
     refused_providers,
@@ -103,6 +105,11 @@ class Settings(BaseSettings):
     # {"director": ["server/tool"]}. Empty = no MCP tool, no connection. Read-only tools only.
     litellm_mcp_url: str = ""
     litellm_mcp_tools: str = ""
+    # The gateway serves ElevenLabs text to speech too (ADR-053): `elevenlabs/<model>` entries for
+    # every model of `voice_models.MODELS`, with the instance's ElevenLabs key and a pinned price.
+    # On, voice needs no workspace key (the workspace's virtual key pays); music and effects keep it.
+    # Only with AI_BACKEND=litellm; ignored otherwise.
+    litellm_elevenlabs_voice: bool = False
     # The LiteLLM BACKEND (admin) service, where Lens takes feedback (`/lens/feedback`); the virtual key
     # must be allowed that route. Empty = a thumbs stays on the answer and is not forwarded.
     lens_feedback_url: str = ""
@@ -197,8 +204,9 @@ class Settings(BaseSettings):
         )
 
     @property
-    def managed_providers(self) -> frozenset[str]:
-        return managed_providers(self.ai_backend)
+    def managed_providers(self) -> ManagedAI:
+        kinds = GATEWAY_KINDS if self.litellm_elevenlabs_voice else frozenset()
+        return managed_providers(self.ai_backend, kinds)
 
     @property
     def weather_spec(self) -> weather.ProviderSpec:
