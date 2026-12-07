@@ -22,6 +22,7 @@ LIMITS: dict[str, tuple[int, float]] = {
     "mark": (30, 60.0),  # favourites and comments
     "invalid": (30, 60.0),  # unknown, malformed, private or revoked tokens, all together
     "admission": (300, 60.0),  # the web asking "may this email get a login?" (internal)
+    "mail_render": (300, 60.0),  # the web asking for the sign-in mail's body (internal)
     # Per person (workspace + user), not per address: the clipper and the phone queue captures and
     # replay them in bursts (ADR-044). 429 + Retry-After tells the client when to resume.
     "capture": (60, 60.0),

@@ -158,7 +158,8 @@ async def _invitation(ctx: Context, cfg: mail.MailConfig) -> dict[str, Any]:
         workspace=workspace.name if workspace else "",
         role=inv.role,
         project_title=project.title if project else None,
-        expires=inv.expires_at.date().isoformat(),
+        expires=inv.expires_at.date(),
+        origin=cfg.origin,
     )
     return await _deliver(ctx, cfg, inv.email, rendered)
 
