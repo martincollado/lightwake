@@ -340,6 +340,8 @@ async def test_rows_say_what_they_are_for_what_they_made_and_what_they_redo(clie
         "created_at": at(0).isoformat(),
     }
     assert by_id[ids["done"]]["redo_of"] is None
+    assert by_id[ids["failed"]]["retry"] == {"aspect_ratio": "16:9", "reference_asset_ids": []}
+    assert by_id[ids["voice"]]["retry"] is None
     mine = [r["id"] for r in rows if r["project_slug"] == slug]
     # newest created first, a batch in its own order: approving never moves a row
     assert mine == [ids["redo"], ids["leak"], ids["voice"], ids["done"], ids["failed"]]
