@@ -351,7 +351,8 @@ async def _call_provider(
     result, the error and the trace id."""
     with tracing.generation_span(
         provider=gen.provider,
-        model=provider.model or gen.model or "",
+        # the model the generation was budgeted with (a voice picks its own), else the adapter's
+        model=gen.model or provider.model or "",
         kind=str(gen.kind),
         generation_id=str(gen.id),
         project_id=str(gen.project_id or ""),

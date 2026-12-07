@@ -240,7 +240,8 @@ class ElevenLabs(_HttpGenerator):
         self._gateway = gateway.gateway if gateway else None
 
     def _voice_model(self, params: dict[str, Any]) -> voice_models.VoiceModel:
-        return voice_models.model(params.get("model_id") or self.model)
+        # absent means the adapter's own; anything given must name a model (no silent default)
+        return voice_models.model(params.get("model_id", self.model))
 
     def _text(self, params: dict[str, Any]) -> tuple[str, voice_models.VoiceModel]:
         vm = self._voice_model(params)
@@ -248,6 +249,8 @@ class ElevenLabs(_HttpGenerator):
 
     def estimate(self, params: dict[str, Any]) -> Estimate:
         text, vm = self._text(params)
+        if not text:  # refused now, not after the yes: only tags this model removes, or nothing
+            raise ValidationError("nothing to say with this model", model=vm.id)
         price = self.price_per_1k_chars or vm.usd_per_1k_chars
         cost = (Decimal(len(text)) / 1000 * price).quantize(Decimal("0.0001"))
         detail: dict[str, Any] = {"characters": len(text), "model": vm.id}

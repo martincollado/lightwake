@@ -74,13 +74,29 @@ def test_price_per_1k_chars_override_still_applies():
 
 
 async def test_generate_reports_the_model_that_spoke():
+    sent = []
+
     async def transport(req):
+        sent.append(req)
         return HttpResponse(200, b"MP3")
 
     res = await ElevenLabs("xi-key", transport).generate(
         {"text": "Hola", "voice_id": "v1", "model_id": "eleven_v3"}
     )
-    assert res.model == "eleven_v3"
+    assert res.model == "eleven_v3" == sent[0].json_body["model_id"]
+
+
+@pytest.mark.parametrize("bad", ["", [], {}, 3])
+def test_a_model_id_given_must_name_a_model(bad):
+    with pytest.raises(ValidationError):
+        ElevenLabs("xi-key", no_network).estimate({"text": "Hola", "model_id": bad})
+
+
+def test_text_left_empty_by_tag_removal_is_refused_when_budgeted():
+    el = ElevenLabs("xi-key", no_network)
+    with pytest.raises(ValidationError):
+        el.estimate({"text": "[warmly] [pause]"})
+    assert el.estimate({"text": "[warmly] [pause]", "model_id": "eleven_v4"}).cost > 0
 
 
 # ── through the gateway ─────────────────────────────────────────────────────────────────────

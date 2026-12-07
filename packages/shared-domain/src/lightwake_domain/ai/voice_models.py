@@ -45,11 +45,15 @@ _TAG: Final = re.compile(r"\[[^\W\d_][\w ,'\-]{0,47}\]")
 _SPACES: Final = re.compile(r"[ \t]{2,}")
 
 
-def model(model_id: str | None) -> VoiceModel:
+def model(model_id: object) -> VoiceModel:
     """The model asked for (the default when none), or ValidationError naming the allowed ones."""
-    found = MODELS.get(model_id or DEFAULT_MODEL)
+    if model_id is None:
+        model_id = DEFAULT_MODEL
+    found = MODELS.get(model_id) if isinstance(model_id, str) else None
     if found is None:
-        raise ValidationError("unknown voice model", model=model_id, allowed=sorted(MODELS))
+        raise ValidationError(
+            "unknown voice model", model=str(model_id)[:64], allowed=sorted(MODELS)
+        )
     return found
 
 
