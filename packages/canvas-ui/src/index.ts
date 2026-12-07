@@ -37,14 +37,17 @@ export { FromSentence, type FromSentenceProps } from "./FromSentence";
 export { fitViewport, freeRect, type Insets, normalizeInsets } from "./freeArea";
 export {
   applyOp,
+  arrangeEntry,
   createHistory,
   type EdgeSpec,
+  groupKeyOf,
   HISTORY_LIMIT,
   type History,
   type HistoryAction,
   type HistoryEntry,
   type HistoryOp,
   type NodeSpec,
+  tagEntry,
 } from "./history";
 export {
   catalogues,

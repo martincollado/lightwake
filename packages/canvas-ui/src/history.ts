@@ -4,7 +4,15 @@
 // stored on the server like any other change. Only what the person did here is recorded (drags,
 // «Arrange», placing and removing nodes and edges): others' and agents' changes are never undone.
 import type { CanvasApi } from "./api";
-import type { CanvasEdge, CanvasNode, CanvasView, EdgeKind, NewNode, NodeBox } from "./types";
+import type {
+  CanvasEdge,
+  CanvasNode,
+  CanvasView,
+  EdgeKind,
+  NewNode,
+  NodeBox,
+  NodeTags,
+} from "./types";
 
 /** A node as it was, enough to place it back (its original id ties it to other steps). */
 export interface NodeSpec {
@@ -26,10 +34,21 @@ export type HistoryOp =
   /** Places nodes and edges back (only those not on the board any more). */
   | { kind: "place"; nodes: NodeSpec[]; edges: EdgeSpec[] }
   /** Takes nodes and edges off the board (never a domain row). */
-  | { kind: "remove"; nodes: string[]; edges: string[] };
+  | { kind: "remove"; nodes: string[]; edges: string[] }
+  /** Gives each node exactly these tags. */
+  | { kind: "tags"; tags: NodeTags[] }
+  /** Several of the above, in order, as one step («Arrange» also adds and drops group frames). */
+  | { kind: "steps"; ops: HistoryOp[] };
 
 /** What a step was, for the tooltip («Deshacer: mover 3 nodos»). */
-export type HistoryAction = "move" | "arrange" | "add" | "remove" | "connect" | "disconnect";
+export type HistoryAction =
+  | "move"
+  | "arrange"
+  | "add"
+  | "remove"
+  | "connect"
+  | "disconnect"
+  | "tag";
 
 export interface HistoryEntry {
   action: HistoryAction;
@@ -112,6 +131,7 @@ export function specOf(n: CanvasNode): NodeSpec {
       content: n.storedContent !== undefined ? n.storedContent : n.content,
       data: null,
       ...(n.ref ? { ref: n.ref } : {}),
+      ...(n.tags && n.tags.length > 0 ? { tags: [...n.tags] } : {}),
     },
   };
 }
@@ -155,6 +175,73 @@ export function moveEntry(
     count: d.after.length,
     undo: { kind: "boxes", boxes: d.before },
     redo: { kind: "boxes", boxes: d.after },
+  };
+}
+
+/** The key a group frame of «Arrange by kind / by tags» stands for, or null for any other node. */
+export function groupKeyOf(n: Pick<CanvasNode, "kind" | "content">): string | null {
+  if (n.kind !== "group" || !n.content || typeof n.content !== "object") return null;
+  const key = (n.content as Record<string, unknown>).group;
+  return typeof key === "string" ? key : null;
+}
+
+const boxOf = ({ id, x, y, width, height }: CanvasNode): NodeBox => ({ id, x, y, width, height });
+
+/**
+ * «Arrange» as one step, read from the board before and after the layout: the boxes it moved and the
+ * group frames it created or dropped. Only group frames count as created or dropped, so a card
+ * someone else placed meanwhile is never taken off by the undo. None when nothing changed.
+ */
+export function arrangeEntry(before: CanvasView, after: CanvasView): HistoryEntry | null {
+  const was = new Set(before.nodes.map((n) => n.id));
+  const is = new Set(after.nodes.map((n) => n.id));
+  const frame = (n: CanvasNode) => !n.proposal && groupKeyOf(n) !== null;
+  const created = after.nodes.filter((n) => !was.has(n.id) && frame(n)).map(specOf);
+  const droppedNodes = before.nodes.filter((n) => !is.has(n.id) && frame(n));
+  const dropped = new Set(droppedNodes.map((n) => n.id));
+  const droppedEdges = before.edges
+    .filter((e) => !e.proposal && (dropped.has(e.source) || dropped.has(e.target)))
+    .map(edgeSpecOf);
+  const d = changedBoxes(before.nodes.map(boxOf), after.nodes.map(boxOf));
+  if (d.after.length === 0 && created.length === 0 && dropped.size === 0) return null;
+  const undo: HistoryOp[] = [];
+  const redo: HistoryOp[] = [];
+  if (created.length > 0) {
+    undo.push({ kind: "remove", nodes: created.map((n) => n.id), edges: [] });
+    redo.push({ kind: "place", nodes: created, edges: [] });
+  }
+  if (dropped.size > 0) {
+    undo.push({ kind: "place", nodes: droppedNodes.map(specOf), edges: droppedEdges });
+    redo.push({ kind: "remove", nodes: [...dropped], edges: droppedEdges.map((e) => e.id) });
+  }
+  if (d.after.length > 0) {
+    undo.push({ kind: "boxes", boxes: d.before });
+    redo.push({ kind: "boxes", boxes: d.after });
+  }
+  const one = (ops: HistoryOp[]): HistoryOp =>
+    ops.length === 1 ? (ops[0] as HistoryOp) : { kind: "steps", ops };
+  return { action: "arrange", count: d.after.length, undo: one(undo), redo: one(redo) };
+}
+
+/** Tags changed on some nodes: `before` read from the board before the write. None when equal. */
+export function tagEntry(
+  before: readonly NodeTags[],
+  after: readonly NodeTags[],
+): HistoryEntry | null {
+  const was = new Map(before.map((t) => [t.id, t.tags]));
+  const changed = after.filter((t) => {
+    const b = was.get(t.id) ?? [];
+    return b.length !== t.tags.length || b.some((tag, i) => tag !== t.tags[i]);
+  });
+  if (changed.length === 0) return null;
+  return {
+    action: "tag",
+    count: changed.length,
+    undo: {
+      kind: "tags",
+      tags: changed.map((t) => ({ id: t.id, tags: [...(was.get(t.id) ?? [])] })),
+    },
+    redo: { kind: "tags", tags: changed.map((t) => ({ id: t.id, tags: [...t.tags] })) },
   };
 }
 
@@ -237,44 +324,85 @@ export class HistoryIdsMissing extends Error {}
  */
 export async function applyOp(
   op: HistoryOp,
-  api: Pick<CanvasApi, "moveNodes" | "placeNodes" | "removeNode" | "addEdges" | "removeEdge">,
+  api: Pick<CanvasApi, "moveNodes" | "placeNodes" | "removeNode" | "addEdges" | "removeEdge"> &
+    Partial<Pick<CanvasApi, "setTags">>,
   history: Pick<History, "resolve" | "alias">,
   current: CanvasView,
 ): Promise<void> {
-  const nodesNow = new Set(current.nodes.map((n) => n.id));
-  const edgesNow = new Set(current.edges.map((e) => e.id));
+  const board: Board = {
+    nodes: new Set(current.nodes.map((n) => n.id)),
+    edges: new Map(current.edges.map((e) => [e.id, { source: e.source, target: e.target }])),
+  };
+  await applyOne(op, api, history, board);
+}
+
+/** What is on the board as the parts of one step run (kept up to date between them). */
+interface Board {
+  nodes: Set<string>;
+  edges: Map<string, { source: string; target: string }>;
+}
+
+async function applyOne(
+  op: HistoryOp,
+  api: Pick<CanvasApi, "moveNodes" | "placeNodes" | "removeNode" | "addEdges" | "removeEdge"> &
+    Partial<Pick<CanvasApi, "setTags">>,
+  history: Pick<History, "resolve" | "alias">,
+  board: Board,
+): Promise<void> {
   const r = (id: string) => history.resolve(id);
 
+  if (op.kind === "steps") {
+    for (const part of op.ops) await applyOne(part, api, history, board);
+    return;
+  }
+
   if (op.kind === "boxes") {
-    const moves = op.boxes.map((b) => ({ ...b, id: r(b.id) })).filter((b) => nodesNow.has(b.id));
+    const moves = op.boxes.map((b) => ({ ...b, id: r(b.id) })).filter((b) => board.nodes.has(b.id));
     if (moves.length > 0) await api.moveNodes(moves);
     return;
   }
 
+  if (op.kind === "tags") {
+    const items = op.tags
+      .map((t) => ({ id: r(t.id), tags: [...t.tags] }))
+      .filter((t) => board.nodes.has(t.id));
+    if (items.length > 0 && api.setTags) await api.setTags(items);
+    return;
+  }
+
   if (op.kind === "remove") {
-    const nodes = op.nodes.map(r).filter((id) => nodesNow.has(id));
+    const nodes = op.nodes.map(r).filter((id) => board.nodes.has(id));
     const dropping = new Set(nodes);
     // an edge of a node being removed goes with it on the server
     const edges = op.edges
       .map(r)
-      .filter((id) => edgesNow.has(id))
+      .filter((id) => board.edges.has(id))
       .filter((id) => {
-        const e = current.edges.find((x) => x.id === id);
+        const e = board.edges.get(id);
         return !e || (!dropping.has(e.source) && !dropping.has(e.target));
       });
-    for (const id of edges) await api.removeEdge(id);
-    for (const id of nodes) await api.removeNode(id);
+    for (const id of edges) {
+      await api.removeEdge(id);
+      board.edges.delete(id);
+    }
+    for (const id of nodes) {
+      await api.removeNode(id);
+      board.nodes.delete(id);
+      for (const [eid, e] of board.edges) {
+        if (e.source === id || e.target === id) board.edges.delete(eid);
+      }
+    }
     return;
   }
 
   // place: nodes first (they get new ids), then the edges between what is on the board
-  const missing = op.nodes.filter((n) => !nodesNow.has(r(n.id)));
+  const missing = op.nodes.filter((n) => !board.nodes.has(r(n.id)));
   if (missing.length > 0) {
     const ids = await api.placeNodes(missing.map((n) => n.node));
     if (!Array.isArray(ids) || ids.length !== missing.length) throw new HistoryIdsMissing();
     missing.forEach((n, i) => {
       history.alias(n.id, ids[i] as string);
-      nodesNow.add(ids[i] as string);
+      board.nodes.add(ids[i] as string);
     });
     // the server nudges a card off another one: put each exactly where it was
     await api.moveNodes(
@@ -288,7 +416,8 @@ export async function applyOp(
     );
   }
   const edges = op.edges.filter(
-    (e) => !edgesNow.has(r(e.id)) && nodesNow.has(r(e.source)) && nodesNow.has(r(e.target)),
+    (e) =>
+      !board.edges.has(r(e.id)) && board.nodes.has(r(e.source)) && board.nodes.has(r(e.target)),
   );
   if (edges.length > 0) {
     const ids = await api.addEdges(
@@ -300,6 +429,9 @@ export async function applyOp(
       })),
     );
     if (!Array.isArray(ids) || ids.length !== edges.length) throw new HistoryIdsMissing();
-    edges.forEach((e, i) => history.alias(e.id, ids[i] as string));
+    edges.forEach((e, i) => {
+      history.alias(e.id, ids[i] as string);
+      board.edges.set(ids[i] as string, { source: r(e.source), target: r(e.target) });
+    });
   }
 }

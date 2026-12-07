@@ -278,6 +278,48 @@ test('the CanvasApi talks to the project routes through the proxy', async () => 
   assert.deepEqual(JSON.parse(calls[7]?.body ?? '{}'), { only: [0] });
 });
 
+test('tags go both ways, and «by tags» sends its order inside', async () => {
+  const calls: { url: string; method: string; body: string | null }[] = [];
+  const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({
+      url: String(input),
+      method: init?.method ?? 'GET',
+      body: typeof init?.body === 'string' ? init.body : null,
+    });
+    return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as unknown as typeof fetch;
+  const api = createCanvasApi('my-slug', { fetch: fakeFetch });
+  await api.setTags?.([{ id: 'n1', tags: ['niebla', 'amanecer'] }]);
+  await api.layout('tags', undefined, 'as_is');
+  assert.deepEqual(
+    calls.map((c) => `${c.method} ${c.url}`),
+    [
+      'PUT /api/v1/projects/my-slug/canvas/nodes/tags',
+      'POST /api/v1/projects/my-slug/canvas/layout',
+    ],
+  );
+  assert.deepEqual(JSON.parse(calls[0]?.body ?? '{}'), {
+    nodes: [{ id: 'n1', tags: ['niebla', 'amanecer'] }],
+  });
+  assert.deepEqual(JSON.parse(calls[1]?.body ?? '{}'), { mode: 'tags', within: 'as_is' });
+
+  const view = toCanvasView({
+    canvas: { id: 'c', name: 'x' },
+    nodes: [
+      { id: 'a', kind: 'note', x: 0, y: 0, content: { text: 'hola' }, tags: ['niebla'] },
+      { id: 'g', kind: 'group', x: 0, y: 0, content: { group: 'tag:niebla' }, tags: [] },
+    ],
+    edges: [],
+  });
+  assert.deepEqual(view.nodes[0]?.tags, ['niebla']);
+  assert.equal(view.nodes[1]?.tags, undefined);
+  assert.deepEqual(view.nodes[1]?.content, { group: 'tag:niebla' });
+  assert.deepEqual(
+    (toNodeIn({ ...(view.nodes[0] as CanvasNode), content: 'hola' }) as { tags?: string[] }).tags,
+    ['niebla'],
+  );
+});
+
 test('the canvas page mounts the island client-only with the user locale', () => {
   const page = readFileSync(new URL('../pages/p/[slug]/lienzo.astro', import.meta.url), 'utf8');
   assert.match(page, /import CanvasMount from '..\/..\/..\/components\/islands\/CanvasMount'/);

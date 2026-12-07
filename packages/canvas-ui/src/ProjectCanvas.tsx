@@ -61,12 +61,15 @@ import {
 import {
   addedEntry,
   applyOp,
+  arrangeEntry,
   createHistory,
+  groupKeyOf,
   type History,
   type HistoryEntry,
   moveEntry,
   refreshPlace,
   removedEntry,
+  tagEntry,
 } from "./history";
 import { defaultMessages, format, type Locale, type Messages } from "./i18n";
 import { createMoveBatcher, type MoveBatcher } from "./moveBatcher";
@@ -93,12 +96,14 @@ import {
   parseSketch,
   type SketchContent,
 } from "./sketch/model";
-import { Toolbar } from "./Toolbar";
+import { boardTags, normalizeTag, SelectionBar, TagPopover } from "./TagBar";
+import { isApplePlatform, Toolbar } from "./Toolbar";
 import type {
   CanvasNode,
   CanvasPeer,
   CanvasView,
   LayoutMode,
+  LayoutWithin,
   LocalPresence,
   NodeBox,
   PartData,
@@ -230,6 +235,8 @@ const BOTTOM_OVERLAY_PX = 150;
 const edgeTypes = { rj: ShotEdge };
 /** How long a node moved by someone else keeps `rj-glide` (a bit more than its 320 ms transition). */
 const GLIDE_MS = 350;
+/** How long the line after «by tags» / «by node type» stays. */
+const ARRANGED_NOTE_MS = 6000;
 /** Own viewport goes out at most this often while panning (the last one goes out when it stops). */
 /** «Lucía se ha ido»: how long the banner stays before the follow ends. */
 const FOLLOW_GONE_MS = 5000;
@@ -862,9 +869,22 @@ function Inner(props: ProjectCanvasProps) {
     },
     [api],
   );
+  // Cards per group frame, by the same rule the server lays them out with (first tag, or kind).
+  const groupCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const n of view?.nodes ?? []) {
+      if (n.proposal || n.kind === "part" || n.kind === "group") continue;
+      const tag = n.tags?.[0];
+      for (const key of [`kind:${n.kind}`, tag ? `tag:${tag}` : "untagged"]) {
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [view]);
   const ctx = useMemo<CanvasUiContextValue>(
     () => ({
       locale,
+      groupCounts,
       messages,
       compact,
       tool,
@@ -902,6 +922,7 @@ function Inner(props: ProjectCanvasProps) {
       editingSketch,
       saveSketch,
       canDrawSketch,
+      groupCounts,
     ],
   );
 
@@ -1229,33 +1250,111 @@ function Inner(props: ProjectCanvasProps) {
   // «Ordenar»: one server-side layout, then the view fits the new board. The boxes it replaced
   // are one undo step (⌘Z or the toolbar), so a layout is always safe to try.
   const [layoutError, setLayoutError] = useState(false);
-  const arrange = async (mode: LayoutMode) => {
+  // After «by tags» / «by node type», a line says what came out and that ⌘Z puts it back.
+  const [arranged, setArranged] = useState<string | null>(null);
+  useEffect(() => {
+    if (!arranged) return;
+    const t = setTimeout(() => setArranged(null), ARRANGED_NOTE_MS);
+    return () => clearTimeout(t);
+  }, [arranged]);
+  const arrange = async (mode: LayoutMode, within?: LayoutWithin) => {
     batcher.flush(); // a drag still waiting to be sent must not land after the layout
-    const before = (view?.nodes ?? []).map(({ id, x, y, width, height }) => ({
-      id,
-      x,
-      y,
-      width,
-      height,
-    }));
+    // the board as it is now, for the undo: boxes, and the group frames the layout adds or drops
+    const before: CanvasView | null = view
+      ? {
+          ...view,
+          nodes: view.nodes.map((n) => {
+            const at = batcher.pending().get(n.id);
+            return at ? { ...n, x: at.x, y: at.y } : n;
+          }),
+        }
+      : null;
     setLayoutError(false);
+    setArranged(null);
     try {
-      await api.layout(mode, mode === "selection" ? selectedIds : undefined);
+      await api.layout(mode, mode === "selection" ? selectedIds : undefined, within);
     } catch {
       setLayoutError(true);
       return;
     }
     const v = await refresh();
     if (!v) return;
-    record(
-      moveEntry(
-        "arrange",
-        before,
-        v.nodes.map(({ id, x, y, width, height }) => ({ id, x, y, width, height })),
-      ),
-    );
+    if (before) record(arrangeEntry(before, v));
+    if (mode === "tags" || mode === "kinds") {
+      const frames = v.nodes.filter((n) => !n.proposal && groupKeyOf(n) !== null).length;
+      const cards = v.nodes.filter(
+        (n) => !n.proposal && n.kind !== "part" && n.kind !== "group",
+      ).length;
+      setArranged(
+        format(mode === "tags" ? messages.toolbar.arrangedTags : messages.toolbar.arrangedKinds, {
+          groups: frames,
+          n: cards,
+          keys: isApplePlatform() ? "⌘Z" : "Ctrl+Z",
+        }),
+      );
+    }
     fitView(v);
   };
+
+  // «Etiquetar» (T): free tags on the selected cards; each change is one undo step.
+  const canTag = api.setTags !== undefined;
+  const [tagging, setTagging] = useState(false);
+  const [tagError, setTagError] = useState(false);
+  const taggable = selectedNodes.filter(
+    (n) => !n.data.node.proposal && n.data.node.kind !== "part" && n.data.node.kind !== "group",
+  );
+  const taggableRef = useRef(taggable);
+  taggableRef.current = taggable;
+  useEffect(() => {
+    if (taggable.length === 0) setTagging(false);
+  }, [taggable.length]);
+  const changeTags = async (change: (tags: string[]) => string[]) => {
+    const setTags = api.setTags;
+    if (!setTags) return;
+    const before = taggableRef.current.map((n) => ({
+      id: n.id,
+      tags: [...(n.data.node.tags ?? [])],
+    }));
+    const after = before.map((t) => ({ id: t.id, tags: change(t.tags) }));
+    const entry = tagEntry(before, after);
+    if (!entry || entry.redo.kind !== "tags") return;
+    const items = entry.redo.tags;
+    setTagError(false);
+    try {
+      await enqueue(() => setTags(items));
+      record(entry);
+    } catch {
+      setTagError(true);
+    }
+    await refresh();
+  };
+  const addTag = (raw: string) => {
+    const tag = normalizeTag(raw);
+    if (tag) void changeTags((tags) => (tags.includes(tag) ? tags : [...tags, tag]));
+  };
+  const removeTag = (tag: string) => void changeTags((tags) => tags.filter((t) => t !== tag));
+  const canTagRef = useRef(canTag);
+  canTagRef.current = canTag;
+  // «T» opens «Etiquetar» on the selection (not while typing, not with a modifier)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "t") return;
+      const el = e.target as HTMLElement | null;
+      if (
+        el &&
+        (/^(input|textarea|select)$/i.test(el.tagName) ||
+          el.isContentEditable ||
+          el.closest?.('[role="dialog"]'))
+      )
+        return;
+      if (!canTagRef.current || taggableRef.current.length === 0) return;
+      if (editingSketchRef.current) return;
+      e.preventDefault();
+      setTagging(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   /** Takes back (or puts again) the last step, stores it, and only then moves the stacks. */
   const step = async (dir: "undo" | "redo") => {
@@ -1803,6 +1902,7 @@ function Inner(props: ProjectCanvasProps) {
                 onMap={props.onShowMap && (() => props.onShowMap?.(shotCodes))}
                 onOrderBySun={props.onOrderBySun && (() => props.onOrderBySun?.(shotCodes))}
                 onGroup={() => void group()}
+                onTag={canTag ? () => setTagging((t) => !t) : undefined}
                 onCheckReality={checkReality}
                 onGenerateFrames={
                   props.onGenerateFrames && (() => props.onGenerateFrames?.(shotCodes))
@@ -1812,6 +1912,56 @@ function Inner(props: ProjectCanvasProps) {
                 }
                 onRemove={remove}
               />
+            </div>
+          )}
+
+          {(tagging || (selectedShots.length < 2 && taggable.length >= 2)) && (
+            <div
+              data-testid="selection-bar-slot"
+              style={{ ...freeStyle, top: inset.top + TOOLBAR_GAP_PX + BATCH_BAR_OFFSET_PX }}
+              className="pointer-events-none absolute z-20 flex flex-col items-center gap-2"
+            >
+              {selectedShots.length < 2 && taggable.length >= 2 && (
+                <SelectionBar
+                  messages={messages}
+                  count={taggable.length}
+                  tagging={tagging}
+                  onTag={canTag ? () => setTagging((t) => !t) : undefined}
+                  onArrange={() => void arrange("selection")}
+                  onRemove={remove}
+                />
+              )}
+              {tagging && taggable.length > 0 && (
+                <div className={selectedShots.length >= 2 ? "mt-14" : ""}>
+                  <TagPopover
+                    messages={messages}
+                    selection={taggable.map((n) => ({
+                      id: n.id,
+                      tags: n.data.node.tags ?? [],
+                    }))}
+                    known={boardTags(view?.nodes ?? [])}
+                    onAdd={addTag}
+                    onRemove={removeTag}
+                    onClose={() => setTagging(false)}
+                    error={tagError}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {arranged && (
+            <div
+              style={{ ...freeStyle, top: "auto" }}
+              className="pointer-events-none absolute z-10 flex justify-center pb-24"
+            >
+              <p
+                role="status"
+                data-testid="arranged-note"
+                className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[0.75rem] text-[var(--fg)] shadow-[0_10px_30px_rgba(0,0,0,0.4)]"
+              >
+                {arranged}
+              </p>
             </div>
           )}
 
@@ -1852,7 +2002,7 @@ function Inner(props: ProjectCanvasProps) {
                   { maxZoom: 2, padding: 0.15 },
                 )
               }
-              onLayout={(mode) => void arrange(mode)}
+              onLayout={(mode, within) => void arrange(mode, within)}
               layoutError={layoutError}
               canArrangeSelection={selectedIds.length > 0}
               undoStep={history.peekUndo()}
