@@ -934,6 +934,10 @@ class CanvasNode(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     style: Mapped[dict | None] = mapped_column(JSONB)
     origin: Mapped[str] = mapped_column(String(8), default="manual")
     proposal_id: Mapped[uuid.UUID | None] = fk("proposals", nullable=True)
+    # free tags for «Ordenar por etiquetas»; order matters: the first one decides the column
+    tags: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default=text("'{}'::text[]")
+    )
 
 
 class CanvasEdge(IdMixin, WorkspaceMixin, Base):
