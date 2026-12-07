@@ -207,3 +207,14 @@
     letter-spacing: 0.1em;
   }
 }
+
+/* Group frames paint their own dashed shell: no React Flow default box (border, fill, padding). */
+.rj-canvas .react-flow__node-group,
+.rj-canvas .react-flow__node-group.selected,
+.rj-canvas .react-flow__node-group.selectable:hover {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}

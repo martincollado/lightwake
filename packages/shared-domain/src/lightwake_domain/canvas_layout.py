@@ -30,6 +30,20 @@ class LayoutMode(StrEnum):
     SITES = "sites"  # shots clustered under their location node
     GRID = "grid"  # every shot in one compact grid
     SELECTION = "selection"  # only the selected nodes, in free space near where they are
+    KINDS = "kinds"  # one framed column per node kind (shots, references, notes, sketches...)
+    TAGS = "tags"  # one framed column per tag (a node goes to its first tag), «untagged» last
+
+
+class Within(StrEnum):
+    """How the nodes are ordered inside each group of KINDS and TAGS."""
+
+    CODE = "code"  # shots by part and order (their code), the rest by kind and place
+    TIME = "time"  # shots by start time, then by code
+    AS_IS = "as_is"  # as they lie on the board, top to bottom and left to right
+
+
+GROUP_ROWS = 6  # a group column holds this many cards, then grows another column
+GROUP_BAND_W = 2400  # a row of group columns wraps past this width
 
 
 SHOT_W, SHOT_H, SHOT_GAP = 220, 224, 24  # the card: 16:9 frame, 2 lines, badge and time (may wrap)
@@ -146,6 +160,7 @@ class Item:
     place: str | None = None  # a shot: id of the location NODE it is shot at
     anchor: str | None = None  # a free node: id of the shot node its domain row points at
     fixed: bool = False  # not moved (ghosts of an open proposal): the board goes clear of it
+    group: str | None = None  # KINDS/TAGS: the group key of a card, or of a group frame it draws
 
     @property
     def box(self) -> Box:
@@ -476,6 +491,68 @@ def _layout_sites(
     return used, bottom - oy
 
 
+def _within_key(within: Within):
+    def code(i: Item) -> tuple:
+        shot = i.kind == "shot"
+        return (0 if shot else 1, *(_story(i) if shot else _kind_key(i)))
+
+    def time(i: Item) -> tuple:
+        start = i.start_s if i.start_s is not None else math.inf
+        return (0 if i.kind == "shot" else 1, start, *code(i)[1:])
+
+    def as_is(i: Item) -> tuple:
+        return (round(i.y), round(i.x), i.id)
+
+    return {Within.CODE: code, Within.TIME: time, Within.AS_IS: as_is}[within]
+
+
+def _layout_groups(
+    groups: list[tuple[str, list[Item]]],
+    frames: dict[str, Item],
+    within: Within,
+    oy: float,
+    plan: Plan,
+) -> tuple[float, float]:
+    """One framed column per group, left to right, wrapping into bands. A group with many cards
+    grows more columns inside its frame (GROUP_ROWS cards each)."""
+    key = _within_key(within)
+    x, y, band_h, used = LEFT, oy, 0.0, 0.0
+    for gkey, members in groups:
+        ordered = sorted(members, key=key)
+        cols = max(1, math.ceil(len(ordered) / GROUP_ROWS))
+        cell_w = max([m.w for m in ordered] + [SHOT_W])
+        block: dict[str, Box] = {}
+        gw, gh = _cell_grid(ordered, {}, cols, 0, 0, cell_w, block)
+        frame_w = max(gw, SHOT_W) + 2 * PART_PAD
+        frame_h = PART_HEAD + max(gh, SHOT_H / 2) + PART_PAD
+        if x > LEFT and x + frame_w > LEFT + GROUP_BAND_W:
+            x, y, band_h = LEFT, y + band_h + BAND_GAP, 0.0
+        for i, b in block.items():
+            plan.boxes[i] = Box(x + PART_PAD + b.x, y + PART_HEAD + b.y, b.w, b.h)
+        frame = frames.get(gkey)
+        if frame is not None:
+            plan.boxes[frame.id] = Box(x, y, frame_w, frame_h)
+            plan.frames[frame.id] = [m.id for m in ordered]
+        x += frame_w + PART_GAP
+        band_h = max(band_h, frame_h)
+        used = max(used, x - PART_GAP - LEFT)
+    return used, (y + band_h - oy) if groups else 0.0
+
+
+def group_order(mode: LayoutMode, members: dict[str, list[Item]]) -> list[str]:
+    """The order of the group columns: kinds in a fixed order (shots first); tags by how many
+    cards they hold, then by name; «untagged» always last."""
+    if mode == LayoutMode.KINDS:
+        rank = {k: i + 1 for k, i in _KIND_RANK.items()} | {"shot": -1, "image": 0}
+        return sorted(members, key=lambda k: (rank.get(k.removeprefix("kind:"), 99), k))
+    return sorted(
+        members, key=lambda k: (k == UNTAGGED, -len(members[k]), k.removeprefix("tag:"), k)
+    )
+
+
+UNTAGGED = "untagged"
+
+
 # ── Free space ──────────────────────────────────────────────────────────────
 
 
@@ -528,6 +605,7 @@ def plan_layout(
     edges: list[Edge],
     mode: LayoutMode,
     selected: set[str] | None = None,
+    within: Within = Within.CODE,
 ) -> Plan:
     """New boxes for the movable items (width and height included: frames are sized to content).
 
@@ -535,6 +613,8 @@ def plan_layout(
     selected items move, as one block placed in the free space nearest to where they were."""
     if mode == LayoutMode.SELECTION:
         return _plan_selection(items, edges, selected or set())
+    if mode in (LayoutMode.KINDS, LayoutMode.TAGS):
+        return _plan_groups(items, mode, within)
     movable = [i for i in items if not i.fixed]
     fixed = [i for i in items if i.fixed]
     shots = sorted((i for i in movable if i.kind == "shot"), key=_story)
@@ -564,6 +644,33 @@ def plan_layout(
     ys = _bounds(list(plan.boxes.values()))
     y0 = (ys.bottom + STRIP_GAP) if ys else oy
     _shelf(strip, LEFT, y0, max(STRIP_MIN_W, width), plan.boxes)
+    return plan
+
+
+def _plan_groups(items: list[Item], mode: LayoutMode, within: Within) -> Plan:
+    """KINDS and TAGS: every card in the column of its group (`Item.group`), each column inside the
+    group frame that draws it (a `group` item whose `group` is that key). Part frames and frames
+    drawn by hand go to the strip below, as in the modes that do not group by part."""
+    movable = [i for i in items if not i.fixed]
+    fixed = [i for i in items if i.fixed]
+    frames = {i.group: i for i in movable if i.kind == "group" and i.group}
+    cards = [i for i in movable if i.kind not in FRAME_KINDS]
+    members: dict[str, list[Item]] = defaultdict(list)
+    for c in cards:
+        members[c.group or UNTAGGED].append(c)
+    oy = max((f.box.bottom for f in fixed), default=TOP - 120) + 120 if fixed else TOP
+    plan = Plan()
+    groups = [(k, members[k]) for k in group_order(mode, members)]
+    width, _ = _layout_groups(groups, frames, within, oy, plan)
+    strip = sorted(
+        (i for i in movable if i.kind in FRAME_KINDS and i.id not in plan.boxes),
+        key=lambda f: (f.kind != "part", f.part or 0, f.id),
+    )
+    for f in strip:
+        if f.kind == "part" or f.group:
+            f.w, f.h = CHIP
+    ys = _bounds(list(plan.boxes.values()))
+    _shelf(strip, LEFT, (ys.bottom + STRIP_GAP) if ys else oy, max(STRIP_MIN_W, width), plan.boxes)
     return plan
 
 

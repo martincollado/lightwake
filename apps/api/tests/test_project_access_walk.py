@@ -218,6 +218,9 @@ BODY_OVERRIDES = {
     ("PATCH", "/v1/projects/{ref}/canvas/nodes/positions"): lambda t: [
         {"id": t["ids"]["node"], "x": 1, "y": 1}
     ],
+    ("PUT", "/v1/projects/{ref}/canvas/nodes/tags"): lambda t: {
+        "nodes": [{"id": t["ids"]["node"], "tags": ["walk"]}]
+    },
     ("POST", "/v1/projects/{ref}/shots/{code}/gear/kit"): lambda t: {"kit_id": t["ids"]["kit"]},
     ("PUT", "/v1/projects/{ref}/shots/{code}/gear"): lambda t: {
         "item_ids": [t["ids"]["gear_item"]]

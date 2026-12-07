@@ -140,6 +140,8 @@ export function toCanvasNode(raw: Obj): CanvasNode {
     data,
     // the domain row a reference card stands for (place, permit, shot...): what undo places back
     ...(typeof raw.ref === 'string' ? { ref: raw.ref } : {}),
+    // free tags (the first decides the column of «Ordenar por etiquetas»)
+    ...(Array.isArray(raw.tags) && raw.tags.length > 0 ? { tags: raw.tags.map(String) } : {}),
   };
 }
 
@@ -239,6 +241,8 @@ export function toNodeIn(node: NewNode): Json {
     content,
     // a domain card (shot, part, place...) is placed by its row id, as the view gave it
     ...(node.ref ? { ref: node.ref } : {}),
+    // a card placed back by undo keeps its tags
+    ...(node.tags && node.tags.length > 0 ? { tags: node.tags } : {}),
   };
 }
 
@@ -330,8 +334,14 @@ export function createCanvasApi(slug: string, options: CanvasApiOptions = {}): C
     async removeEdge(id) {
       await getJson(`${root}/canvas/edges/${encodeURIComponent(id)}`, send('DELETE'));
     },
-    async layout(mode, ids) {
-      await getJson(`${root}/canvas/layout`, send('POST', { mode, ids }));
+    async layout(mode, ids, within) {
+      await getJson(
+        `${root}/canvas/layout`,
+        send('POST', { mode, ids, ...(within ? { within } : {}) }),
+      );
+    },
+    async setTags(items) {
+      await getJson(`${root}/canvas/nodes/tags`, send('PUT', { nodes: items }));
     },
     async ask(request: string, context: AskContext) {
       const proposal = toProposal(

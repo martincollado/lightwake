@@ -35,6 +35,8 @@ export interface CanvasUiContextValue {
   agentWrites?: readonly AgentWrite[];
   /** False without `onSaveSketch` (the host cannot save a drawing). */
   canDrawSketch?: boolean;
+  /** How many cards each group frame of «Arrange by kind / by tags» holds, by its key. */
+  groupCounts?: ReadonlyMap<string, number>;
 }
 
 export const COMPACT_ZOOM = 0.45;

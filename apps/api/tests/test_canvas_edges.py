@@ -218,3 +218,49 @@ async def test_a_row_id_of_another_project_is_not_found(client):
         json=[{"kind": "shot", "ref": foreign, "x": 0, "y": 0}],
     )
     assert r.status_code == 404
+
+
+async def test_tags_round_trip_and_the_tags_layout_frames_them(client, make_member):
+    slug = await _project(client, "Tags API")
+    nodes = (await _view(client, slug))["nodes"]
+    shots = [n for n in nodes if n["kind"] == "shot"]
+    a, b = shots[0]["id"], shots[1]["id"]
+
+    r = await client.put(
+        f"/v1/projects/{slug}/canvas/nodes/tags",
+        json={
+            "nodes": [{"id": a, "tags": [" Niebla ", "amanecer", "niebla"]}, {"id": b, "tags": []}]
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["changed"] == 1
+    tags = {n["id"]: n["tags"] for n in (await _view(client, slug))["nodes"]}
+    assert tags[a] == ["niebla", "amanecer"] and tags[b] == []
+
+    r = await client.post(
+        f"/v1/projects/{slug}/canvas/layout", json={"mode": "tags", "within": "as_is"}
+    )
+    assert r.status_code == 200, r.text
+    groups = {
+        n["content"]["group"]
+        for n in (await _view(client, slug))["nodes"]
+        if n["kind"] == "group" and isinstance(n.get("content"), dict) and "group" in n["content"]
+    }
+    assert groups == {"tag:niebla", "untagged"}
+
+    bad = await client.post(
+        f"/v1/projects/{slug}/canvas/layout", json={"mode": "tags", "within": "sideways"}
+    )
+    assert bad.status_code == 422
+    other = await _project(client, "Tags API other")
+    r = await client.put(
+        f"/v1/projects/{other}/canvas/nodes/tags", json={"nodes": [{"id": a, "tags": ["x"]}]}
+    )
+    assert r.status_code == 404
+    viewer = await make_member("viewer")
+    r = await client.put(
+        f"/v1/projects/{slug}/canvas/nodes/tags",
+        json={"nodes": [{"id": a, "tags": ["x"]}]},
+        headers=viewer,
+    )
+    assert r.status_code == 403
