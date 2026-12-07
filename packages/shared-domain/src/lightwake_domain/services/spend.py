@@ -12,30 +12,38 @@ failed ones that still billed.
 """
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 import re
 from typing import Any
+import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import Numeric, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.auth import Actor
-from lightwake_domain.enums import GenerationStatus, Role
+from lightwake_domain.enums import GenerationKind, GenerationStatus, Role
 from lightwake_domain.errors import BudgetError, ForbiddenError, ValidationError
 from lightwake_domain.persistence.models import (
+    Asset,
     AssistantMessage,
     AssistantThread,
     AuditEntry,
     Generation,
     Member,
+    MusicPiece,
     Project,
+    SoundCue,
+    VoiceBlock,
+    VoiceCue,
+    VoiceTake,
     Workspace,
 )
 from lightwake_domain.services import access
 from lightwake_domain.services import settings as settings_svc
 from lightwake_domain.services.common import audit
+from lightwake_domain.voice_cues import cue_code
 
 HISTORY_MONTHS = 6
 _MONTH = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
@@ -225,6 +233,12 @@ class SpendRow:
     project_slug: str | None
     project_title: str | None
     external: bool
+    #: what the generation is for, readable: filled by `list_month` (see `_describe`)
+    label: dict[str, Any] | None = None
+    #: the file it made (the latest one), for a thumbnail or a player
+    asset: dict[str, Any] | None = None
+    #: the earlier failed generation of the same shot that this one re-does
+    redo_of: dict[str, Any] | None = None
 
     @property
     def counted(self) -> bool:
@@ -278,7 +292,19 @@ async def _rows(
                 when < end,
                 access.project_filter(actor, Generation.project_id, workspace_level=True),
             )
-            .order_by(when.desc(), Generation.id)
+            # by creation, not approval: a row keeps its place when its status changes
+            .order_by(
+                Generation.created_at.desc(),
+                # only a number is cast: a hand-written or foreign target must not break the list
+                case(
+                    (
+                        func.jsonb_typeof(Generation.target["batch_index"]) == "number",
+                        Generation.target["batch_index"].astext.cast(Numeric),
+                    ),
+                    else_=None,
+                ),
+                Generation.id,
+            )
         )
     ).all()
     ids = [str(gen.id) for gen, _, _ in found]
@@ -330,7 +356,213 @@ async def list_month(
 ) -> list[SpendRow]:
     actor.read()
     _, start, end = parse_month(month, now)
-    return await _rows(session, actor, start, end)
+    return await _describe(session, await _rows(session, actor, start, end))
+
+
+_EXCERPT = 80
+
+
+def _excerpt(text: str) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= _EXCERPT else text[: _EXCERPT - 1].rstrip() + "…"
+
+
+def _uuid(value: Any) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None
+
+
+def _shot(gen: Generation) -> str | None:
+    shot = (gen.target or {}).get("shot")
+    return str(shot) if isinstance(shot, str | int) and str(shot) else None
+
+
+async def _describe(session: AsyncSession, rows: list[SpendRow]) -> list[SpendRow]:
+    """Adds to each row what a person reads in the list: the file it made, what it is for (a
+    shot, a voice cue with its line, a sound cue, a music piece) and the failed generation of the
+    same shot it re-does. Everything is read in a few IN queries. A voice or sound cue is named
+    only when it belongs to the generation's own project: `target` is free JSON, so a crafted id
+    never shows another project's text."""
+    if not rows:
+        return rows
+    gens = {r.generation.id: r.generation for r in rows}
+
+    assets: dict[uuid.UUID, Asset] = {}
+    for asset in (
+        await session.execute(
+            select(Asset)
+            .where(Asset.generation_id.in_(list(gens)))
+            .order_by(Asset.created_at, Asset.id)
+        )
+    ).scalars():
+        if asset.generation_id is not None:
+            assets[asset.generation_id] = asset  # ordered by creation: the latest wins
+
+    # voice: the take a run made says which cue (or block) it is, else the target's cue
+    takes = {
+        t.generation_id: t
+        for t in (
+            await session.execute(
+                select(VoiceTake).where(
+                    VoiceTake.generation_id.in_(
+                        [g.id for g in gens.values() if g.kind == GenerationKind.VOICE]
+                    )
+                )
+            )
+        ).scalars()
+    }
+    cue_ids = {t.cue_id for t in takes.values() if t.cue_id}
+    block_ids = {t.block_id for t in takes.values()}
+    sfx_ids: set[uuid.UUID] = set()
+    for gen in gens.values():
+        ref = _uuid((gen.target or {}).get("cue_id"))
+        if ref is None:
+            continue
+        if gen.kind == GenerationKind.VOICE:
+            cue_ids.add(ref)
+        elif gen.kind == GenerationKind.SFX:
+            sfx_ids.add(ref)
+    cues: dict[uuid.UUID, tuple[VoiceCue, VoiceBlock]] = {}
+    if cue_ids:
+        cues = {
+            cue.id: (cue, block)
+            for cue, block in (
+                await session.execute(
+                    select(VoiceCue, VoiceBlock)
+                    .join(VoiceBlock, VoiceBlock.id == VoiceCue.block_id)
+                    .where(VoiceCue.id.in_(cue_ids))
+                )
+            ).all()
+        }
+    block_ids |= {block.id for _, block in cues.values()}
+    blocks: dict[uuid.UUID, VoiceBlock] = {}
+    if block_ids:
+        blocks = {
+            b.id: b
+            for b in (
+                await session.execute(select(VoiceBlock).where(VoiceBlock.id.in_(block_ids)))
+            ).scalars()
+        }
+    sound_cues: dict[uuid.UUID, SoundCue] = {}
+    if sfx_ids:
+        sound_cues = {
+            c.id: c
+            for c in (
+                await session.execute(select(SoundCue).where(SoundCue.id.in_(sfx_ids)))
+            ).scalars()
+        }
+    music_assets = [a.id for gid, a in assets.items() if gens[gid].kind == GenerationKind.MUSIC]
+    pieces: dict[uuid.UUID, str] = {}
+    if music_assets:
+        pieces = {
+            asset_id: name
+            for asset_id, name in (
+                await session.execute(
+                    select(MusicPiece.asset_id, MusicPiece.name).where(
+                        MusicPiece.asset_id.in_(music_assets)
+                    )
+                )
+            ).all()
+            if asset_id is not None
+        }
+
+    def voice_label(gen: Generation) -> dict[str, Any] | None:
+        take = takes.get(gen.id)
+        cue_id = take.cue_id if take is not None and take.cue_id else None
+        cue_id = cue_id or _uuid((gen.target or {}).get("cue_id"))
+        found = cues.get(cue_id) if cue_id else None
+        if found is not None:
+            cue, block = found
+            if block.project_id != gen.project_id:
+                return None
+            text = (block.text or "")[cue.text_start : cue.text_end]
+            return {
+                "type": "voice",
+                "code": cue_code(block.order, cue.order),
+                "speaker": cue.speaker or block.author,
+                "text": _excerpt(text) or None,
+                "take": take.take_number if take is not None else None,
+            }
+        block = blocks.get(take.block_id) if take is not None else None
+        if block is None or block.project_id != gen.project_id:
+            return None
+        return {
+            "type": "voice",
+            "code": f"V{block.order}",
+            "speaker": block.author,
+            "text": _excerpt(block.text or "") or None,
+            "take": take.take_number if take is not None else None,
+        }
+
+    def label(gen: Generation) -> dict[str, Any] | None:
+        if gen.kind == GenerationKind.IMAGE and (shot := _shot(gen)):
+            return {"type": "shot", "code": shot}
+        if gen.kind == GenerationKind.VOICE:
+            return voice_label(gen)
+        if gen.kind == GenerationKind.SFX:
+            ref = _uuid((gen.target or {}).get("cue_id"))
+            cue = sound_cues.get(ref) if ref is not None else None
+            if cue is None or cue.project_id != gen.project_id:
+                return None
+            return {"type": "sound_cue", "name": cue.name}
+        if gen.kind == GenerationKind.MUSIC:
+            asset = assets.get(gen.id)
+            name = pieces.get(asset.id) if asset is not None else None
+            name = name or str((gen.target or {}).get("name") or "").strip() or None
+            return {"type": "music", "name": name}
+        return None
+
+    # a shot that failed and is generated again: the next attempt at the same project, kind and
+    # shot re-does that failure (batches re-budget only the failures). Only the next one: once a
+    # shot has been tried again, later attempts re-do nothing. Discarded rows were never tried.
+    attempts: dict[tuple[Any, str, str], list[Generation]] = defaultdict(list)
+    for gen in sorted(gens.values(), key=lambda g: (g.created_at, str(g.id))):
+        if gen.status != GenerationStatus.DISCARDED and (shot := _shot(gen)):
+            attempts[(gen.project_id, gen.kind, shot)].append(gen)
+
+    def redo_of(gen: Generation) -> dict[str, Any] | None:
+        shot = _shot(gen)
+        if shot is None or gen.created_at is None:
+            return None
+        earlier = [
+            a
+            for a in attempts.get((gen.project_id, gen.kind, shot), [])
+            if a.created_at is not None and a.created_at < gen.created_at
+        ]
+        if not earlier or earlier[-1].status != GenerationStatus.FAILED:
+            return None
+        prev = earlier[-1]
+        batch = (prev.target or {}).get("batch_id")
+        return {
+            "id": str(prev.id),
+            "batch_id": batch if isinstance(batch, str) and batch else None,
+            "created_at": prev.created_at.isoformat() if prev.created_at else None,
+        }
+
+    out = []
+    for row in rows:
+        gen = row.generation
+        asset = assets.get(gen.id)
+        out.append(
+            replace(
+                row,
+                label=label(gen),
+                asset=(
+                    {
+                        "id": str(asset.id),
+                        "kind": asset.kind,
+                        "mime": asset.mime,
+                        "duration_s": _num(asset.duration_s),
+                    }
+                    if asset is not None
+                    else None
+                ),
+                redo_of=redo_of(gen),
+            )
+        )
+    return out
 
 
 async def summary(
@@ -440,6 +672,23 @@ def row_dict(row: SpendRow, run: dict[str, Any] | None = None) -> dict[str, Any]
         "approved_at": gen.approved_at.isoformat() if gen.approved_at else None,
         "error": gen.error,
         "run": run,
+        "label": row.label,
+        "asset": row.asset,
+        "redo_of": row.redo_of,
+        "retry": _retry(gen),
+    }
+
+
+def _retry(gen: Generation) -> dict[str, Any] | None:
+    """What a «Reintentar» of a failed shot needs to budget it again as it was (the frame batch
+    route takes these): the style references and the aspect ratio. Only for images of a shot."""
+    if gen.kind != GenerationKind.IMAGE or _shot(gen) is None:
+        return None
+    params = gen.params or {}
+    refs = params.get("reference_asset_ids")
+    return {
+        "aspect_ratio": str(params.get("aspect_ratio") or "16:9"),
+        "reference_asset_ids": [str(r) for r in refs] if isinstance(refs, list) else [],
     }
 
 

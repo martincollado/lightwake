@@ -34,25 +34,32 @@ export class FakeCanvasApi implements CanvasApi {
     return structuredClone(this.view);
   }
 
-  async placeNodes(nodes: NewNode[]): Promise<void> {
+  async placeNodes(nodes: NewNode[]): Promise<string[]> {
     this.log("placeNodes", nodes);
     await delay();
+    const ids: string[] = [];
     for (const n of nodes) {
+      const id = uid("node");
+      ids.push(id);
       this.view.nodes.push({
         ...n,
-        id: n.id ?? uid("node"),
+        id,
         origin: n.origin ?? "manual",
         proposal: null,
       });
     }
+    return ids;
   }
 
-  async addEdges(edges: NewEdge[]): Promise<void> {
+  async addEdges(edges: NewEdge[]): Promise<string[]> {
     this.log("addEdges", edges);
     await delay();
+    const ids: string[] = [];
     for (const e of edges) {
+      const id = uid("edge");
+      ids.push(id);
       this.view.edges.push({
-        id: uid("edge"),
+        id,
         source: e.source,
         target: e.target,
         kind: e.kind ?? "free",
@@ -60,6 +67,7 @@ export class FakeCanvasApi implements CanvasApi {
         proposal: null,
       });
     }
+    return ids;
   }
 
   async moveNodes(moves: { id: string; x: number; y: number }[]): Promise<void> {

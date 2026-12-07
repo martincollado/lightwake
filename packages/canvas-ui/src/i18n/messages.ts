@@ -85,13 +85,23 @@ export interface Messages {
     layoutTime: string;
     layoutGrid: string;
     layoutSelection: string;
-    undoLayout: string;
+    undo: string;
+    redo: string;
+    undoWhat: string; // "Undo: {what}"
+    redoWhat: string; // "Redo: {what}"
+    undoFailed: string;
+    redoFailed: string;
     comment: string;
     layoutFailed: string;
     minimap: string;
     semanticZoom: string;
     sketch: string;
   };
+  /** What an undo step was, in the toolbar's tooltip ({n}: how many). */
+  history: Record<
+    "move" | "arrange" | "add" | "remove" | "connect" | "disconnect",
+    { one: string; many: string }
+  >;
   sketch: {
     node: string;
     untitled: string;

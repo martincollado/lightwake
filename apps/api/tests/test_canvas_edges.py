@@ -166,3 +166,55 @@ async def test_layout_modes_leave_no_overlaps_and_selection_moves_only_its_nodes
     assert (
         await client.post(f"/v1/projects/{slug}/canvas/layout", json={"mode": "zigzag"})
     ).status_code == 422
+
+
+async def test_a_removed_node_goes_back_by_its_row_id_with_its_edge(client):
+    """What the web canvas's undo does: a removed shot node is placed back with the row id the
+    view gave as `ref`, at its old box, and its edge is drawn again with the new id."""
+    slug = await _project(client, "Edges undo")
+    nodes, _ = await _connect(client, slug)
+    shot, other = nodes[0], nodes[1]
+    assert shot["kind"] == "shot" and shot["ref"]
+
+    assert (
+        await client.delete(f"/v1/projects/{slug}/canvas/nodes/{shot['id']}")
+    ).status_code == 204
+    assert (await _view(client, slug))["edges"] == []  # the edge went with its node
+
+    r = await client.post(
+        f"/v1/projects/{slug}/canvas/nodes",
+        json=[
+            {
+                "kind": "shot",
+                "ref": shot["ref"],
+                "x": shot["x"],
+                "y": shot["y"],
+                "width": shot["width"],
+                "height": shot["height"],
+            }
+        ],
+    )
+    assert r.status_code == 201, r.text
+    placed = r.json()["placed"]
+    assert len(placed) == 1 and placed[0] != shot["id"]
+    back = next(n for n in r.json()["nodes"] if n["id"] == placed[0])
+    assert back["ref"] == shot["ref"]
+    assert (back["x"], back["y"]) == (shot["x"], shot["y"])
+
+    r = await client.post(
+        f"/v1/projects/{slug}/canvas/edges",
+        json=[{"source": placed[0], "target": other["id"], "kind": "sequence"}],
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["ids"] == [(await _view(client, slug))["edges"][0]["id"]]
+
+
+async def test_a_row_id_of_another_project_is_not_found(client):
+    slug = await _project(client, "Edges ref one")
+    other = await _project(client, "Edges ref two")
+    foreign = (await _view(client, other))["nodes"][0]["ref"]
+    r = await client.post(
+        f"/v1/projects/{slug}/canvas/nodes",
+        json=[{"kind": "shot", "ref": foreign, "x": 0, "y": 0}],
+    )
+    assert r.status_code == 404

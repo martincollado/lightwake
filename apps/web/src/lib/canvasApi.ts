@@ -133,9 +133,13 @@ export function toCanvasNode(raw: Obj): CanvasNode {
     width: typeof raw.width === 'number' ? raw.width : size.width,
     height: typeof raw.height === 'number' ? raw.height : size.height,
     content: readContent(kind, content, data),
+    // what undo places back: the stored object, not what the card paints from it
+    storedContent: isObj(raw.content) ? raw.content : null,
     origin: (str(raw.origin) ?? 'manual') as CanvasNode['origin'],
     proposal,
     data,
+    // the domain row a reference card stands for (place, permit, shot...): what undo places back
+    ...(typeof raw.ref === 'string' ? { ref: raw.ref } : {}),
   };
 }
 
@@ -233,6 +237,8 @@ export function toNodeIn(node: NewNode): Json {
     width: node.width,
     height: node.height,
     content,
+    // a domain card (shot, part, place...) is placed by its row id, as the view gave it
+    ...(node.ref ? { ref: node.ref } : {}),
   };
 }
 
@@ -290,16 +296,20 @@ export function createCanvasApi(slug: string, options: CanvasApiOptions = {}): C
       return withLiveBrief(view, brief, slug, (options.locale ?? 'es') as Locale);
     },
     async placeNodes(nodes) {
-      await getJson(`${root}/canvas/nodes`, send('POST', nodes.map(toNodeIn)));
+      const r = (await getJson(`${root}/canvas/nodes`, send('POST', nodes.map(toNodeIn)))) as {
+        placed?: unknown;
+      } | null;
+      return Array.isArray(r?.placed) ? r.placed.map(String) : undefined;
     },
     async addEdges(edges: NewEdge[]) {
-      await getJson(
+      const r = (await getJson(
         `${root}/canvas/edges`,
         send(
           'POST',
           edges.map((e) => ({ source: e.source, target: e.target, kind: e.kind, label: e.label })),
         ),
-      );
+      )) as { ids?: unknown } | null;
+      return Array.isArray(r?.ids) ? r.ids.map(String) : undefined;
     },
     async moveNodes(moves) {
       await getJson(`${root}/canvas/nodes/positions`, send('PATCH', moves));

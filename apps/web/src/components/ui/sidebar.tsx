@@ -58,11 +58,16 @@ function isTyping(target: EventTarget | null): boolean {
 
 function SidebarProvider({
   defaultOpen = true,
+  keyboardShortcut = true,
   className,
   style,
   children,
   ...props
-}: React.ComponentProps<'div'> & { defaultOpen?: boolean }) {
+}: React.ComponentProps<'div'> & {
+  defaultOpen?: boolean;
+  /** Ctrl/⌘ + B toggles the sidebar; off where another sidebar owns the shortcut. */
+  keyboardShortcut?: boolean;
+}) {
   const isMobile = useIsMobile();
   const [openMobile, setOpenMobile] = React.useState(false);
   const [open, _setOpen] = React.useState(defaultOpen);
@@ -80,6 +85,7 @@ function SidebarProvider({
   }, [isMobile, setOpen]);
 
   React.useEffect(() => {
+    if (!keyboardShortcut) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
@@ -92,7 +98,7 @@ function SidebarProvider({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [toggleSidebar]);
+  }, [toggleSidebar, keyboardShortcut]);
 
   const state = open ? 'expanded' : 'collapsed';
 
