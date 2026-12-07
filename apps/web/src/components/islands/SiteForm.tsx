@@ -9,9 +9,11 @@ import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { ApiError, browserApi } from '../../lib/api.ts';
 import { cloudRequest } from '../../lib/cloudApi.ts';
 import {
-  chooseOutcome,
   cleanQuery,
   type GeocodeCandidate,
+  nearestSite,
+  outcomeForSites,
+  type SitePoint,
   searchPlaces,
   shouldAutoSearch,
 } from '../../lib/geocode.ts';
@@ -112,6 +114,8 @@ interface Props {
   cloud?: { workspaceId: string } | null;
   /** Where to look first: the centre of the project's other sites, when there are any. */
   near?: LatLon | null;
+  /** The project's sites: candidates are ranked by distance to the nearest one that has a point. */
+  sites?: readonly SitePoint[];
   /** Anything that belongs between the error line and the buttons (the stale banner). */
   notice?: ReactNode;
   copy: SiteFormCopy;
@@ -138,6 +142,28 @@ function timezoneOptions(): string[] {
   }
 }
 
+/** «a 1,2 km de Faro de Cabo Mayor»: how far the candidate is from the project's nearest site. */
+function NearestNote({
+  candidate,
+  sites,
+  locale,
+  template,
+}: {
+  candidate: GeocodeCandidate;
+  sites: readonly SitePoint[];
+  locale: Locale;
+  template: string;
+}) {
+  const near = nearestSite(candidate, sites);
+  if (!near) return null;
+  const km = new Intl.NumberFormat(locale, {
+    maximumFractionDigits: near.km < 10 ? 1 : 0,
+  }).format(near.km);
+  return (
+    <span className="text-fg-muted block text-xs">{fmt(template, { km, name: near.name })}</span>
+  );
+}
+
 export function SiteFormDialog({
   open,
   location,
@@ -151,6 +177,7 @@ export function SiteFormDialog({
   locale,
   cloud,
   near,
+  sites,
   notice,
   copy,
 }: Props) {
@@ -169,6 +196,13 @@ export function SiteFormDialog({
   draftRef.current = draft;
   const nearRef = useRef<LatLon | null>(null);
   nearRef.current = point ?? near ?? null;
+  // The site being edited is not a reference for itself (its old point may be what is wrong).
+  const refSites = useMemo(
+    () => (sites ?? []).filter((x) => !location || x.id !== location.id),
+    [sites, location],
+  );
+  const sitesRef = useRef<readonly SitePoint[]>(refSites);
+  sitesRef.current = refSites;
   const running = useRef<AbortController | null>(null);
   const autoTried = useRef(false);
   const placeBefore = useRef<string | null>(null);
@@ -237,7 +271,7 @@ export function SiteFormDialog({
         return;
       }
       const { candidates, attribution } = answer.result;
-      const outcome = chooseOutcome(clean, candidates);
+      const outcome = outcomeForSites(clean, candidates, sitesRef.current);
       if (outcome.kind === 'none') {
         setSearch({ status: 'none' });
         manual();
@@ -369,6 +403,12 @@ export function SiteFormDialog({
                     {search.candidate.detail ? (
                       <p className="text-fg-muted text-xs">{search.candidate.detail}</p>
                     ) : null}
+                    <NearestNote
+                      candidate={search.candidate}
+                      sites={refSites}
+                      locale={locale}
+                      template={s.nearestSite}
+                    />
                     <p className="text-fg-muted mt-1 text-xs">{s.foundHint}</p>
                     <Button
                       type="button"
@@ -406,6 +446,12 @@ export function SiteFormDialog({
                             {candidate.detail ? (
                               <span className="text-fg-muted text-xs">{candidate.detail}</span>
                             ) : null}
+                            <NearestNote
+                              candidate={candidate}
+                              sites={refSites}
+                              locale={locale}
+                              template={s.nearestSite}
+                            />
                           </button>
                         </li>
                       ))}

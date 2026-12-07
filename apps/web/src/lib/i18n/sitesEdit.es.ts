@@ -59,6 +59,7 @@ export const sitesEditEs = {
     notThis: 'No es este',
     pickTitle: 'Elige el que es',
     pickHint: 'Hay varios. Al elegir uno, el pin va al mapa y puedes ajustarlo.',
+    nearestSite: 'a {km} km de {name}',
     pickItem: 'Usar {name}',
     none: 'No lo encuentro. Colócalo en el mapa o pega las coordenadas.',
     unavailable: 'La búsqueda no responde ahora. Colócalo en el mapa o pega las coordenadas.',

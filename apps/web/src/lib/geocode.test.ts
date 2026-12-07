@@ -10,7 +10,10 @@ import {
   cloudGeocode,
   type GeocodeCandidate,
   geocodePath,
+  nearestSite,
+  outcomeForSites,
   parseGeocodeResponse,
+  rankByProximity,
   searchPlaces,
   shouldAutoSearch,
 } from './geocode.ts';
@@ -200,4 +203,86 @@ test('only the Cloud edition gets the search', () => {
   assert.equal(cloudGeocode({ edition: 'enterprise', workspace: { id: 'w1' } }), null);
   assert.equal(cloudGeocode({ workspace: { id: 'w1' } }), null);
   assert.equal(cloudGeocode(null), null);
+});
+
+const site = (name: string, lat: number | null, lon: number | null) => ({ name, lat, lon });
+const names = (list: readonly GeocodeCandidate[]) => list.map((c) => c.name);
+
+test('ranking: with no site that has a point, the provider order is kept', () => {
+  const list = [cand('A', 40, -3), cand('B', 43.5, -3.8), cand('C', 41, 2)];
+  assert.deepEqual(names(rankByProximity(list, [])), ['A', 'B', 'C']);
+  assert.deepEqual(names(rankByProximity(list, [site('Sin punto', null, null)])), ['A', 'B', 'C']);
+  assert.equal(nearestSite({ lat: 0, lon: 0 }, [site('x', null, 1)]), null);
+});
+
+test('ranking: with one site, the candidate next to it comes first; the input is not mutated', () => {
+  const faro = site('Faro de Cabo Mayor', 43.4936, -3.7889);
+  const list = [
+    cand('Lejos', 40.4, -3.7),
+    cand('Cerca', 43.4999, -3.7999),
+    cand('Medio', 43.3, -3.9),
+  ];
+  assert.deepEqual(names(rankByProximity(list, [faro])), ['Cerca', 'Medio', 'Lejos']);
+  assert.deepEqual(names(list), ['Lejos', 'Cerca', 'Medio']);
+  const near = nearestSite(list[1] as GeocodeCandidate, [faro]);
+  assert.equal(near?.name, 'Faro de Cabo Mayor');
+  assert.ok(near && near.km > 0.5 && near.km < 1.5);
+});
+
+test('ranking: distance is to the NEAREST site, not to the centre of far-apart sites', () => {
+  // Santander and Faro (Portugal) are far apart; their midpoint is in the middle of nowhere.
+  const sites = [site('Santander', 43.46, -3.81), site('Faro', 37.02, -7.93)];
+  const list = [
+    cand('Mitad', 40.2, -5.9),
+    cand('Cerca de Faro', 37.021, -7.93),
+    cand('Cerca de Santander', 43.47, -3.8),
+  ];
+  const ranked = names(rankByProximity(list, sites));
+  assert.deepEqual(ranked.slice(0, 2).sort(), ['Cerca de Faro', 'Cerca de Santander']);
+  assert.equal(ranked[2], 'Mitad');
+  // both near ones sit in the first band: the provider's order decides between them
+  assert.deepEqual(ranked.slice(0, 2), ['Cerca de Faro', 'Cerca de Santander']);
+});
+
+test('ranking: ties and candidates in the same band keep the provider order (stable)', () => {
+  const s = [site('Base', 43.46, -3.81)];
+  const twin = [
+    cand('Uno', 43.47, -3.81),
+    cand('Dos', 43.47, -3.81),
+    cand('Tres', 43.4605, -3.8105),
+  ];
+  assert.deepEqual(names(rankByProximity(twin, s)), ['Uno', 'Dos', 'Tres']);
+  // 1.2 km against 1.4 km is noise: the provider's better text match stays ahead
+  const noise = [cand('Mejor texto', 43.471, -3.81), cand('Algo mas cerca', 43.469, -3.81)];
+  assert.deepEqual(names(rankByProximity(noise, s)), ['Mejor texto', 'Algo mas cerca']);
+});
+
+test("ranking: the provider's only whole-name match is not buried by a nearer, vaguer one", () => {
+  const s = [site('Base', 43.46, -3.81)];
+  const list = [cand('Faro de Cabo Mayor', 40.0, -4.0), cand('Playa cercana', 43.46, -3.8)];
+  assert.deepEqual(names(rankByProximity(list, s, 'Faro de Cabo Mayor, Santander')), [
+    'Faro de Cabo Mayor',
+    'Playa cercana',
+  ]);
+  // without that match in the query, proximity wins
+  assert.deepEqual(names(rankByProximity(list, s, 'faro')), [
+    'Playa cercana',
+    'Faro de Cabo Mayor',
+  ]);
+});
+
+test('the auto-fill decision uses the ranked list: the nearer twin is the one proposed', () => {
+  const s = [site('Faro', 43.4936, -3.7889)];
+  const far = cand('Faro de Cabo Mayor', 40.0, -4.0, 'Otro');
+  const near = cand('Faro de Cabo Mayor', 43.4936, -3.7889, 'Santander');
+  const out = outcomeForSites('Faro de Cabo Mayor', [far, near], s);
+  // two rivals more than a km apart: the person still picks, but the nearer one is first
+  assert.equal(out.kind, 'many');
+  assert.equal(out.kind === 'many' ? out.candidates[0]?.detail : '', 'Santander');
+  const vague = outcomeForSites(
+    'Cabo',
+    [cand('Cabo Menor', 40, -4), cand('Cabo Mayor', 43.49, -3.79)],
+    s,
+  );
+  assert.equal(vague.kind === 'many' ? vague.candidates[0]?.name : '', 'Cabo Mayor');
 });

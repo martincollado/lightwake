@@ -60,6 +60,7 @@ export const sitesEditEn: typeof sitesEditEs = {
     notThis: 'Not this one',
     pickTitle: 'Choose the right one',
     pickHint: 'There are several. Choosing one drops the pin on the map and you can adjust it.',
+    nearestSite: '{km} km from {name}',
     pickItem: 'Use {name}',
     none: 'I cannot find it. Place it on the map or paste the coordinates.',
     unavailable: 'Search is not answering right now. Place it on the map or paste the coordinates.',
