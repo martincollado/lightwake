@@ -1083,7 +1083,7 @@ export const es = {
     failure: {
       noImage: '{provider} no devolvió ninguna imagen.',
       unreachable: 'No se pudo contactar con {provider}.',
-      notCharged: 'No se ha cobrado.',
+      notCharged: 'Sin coste registrado.',
       noKey: 'Falta la clave de {provider}.',
       keysLink: 'Añadirla en Ajustes → Claves de IA',
       askOwner: 'Pídele al propietario que la añada en Ajustes.',

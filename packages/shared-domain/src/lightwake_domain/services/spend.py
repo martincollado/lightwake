@@ -19,7 +19,7 @@ import re
 from typing import Any
 import uuid
 
-from sqlalchemy import Integer, func, select
+from sqlalchemy import Numeric, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.auth import Actor
@@ -295,7 +295,14 @@ async def _rows(
             # by creation, not approval: a row keeps its place when its status changes
             .order_by(
                 Generation.created_at.desc(),
-                Generation.target["batch_index"].astext.cast(Integer),
+                # only a number is cast: a hand-written or foreign target must not break the list
+                case(
+                    (
+                        func.jsonb_typeof(Generation.target["batch_index"]) == "number",
+                        Generation.target["batch_index"].astext.cast(Numeric),
+                    ),
+                    else_=None,
+                ),
                 Generation.id,
             )
         )

@@ -308,6 +308,13 @@ async def test_rows_say_what_they_are_for_what_they_made_and_what_they_redo(clie
             created_at=at(20),
             target={"shot": "2.5", "batch_id": str(uuid.uuid4()), "batch_index": 0},
         )
+        # a hand-written target: a batch_index that is not a number never breaks the list
+        odd = gen(
+            kind="image",
+            status="budgeted",
+            created_at=at(2),
+            target={"shot": "9.9", "batch_index": "first"},
+        )
         voice = gen(
             kind="voice", status="budgeted", created_at=at(5), target={"cue_id": str(cue.id)}
         )
@@ -356,6 +363,7 @@ async def test_rows_say_what_they_are_for_what_they_made_and_what_they_redo(clie
         ids["redo"],
         ids["leak"],
         ids["voice"],
+        ids["odd"],
         ids["done"],
         ids["failed"],
     ]

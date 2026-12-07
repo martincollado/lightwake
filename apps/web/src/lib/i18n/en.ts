@@ -1081,7 +1081,7 @@ export const en: Messages = {
     failure: {
       noImage: '{provider} returned no image.',
       unreachable: 'Could not reach {provider}.',
-      notCharged: 'Not charged.',
+      notCharged: 'No cost recorded.',
       noKey: 'The {provider} key is missing.',
       keysLink: 'Add it in Settings → AI keys',
       askOwner: 'Ask the owner to add it in Settings.',

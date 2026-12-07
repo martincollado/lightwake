@@ -179,6 +179,8 @@ export default function SpendPanel({
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
   // a redo link to a batch the filters hide: clear them, then scroll once it is on screen
   const [jump, setJump] = useState<string | null>(null);
+  const reloadSeq = useRef(0);
+  const retrying = useRef(false);
   useEffect(() => {
     if (!jump) return;
     document.getElementById(`lote-${jump}`)?.scrollIntoView({ block: 'start' });
@@ -287,6 +289,7 @@ export default function SpendPanel({
 
   /** Reloads the month; returns the fresh rows (null when it failed and said so). */
   async function reload(month: string): Promise<SpendRow[] | null> {
+    const seq = ++reloadSeq.current;
     setLoading(true);
     try {
       const api = browserApi();
@@ -295,6 +298,8 @@ export default function SpendPanel({
         api.spendGenerations(month),
         month === thisMonth ? null : api.spendSummary(),
       ]);
+      // a newer reload started meanwhile: its answer is fresher, this one is dropped
+      if (seq !== reloadSeq.current) return null;
       setSummary(nextSummary);
       // what is on screen now stays on screen after the reload, whatever its new status
       setKeep(visibleIds(rows, filters, keep));
@@ -312,10 +317,10 @@ export default function SpendPanel({
       setCapText(nextSummary.cap === null ? '' : String(nextSummary.cap).replace('.', ','));
       return nextRows;
     } catch (error) {
-      setMessage({ tone: 'error', text: describe(error) });
+      if (seq === reloadSeq.current) setMessage({ tone: 'error', text: describe(error) });
       return null;
     } finally {
-      setLoading(false);
+      if (seq === reloadSeq.current) setLoading(false);
     }
   }
 
@@ -542,7 +547,9 @@ export default function SpendPanel({
    * the one-yes dialog on the new rows. Budgeting spends nothing; the yes is still Martin's. */
   async function retry(failed: SpendRow[], key: string) {
     const plans = retryPlans(failed);
-    if (plans.length === 0) return;
+    // a second click lands before the button is disabled: one retry at a time
+    if (plans.length === 0 || retrying.current) return;
+    retrying.current = true;
     setBusy(key);
     setBulkNote(null);
     const made = new Set<string>();
@@ -556,7 +563,8 @@ export default function SpendPanel({
         });
         for (const item of out.items) made.add(item.id);
       }
-      const fresh = await reload(summary.month);
+      // new rows belong to this month, whatever month is on screen
+      const fresh = await reload(thisMonth);
       const shots = plans.reduce((n, p) => n + p.shots.length, 0);
       setBulkNote({ tone: 'ok', text: plural(locale, tv.retried, shots) });
       const plan = fresh
@@ -568,8 +576,9 @@ export default function SpendPanel({
       if (plan && bulkAllowed(plan)) openBulk(plan);
     } catch (error) {
       setBulkNote({ tone: 'error', text: describe(error) });
-      if (made.size > 0) await reload(summary.month);
+      if (made.size > 0) await reload(thisMonth);
     } finally {
+      retrying.current = false;
       setBusy(null);
     }
   }
