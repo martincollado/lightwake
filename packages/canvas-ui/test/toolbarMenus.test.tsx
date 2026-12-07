@@ -24,8 +24,8 @@ function setup(over: Partial<React.ComponentProps<typeof Toolbar>> = {}) {
       onJump={onJump}
       onLayout={onLayout}
       canArrangeSelection={false}
-      canUndoLayout={false}
-      onUndoLayout={() => {}}
+      onRedo={() => {}}
+      onUndo={() => {}}
       onToggleMinimap={() => {}}
       {...over}
     />,
