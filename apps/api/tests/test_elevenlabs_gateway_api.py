@@ -14,6 +14,8 @@ from lightwake_api.settings import Settings
 from lightwake_domain.ai.generators import ElevenLabs, FakeGenerator
 from lightwake_domain.ai.transport import HttpResponse
 
+from .conftest import ACCEPT
+
 EXAMPLE = json.loads(
     (Path(__file__).resolve().parents[3] / "fixtures/example/planos.json").read_text("utf-8")
 )
@@ -89,7 +91,9 @@ async def test_settings_and_integrations_say_the_instance_serves_the_voice(clien
     caps = (await client.get("/v1/integrations/capabilities")).json()["capabilities"]
     assert "tts" in caps  # no workspace key, the voice still works
     # music and effects still need the workspace key: it can be stored
-    put = await client.put("/v1/settings/provider-keys/elevenlabs", json={"api_key": "k" * 20})
+    put = await client.put(
+        "/v1/settings/provider-keys/elevenlabs", json={**ACCEPT, "api_key": "k" * 20}
+    )
     assert put.status_code == 200
     await client.delete("/v1/settings/provider-keys/elevenlabs")
     gateway_voice.litellm_elevenlabs_voice = False
@@ -121,7 +125,9 @@ async def test_a_voice_run_goes_through_the_gateway_and_music_keeps_the_key(
         return FakeGenerator(kind, provider=provider)
 
     app.dependency_overrides[get_generator_factory] = lambda: factory
-    await client.put("/v1/settings/provider-keys/elevenlabs", json={"api_key": "xi-workspace-1"})
+    await client.put(
+        "/v1/settings/provider-keys/elevenlabs", json={**ACCEPT, "api_key": "xi-workspace-key-0001"}
+    )
     try:
 
         async def go(kind, params):
@@ -147,7 +153,7 @@ async def test_a_voice_run_goes_through_the_gateway_and_music_keeps_the_key(
         assert sent[0].json_body["input"] == "[warmly] Hola"
         assert sent[0].headers["x-litellm-api-key"] == "Bearer sk-instance"  # Community: one key
         await go("music", {"prompt": "y", "music_length_ms": 5000})
-        assert keys["music"] == "xi-workspace-1"
+        assert keys["music"] == "xi-workspace-key-0001"
         # switched off in the workspace: the switch governs its key (music, effects), not the
         # instance's voice (ADR-053)
         off = await client.put("/v1/integrations/elevenlabs/state", json={"enabled": False})

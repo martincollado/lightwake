@@ -216,7 +216,9 @@ async def test_settings_say_which_providers_can_generate_now(client, viewer):
 
     assert (await ready(viewer)).status_code == 200
     assert "elevenlabs" not in (await ready(viewer)).json()["generation_providers"]
-    await client.put("/v1/settings/provider-keys/elevenlabs", json={"api_key": "sk-el-test-123456"})
+    await client.put(
+        "/v1/settings/provider-keys/elevenlabs", json={**ACCEPT, "api_key": "sk-el-test-123456"}
+    )
     try:
         assert "elevenlabs" in (await ready(viewer)).json()["generation_providers"]
         off = await client.put("/v1/integrations/elevenlabs/state", json={"enabled": False})
