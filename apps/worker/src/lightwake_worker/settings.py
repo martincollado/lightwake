@@ -16,6 +16,7 @@ from lightwake_domain.ai.endpoints import (
 )
 from lightwake_domain.ai.gemini_models import DEFAULT_MODEL as DEFAULT_GEMINI_MODEL
 from lightwake_domain.ai.tracing import TracingConfig
+from lightwake_domain.services.pacing import Rules
 from lightwake_domain.storage import GCSSettings
 
 
@@ -66,6 +67,16 @@ class Settings(BaseSettings):
     # workspace's provider key only with this on and SECRETS_KEY set (the same value as the API's).
     ai_network_enabled: bool = False
     secrets_key: str = ""
+    # Queued generations (run_generation, E2E-08). GENERATION_LANES jobs of that kind run at once in
+    # this worker, beside the other jobs. GENERATION_PACING spaces the paid calls per provider and
+    # model across every worker: `provider[/model]=concurrency/per_minute`, comma-separated, `*` for
+    # the default (1/10), e.g. "gemini=1/10,elevenlabs=2/30". GENERATION_MAX_ATTEMPTS is how many
+    # times a call the provider refused without doing the work (429, 5xx) is tried in all.
+    generation_lanes: int = Field(default=2, ge=1, le=8)
+    generation_pacing: str = ""
+    generation_max_attempts: int = Field(default=6, ge=1, le=12)
+    # Lyria (music) answers in fewer regions than Gemini: the API's VERTEX_MUSIC_LOCATION.
+    vertex_music_location: str = "us-central1"
 
     # AI backend (ADR-033): "keys" = per-workspace API keys (default, ADR-024); "vertex" = Claude and
     # Gemini through Google Vertex AI with the pod's ambient (federated) identity, no keys; "litellm" =
@@ -93,6 +104,16 @@ class Settings(BaseSettings):
         if self.isolated_job_timeout_s >= self.stale_after_s:
             raise ValueError("ISOLATED_JOB_TIMEOUT_S must be below STALE_AFTER_S")
         return self
+
+    @field_validator("generation_pacing")
+    @classmethod
+    def _pacing_parses(cls, value: str) -> str:
+        Rules.parse(value)  # a typo fails at start-up, not at the first paid call
+        return value
+
+    @property
+    def pacing_rules(self) -> Rules:
+        return Rules.parse(self.generation_pacing)
 
     @model_validator(mode="after")
     def _vertex_needs_project(self) -> Self:

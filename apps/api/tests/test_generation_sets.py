@@ -15,8 +15,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from lightwake_domain.ai.generators import FakeGenerator
+from lightwake_domain.ai.transport import ProviderError
 
-from .conftest import database_urls, running_app
+from .conftest import database_urls, drain_generations, running_app
 
 OWNER, APP = database_urls("api_gensets")
 PROVIDER = {"image": "gemini", "voice": "elevenlabs"}
@@ -84,20 +85,27 @@ class Recorder(FakeGenerator):
 
     async def generate(self, params):
         self.sink.append((self.kind, params))
+        if self.refusals:  # the provider refuses (429, 5xx...) as many times as queued here
+            status = self.refusals.pop(0)
+            raise ProviderError(f"generation provider error (HTTP {status})", status=status)
         return await super().generate(params)
 
 
 @pytest.fixture
 def generators(app):
-    """`seen` lists every generate() call as (kind, params); `behaviour['fail']` breaks it."""
+    """`seen` lists every generate() call as (kind, params); `behaviour['fail']` breaks it (no
+    status), `behaviour['refusals']` lists the HTTP statuses the next calls answer with."""
     from lightwake_api.providers import get_generator_factory
 
     seen: list[tuple[str, dict[str, Any]]] = []
-    behaviour = {"fail": False}
+    behaviour: dict[str, Any] = {"fail": False, "refusals": []}
 
     def factory(provider: str, kind: str, api_key: str | None):
-        return Recorder(kind, seen, behaviour["fail"])
+        recorder = Recorder(kind, seen, behaviour["fail"])
+        recorder.refusals = behaviour["refusals"]
+        return recorder
 
+    behaviour["factory"] = factory
     app.dependency_overrides[get_generator_factory] = lambda: factory
     yield seen, behaviour
     app.dependency_overrides.pop(get_generator_factory, None)
@@ -160,6 +168,24 @@ async def committed(client) -> float:
     return (await client.get("/v1/spend/summary")).json()["committed"]
 
 
+async def run(client, app, generators, slug: str, ids: list[str], **drain) -> dict:
+    """«Generar»: the route queues (202) and answers at once; then the worker's turn."""
+    r = await client.post(url(slug, "run"), json={"ids": ids})
+    assert r.status_code == 202, r.text
+    picks = await drain_generations(app, generators[1]["factory"], **drain)
+    after = (await client.get(f"/v1/projects/{slug}/generations")).json()
+    return {**r.json(), "picks": picks, "status": {g["id"]: g["status"] for g in after}}
+
+
+def tries(picks) -> list[str]:
+    """What each pick did, without the waits for a pacing slot (not an attempt)."""
+    return [o.kind for _, o in picks if o.kind != "wait"]
+
+
+async def spend_row(client, gen_id: str) -> dict:
+    return next(r for r in (await client.get("/v1/spend/generations")).json() if r["id"] == gen_id)
+
+
 async def test_one_yes_approves_the_set_and_runs_nothing(client, generators):
     seen, _ = generators
     slug = await project(client, "Set approve")
@@ -196,27 +222,32 @@ async def test_cap_is_checked_for_the_whole_set_or_none_of_it(client, generators
     assert r.status_code == 200 and statuses(r.json()) == ["approved"] * 3
 
 
-async def test_run_generates_frames_and_voices_in_order(client, generators, network):
+async def test_run_queues_and_the_worker_generates_frames_and_voices_in_order(
+    client, app, generators, network
+):
     seen, _ = generators
     slug = await project(client, "Set run")
     ids = await loose(client, slug)
     assert (await client.post(url(slug, "approve"), json={"ids": ids})).status_code == 200
 
-    # the web sends a few at a time: two now, two later
-    r = await client.post(url(slug, "run"), json={"ids": ids[:2]})
-    assert r.status_code == 200, r.text
-    assert [x["status"] for x in r.json()["ran"]] == ["completed", "completed"], r.text
-    assert all(x["asset_id"] for x in r.json()["ran"])
-    assert [k for k, _ in seen] == ["image", "image"]
+    r = await client.post(url(slug, "run"), json={"ids": ids})
+    assert r.status_code == 202, r.text
+    assert r.json()["queued"] == ids and seen == []  # answered at once, nothing ran yet
+    assert [i["run"]["state"] for i in r.json()["items"]] == ["queued"] * 4
+    assert [i["run"]["index"] for i in r.json()["items"]] == [0, 1, 2, 3]
+    # a second click while it is queued queues nothing twice
+    again = await client.post(url(slug, "run"), json={"ids": ids})
+    assert again.status_code == 202 and again.json()["queued"] == []
+    assert again.json()["already"] == ids
+
+    await drain_generations(app, generators[1]["factory"])
+    assert [k for k, _ in seen] == ["image", "image", "voice", "voice"]
     frames = (await client.get(f"/v1/projects/{slug}/shots/1.1/frames")).json()
     assert len(frames) == 1
+    row = await spend_row(client, ids[0])
+    assert row["status"] == "completed" and row["run"]["state"] == "done"
 
-    r = await client.post(url(slug, "run"), json={"ids": ids})  # the run ones are skipped
-    assert [x["id"] for x in r.json()["ran"]] == ids[2:]
-    assert statuses(r.json()) == ["completed"] * 4
-    assert [k for k, _ in seen] == ["image", "image", "voice", "voice"]
-
-    # claim-then-run: nothing is approved any more, nothing is paid twice
+    # nothing is approved any more, nothing is paid twice
     assert (await client.post(url(slug, "run"), json={"ids": ids})).status_code == 409
     assert len(seen) == 4
 
@@ -233,6 +264,80 @@ async def test_run_approves_nothing_even_with_the_network(client, generators, ne
     assert seen == []
 
 
+async def test_a_rate_limited_call_waits_and_is_retried_without_a_second_charge(
+    client, app, generators, network
+):
+    """429: the provider did not do the work. The row goes back to approved (its approval and its
+    reservation under the cap stand, nothing refunded, nothing charged again) and the same job
+    tries again after a backoff; the page says it is retrying."""
+    seen, behaviour = generators
+    slug = await project(client, "Set rate limit")
+    ids = (await loose(client, slug))[:1]
+    assert (await client.post(url(slug, "approve"), json={"ids": ids})).status_code == 200
+    base = await committed(client)
+    behaviour["refusals"] = [429, 503]
+    r = await run(client, app, generators, slug, ids)
+    assert tries(r["picks"]) == ["retry"] and len(seen) == 1
+    row = await spend_row(client, ids[0])
+    assert row["status"] == "approved" and row["run"]["state"] == "retrying"
+    assert "HTTP 429" in row["run"]["error"] and row["run"]["retry_at"]
+    assert await committed(client) == pytest.approx(base)  # still reserved, not twice
+
+    # the worker's clock reaches the backoff: 503 is retried too, then it goes through
+    later = datetime.now(UTC) + timedelta(minutes=10)
+    picks = await drain_generations(app, behaviour["factory"], now=lambda: later)
+    assert tries(picks) == ["retry"]
+    later2 = later + timedelta(minutes=10)
+    picks = await drain_generations(app, behaviour["factory"], now=lambda: later2)
+    assert tries(picks) == ["done"] and len(seen) == 3
+    row = await spend_row(client, ids[0])
+    assert row["status"] == "completed" and row["run"]["state"] == "done"
+    assert row["run"]["attempts"] == 3
+    assert await committed(client) == pytest.approx(base)  # one generation, paid once
+
+
+async def test_the_last_refused_attempt_fails_the_row_and_reintentar_asks_again(
+    client, app, generators, network
+):
+    """Past the last attempt the row fails (refunded, it stops counting). «Reintentar» is a new
+    explicit yes: the cap and the metering again, nothing budgeted again, then queued."""
+    from lightwake_domain.services.generation_runs import RunConfig
+    from lightwake_domain.testing_generations import UNPACED
+
+    seen, behaviour = generators
+    slug = await project(client, "Set retry")
+    ids = (await loose(client, slug))[:1]
+    assert (await client.post(url(slug, "approve"), json={"ids": ids})).status_code == 200
+    base = await committed(client)
+    behaviour["refusals"] = [429]
+    r = await run(
+        client, app, generators, slug, ids, config=RunConfig(True, frozenset(), UNPACED, 1)
+    )
+    assert tries(r["picks"]) == ["done"] and r["status"][ids[0]] == "failed"
+    row = await spend_row(client, ids[0])
+    assert row["run"]["state"] == "failed" and "HTTP 429" in row["error"]
+    assert await committed(client) == pytest.approx(base - 0.05)  # refunded
+
+    # a cap that leaves no room refuses the retry as it would an approval: nothing changes
+    await client.put("/v1/settings/monthly-cap", json={"monthly_cap_usd": base - 0.05 + 0.01})
+    refused = await client.post(url(slug, "retry"), json={"ids": ids})
+    assert refused.status_code == 402, refused.text
+    assert (await spend_row(client, ids[0]))["status"] == "failed"
+    await client.put("/v1/settings/monthly-cap", json={"monthly_cap_usd": None})
+
+    retried = await client.post(url(slug, "retry"), json={"ids": ids})
+    assert retried.status_code == 202, retried.text
+    assert retried.json()["queued"] == ids
+    item = retried.json()["items"][0]
+    assert item["status"] == "approved" and item["error"] is None
+    assert item["run"]["state"] == "queued"
+    assert await committed(client) == pytest.approx(base)  # reserved again, once
+    await drain_generations(app, behaviour["factory"])
+    assert (await spend_row(client, ids[0]))["status"] == "completed" and len(seen) == 2
+    # only failed rows can be tried again
+    assert (await client.post(url(slug, "retry"), json={"ids": ids})).status_code == 409
+
+
 async def test_run_needs_the_network(client, generators):
     seen, _ = generators
     slug = await project(client, "Set offline")
@@ -246,25 +351,25 @@ async def test_run_needs_the_network(client, generators):
     assert seen == []
 
 
-async def test_a_failure_stops_the_run_and_the_rest_stay_approved(client, generators, network):
+async def test_an_unknown_failure_fails_the_row_and_the_rest_still_run(
+    client, app, generators, network
+):
     seen, behaviour = generators
     slug = await project(client, "Set failure")
     ids = await loose(client, slug)
     assert (await client.post(url(slug, "approve"), json={"ids": ids})).status_code == 200
-    behaviour["fail"] = True
-    r = await client.post(url(slug, "run"), json={"ids": ids})
-    assert r.status_code == 200, r.text
-    assert [x["status"] for x in r.json()["ran"]] == ["failed"]
-    assert statuses(r.json()) == ["failed", "approved", "approved", "approved"]
-    assert len(seen) == 1
+    behaviour["refusals"] = [None]  # no status: a dropped connection, the outcome is unknown
+    r = await run(client, app, generators, slug, ids)
+    assert [r["status"][i] for i in ids] == ["failed", "completed", "completed", "completed"]
+    assert len(seen) == 4  # the failed one is not sent again by itself
 
 
-async def test_discard_takes_back_what_has_not_run(client, generators, network):
+async def test_discard_takes_back_what_has_not_run(client, app, generators, network):
     slug = await project(client, "Set discard")
     ids = await loose(client, slug)
     base = await committed(client)
     await client.post(url(slug, "approve"), json={"ids": ids[:1]})
-    await client.post(url(slug, "run"), json={"ids": ids[:1]})
+    await run(client, app, generators, slug, ids[:1])
     await client.post(url(slug, "approve"), json={"ids": ids[1:2]})  # approved, then discarded
 
     r = await client.post(url(slug, "discard"), json={"ids": ids})
@@ -282,7 +387,7 @@ async def test_a_set_stays_inside_its_project_and_its_roles(client, viewer, gene
     foreign = await budget(client, other, "image", shot="1.1")
 
     # one id of another project and the whole call is refused, nothing approved
-    for action in ("approve", "discard", "run"):
+    for action in ("approve", "discard", "run", "retry"):
         r = await client.post(url(slug, action), json={"ids": [*ids, foreign]})
         assert r.status_code == 404, (action, r.text)
         r = await client.post(url(other, action), json={"ids": ids})
@@ -292,8 +397,8 @@ async def test_a_set_stays_inside_its_project_and_its_roles(client, viewer, gene
     listed = (await client.get(f"/v1/projects/{slug}/generations")).json()
     assert {g["status"] for g in listed} == {"budgeted"}
 
-    # a viewer reads but does not approve, discard or run
-    for action in ("approve", "discard", "run"):
+    # a viewer reads but does not approve, discard, run or try again
+    for action in ("approve", "discard", "run", "retry"):
         r = await client.post(url(slug, action), json={"ids": ids}, headers=viewer)
         assert r.status_code in (403, 404), (action, r.text)
 
@@ -340,7 +445,7 @@ async def test_a_set_refuses_kinds_with_their_own_runner(client, generators, net
             {"id": sheet, "ws": ws, "pid": pid},
         )
     await engine.dispose()
-    for action in ("approve", "discard", "run"):
+    for action in ("approve", "discard", "run", "retry"):
         r = await client.post(url(slug, action), json={"ids": [*ids, str(sheet)]})
         assert r.status_code == 422, (action, r.text)
     listed = {
@@ -359,3 +464,39 @@ async def test_set_approvals_and_discards_show_in_the_activity(client, generator
     feed = (await client.get(f"/v1/projects/{slug}/activity", params={"types": "gasto"})).json()
     actions = {e.get("action") for e in feed["items"]}
     assert {"generation.set_approved", "generation.set_discarded"} <= actions, feed
+
+
+async def test_the_metering_sees_one_charge_per_yes_and_none_per_retry(
+    client, app, generators, network
+):
+    """The edition's metering: a 429 retry neither refunds nor charges; the last failure refunds
+    once; «Reintentar» charges the same reference once more (a refunded reference can be charged
+    again, the contract of `Metering`)."""
+    from lightwake_domain.extensions import get_extensions
+    from lightwake_domain.services.generation_runs import RunConfig
+    from lightwake_domain.testing_entitlements import RecordingMetering
+    from lightwake_domain.testing_generations import UNPACED
+
+    _, behaviour = generators
+    ext = get_extensions()
+    before = ext.metering
+    meter = ext.metering = RecordingMetering()
+    try:
+        slug = await project(client, "Set metering")
+        ids = (await loose(client, slug))[:1]
+        ref = f"generation:{ids[0]}"
+        assert (await client.post(url(slug, "approve"), json={"ids": ids})).status_code == 200
+        assert [c.reference for c in meter.charges] == [ref]
+        behaviour["refusals"] = [429, 429]
+        two = RunConfig(True, frozenset(), UNPACED, 2)
+        r = await run(client, app, generators, slug, ids, config=two)
+        assert tries(r["picks"]) == ["retry"]
+        assert meter.refunds == [] and len(meter.charges) == 1  # waiting: still charged once
+        later = datetime.now(UTC) + timedelta(minutes=10)
+        picks = await drain_generations(app, behaviour["factory"], config=two, now=lambda: later)
+        assert tries(picks) == ["done"] and (await spend_row(client, ids[0]))["status"] == "failed"
+        assert meter.refunds == [ref] and len(meter.charges) == 1  # the last failure refunds once
+        assert (await client.post(url(slug, "retry"), json={"ids": ids})).status_code == 202
+        assert [c.reference for c in meter.charges] == [ref, ref] and ref in meter.active
+    finally:
+        ext.metering = before

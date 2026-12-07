@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Claim one job, run it in its workspace scope, record the outcome."""
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -12,12 +12,14 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import structlog
 
+from lightwake_domain.ai.factory import GeneratorFactory
 from lightwake_domain.ai.specs_researchers import SpecsResearcherFactory
 from lightwake_domain.auth import Actor, system_actor
 from lightwake_domain.db import owner_scope, workspace_scope
 from lightwake_domain.enums import JobStatus
 from lightwake_domain.persistence.models import Export
 from lightwake_domain.services import jobs
+from lightwake_domain.services.pacing import Rules as PacingRules
 from lightwake_domain.storage import Storage
 
 log = structlog.get_logger()
@@ -33,6 +35,11 @@ class AIConfig:
     researcher: SpecsResearcherFactory | None = None
     # Providers the instance serves without a workspace key (Vertex AI, ADR-033).
     managed_providers: frozenset[str] = frozenset()
+    # run_generation (E2E-08): the adapter for a (provider, kind, key), the pacing per provider
+    # and model, and how many refused attempts (429/5xx) a generation gets.
+    generators: GeneratorFactory | None = None
+    pacing: PacingRules = field(default_factory=PacingRules)
+    max_attempts: int = 6
 
 
 @dataclass
@@ -52,9 +59,25 @@ class Context:
     # and the pieces a provider adapter needs. Off by default: no key is ever read without them.
     scope: async_sessionmaker[AsyncSession] | None = None
     ai: AIConfig | None = None
+    attempts: int = 1  # this pick of the job, counted from 1
+    now: datetime | None = None  # the loop's clock when it is given one (tests), else the wall
 
 
 Handler = Callable[[Context], Awaitable[dict[str, Any] | None]]
+
+
+class RetryLaterError(Exception):
+    """Raised by a handler that decided WHEN the job runs again (a provider that asked to slow
+    down, a pacing slot not free yet): back to pending until `at`, outside the generic retries.
+    `counted=False` gives the attempt back; `error` is shown meanwhile."""
+
+    def __init__(self, at: datetime, error: str | None = None, *, counted: bool = True) -> None:
+        super().__init__(error or "retry later")
+        self.at, self.error, self.counted = at, error, counted
+
+
+class JobStoppedError(Exception):
+    """Raised by a handler when trying again would give the same answer: failed for good."""
 
 
 async def _fail_export(
@@ -80,10 +103,13 @@ async def process_one(
     now: datetime | None = None,
     download_hosts: Mapping[str, Sequence[str]] | None = None,
     ai: AIConfig | None = None,
+    *,
+    kinds: Collection[str] | None = None,
+    exclude: Collection[str] = (),
 ) -> bool:
-    """Returns False when nothing was due."""
+    """Returns False when nothing was due. `kinds` / `exclude` pick the lane."""
     async with owner_scope(owner) as s:
-        job = await jobs.claim_next(s, now)
+        job = await jobs.claim_next(s, now, kinds=kinds, exclude=exclude)
         if job is None:
             return False
         job_id, kind, ws, payload, attempts = (
@@ -111,8 +137,20 @@ async def process_one(
                 owner=owner,
                 scope=app,
                 ai=ai,
+                attempts=attempts,
+                now=now,
             )
             result = await handler(ctx)
+    except RetryLaterError as later:
+        async with owner_scope(owner) as s:
+            await jobs.reschedule(s, job_id, later.at, error=later.error, counted=later.counted)
+        bound.info("job.later", at=later.at.isoformat(), counted=later.counted, error=later.error)
+        return True
+    except JobStoppedError as stop:
+        async with owner_scope(owner) as s:
+            await jobs.mark_stopped(s, job_id, str(stop))
+        bound.warning("job.stopped", error=str(stop))
+        return True
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
         async with owner_scope(owner) as s:

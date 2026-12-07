@@ -419,7 +419,8 @@ async def summary(
     }
 
 
-def row_dict(row: SpendRow) -> dict[str, Any]:
+def row_dict(row: SpendRow, run: dict[str, Any] | None = None) -> dict[str, Any]:
+    """`run` is the row's queued run (E2E-08, `generation_runs.run_states`), when it has one."""
     gen = row.generation
     return {
         "id": str(gen.id),
@@ -438,6 +439,7 @@ def row_dict(row: SpendRow) -> dict[str, Any]:
         "created_at": gen.created_at.isoformat() if gen.created_at else None,
         "approved_at": gen.approved_at.isoformat() if gen.approved_at else None,
         "error": gen.error,
+        "run": run,
     }
 
 
