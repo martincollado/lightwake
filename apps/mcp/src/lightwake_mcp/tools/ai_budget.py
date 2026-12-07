@@ -33,6 +33,10 @@ NO_SPEND = (
     "Budgeted only: nothing was sent to a provider and nothing was spent. The owner approves and "
     "runs it in the app."
 )
+AUDIO_TAGS_REMOVED = (
+    "This voice model reads [audio tags] aloud, so they were removed from the text before it was "
+    "priced and will not be performed. Budget it with model_id eleven_v4 or eleven_v3 to keep them."
+)
 
 
 def _gen(g: Any) -> dict[str, Any]:
@@ -88,7 +92,9 @@ def register(ctx: Ctx) -> None:
     ) -> dict[str, Any]:
         """Estimate ONE paid generation and record it as `budgeted` (kind image with provider
         gemini: params {prompt, aspect_ratio, n}; kind voice with provider elevenlabs: params
-        {text, voice_id}; kind music with provider gemini (Lyria on Vertex): params {prompt,
+        {text, voice_id, model_id?} where model_id is eleven_multilingual_v2 (default; it reads
+        [audio tags] aloud, so they are removed and `audio_tags_removed` says so), eleven_v3 or
+        eleven_v4 (both perform tags such as [warmly]); kind music with provider gemini (Lyria on Vertex): params {prompt,
         negative_prompt?}, one fixed ~30 s clip, US English prompt; kind music with provider
         elevenlabs: params {prompt, music_length_ms 3000-600000, force_instrumental?}; kind sfx with
         provider elevenlabs: params {text, duration_seconds 0.5-30, prompt_influence?} and target
@@ -96,6 +102,7 @@ def register(ctx: Ctx) -> None:
         does not send anything to a provider, spends nothing and there is no approve or run tool
         here, because approving AI spend is the owner's explicit yes in the app. Each call records a
         new generation (not idempotent). Poll generation_status."""
+        adapter = estimator(provider, kind)
         async with scoped() as (s, a):
             gen = await gen_svc.budget(
                 s,
@@ -103,11 +110,14 @@ def register(ctx: Ctx) -> None:
                 kind,
                 target or {},
                 params or {},
-                estimator(provider, kind),
+                adapter,
                 project_ref=project,
             )
             await s.refresh(gen)
-            return {"generation": _gen(gen), "note": NO_SPEND}
+            out: dict[str, Any] = {"generation": _gen(gen), "note": NO_SPEND}
+            if adapter.estimate(params or {}).detail.get("audio_tags_removed"):
+                out["warning"] = AUDIO_TAGS_REMOVED
+            return out
 
     @mcp.tool(tags=WRITES)
     async def budget_frame_batch(

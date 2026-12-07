@@ -200,3 +200,35 @@ async def test_a_stored_key_is_checked_with_one_free_call_and_never_echoed(clien
         app.state.settings.ai_network_enabled = False
         app.dependency_overrides.pop(get_transport, None)
         await client.delete("/v1/settings/provider-keys/elevenlabs")
+
+
+async def test_settings_say_which_providers_can_generate_now(client, viewer):
+    """`generation_providers` follows the rule a run applies: a stored key the owner has not
+    switched off, or a provider the instance serves itself (Vertex). Every member reads it."""
+    from lightwake_api.main import app
+
+    def ready(headers=None):
+        return client.get("/v1/settings", headers=headers or {})
+
+    assert (await ready(viewer)).status_code == 200
+    assert "elevenlabs" not in (await ready(viewer)).json()["generation_providers"]
+    await client.put("/v1/settings/provider-keys/elevenlabs", json={"api_key": "sk-el-test-123456"})
+    try:
+        assert "elevenlabs" in (await ready(viewer)).json()["generation_providers"]
+        off = await client.put("/v1/integrations/elevenlabs/state", json={"enabled": False})
+        assert off.status_code == 200, off.text
+        got = (await ready(viewer)).json()
+        assert "elevenlabs" in got["provider_keys"]  # the key stays stored
+        assert "elevenlabs" not in got["generation_providers"]  # but nothing may run with it
+        await client.put("/v1/integrations/elevenlabs/state", json={"enabled": True})
+        assert "elevenlabs" in (await ready(viewer)).json()["generation_providers"]
+    finally:
+        await client.delete("/v1/settings/provider-keys/elevenlabs")
+
+    s = app.state.settings
+    before = (s.ai_backend, s.vertex_project, s.vertex_location)
+    s.ai_backend, s.vertex_project, s.vertex_location = "vertex", "lightwake", "global"
+    try:
+        assert "gemini" in (await ready(viewer)).json()["generation_providers"]  # no key needed
+    finally:
+        s.ai_backend, s.vertex_project, s.vertex_location = before

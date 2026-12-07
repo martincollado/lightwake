@@ -233,3 +233,135 @@ async def test_rows_show_project_and_external_registrations(client, app):
     s = (await client.get("/v1/spend/summary")).json()
     assert s["month"] == datetime.now(UTC).strftime("%Y-%m")
     assert s["unrecorded_count"] >= 1
+
+
+async def test_rows_say_what_they_are_for_what_they_made_and_what_they_redo(client, app):
+    """The list reads like the project: «Plano 2.3» with its frame, «V1.2 · Narrador» with its
+    line, a sound cue's name. A re-budgeted shot points at the failure it re-does, rows keep the
+    order they were created in, and a cue of another project is never named."""
+    from sqlalchemy import select
+
+    from lightwake_domain.persistence.models import Asset, Project, SoundCue, VoiceBlock, VoiceCue
+
+    slug = await new_project(client, "Labels")
+    other = await new_project(client, "Other")
+    me = (await client.get("/v1/me")).json()
+    ws = uuid.UUID(me["workspace"]["id"])
+    t0 = datetime(2031, 5, 3, 10, tzinfo=UTC)
+    first, second = str(uuid.uuid4()), str(uuid.uuid4())
+
+    def at(minutes: int) -> datetime:
+        return t0.replace(minute=minutes)
+
+    async with app.state.app_factory() as s, s.begin():
+        await bind_workspace(s, ws)
+        pid = (await s.execute(select(Project.id).where(Project.slug == slug))).scalar_one()
+        oid = (await s.execute(select(Project.id).where(Project.slug == other))).scalar_one()
+        block = VoiceBlock(workspace_id=ws, project_id=pid, order=1, text="Desde el faro se ve")
+        s.add(block)
+        await s.flush()
+        cue = VoiceCue(
+            workspace_id=ws, block_id=block.id, order=2, text_start=0, text_end=14, speaker="Ana"
+        )
+        foreign = SoundCue(
+            workspace_id=ws,
+            project_id=oid,
+            kind="sfx",
+            name="Secret gulls",
+            start_s=Decimal(0),
+            end_s=Decimal(1),
+        )
+        s.add_all([cue, foreign])
+        await s.flush()
+
+        def gen(**fields) -> Generation:
+            row = Generation(
+                workspace_id=ws, project_id=pid, provider="gemini", cost_unit="USD", **fields
+            )
+            s.add(row)
+            return row
+
+        failed = gen(
+            kind="image",
+            status="failed",
+            error="ProviderError: the provider returned no image",
+            created_at=at(0),
+            approved_at=at(30),  # approved later than the redo was created: order must not care
+            target={"shot": "2.5", "batch_id": first, "batch_index": 1, "batch_size": 2},
+        )
+        done = gen(
+            kind="image",
+            status="completed",
+            created_at=at(0),
+            approved_at=at(1),
+            target={"shot": "2.3", "batch_id": first, "batch_index": 0, "batch_size": 2},
+        )
+        redo = gen(
+            kind="image",
+            status="budgeted",
+            created_at=at(10),
+            target={"shot": "2.5", "batch_id": second, "batch_index": 0, "batch_size": 1},
+        )
+        again = gen(  # the shot was already tried again: this one re-does nothing
+            kind="image",
+            status="budgeted",
+            created_at=at(20),
+            target={"shot": "2.5", "batch_id": str(uuid.uuid4()), "batch_index": 0},
+        )
+        # a hand-written target: a batch_index that is not a number never breaks the list
+        odd = gen(
+            kind="image",
+            status="budgeted",
+            created_at=at(2),
+            target={"shot": "9.9", "batch_index": "first"},
+        )
+        voice = gen(
+            kind="voice", status="budgeted", created_at=at(5), target={"cue_id": str(cue.id)}
+        )
+        leak = gen(
+            kind="sfx", status="budgeted", created_at=at(6), target={"cue_id": str(foreign.id)}
+        )
+        await s.flush()
+        s.add(
+            Asset(
+                workspace_id=ws,
+                project_id=pid,
+                kind="frame",
+                key="k/2.3.png",
+                mime="image/png",
+                generation_id=done.id,
+            )
+        )
+        ids = {k: str(v.id) for k, v in locals().items() if isinstance(v, Generation)}
+
+    rows = (await client.get("/v1/spend/generations", params={"month": "2031-05"})).json()
+    by_id = {r["id"]: r for r in rows}
+    assert by_id[ids["done"]]["label"] == {"type": "shot", "code": "2.3"}
+    assert by_id[ids["done"]]["asset"]["mime"] == "image/png"
+    assert by_id[ids["failed"]]["asset"] is None
+    assert by_id[ids["voice"]]["label"] == {
+        "type": "voice",
+        "code": "V1.2",
+        "speaker": "Ana",
+        "text": "Desde el faro",
+        "take": None,
+    }
+    assert by_id[ids["leak"]]["label"] is None  # another project's cue stays unnamed
+    assert by_id[ids["redo"]]["redo_of"] == {
+        "id": ids["failed"],
+        "batch_id": first,
+        "created_at": at(0).isoformat(),
+    }
+    assert by_id[ids["done"]]["redo_of"] is None
+    assert by_id[ids["again"]]["redo_of"] is None
+    mine = [r["id"] for r in rows if r["project_slug"] == slug]
+    # newest created first, a batch in its own order: approving never moves a row
+    assert mine == [
+        ids["again"],
+        ids["redo"],
+        ids["leak"],
+        ids["voice"],
+        ids["odd"],
+        ids["done"],
+        ids["failed"],
+    ]

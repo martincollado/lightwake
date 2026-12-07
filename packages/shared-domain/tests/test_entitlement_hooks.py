@@ -315,6 +315,37 @@ async def test_a_refund_that_raises_does_not_hide_the_refusal_nor_the_failure(sc
             await g.discard(s, owner, other.id)
 
 
+async def test_a_batch_discard_whose_refund_breaks_takes_the_charges_back_again(
+    scope, owner, example_v0
+):
+    """All or none: the second refund raises, so the first is charged again and nothing moves."""
+
+    class SecondRefundBreaks(RecordingMetering):
+        async def refund(self, workspace_id, reference):
+            if self.refunds:
+                raise RuntimeError("billing store is down")
+            await super().refund(workspace_id, reference)
+
+    meter = get_extensions().metering = SecondRefundBreaks()
+    async with scope(owner) as s:
+        project = await exchange.import_v0(s, owner, example_v0)
+        doc = await exchange.export_project(s, owner, project.slug)
+        codes = [sh["code"] for sh in doc["shots"]][:2]
+        batch = await g.budget_batch(
+            s, owner, project.slug, codes, FakeGenerator(provider="gemini")
+        )
+        batch_id = uuid.UUID(str(batch[0].target["batch_id"]))
+        await g.approve_batch(s, owner, batch_id, project.slug, managed={"gemini"})
+        charged = set(meter.active)
+        with pytest.raises(RuntimeError):
+            await g.discard_batch(s, owner, batch_id, project.slug, managed={"gemini"})
+        for gen in batch:
+            await s.refresh(gen)
+        assert {gen.status for gen in batch} == {"approved"}
+    assert len(meter.refunds) == 1
+    assert len(charged) == 2 and meter.active == charged  # the one given back was taken again
+
+
 async def test_discarding_what_was_approved_gives_the_charge_back(scope, owner):
     meter = get_extensions().metering = RecordingMetering()
     async with scope(owner) as s:

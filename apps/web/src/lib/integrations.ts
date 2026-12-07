@@ -68,6 +68,12 @@ export function cardMode(info: IntegrationInfo, backend: AiBackend | null): Card
   return info.configured ? 'ready' : 'needs_key';
 }
 
+/** The capabilities the instance serves on a card the workspace keeps its key for (ElevenLabs
+ *  voice through LiteLLM): the card says «Lo pone tu instancia» for them and still takes the key. */
+export function instanceParts(info: IntegrationInfo): string[] {
+  return info.origin === 'workspace' ? (info.instance_capabilities ?? []) : [];
+}
+
 /** The switch exists only where the workspace decides: not for the instance's, not for the unused. */
 export function switchable(mode: CardMode): boolean {
   return mode === 'off' || mode === 'needs_key' || mode === 'ready';

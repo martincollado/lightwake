@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Docked sidebar of every normal page, built on the shadcn Sidebar (collapsible="icon"), the same
-// pattern as Aerset and an earlier project of the author: a trigger, Ctrl/⌘ + B, tooltips on the icons when folded and
-// the state kept in the `lw_sidebar` cookie (read by App.astro, so there is no jump on reload). On a
-// phone the menu is a side panel opened from a top bar.
+// The phone's navigation (below md): a 56px top bar and a side sheet built on the shadcn Sidebar.
+// From md up every page draws the Lienzo's floating sidebar instead (BoardSidebar.astro), so the
+// shadcn rail renders nothing there.
 import { Clapperboard, Menu, X } from 'lucide-react';
 import { useEffect } from 'react';
 import type { NavKey } from '../../lib/nav.ts';
@@ -23,8 +22,6 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
-  SidebarRail,
-  SidebarTrigger,
   useSidebar,
 } from '../ui/sidebar.tsx';
 import { TooltipProvider } from '../ui/tooltip.tsx';
@@ -52,8 +49,6 @@ export interface AppSidebarCopy {
   projects: string;
   signOut: string;
   account: string;
-  collapse: string;
-  expand: string;
   openMenu: string;
   closeMenu: string;
   menuTitle: string;
@@ -87,7 +82,6 @@ interface Props {
   workspace?: SidebarWorkspace | null;
   showSignOut: boolean;
   user: SessionUser | null;
-  defaultOpen: boolean;
   /** Title shown in the phone's top bar (the project, or the page); the app name when absent. */
   barTitle?: string;
   copy: AppSidebarCopy & ProjectSwitcherCopy;
@@ -100,7 +94,7 @@ const CURRENT_ROW =
 export default function AppSidebar(props: Props) {
   return (
     <TooltipProvider>
-      <SidebarProvider defaultOpen={props.defaultOpen} className="contents">
+      <SidebarProvider keyboardShortcut={false} className="contents">
         <Rail {...props} />
         <TopBar {...props} />
       </SidebarProvider>
@@ -145,8 +139,7 @@ function Rail({
   user,
   copy,
 }: Props) {
-  const { isMobile, setOpenMobile, state } = useSidebar();
-  const folded = state === 'collapsed' && !isMobile;
+  const { isMobile, setOpenMobile } = useSidebar();
 
   // Close the panel after navigating (the page reloads, but keep it tidy for view transitions).
   useEffect(() => {
@@ -171,40 +164,32 @@ function Rail({
     if (isMobile) setOpenMobile(false);
   };
 
+  // From md up the floating sidebar (BoardSidebar.astro) is the navigation.
+  if (!isMobile) return null;
+
   return (
     <Sidebar mobileTitle={copy.menuTitle} mobileDescription={copy.menuDescription}>
       <SidebarHeader>
-        <div className="flex items-center justify-between gap-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:justify-center">
+        <div className="flex items-center justify-between gap-2">
           <a
             href="/"
             onClick={leave}
-            className="focus-visible:ring-sidebar-ring flex min-w-0 items-center gap-2 rounded-md px-1 outline-hidden focus-visible:ring-2 group-data-[collapsible=icon]:px-0"
+            className="focus-visible:ring-sidebar-ring flex min-w-0 items-center gap-2 rounded-md px-1 outline-hidden focus-visible:ring-2"
           >
-            {folded ? (
-              <ArcoIcon className="size-6" />
-            ) : (
-              <span className="font-display flex items-center gap-2 text-lg">
-                <ArcoIcon className="size-6 shrink-0" />
-                {copy.appName}
-              </span>
-            )}
+            <span className="font-display flex items-center gap-2 text-lg">
+              <ArcoIcon className="size-6 shrink-0" />
+              {copy.appName}
+            </span>
             <span className="sr-only">{copy.appName}</span>
           </a>
-          {isMobile ? (
-            <button
-              type="button"
-              onClick={() => setOpenMobile(false)}
-              aria-label={copy.closeMenu}
-              className="hover:bg-sidebar-accent focus-visible:ring-sidebar-ring inline-flex size-10 shrink-0 items-center justify-center rounded-md outline-hidden focus-visible:ring-2"
-            >
-              <X aria-hidden="true" className="size-5" />
-            </button>
-          ) : (
-            <SidebarTrigger
-              aria-label={folded ? copy.expand : copy.collapse}
-              title={`${folded ? copy.expand : copy.collapse} (Ctrl+B)`}
-            />
-          )}
+          <button
+            type="button"
+            onClick={() => setOpenMobile(false)}
+            aria-label={copy.closeMenu}
+            className="hover:bg-sidebar-accent focus-visible:ring-sidebar-ring inline-flex size-10 shrink-0 items-center justify-center rounded-md outline-hidden focus-visible:ring-2"
+          >
+            <X aria-hidden="true" className="size-5" />
+          </button>
         </div>
         {workspace ? (
           <WorkspaceSwitcher
@@ -214,7 +199,7 @@ function Rail({
             roleLabels={workspace.roleLabels}
             copy={workspace.copy}
             mode={workspace.mode}
-            variant={isMobile ? 'sheet' : 'menu'}
+            variant="sheet"
           />
         ) : null}
         {project ? (
@@ -223,7 +208,7 @@ function Rail({
             items={project.items}
             allHref="/"
             copy={copy}
-            side={isMobile ? 'bottom' : 'right'}
+            side="bottom"
           />
         ) : null}
       </SidebarHeader>
@@ -257,21 +242,14 @@ function Rail({
               </SidebarGroupContent>
             </SidebarGroup>
           ) : null}
-          {groups.map((group, i) => (
-            <SidebarGroup
-              key={group.key}
-              className={cn(
-                i > 0 &&
-                  'group-data-[collapsible=icon]:border-sidebar-border group-data-[collapsible=icon]:border-t',
-                group.key === 'bottom' && 'mt-auto pt-6',
-              )}
-            >
+          {groups.map((group) => (
+            <SidebarGroup key={group.key} className={cn(group.key === 'bottom' && 'mt-auto pt-6')}>
               {group.labelled ? <SidebarGroupLabel>{group.label}</SidebarGroupLabel> : null}
               <SidebarGroupContent>
                 <SidebarMenu>
                   {group.items
                     // The canvas only works on large screens: not in the phone's menu.
-                    .filter((item) => !(isMobile && item.key === 'canvas'))
+                    .filter((item) => item.key !== 'canvas')
                     .map((item) => {
                       const Icon = NAV_ICONS[item.key];
                       const isCurrent = item.key === active;
@@ -309,8 +287,6 @@ function Rail({
           </SidebarMenu>
         </SidebarFooter>
       ) : null}
-
-      <SidebarRail aria-label={copy.collapse} title={copy.collapse} />
     </Sidebar>
   );
 }

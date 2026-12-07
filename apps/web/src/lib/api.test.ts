@@ -90,3 +90,33 @@ test('a 204 answer resolves to undefined', async () => {
   });
   assert.equal(await api.patchProject('p', { title: 'x' }), undefined);
 });
+
+test('queued spend: run, retry and batch run post to the queue routes and read the 202', async () => {
+  const seen: { url: string; init: RequestInit }[] = [];
+  const api = createApi({
+    base: 'http://api',
+    fetch: async (url, init) => {
+      seen.push({ url: String(url), init: init ?? {} });
+      return new Response(
+        JSON.stringify({ run_id: 'r1', queued: ['g1'], already: [], items: [] }),
+        {
+          status: 202,
+          headers: { 'content-type': 'application/json' },
+        },
+      );
+    },
+  });
+  const run = await api.runSet('promo', ['g1']);
+  const retry = await api.retrySet('promo', ['g2']);
+  await api.runBatch('promo', 'b1');
+  assert.deepEqual([run.run_id, run.queued], ['r1', ['g1']]);
+  assert.deepEqual(retry.already, []);
+  assert.deepEqual(
+    seen.map((s) => [s.init.method, s.url, s.init.body ?? null]),
+    [
+      ['POST', 'http://api/v1/projects/promo/generations/run', JSON.stringify({ ids: ['g1'] })],
+      ['POST', 'http://api/v1/projects/promo/generations/retry', JSON.stringify({ ids: ['g2'] })],
+      ['POST', 'http://api/v1/projects/promo/generations/batch/b1/run', null],
+    ],
+  );
+});

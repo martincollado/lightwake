@@ -19,16 +19,8 @@ from lightwake_api.settings import Settings
 from lightwake_domain import drone_briefing, weather
 from lightwake_domain.ai.agents import AgentAssistant, claude_choice, gemini_choice
 from lightwake_domain.ai.assistant import AssistantProvider, FakeAssistant
-from lightwake_domain.ai.endpoints import GeminiEndpoint, VertexConfig, gemini_endpoint
-from lightwake_domain.ai.gemini_models import VERTEX_IMAGE_MODEL
-from lightwake_domain.ai.generators import (
-    ElevenLabs,
-    ElevenLabsMusic,
-    ElevenLabsSfx,
-    GeminiImage,
-    Generator,
-    LyriaMusic,
-)
+from lightwake_domain.ai.endpoints import VertexConfig, gemini_endpoint, serves
+from lightwake_domain.ai.factory import GeneratorFactory, default_generator_factory
 from lightwake_domain.ai.httpx_transport import HttpxTransport
 from lightwake_domain.ai.specs_researchers import (
     SpecsResearcherFactory,
@@ -258,52 +250,22 @@ def get_transport() -> Transport:
     return HttpxTransport()
 
 
-# (provider, kind, api key or None for estimate-only or Vertex) -> generator
-GeneratorFactory = Callable[[str, str, str | None], Generator]
-
-
-def default_generator_factory(
-    provider: str,
-    kind: str,
-    api_key: str | None,
-    transport: Transport | None = None,
-    vertex: VertexConfig | None = None,
-    music_location: str | None = None,
-) -> Generator:
-    transport = transport or HttpxTransport()
-    if (provider, kind) == ("gemini", "image"):
-        return GeminiImage(
-            api_key or "",
-            transport,
-            model=VERTEX_IMAGE_MODEL if vertex else GeminiImage.DEFAULT_MODEL,
-            endpoint=gemini_endpoint(api_key, vertex),
-        )
-    if (provider, kind) == ("elevenlabs", "voice"):
-        return ElevenLabs(api_key or "", transport)
-    if (provider, kind) == ("elevenlabs", "music"):
-        return ElevenLabsMusic(api_key or "", transport)
-    if (provider, kind) == ("elevenlabs", "sfx"):
-        return ElevenLabsSfx(api_key or "", transport)
-    if (provider, kind) == ("gemini", "music"):
-        if vertex is None:  # Lyria has no key path: it is Vertex with the instance identity
-            raise ValidationError("Lyria needs the Vertex AI backend on this instance")
-        return LyriaMusic(transport, GeminiEndpoint(vertex=vertex.in_location(music_location)))
-    raise ValidationError("no generator for this provider and kind", provider=provider, kind=kind)
-
-
 def get_generator_factory(request: Request) -> GeneratorFactory:
     settings = request.app.state.settings
     vertex, where = settings.vertex, settings.vertex_music_location
+    voice = serves(settings.managed_providers, "elevenlabs", "voice")
     return lambda provider, kind, key: default_generator_factory(
-        provider, kind, key, vertex=vertex, music_location=where
+        provider, kind, key, vertex=vertex, music_location=where, voice_gateway=voice
     )
 
 
 async def key_for(
-    session: AsyncSession, actor: Actor, settings: Settings, provider: str
+    session: AsyncSession, actor: Actor, settings: Settings, provider: str, kind: str
 ) -> str | None:
-    """The workspace key an adapter needs; None when the instance serves the provider (Vertex)."""
-    if provider in settings.managed_providers:
+    """The workspace key an adapter needs; None when the instance serves the provider (Vertex), or
+    serves it for this kind (ElevenLabs voice through LiteLLM, ADR-053: the instance wins over a
+    stored workspace key, which still pays for music and effects)."""
+    if serves(settings.managed_providers, provider, kind):
         return None
     return await provider_keys.load_for_adapter(
         session, actor, provider, secrets_key=settings.secrets_key

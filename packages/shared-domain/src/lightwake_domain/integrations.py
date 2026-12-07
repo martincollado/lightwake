@@ -52,6 +52,8 @@ IMAGE: Final = "image"
 TTS: Final = "tts"
 SFX: Final = "sfx"
 MUSIC: Final = "music"
+#: The capability a generation kind needs (generations are budgeted by kind).
+KIND_CAPABILITY: Final[dict[str, str]] = {"image": IMAGE, "voice": TTS, "sfx": SFX, "music": MUSIC}
 STOCK_REFERENCES: Final = "stock-references"
 DRONES_BRIEFING: Final = "drones.briefing"
 WEATHER_FORECAST: Final = "weather.forecast"

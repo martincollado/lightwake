@@ -143,7 +143,7 @@ async def test_a_switched_off_integration_refuses_the_adapter_key(client):
         async def ask() -> str | None:
             async with AsyncSession(app_engine) as s, s.begin():
                 await bind_workspace(s, ws)
-                return await key_for(s, actor, settings, "unsplash")
+                return await key_for(s, actor, settings, "unsplash", "references")
 
         assert await ask() == KEY
         await client.put("/v1/integrations/unsplash/state", json={"enabled": False})

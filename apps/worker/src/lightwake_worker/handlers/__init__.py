@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Registry of job kinds. `send_email` only sends SMTP mail (never paid). Only `enrich_gear` calls a paid provider, and only for a generation the
-owner approved (ADR-013, ADR-031)."""
+"""Registry of job kinds. `send_email` only sends SMTP mail (never paid). Only `enrich_gear` and
+`run_generation` call a paid provider, and only for a generation the owner approved in the app
+(ADR-013, ADR-031, E2E-08); neither queues another job."""
 
 from lightwake_worker.handlers.asset import download_asset
 from lightwake_worker.handlers.audio import measure_audio
@@ -12,6 +13,7 @@ from lightwake_worker.handlers.gear import enrich_gear
 from lightwake_worker.handlers.gear_photo import fetch_gear_photo
 from lightwake_worker.handlers.generation import download_generation
 from lightwake_worker.handlers.guide import export_project_json, generate_guide
+from lightwake_worker.handlers.run_generation import run_generation
 from lightwake_worker.handlers.voice_take import measure_voice_take
 from lightwake_worker.handlers.weather import refresh_weather
 from lightwake_worker.runner import Handler
@@ -31,4 +33,8 @@ HANDLERS: dict[str, Handler] = {
     "send_email": send_email,
     "enrich_gear": enrich_gear,
     "fetch_gear_photo": fetch_gear_photo,
+    "run_generation": run_generation,
 }
+
+#: run beside the other jobs, in their own lane, so a long batch never holds back mail or exports
+GENERATION_KINDS = frozenset({"run_generation"})
