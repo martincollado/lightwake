@@ -789,6 +789,7 @@ export default function LocationsMap({
         locale={locale}
         cloud={cloud}
         near={centroidOf(locations)}
+        sites={locations}
         copy={copy}
       />
     </div>

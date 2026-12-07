@@ -328,6 +328,7 @@ export default function ShotSitePicker({
         locale={locale}
         cloud={cloud}
         near={centroidOf(locations ?? [])}
+        sites={locations ?? []}
         copy={copy}
       />
     </section>
