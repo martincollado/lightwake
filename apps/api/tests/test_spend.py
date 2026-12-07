@@ -302,6 +302,12 @@ async def test_rows_say_what_they_are_for_what_they_made_and_what_they_redo(clie
             created_at=at(10),
             target={"shot": "2.5", "batch_id": second, "batch_index": 0, "batch_size": 1},
         )
+        again = gen(  # the shot was already tried again: this one re-does nothing
+            kind="image",
+            status="budgeted",
+            created_at=at(20),
+            target={"shot": "2.5", "batch_id": str(uuid.uuid4()), "batch_index": 0},
+        )
         voice = gen(
             kind="voice", status="budgeted", created_at=at(5), target={"cue_id": str(cue.id)}
         )
@@ -340,8 +346,16 @@ async def test_rows_say_what_they_are_for_what_they_made_and_what_they_redo(clie
         "created_at": at(0).isoformat(),
     }
     assert by_id[ids["done"]]["redo_of"] is None
+    assert by_id[ids["again"]]["redo_of"] is None
     assert by_id[ids["failed"]]["retry"] == {"aspect_ratio": "16:9", "reference_asset_ids": []}
     assert by_id[ids["voice"]]["retry"] is None
     mine = [r["id"] for r in rows if r["project_slug"] == slug]
     # newest created first, a batch in its own order: approving never moves a row
-    assert mine == [ids["redo"], ids["leak"], ids["voice"], ids["done"], ids["failed"]]
+    assert mine == [
+        ids["again"],
+        ids["redo"],
+        ids["leak"],
+        ids["voice"],
+        ids["done"],
+        ids["failed"],
+    ]

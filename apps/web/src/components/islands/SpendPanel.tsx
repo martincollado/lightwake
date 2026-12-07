@@ -259,7 +259,8 @@ export default function SpendPanel({
     if (row.target.shot) return fmt(t.shot, { code: String(row.target.shot) });
     if (row.target.block) return fmt(t.targetBlock, { code: String(row.target.block) });
     if (row.target.cue_id) return t.targetCue;
-    return t.noTarget;
+    // nothing to point at (a loose voice or effect): name what it is rather than «no target»
+    return t.kind[row.kind as keyof typeof t.kind] ?? t.noTarget;
   }
   const months = recentMonths(new Date());
   if (!months.includes(summary.month)) months.push(summary.month);
@@ -624,7 +625,7 @@ export default function SpendPanel({
       <li
         key={row.id}
         data-testid="spend-row"
-        className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5"
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:gap-x-4"
       >
         {editor ? (
           <span className="flex w-4">
@@ -632,7 +633,7 @@ export default function SpendPanel({
           </span>
         ) : null}
         {renderMedia(row)}
-        <div className="min-w-48 flex-1">
+        <div className="min-w-36 flex-1 sm:min-w-48">
           <p className="text-sm font-medium">
             {href ? (
               <a href={href} className="inline-flex items-center gap-1 text-accent hover:underline">
@@ -656,7 +657,8 @@ export default function SpendPanel({
               <p className="mt-1 text-xs text-destructive" role="alert">
                 {rowErrorText}
                 {row.status === 'failed' && row.actual_cost === null
-                  ? ` ${t.failure.notCharged}`
+                  ? // a provider's raw message may end without a stop: keep the two sentences apart
+                    `${/[.!?…]$/.test(rowErrorText?.trim() ?? '') ? '' : '.'} ${t.failure.notCharged}`
                   : ''}
                 {redone.has(row.id) ? (
                   <span className="text-fg-muted"> · {tv.redoneRow}</span>
@@ -775,7 +777,7 @@ export default function SpendPanel({
         className="overflow-hidden rounded-lg border border-border bg-surface"
       >
         <div
-          className={`flex flex-wrap items-center gap-x-4 gap-y-2 bg-surface-2 px-4 py-3 ${open ? 'border-b border-border' : ''}`}
+          className={`flex flex-wrap items-center gap-x-3 gap-y-2 bg-surface-2 px-4 py-3 sm:gap-x-4 ${open ? 'border-b border-border' : ''}`}
         >
           <button
             type="button"
@@ -800,7 +802,7 @@ export default function SpendPanel({
                 : null}
             </span>
           ) : null}
-          <div className="min-w-56 flex-1">
+          <div className="min-w-40 flex-1 sm:min-w-56">
             <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-medium">
               <Icon className="size-4 shrink-0 text-accent" aria-hidden="true" />
               {groupTitle(g)}
@@ -1082,7 +1084,7 @@ export default function SpendPanel({
           </>
         ) : (
           <>
-            <div className="min-w-48 flex-1">
+            <div className="min-w-36 flex-1 sm:min-w-48">
               <p className="label-mono">
                 {fmt(tk.projectLabel, { month: formatMonth(locale, summary.month) })}
               </p>

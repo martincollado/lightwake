@@ -507,23 +507,24 @@ async def _describe(session: AsyncSession, rows: list[SpendRow]) -> list[SpendRo
             return {"type": "music", "name": name}
         return None
 
-    # a shot that failed and is generated again later: the later row re-does the latest
-    # earlier failure of the same project, kind and shot (batches re-budget only the failures)
-    failures: dict[tuple[Any, str, str], list[Generation]] = defaultdict(list)
+    # a shot that failed and is generated again: the next attempt at the same project, kind and
+    # shot re-does that failure (batches re-budget only the failures). Only the next one: once a
+    # shot has been tried again, later attempts re-do nothing. Discarded rows were never tried.
+    attempts: dict[tuple[Any, str, str], list[Generation]] = defaultdict(list)
     for gen in sorted(gens.values(), key=lambda g: (g.created_at, str(g.id))):
-        if gen.status == GenerationStatus.FAILED and (shot := _shot(gen)):
-            failures[(gen.project_id, gen.kind, shot)].append(gen)
+        if gen.status != GenerationStatus.DISCARDED and (shot := _shot(gen)):
+            attempts[(gen.project_id, gen.kind, shot)].append(gen)
 
     def redo_of(gen: Generation) -> dict[str, Any] | None:
         shot = _shot(gen)
         if shot is None or gen.created_at is None:
             return None
         earlier = [
-            f
-            for f in failures.get((gen.project_id, gen.kind, shot), [])
-            if f.created_at is not None and f.created_at < gen.created_at
+            a
+            for a in attempts.get((gen.project_id, gen.kind, shot), [])
+            if a.created_at is not None and a.created_at < gen.created_at
         ]
-        if not earlier:
+        if not earlier or earlier[-1].status != GenerationStatus.FAILED:
             return None
         prev = earlier[-1]
         batch = (prev.target or {}).get("batch_id")
