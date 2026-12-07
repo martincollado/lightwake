@@ -17,6 +17,9 @@
   for the batch (or just its first image, the test), cap-checked for all of it or none.
   `run_batch` runs what is already approved, one `execute` per image in its own transactions;
   it never approves anything. Nothing here runs by itself.
+- Sets (E18): `approve_set` / `run_set` / `discard_set` do the same for any generations of one
+  project picked by id (voices and music budgeted one by one have no batch). Same rules: one yes
+  for the set, all of it or none; running approves nothing.
 - `register_external` stores what Claude generated with its own connectors (ADR-006).
 - Metering (ADR-046): `approve` / `approve_batch` hand the estimate to `get_extensions().metering`
   (Community charges nothing; Cloud takes credits for AI the instance serves, never for the
@@ -647,6 +650,42 @@ async def get_batch(
     return sorted(rows, key=lambda g: int((g.target or {}).get("batch_index", 0)))
 
 
+async def _approve_waiting(
+    session: AsyncSession,
+    actor: Actor,
+    ws: Workspace,
+    waiting: list[Generation],
+    now: datetime | None,
+    managed: Collection[str],
+) -> Decimal:
+    """The core of a grouped yes, under the workspace lock: the spend rule and the monthly cap for
+    the whole set, then the metering, all of it or none (a refused charge refunds the ones taken).
+    Returns the total. Callers audit, settle requests and announce."""
+    if any(g.estimated_cost is None for g in waiting):
+        raise BudgetError("cannot approve a generation without an estimate")
+    units = {g.cost_unit for g in waiting}
+    total = sum((g.estimated_cost for g in waiting if g.estimated_cost is not None), Decimal(0))
+    await spend.check_may_spend(session, actor, ws, total, now=now)
+    await _check_cap(session, actor, ws, units.pop() if len(units) == 1 else "mixed", total, now)
+    charged: list[Generation] = []
+    try:
+        for gen in waiting:
+            await _charge(gen, actor, managed)
+            charged.append(gen)
+    except Exception:
+        for gen in charged:  # all or none: give back what this call already took
+            await entitlements.refund_generation(actor.workspace_id, gen.id, best_effort=True)
+        raise
+    stamp = now or datetime.now(UTC)
+    for gen in waiting:
+        gen.status = GenerationStatus.APPROVED
+        gen.approved_at = stamp
+        gen.approved_by = _who(actor)
+    for gen in waiting:  # a request for one of them is answered too
+        await notifications.settle_requests(session, actor, gen.id, "approved")
+    return total
+
+
 async def approve_batch(
     session: AsyncSession,
     actor: Actor,
@@ -675,26 +714,7 @@ async def approve_batch(
         waiting = [g for g in members if g.status == GenerationStatus.BUDGETED]
     if not waiting:
         raise ConflictError("nothing in this batch is waiting for approval")
-    if any(g.estimated_cost is None for g in waiting):
-        raise BudgetError("cannot approve a generation without an estimate")
-    units = {g.cost_unit for g in waiting}
-    total = sum((g.estimated_cost for g in waiting if g.estimated_cost is not None), Decimal(0))
-    await spend.check_may_spend(session, actor, ws, total, now=now)
-    await _check_cap(session, actor, ws, units.pop() if len(units) == 1 else "mixed", total, now)
-    charged: list[Generation] = []
-    try:
-        for gen in waiting:
-            await _charge(gen, actor, managed)
-            charged.append(gen)
-    except Exception:
-        for gen in charged:  # all or none: give back what this call already took
-            await entitlements.refund_generation(actor.workspace_id, gen.id, best_effort=True)
-        raise
-    stamp = now or datetime.now(UTC)
-    for gen in waiting:
-        gen.status = GenerationStatus.APPROVED
-        gen.approved_at = stamp
-        gen.approved_by = _who(actor)
+    total = await _approve_waiting(session, actor, ws, waiting, now, managed)
     audit(
         session,
         actor,
@@ -704,10 +724,26 @@ async def approve_batch(
         count=len(waiting),
         cost=total,
     )
-    for gen in waiting:  # a request for one of its images is answered too
-        await notifications.settle_requests(session, actor, gen.id, "approved")
     await _announce(session, actor, waiting)
     return waiting
+
+
+def _still_open(members: Sequence[Generation]) -> list[Generation]:
+    """What has not run yet (budgeted or approved): what a discard can still take back."""
+    return [
+        g for g in members if g.status in (GenerationStatus.BUDGETED, GenerationStatus.APPROVED)
+    ]
+
+
+async def _discard_all(session: AsyncSession, actor: Actor, open_: list[Generation]) -> None:
+    """Discards them, refunding what was charged at approval, and answers open requests."""
+    for gen in open_:
+        if gen.status == GenerationStatus.APPROVED:  # it was charged when approved
+            await entitlements.refund_generation(actor.workspace_id, gen.id)
+        gen.status = GenerationStatus.DISCARDED
+    for gen in open_:
+        await notifications.settle_requests(session, actor, gen.id, "rejected")
+    await _announce(session, actor, open_)
 
 
 async def discard_batch(
@@ -716,15 +752,9 @@ async def discard_batch(
     """Discards what has not run (budgeted or approved); running and finished images stay."""
     actor.write()
     members = await get_batch(session, actor, batch_id, project_ref, Role.EDITOR)
-    open_ = [
-        g for g in members if g.status in (GenerationStatus.BUDGETED, GenerationStatus.APPROVED)
-    ]
+    open_ = _still_open(members)
     if not open_:
         raise ConflictError("nothing in this batch can be discarded")
-    for gen in open_:
-        if gen.status == GenerationStatus.APPROVED:  # it was charged when approved
-            await entitlements.refund_generation(actor.workspace_id, gen.id)
-        gen.status = GenerationStatus.DISCARDED
     audit(
         session,
         actor,
@@ -733,9 +763,7 @@ async def discard_batch(
         batch=batch_id,
         count=len(open_),
     )
-    for gen in open_:
-        await notifications.settle_requests(session, actor, gen.id, "rejected")
-    await _announce(session, actor, open_)
+    await _discard_all(session, actor, open_)
     return open_
 
 
@@ -747,26 +775,15 @@ class BatchRunItem:
     error: str | None = None
 
 
-async def run_batch(
-    session: AsyncSession,
+async def _run_in_order(
     actor: Actor,
     storage: Store,
-    batch_id: uuid.UUID,
+    ready: Sequence[Generation],
     make_provider: Callable[[Generation], Awaitable[Generator]],
     scope: async_sessionmaker[AsyncSession],
-    project_ref: str | None = None,
-    limit: int | None = None,
 ) -> list[BatchRunItem]:
-    """Runs the batch's APPROVED images in order, one `execute` each (own transactions, so one
-    failure cannot roll back an image that was already paid for). Approves nothing. Stops at the
-    first failure: a systematic fault (a bad key) must not burn through the rest."""
-    actor.write()
-    members = await get_batch(session, actor, batch_id, project_ref, Role.EDITOR)
-    ready = [g for g in members if g.status == GenerationStatus.APPROVED]
-    if limit is not None:
-        ready = ready[:limit]
-    if not ready:
-        raise ConflictError("nothing in this batch is approved to run")
+    """One `execute` each, in its own transactions (one failure cannot roll back what was already
+    paid for). Stops at the first failure: a systematic fault (a bad key) must not burn the rest."""
     done: list[BatchRunItem] = []
     for gen in ready:
         try:
@@ -779,3 +796,130 @@ async def run_batch(
         if result.status != GenerationStatus.COMPLETED:
             break
     return done
+
+
+async def run_batch(
+    session: AsyncSession,
+    actor: Actor,
+    storage: Store,
+    batch_id: uuid.UUID,
+    make_provider: Callable[[Generation], Awaitable[Generator]],
+    scope: async_sessionmaker[AsyncSession],
+    project_ref: str | None = None,
+    limit: int | None = None,
+) -> list[BatchRunItem]:
+    """Runs the batch's APPROVED images in order. Approves nothing; stops at the first failure."""
+    actor.write()
+    members = await get_batch(session, actor, batch_id, project_ref, Role.EDITOR)
+    ready = [g for g in members if g.status == GenerationStatus.APPROVED]
+    if limit is not None:
+        ready = ready[:limit]
+    if not ready:
+        raise ConflictError("nothing in this batch is approved to run")
+    return await _run_in_order(actor, storage, ready, make_provider, scope)
+
+
+# ── Sets of generations (E18 · «Aprobar y generar todo») ────────────────────
+# The same three steps as a batch, for any generations of ONE project picked by id: voices and
+# music budgeted one by one have no batch_id. Approving is still ONE explicit yes for the set
+# (cap and metering for all of it or none); running still approves nothing.
+
+MAX_SET = 200
+_RUNNABLE = frozenset(k.value for k in _ASSET_KIND)
+
+
+async def get_set(
+    session: AsyncSession,
+    actor: Actor,
+    project_ref: str,
+    ids: Sequence[uuid.UUID],
+    need: Role = Role.EDITOR,
+) -> list[Generation]:
+    """The generations, in the order given. NotFoundError when any of them is not in the project
+    (or not seen by the actor), so a set never reaches outside the project it names."""
+    actor.read()
+    wanted = list(dict.fromkeys(ids))
+    if not wanted:
+        raise ValidationError("no generations given")
+    if len(wanted) > MAX_SET:
+        raise ValidationError("too many generations at once", max=MAX_SET)
+    project = await get_project(session, actor, project_ref, need)
+    result = await session.execute(
+        select(Generation)
+        .where(
+            Generation.workspace_id == actor.workspace_id,
+            Generation.project_id == project.id,
+            Generation.id.in_(wanted),
+        )
+        .execution_options(populate_existing=True)
+    )
+    found = {g.id: g for g in result.scalars()}
+    if len(found) != len(wanted):
+        raise NotFoundError("generation not found")
+    return [found[i] for i in wanted]
+
+
+async def approve_set(
+    session: AsyncSession,
+    actor: Actor,
+    project_ref: str,
+    ids: Sequence[uuid.UUID],
+    *,
+    now: datetime | None = None,
+    managed: Collection[str],
+) -> list[Generation]:
+    """ONE explicit yes for the budgeted generations among `ids`. Those already approved, running
+    or finished are left as they are, so a second click after a stopped run just goes on. Only
+    kinds the app runs are accepted (a gear sheet has its own runner)."""
+    actor.write()
+    await get_set(session, actor, project_ref, ids)  # 404 before taking the lock
+    ws = await _lock_workspace(session, actor)
+    members = await get_set(session, actor, project_ref, ids)  # fresh, after the lock
+    if any(g.kind not in _RUNNABLE for g in members):
+        raise ValidationError("this kind of generation is not approved here")
+    waiting = [g for g in members if g.status == GenerationStatus.BUDGETED]
+    if not waiting:
+        raise ConflictError("nothing here is waiting for approval")
+    total = await _approve_waiting(session, actor, ws, waiting, now, managed)
+    audit(
+        session,
+        actor,
+        "generation.set_approved",
+        str(waiting[0].id),
+        count=len(waiting),
+        cost=total,
+    )
+    await _announce(session, actor, waiting)
+    return waiting
+
+
+async def discard_set(
+    session: AsyncSession, actor: Actor, project_ref: str, ids: Sequence[uuid.UUID]
+) -> list[Generation]:
+    """Discards what has not run among `ids`; running and finished generations stay."""
+    actor.write()
+    open_ = _still_open(await get_set(session, actor, project_ref, ids))
+    if not open_:
+        raise ConflictError("nothing here can be discarded")
+    audit(session, actor, "generation.set_discarded", str(open_[0].id), count=len(open_))
+    await _discard_all(session, actor, open_)
+    return open_
+
+
+async def run_set(
+    session: AsyncSession,
+    actor: Actor,
+    storage: Store,
+    project_ref: str,
+    ids: Sequence[uuid.UUID],
+    make_provider: Callable[[Generation], Awaitable[Generator]],
+    scope: async_sessionmaker[AsyncSession],
+) -> list[BatchRunItem]:
+    """Runs the APPROVED generations among `ids`, in the order given. Approves nothing; stops at
+    the first failure. The web sends a few at a time, so no request runs for minutes."""
+    actor.write()
+    members = await get_set(session, actor, project_ref, ids)
+    ready = [g for g in members if g.status == GenerationStatus.APPROVED]
+    if not ready:
+        raise ConflictError("nothing here is approved to run")
+    return await _run_in_order(actor, storage, ready, make_provider, scope)
