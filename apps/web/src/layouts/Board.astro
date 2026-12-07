@@ -3,11 +3,8 @@
 // Canvas-first shell: the default slot (the canvas) fills the viewport, full-bleed, with the board
 // sidebar and the assistant badge floating over it. No top header, no main padding.
 //
-// Chrome sizes (the canvas host reads `document.documentElement.dataset.boardSidebar`):
-//   expanded  -> left inset 264px (12 margin + 240 sidebar + 12 gap)  = --board-left
-//   collapsed -> left inset  76px (12 margin +  52 rail    + 12 gap)  = --board-left
-// Events: `lightwake:board-sidebar` {collapsed} on every fold change (window);
-//         `lightwake:board-panel` {panel:'sites'|'references'} when Sitios or Referencias is clicked (window).
+// The sidebar is the same component as on every other page (BoardSidebar.astro): its fold state,
+// `--board-left` and events are documented there.
 // Below md there is no canvas: a plain landing (title + links) replaces the slot.
 import { TriangleAlert } from 'lucide-react';
 import ShareMount from '../components/access/ShareMount.astro';
@@ -63,17 +60,6 @@ const landing = NAV_GROUPS.map((group) => ({
 ---
 
 <Base title={`${meta ? `${title} · ${meta.title}` : title} · ${t.common.appName}`}>
-  <!-- Before first paint: restore the sidebar fold so there is no flash. -->
-  <script is:inline>
-    (() => {
-      let state = 'expanded';
-      try {
-        if (localStorage.getItem('lightwake:board-sidebar') === 'collapsed') state = 'collapsed';
-      } catch (_) {}
-      document.documentElement.dataset.boardSidebar = state;
-    })();
-  </script>
-
   <div class="bg-bg relative h-dvh overflow-hidden">
     <!-- md and up: the canvas, full-bleed, under the floating chrome. -->
     <div class="absolute inset-0 hidden md:block">
@@ -89,7 +75,7 @@ const landing = NAV_GROUPS.map((group) => ({
     </div>
 
     <div class="hidden md:block">
-      <BoardSidebar slug={slug} project={project} active={active} />
+      <BoardSidebar project={project} active={active} />
       <div
         class="board-chrome fixed top-3 z-30 flex flex-wrap items-center justify-end gap-2 tight:[&_[data-kind=live]_[data-label]]:sr-only tight:[&_[data-testid=presence-solo]>span:last-child]:sr-only tight:[&_[data-testid=presence-solo]]:pr-1.5"
         style="right: calc(var(--assistant-width, 0px) + 0.75rem); max-width: calc(100vw - 16rem - var(--assistant-width, 0px))"
@@ -160,12 +146,6 @@ const landing = NAV_GROUPS.map((group) => ({
 </Base>
 
 <style is:global>
-  :root {
-    --board-left: 264px;
-  }
-  :root[data-board-sidebar='collapsed'] {
-    --board-left: 76px;
-  }
   /* The load-error state clears the floating sidebar. */
   .board-state {
     padding-left: var(--board-left);
