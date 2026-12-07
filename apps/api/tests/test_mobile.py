@@ -263,6 +263,7 @@ SESSION_DEPS = {deps.current_actor, deps.current_session_user}
 PUBLIC = {
     ("GET", "/healthz"),
     ("POST", "/internal/auth/admission"),
+    ("POST", "/internal/mail/magic-link"),
     ("GET", "/v1/share/{token}"),
     ("GET", "/v1/share/{token}/frames/{code}"),
     ("PUT", "/v1/share/{token}/shots/{code}"),

@@ -508,7 +508,27 @@ export interface SpendRow {
   created_at: string | null;
   approved_at: string | null;
   error: string | null;
+  /** What it is for, readable (absent on rows from an older API). */
+  label?: SpendLabel | null;
+  /** The file the run made: a thumbnail or a player. */
+  asset?: { id: string; kind: string; mime: string; duration_s: number | null } | null;
+  /** The earlier failure of the same shot this row re-does. */
+  redo_of?: { id: string; batch_id: string | null; created_at: string | null } | null;
+  /** What «Reintentar» needs to budget the shot again as it was (images of a shot only). */
+  retry?: { aspect_ratio: string; reference_asset_ids: string[] } | null;
 }
+
+export type SpendLabel =
+  | { type: 'shot'; code: string }
+  | {
+      type: 'voice';
+      code: string;
+      speaker: string | null;
+      text: string | null;
+      take: number | null;
+    }
+  | { type: 'sound_cue'; name: string }
+  | { type: 'music'; name: string | null };
 
 export interface SpendSummary {
   month: string;
@@ -564,6 +584,8 @@ export interface WorkspaceSettings {
   ai_network_enabled: boolean;
   /** E20b: providers with a key, names only (every member sees this). */
   provider_keys: string[];
+  /** Providers a generation can run with now: instance-served, or keyed and not switched off. */
+  generation_providers?: string[];
   /** ADR-033: where AI runs. On Vertex, Gemini needs no key and Claude is not used. */
   ai_backend?: AiBackend;
 }

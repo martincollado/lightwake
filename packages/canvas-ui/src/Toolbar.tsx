@@ -9,13 +9,15 @@ import {
   MousePointer2,
   Pencil,
   Plus,
+  Redo2,
   StickyNote,
   Undo2,
 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import type { ReactNode } from "react";
 import type { Tool } from "./context";
-import type { Messages } from "./i18n";
+import type { HistoryEntry } from "./history";
+import { format, type Messages } from "./i18n";
 import type { LayoutMode } from "./types";
 
 export interface ToolbarProps {
@@ -38,9 +40,15 @@ export interface ToolbarProps {
   canArrangeSelection: boolean;
   /** The last «Arrange» failed (the board did not change). */
   layoutError?: boolean;
-  /** The last arrangement can be taken back. */
-  canUndoLayout: boolean;
-  onUndoLayout: () => void;
+  /** The step ⌘Z would take back, and the one ⇧⌘Z would put again (none: the button is off). */
+  undoStep?: HistoryEntry;
+  redoStep?: HistoryEntry;
+  /** An undo or redo is being stored. */
+  historyBusy?: boolean;
+  /** The last undo or redo could not be stored (the stacks did not move). */
+  historyError?: "undo" | "redo" | null;
+  onUndo: () => void;
+  onRedo: () => void;
   onToggleMinimap: () => void;
   /** The comment tool (key C); absent when the host has no comments. */
   commentMode?: boolean;
@@ -50,12 +58,15 @@ export interface ToolbarProps {
 
 function Btn({
   label,
+  title,
   active,
   disabled,
   onClick,
   children,
 }: {
   label: string;
+  /** Tooltip, when it says more than the name (the step and its shortcut). */
+  title?: string;
   active?: boolean;
   disabled?: boolean;
   onClick?: () => void;
@@ -65,7 +76,7 @@ function Btn({
     <button
       type="button"
       aria-label={label}
-      title={label}
+      title={title ?? label}
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
@@ -204,9 +215,52 @@ export function Toolbar(p: ToolbarProps) {
           {m.layoutFailed}
         </span>
       )}
-      <Btn label={m.undoLayout} disabled={!p.canUndoLayout} onClick={p.onUndoLayout}>
+      <span className="mx-1 h-5 w-px bg-[var(--border)]" />
+      <Btn
+        label={m.undo}
+        title={historyTitle(p.messages, "undo", p.undoStep)}
+        disabled={!p.undoStep || p.historyBusy}
+        onClick={p.onUndo}
+      >
         <Undo2 size={16} />
       </Btn>
+      <Btn
+        label={m.redo}
+        title={historyTitle(p.messages, "redo", p.redoStep)}
+        disabled={!p.redoStep || p.historyBusy}
+        onClick={p.onRedo}
+      >
+        <Redo2 size={16} />
+      </Btn>
+      {p.historyError && (
+        <span role="alert" className="px-1.5 text-[0.75rem] text-[var(--warn)]">
+          {p.historyError === "undo" ? m.undoFailed : m.redoFailed}
+        </span>
+      )}
     </div>
   );
+}
+
+/** Apple keyboards say ⌘ and ⇧; the rest, Ctrl. */
+export function isApplePlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  return /mac|iphone|ipad/i.test(nav.userAgentData?.platform ?? nav.platform ?? nav.userAgent);
+}
+
+/** «Deshacer: mover 3 nodos (⌘Z)», or the bare name and shortcut when there is nothing to do. */
+export function historyTitle(
+  messages: Messages,
+  dir: "undo" | "redo",
+  entry: HistoryEntry | undefined,
+  apple = isApplePlatform(),
+): string {
+  const m = messages.toolbar;
+  const keys = dir === "undo" ? (apple ? "⌘Z" : "Ctrl+Z") : apple ? "⇧⌘Z" : "Ctrl+Y";
+  if (!entry) return `${dir === "undo" ? m.undo : m.redo} (${keys})`;
+  const h = messages.history;
+  const what = format(entry.count === 1 ? h[entry.action].one : h[entry.action].many, {
+    n: entry.count,
+  });
+  return `${format(dir === "undo" ? m.undoWhat : m.redoWhat, { what })} (${keys})`;
 }

@@ -46,6 +46,8 @@ const PUBLIC_PREFIXES = [
   '/apple-touch-icon.png',
   '/manifest.webmanifest',
   '/icons',
+  // The header shot of the emails (lightwake_domain.mail_template): mail clients fetch it signed out.
+  '/correo',
 ];
 
 /** A malformed percent sequence in a link is the link's problem, not a server error. */

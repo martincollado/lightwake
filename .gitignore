@@ -46,3 +46,6 @@ ee/.keys/
 
 # Instance-specific release settings (see scripts/release.env.example)
 scripts/release.env
+
+# scripts/mail_preview.py output
+.mail-preview/

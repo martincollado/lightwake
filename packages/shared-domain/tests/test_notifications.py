@@ -430,7 +430,7 @@ async def test_approving_or_discarding_a_batch_settles_the_requests_of_its_image
     }
     assert by_gen[str(first)] == "approved" and by_gen[str(second)] == "pending"
     async with scope(boss) as s:
-        await g.discard_batch(s, boss, batch_id, slug)
+        await g.discard_batch(s, boss, batch_id, slug, managed=())
     items = (await _list(scope, boss, filter="approvals"))["items"]
     assert all(i["payload"]["status"] != "pending" for i in items)
     assert all(not i["actionable"] for i in items)

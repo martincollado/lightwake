@@ -33,16 +33,18 @@ async def view(ref: str, actor: CurrentActor, db: Db, name: str | None = None) -
 async def place(
     ref: str, items: list[NodeIn], actor: CurrentActor, db: Db, name: str | None = None
 ) -> dict:
-    await canvas.place_nodes(db, actor, ref, items, canvas_name=name)
-    return await canvas.view_canvas(db, actor, ref, name)
+    placed = await canvas.place_nodes(db, actor, ref, items, canvas_name=name)
+    view = await canvas.view_canvas(db, actor, ref, name)
+    # the ids of the new nodes, in the order sent (the web canvas's undo needs them)
+    return {**view, "placed": [str(n.id) for n in placed]}
 
 
 @router.post("/canvas/edges", status_code=201)
 async def edges(
     ref: str, items: list[EdgeIn], actor: CurrentActor, db: Db, name: str | None = None
 ) -> dict:
-    await canvas.add_edges(db, actor, ref, items, canvas_name=name)
-    return {"count": len(items)}
+    added = await canvas.add_edges(db, actor, ref, items, canvas_name=name)
+    return {"count": len(items), "ids": [str(e.id) for e in added]}
 
 
 class Move(BaseModel):

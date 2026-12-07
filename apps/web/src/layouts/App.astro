@@ -1,6 +1,9 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // App shell: left sidebar (project navigation) + top bar with breadcrumb and actions.
+// The desktop sidebar is the Lienzo's floating card (BoardSidebar.astro), the same component on every
+// page; the content keeps clear of it with `--board-left`. Below md, Sidebar.astro draws the phone's
+// top bar and side sheet.
 import { ChevronRight, Ellipsis, TriangleAlert } from 'lucide-react';
 import ShareMount from '../components/access/ShareMount.astro';
 import AssistantBadge from '../components/assistant/AssistantBadge';
@@ -8,6 +11,7 @@ import AssistantPanel from '../components/assistant/AssistantPanel';
 import type { EntityRef, Screen } from '../components/assistant/assistantModel.ts';
 import { screenFor } from '../components/assistant/assistantScreen.ts';
 import NotificationBell from '../components/collab/NotificationBell';
+import BoardSidebar from '../components/layout/BoardSidebar.astro';
 import Sidebar from '../components/layout/Sidebar.astro';
 import AgentNoticeMount from '../components/live/AgentNoticeMount';
 import LiveBar from '../components/live/LiveBar';
@@ -38,7 +42,8 @@ const shell = shellCopy(locale);
 ---
 
 <Base title={`${title} · ${t.common.appName}`}>
-  <div class="flex min-h-dvh flex-col md:flex-row">
+  <div class="app-shell flex min-h-dvh flex-col md:flex-row">
+    <BoardSidebar project={project} active={active} account={account} />
     <Sidebar active={active} account={account} project={project} barTitle={project?.title ?? title} />
     <div class="flex min-w-0 flex-1 flex-col">
       <header
@@ -127,6 +132,17 @@ const shell = shellCopy(locale);
     <AssistantPanel client:load copy={t.assistant} quality={t.quality} locale={locale} />
   </div>
 </Base>
+
+<style is:global>
+  /* The content clears the floating sidebar: --board-left (12 margin + card + 12 gap) plus 16px,
+     so the page box keeps the width it had beside the docked rail (280px at 1440: @4xl, 1075px,
+     stays off there, also with overlay scrollbars). Not on paper. */
+  @media screen and (min-width: 48rem) {
+    .app-shell {
+      padding-left: calc(var(--board-left) + 16px);
+    }
+  }
+</style>
 
 <script>
   // The phone bar carries the title (the project, or the page when there is no project): the page's own H1,
