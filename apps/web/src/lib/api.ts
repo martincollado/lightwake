@@ -44,6 +44,7 @@ import type {
   GearModelSheet,
   ModelReviewBody,
 } from './gearEnrich.ts';
+import type { SetOut, SetRunOut } from './spendBulk.ts';
 import type {
   SupportDesk,
   SupportKind,
@@ -704,6 +705,14 @@ export function createApi(options: ApiOptions) {
       json<BatchRunOut>(`/v1/projects/${seg(ref)}/generations/batch/${seg(id)}/run`, send('POST')),
     discardBatch: (ref: string, id: string) =>
       json<BatchOut>(`/v1/projects/${seg(ref)}/generations/batch/${seg(id)}/discard`, send('POST')),
+    /** E18 · The one explicit yes for the budgeted ones among `ids` (one project). */
+    approveSet: (ref: string, ids: string[]) =>
+      json<SetOut>(`/v1/projects/${seg(ref)}/generations/approve`, send('POST', { ids })),
+    /** Runs the approved ones among `ids`, in order; stops at the first failure. */
+    runSet: (ref: string, ids: string[]) =>
+      json<SetRunOut>(`/v1/projects/${seg(ref)}/generations/run`, send('POST', { ids })),
+    discardSet: (ref: string, ids: string[]) =>
+      json<SetOut>(`/v1/projects/${seg(ref)}/generations/discard`, send('POST', { ids })),
     // ── Gear catalogue (ADR-031) ────────────────────────────────────────────
     gearItems: (filter: { category?: string; status?: string; q?: string } = {}) => {
       const params = new URLSearchParams();

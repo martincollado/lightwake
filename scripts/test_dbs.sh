@@ -25,6 +25,7 @@ DBS=(
   lightwake_test_api_assetacl
   lightwake_test_api_montage
   lightwake_test_api_batch
+  lightwake_test_api_gensets
   lightwake_test_api_import
   lightwake_test_api_studio
   lightwake_test_api_gear

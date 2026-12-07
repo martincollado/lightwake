@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E18 · Spend: month selector, estimated vs actual, the cap and what is left, and every
-// generation of the month with its actions. Approve opens the E9 budget dialog.
+// generation of the month with its actions. Approve opens the E9 budget dialog. «Aprobar y generar
+// todo» (per project, per batch, or over a selection) is ONE confirmation that approves the set and
+// generates it straight away, one at a time (BulkSpendDialog).
 import {
   ArrowUpRight,
   Ban,
@@ -12,6 +14,7 @@ import {
   Minus,
   Play,
   TriangleAlert,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
@@ -29,10 +32,26 @@ import {
   parseCapInput,
   recentMonths,
 } from '../../lib/spend.ts';
+import {
+  type BulkPlan,
+  bulkPlan,
+  chunks,
+  classifyFailure,
+  idsByProject,
+  isBulkable,
+  lacksProvider,
+  providerName,
+  pruneSelection,
+  type Ready,
+  RUN_CHUNK,
+  SET_MAX,
+  toggle,
+} from '../../lib/spendBulk.ts';
 import type { Role, SpendRow, SpendStatus, SpendSummary } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { Input, Select } from '../ui/input.tsx';
 import BudgetDialog from './BudgetDialog.tsx';
+import BulkSpendDialog from './BulkSpendDialog.tsx';
 
 export type SpendCopy = Pick<Messages, 'spend' | 'common' | 'errors' | 'batch'> & {
   access?: Pick<Messages['access'], 'blocked'>;
@@ -80,17 +99,92 @@ export default function SpendPanel({
   const [dialogError, setDialogError] = useState<string | null>(null);
   // ADR-038 §2: under an owner-only rule an editor asks instead of approving.
   const [canSpend, setCanSpend] = useState<boolean | null>(null);
+  // Who can run now (no key, or switched off, means no «Generar»); null while unknown.
+  const [ready, setReady] = useState<Ready>(null);
+  // Settings have answered (or failed): bulk approval waits for this, not for `ready` itself, so a
+  // failed call never hides the button (the server still checks the key when it runs).
+  const [settled, setSettled] = useState(false);
   useEffect(() => {
     browserApi()
       .settings()
-      .then((settings) => setCanSpend(settings.can_spend !== false))
-      .catch(() => setCanSpend(true));
+      .then((settings) => {
+        setCanSpend(settings.can_spend !== false);
+        if (settings.generation_providers) setReady(new Set(settings.generation_providers));
+      })
+      .catch(() => setCanSpend(true))
+      .finally(() => setSettled(true));
   }, []);
+  // The row being generated, so it says so while the call lasts.
+  const [running, setRunning] = useState<string | null>(null);
+  // Why an action on a row failed, shown on that row (not at the top of a long page).
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulk, setBulk] = useState<BulkPlan | null>(null);
+  const [bulkProgress, setBulkProgress] = useState<{ done: number; n: number } | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  // Outcomes of the grouped actions, shown next to the bar that started them (not at the top).
+  const [bulkNote, setBulkNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [capText, setCapText] = useState(
     initialSummary.cap === null ? '' : String(initialSummary.cap).replace('.', ','),
   );
 
+  // Opened on a past month: the cap an approval counts against is this month's, so load it.
+  useEffect(() => {
+    if (current !== null) return;
+    browserApi()
+      .spendSummary()
+      .then(setCurrent)
+      .catch(() => undefined);
+  }, [current]);
+
   const money = (value: number | null) => formatCost(locale, value, none);
+
+  /** A failure in words a person can act on (the stored reason carries the HTTP status). */
+  function failureText(raw: string, provider: string): string {
+    const f = classifyFailure(raw);
+    const name = providerName(provider);
+    switch (f.kind) {
+      case 'noKey':
+        return fmt(t.failure.noKey, { provider: name });
+      case 'switchedOff':
+        return fmt(t.failure.switchedOff, { provider: name });
+      case 'rateLimited':
+        return fmt(t.failure.rateLimited, { provider: name });
+      case 'providerDown':
+        return fmt(t.failure.providerDown, { provider: name, status: f.status });
+      case 'refused':
+        return fmt(t.failure.refused, { provider: name, status: f.status });
+      default:
+        return f.text;
+    }
+  }
+
+  /** The missing-key line with where to fix it: the owner gets the link, others who to ask. */
+  function keyHint(provider: string, text?: string) {
+    return (
+      <p className="mt-1 flex items-start gap-2 text-xs text-warn" role="status">
+        <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+        <span>
+          {text ?? fmt(t.failure.noKey, { provider: providerName(provider) })}{' '}
+          {summary.can_edit_cap ? (
+            <a href="/ajustes?s=keys" className="underline">
+              {t.failure.keysLink}
+            </a>
+          ) : (
+            <span className="text-fg-muted">{t.failure.askOwner}</span>
+          )}
+        </span>
+      </p>
+    );
+  }
+
+  /** What the row is for: a shot, a voice block, a sound cue, or nothing. */
+  function targetText(row: SpendRow): string {
+    if (row.target.shot) return fmt(t.shot, { code: String(row.target.shot) });
+    if (row.target.block) return fmt(t.targetBlock, { code: String(row.target.block) });
+    if (row.target.cue_id) return t.targetCue;
+    return t.noTarget;
+  }
   const months = recentMonths(new Date());
   if (!months.includes(summary.month)) months.push(summary.month);
 
@@ -100,12 +194,15 @@ export default function SpendPanel({
       if (error.code === 'spend_user_cap') return t.userCap;
       // The daily cap is a 402 too: its code is checked first, so it is not read as the month cap.
       if (error.status === 402) return t.overCap;
+      if (error.title && classifyFailure(error.title).kind !== 'other')
+        return failureText(error.title, error.context.provider ?? '');
       return copy.errors[error.kind] ?? t.failed;
     }
     return t.failed;
   };
 
-  async function reload(month: string) {
+  /** Reloads the month; returns the fresh rows (null when it failed and said so). */
+  async function reload(month: string): Promise<SpendRow[] | null> {
     setLoading(true);
     try {
       const api = browserApi();
@@ -116,18 +213,31 @@ export default function SpendPanel({
       ]);
       setSummary(nextSummary);
       setRows(nextRows);
+      setSelected((prev) => pruneSelection(prev, nextRows, ready));
+      setRowErrors((prev) => {
+        const open = new Set(
+          nextRows
+            .filter((r) => r.status === 'approved' || r.status === 'budgeted')
+            .map((r) => r.id),
+        );
+        return Object.fromEntries(Object.entries(prev).filter(([id]) => open.has(id)));
+      });
       setCurrent(nextCurrent ?? nextSummary);
       setCapText(nextSummary.cap === null ? '' : String(nextSummary.cap).replace('.', ','));
+      return nextRows;
     } catch (error) {
       setMessage({ tone: 'error', text: describe(error) });
+      return null;
     } finally {
       setLoading(false);
     }
   }
 
-  async function act(row: SpendRow, run: () => Promise<unknown>, done: string) {
+  async function act(row: SpendRow, run: () => Promise<unknown>, done: string, generating = false) {
     setBusy(row.id);
+    if (generating) setRunning(row.id);
     setMessage(null);
+    setRowErrors(({ [row.id]: _, ...rest }) => rest);
     try {
       await run();
       await reload(summary.month);
@@ -135,11 +245,12 @@ export default function SpendPanel({
       return true;
     } catch (error) {
       const text = describe(error);
-      setMessage({ tone: 'error', text });
+      setRowErrors((prev) => ({ ...prev, [row.id]: text }));
       setDialogError(text);
       return false;
     } finally {
       setBusy(null);
+      setRunning(null);
     }
   }
 
@@ -148,6 +259,158 @@ export default function SpendPanel({
     setDialogError(null);
     if (await act(dialogRow, () => browserApi().approveGeneration(slug, dialogRow.id), t.approved))
       setDialogRow(null);
+  }
+
+  const tk = t.bulk;
+  const editor = canEdit(role);
+  const selectedRows = rows.filter((r) => selected.has(r.id) && isBulkable(r, ready));
+  const selectedPlan = bulkPlan(selectedRows, ready);
+
+  /** The label of a «todo» button: what one click does and costs, from the set's state. */
+  function bulkButton(plan: BulkPlan, selection: boolean) {
+    if (plan.toApprove.length === 0) return fmt(tk.generateAll, { cost: money(plan.totalCost) });
+    if (!summary.network_enabled)
+      return fmt(selection ? tk.approveSelectedOffline : tk.approveAllOffline, {
+        cost: money(plan.approveCost),
+      });
+    return fmt(selection ? tk.approveSelected : tk.approveAll, { cost: money(plan.totalCost) });
+  }
+
+  /** Approving needs the right to spend; generating what is approved does not. */
+  const bulkAllowed = (plan: BulkPlan) =>
+    plan.rows.length > 0 &&
+    (plan.toApprove.length > 0
+      ? canSpend !== false && settled // approve only once we know which providers can run
+      : summary.network_enabled);
+
+  function openBulk(plan: BulkPlan) {
+    if (plan.rows.length === 0) return;
+    setBulkError(null);
+    setBulk(plan);
+  }
+
+  /** After a stop or an error the dialog stays open on what is still left of the same set, so
+   * a second click goes on from there instead of re-sending ids that are no longer budgeted. */
+  async function keepOpen(plan: BulkPlan, text: string) {
+    const ids = new Set(plan.rows.map((r) => r.id));
+    const fresh = await reload(summary.month);
+    const left = fresh
+      ? bulkPlan(
+          fresh.filter((r) => ids.has(r.id)),
+          ready,
+        )
+      : plan;
+    if (left.rows.length === 0) {
+      setBulk(null);
+      setBulkNote({ tone: 'error', text });
+      return;
+    }
+    setBulk(left);
+    setBulkError(text);
+  }
+
+  /** ONE yes for the set (one call per project), then the run, one at a time with progress,
+   * stopping at the first failure. Whatever happens, the list is reloaded to show what is true. */
+  async function confirmBulk() {
+    if (!bulk) return;
+    const api = browserApi();
+    const plan = bulk;
+    setBulkError(null);
+    setBulkNote(null);
+    setBulkProgress({ done: 0, n: plan.rows.length });
+    let done = 0;
+    let approved = 0;
+    let approving = true;
+    try {
+      for (const [project, ids] of idsByProject(plan.toApprove))
+        for (const part of chunks(ids, SET_MAX))
+          approved += (await api.approveSet(project, part)).approved?.length ?? 0;
+      approving = false;
+      if (!summary.network_enabled) {
+        await reload(summary.month);
+        setBulk(null);
+        setSelected(new Set());
+        setBulkNote({ tone: 'ok', text: plural(locale, tk.approvedOnly, plan.toApprove.length) });
+        return;
+      }
+      for (const [project, ids] of idsByProject(plan.rows)) {
+        for (const part of chunks(ids, RUN_CHUNK)) {
+          setRunning(part[0] ?? null);
+          const result = await api.runSet(project, part);
+          done += result.ran.filter((r) => r.status === 'completed').length;
+          setBulkProgress({ done, n: plan.rows.length });
+          const failed = result.ran.find((r) => r.status !== 'completed');
+          if (failed) {
+            const who = plan.rows.find((r) => r.id === failed.id);
+            const readable = failed.error ? failureText(failed.error, who?.provider ?? '') : null;
+            if (readable) setRowErrors((prev) => ({ ...prev, [failed.id]: readable }));
+            const why = readable ? fmt(tk.reason, { error: readable }) : null;
+            await keepOpen(
+              plan,
+              [plural(locale, tk.done, done), tk.stopped, why].filter(Boolean).join(' '),
+            );
+            return;
+          }
+        }
+      }
+      await reload(summary.month);
+      setBulk(null);
+      setSelected(new Set());
+      setBulkNote({ tone: 'ok', text: plural(locale, tk.done, done) });
+    } catch (error) {
+      // an approval may have gone through even if the run did not: say how many before the error
+      const partly = approving && approved > 0 ? plural(locale, tk.partlyApproved, approved) : null;
+      await keepOpen(plan, [partly, describe(error)].filter(Boolean).join(' '));
+    } finally {
+      setBulkProgress(null);
+      setRunning(null);
+    }
+  }
+
+  async function discardSelected() {
+    if (selectedRows.length === 0) return;
+    setBusy('bulk');
+    setBulkNote(null);
+    let n = 0;
+    try {
+      for (const [project, ids] of idsByProject(selectedRows))
+        for (const part of chunks(ids, SET_MAX))
+          n += (await browserApi().discardSet(project, part)).discarded?.length ?? 0;
+      setSelected(new Set());
+      setBulkNote({ tone: 'ok', text: plural(locale, tk.discardedN, n) });
+    } catch (error) {
+      setBulkNote({ tone: 'error', text: describe(error) });
+    } finally {
+      await reload(summary.month);
+      setBusy(null);
+    }
+  }
+
+  function selectBox(ids: string[], label: string) {
+    const all = ids.length > 0 && ids.every((id) => selected.has(id));
+    return (
+      // the label widens the target: a 16 px box is easy to miss on a long list
+      <label className="-m-2 flex cursor-pointer p-2">
+        <input
+          type="checkbox"
+          className="size-4 shrink-0 cursor-pointer accent-[var(--accent)]"
+          aria-label={label}
+          checked={all}
+          disabled={busy !== null || bulkProgress !== null}
+          onChange={() =>
+            setSelected((prev) => {
+              if (ids.length === 1) return toggle(prev, ids[0] as string);
+              const next = new Set(prev);
+              for (const id of ids) {
+                if (all) next.delete(id);
+                else next.add(id);
+              }
+              return next;
+            })
+          }
+        />
+      </label>
+    );
   }
 
   async function saveCap(event: React.SyntheticEvent) {
@@ -171,8 +434,20 @@ export default function SpendPanel({
     const status = effectiveStatus(row);
     const view = STATUS_VIEW[status];
     const cost = row.estimated_cost;
+    const generating = running === row.id || row.status === 'running';
+    const missing = lacksProvider(row, ready);
+    const noKeyText = fmt(t.failure.noKey, { provider: providerName(row.provider) });
+    // a failure stored on the row, else the one this screen just got for it
+    const rowError = (row.status === 'failed' ? row.error : null) ?? rowErrors[row.id] ?? null;
+    const rowErrorText =
+      rowError && row.status === 'failed' ? failureText(rowError, row.provider) : rowError;
     return (
       <li key={row.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+        {editor ? (
+          <span className="flex w-4 self-start pt-0.5">
+            {isBulkable(row, ready) ? selectBox([row.id], tk.selectRow) : null}
+          </span>
+        ) : null}
         <div className="min-w-48 flex-1">
           <p className={`flex items-center gap-2 text-sm font-medium ${view.tone}`}>
             <view.Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -187,11 +462,34 @@ export default function SpendPanel({
             </span>
           </p>
           <p className="data-mono text-xs text-fg-muted">
-            {row.target.shot ? fmt(t.shot, { code: row.target.shot }) : t.noTarget}
+            {targetText(row)}
             {' · '}
             {row.project_title ?? t.noProject}
           </p>
-          {row.error ? <p className="mt-1 text-xs text-destructive">{row.error}</p> : null}
+          {status === 'completed' && row.project_slug ? (
+            <a
+              className="mt-1 inline-flex items-center gap-1 text-xs text-accent underline"
+              href={
+                row.target.shot
+                  ? `/p/${encodeURIComponent(row.project_slug)}/planos/${encodeURIComponent(String(row.target.shot))}`
+                  : `/p/${encodeURIComponent(row.project_slug)}/sonido`
+              }
+            >
+              <ArrowUpRight className="size-3.5" aria-hidden="true" />
+              {row.target.shot ? fmt(t.viewShot, { code: String(row.target.shot) }) : t.openSound}
+            </a>
+          ) : null}
+          {rowError ? (
+            classifyFailure(rowError).kind === 'noKey' || rowError === noKeyText ? (
+              keyHint(row.provider, rowErrorText ?? undefined)
+            ) : (
+              <p className="mt-1 text-xs text-destructive" role="alert">
+                {rowErrorText}
+              </p>
+            )
+          ) : missing ? (
+            keyHint(row.provider)
+          ) : null}
         </div>
         <dl className="data-mono grid grid-cols-[auto_auto] gap-x-4 text-sm">
           <dt className="text-fg-muted">{t.colEstimated}</dt>
@@ -200,7 +498,17 @@ export default function SpendPanel({
           <dd className="text-right">{money(row.actual_cost)}</dd>
         </dl>
         <div className="flex gap-2">
-          {canApprove(row, role) ? (
+          {generating ? (
+            <p
+              className="flex items-center gap-2 text-sm text-fg-muted"
+              role="status"
+              data-testid="row-generating"
+            >
+              <Loader className="size-4 animate-spin" aria-hidden="true" />
+              {t.generating}
+            </p>
+          ) : null}
+          {!generating && canApprove(row, role) ? (
             <Button
               size="sm"
               disabled={busy === row.id}
@@ -214,18 +522,18 @@ export default function SpendPanel({
                 : fmt(t.approveWithCost, { cost: money(cost) })}
             </Button>
           ) : null}
-          {row.status === 'approved' && canEdit(role) ? (
+          {!generating && !missing && row.status === 'approved' && canEdit(role) ? (
             <Button
               size="sm"
               disabled={!canRun(row, role, summary.network_enabled) || busy === row.id}
               title={summary.network_enabled ? undefined : t.runDisabled}
-              onClick={() => act(row, () => browserApi().runGeneration(slug, row.id), t.ran)}
+              onClick={() => act(row, () => browserApi().runGeneration(slug, row.id), t.ran, true)}
             >
               <Play aria-hidden="true" />
               {fmt(t.runWithCost, { cost: money(cost) })}
             </Button>
           ) : null}
-          {canDiscard(row, role) ? (
+          {!generating && canDiscard(row, role) ? (
             <Button
               size="sm"
               variant="outline"
@@ -251,9 +559,20 @@ export default function SpendPanel({
       .map((r) => r.target.shot)
       .filter(Boolean)
       .join(', ');
+    const plan = bulkPlan(group.rows, ready);
     return (
       <li key={group.batchId} data-testid="spend-batch" className="bg-surface-2/40">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border px-4 py-3">
+          {editor ? (
+            <span className="flex w-4 self-start pt-0.5">
+              {plan.rows.length > 0
+                ? selectBox(
+                    plan.rows.map((r) => r.id),
+                    tk.selectGroup,
+                  )
+                : null}
+            </span>
+          ) : null}
           <div className="min-w-48 flex-1">
             <p className="flex items-center gap-2 text-sm font-medium">
               <Layers className="size-4 shrink-0 text-accent" aria-hidden="true" />
@@ -278,9 +597,115 @@ export default function SpendPanel({
             <dt className="text-fg-muted">{g.actual}</dt>
             <dd className="text-right">{group.actual > 0 ? money(group.actual) : none}</dd>
           </dl>
+          {editor && bulkAllowed(plan) ? (
+            <Button
+              size="sm"
+              data-testid="bulk-group"
+              disabled={busy !== null || bulkProgress !== null}
+              onClick={() => openBulk(plan)}
+            >
+              <Play aria-hidden="true" />
+              {bulkButton(plan, false)}
+            </Button>
+          ) : null}
         </div>
         <ul className="divide-y divide-border pl-4">{group.rows.map(renderRow)}</ul>
       </li>
+    );
+  }
+
+  function renderBulkBar() {
+    const own = bulkPlan(
+      rows.filter((r) => r.project_slug === slug),
+      ready,
+    );
+    const title = rows.find((r) => r.project_slug === slug)?.project_title;
+    const ownerOnly =
+      canSpend === false && (own.toApprove.length > 0 || selectedPlan.toApprove.length > 0);
+    if (own.rows.length === 0 && own.blocked.length === 0 && selected.size === 0) return null;
+    return (
+      <div
+        data-testid="spend-bulk-bar"
+        className="mt-3 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-accent bg-accent-soft px-4 py-3"
+      >
+        {selectedRows.length > 0 ? (
+          <>
+            <p className="data-mono text-sm font-medium">
+              {plural(locale, tk.selected, selectedRows.length)}
+            </p>
+            <div className="ml-auto flex flex-wrap gap-2">
+              {bulkAllowed(selectedPlan) ? (
+                <Button
+                  size="sm"
+                  data-testid="bulk-selected"
+                  disabled={busy !== null || bulkProgress !== null}
+                  onClick={() => openBulk(selectedPlan)}
+                >
+                  <Play aria-hidden="true" />
+                  {bulkButton(selectedPlan, true)}
+                </Button>
+              ) : null}
+              <Button
+                size="sm"
+                variant="outline"
+                data-testid="bulk-discard"
+                disabled={busy !== null || bulkProgress !== null}
+                onClick={discardSelected}
+              >
+                {tk.discardSelected}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy !== null || bulkProgress !== null}
+                onClick={() => setSelected(new Set())}
+              >
+                <X aria-hidden="true" />
+                {tk.clearSelection}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="min-w-48 flex-1">
+              <p className="label-mono">
+                {fmt(tk.projectLabel, { month: formatMonth(locale, summary.month) })}
+              </p>
+              <p className="mt-1 text-sm">
+                {title ? `${title}${own.byKind.length > 0 ? ' · ' : ''}` : ''}
+                <span className="data-mono text-fg-muted">
+                  {own.byKind
+                    .map((l) => `${l.count} × ${t.kind[l.kind as keyof typeof t.kind] ?? l.kind}`)
+                    .join(' · ')}
+                </span>
+              </p>
+            </div>
+            {bulkAllowed(own) ? (
+              <Button
+                data-testid="bulk-project"
+                disabled={busy !== null || bulkProgress !== null}
+                onClick={() => openBulk(own)}
+              >
+                <Play aria-hidden="true" />
+                {bulkButton(own, false)}
+              </Button>
+            ) : null}
+          </>
+        )}
+        {ownerOnly ? <p className="basis-full text-xs text-fg-muted">{tk.ownerOnlyHint}</p> : null}
+        {selectedRows.length === 0 && own.blocked.length > 0 ? (
+          <div className="basis-full">
+            {own.blocked.map((x) => (
+              <div key={x.provider}>
+                {keyHint(
+                  x.provider,
+                  plural(locale, tk.blocked, x.count, { provider: providerName(x.provider) }),
+                )}
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
     );
   }
 
@@ -406,6 +831,16 @@ export default function SpendPanel({
       ) : null}
 
       <h2 className="label-mono mt-8">{t.list}</h2>
+      {editor ? renderBulkBar() : null}
+      {bulkNote ? (
+        <p
+          aria-live="polite"
+          data-testid="bulk-note"
+          className={`mt-2 text-sm ${bulkNote.tone === 'error' ? 'text-destructive' : 'text-ok'}`}
+        >
+          {bulkNote.text}
+        </p>
+      ) : null}
       {rows.length === 0 ? (
         <p className="mt-3 rounded-lg border border-dashed border-control-border p-8 text-center text-sm text-fg-muted">
           {t.empty}
@@ -421,6 +856,20 @@ export default function SpendPanel({
         <p className="mt-2 text-xs text-fg-muted">{t.runDisabled}</p>
       ) : null}
 
+      <BulkSpendDialog
+        plan={bulk}
+        projects={bulk ? idsByProject(bulk.rows).size : 0}
+        cap={current?.cap ?? null}
+        committed={current?.committed ?? 0}
+        networkEnabled={summary.network_enabled}
+        locale={locale}
+        copy={copy}
+        progress={bulkProgress}
+        error={bulkError}
+        onConfirm={confirmBulk}
+        onClose={() => setBulk(null)}
+      />
+
       <BudgetDialog
         row={dialogRow}
         cap={current?.cap ?? null}
@@ -431,6 +880,15 @@ export default function SpendPanel({
         error={dialogError}
         onApprove={approve}
         onClose={() => setDialogRow(null)}
+        targetText={dialogRow ? targetText(dialogRow) : undefined}
+        extra={
+          dialogRow && lacksProvider(dialogRow, ready)
+            ? keyHint(
+                dialogRow.provider,
+                fmt(t.noKeyBeforeApprove, { provider: providerName(dialogRow.provider) }),
+              )
+            : undefined
+        }
       />
     </div>
   );

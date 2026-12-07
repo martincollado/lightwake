@@ -128,7 +128,9 @@ class _HttpGenerator:
     async def generate(self, params: dict[str, Any]) -> GenerationResult:
         response = await self._transport(self.build_request(params))
         if not response.ok:
-            raise ProviderError("generation provider error", status=response.status)
+            raise ProviderError(
+                f"generation provider error (HTTP {response.status})", status=response.status
+            )
         return with_gateway_cost(self.parse(response.body, response.status), response)
 
 
@@ -336,7 +338,9 @@ class LyriaMusic(_HttpGenerator):
                 status=response.status,
             )
         if not response.ok:
-            raise ProviderError("generation provider error", status=response.status)
+            raise ProviderError(
+                f"generation provider error (HTTP {response.status})", status=response.status
+            )
         return with_gateway_cost(self.parse(response.body, response.status), response)
 
     def parse(self, response_body: bytes, status: int) -> GenerationResult:
