@@ -223,6 +223,11 @@ export function SiteFormDialog({
       }
       if (running.current !== controller) return;
       running.current = null;
+      // The automatic search never overwrites a point the person placed while it was running.
+      if (auto && draftRef.current.place.trim() !== '') {
+        setSearch({ status: 'idle' });
+        return;
+      }
       // The manual path takes the focus on a miss, except after the automatic search: the person
       // has already moved on to the next field and must not be pulled back.
       const manual = () => (auto ? undefined : placeInput.current?.focus());
@@ -257,6 +262,11 @@ export function SiteFormDialog({
 
   /** The person moved the point by hand (typing, tapping the map, dragging the pin): the proposal is theirs now. */
   const manualPlace = (text: string) => {
+    if (text.trim() !== '') {
+      running.current?.abort(); // a search still running would land on top of the person's point
+      running.current = null;
+      setSearch((cur) => (cur.status === 'loading' ? { status: 'idle' } : cur));
+    }
     placeBefore.current = null;
     setSearch((cur) => (cur.status === 'hit' ? { status: 'idle' } : cur));
     set('place', text);
