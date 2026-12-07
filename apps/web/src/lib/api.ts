@@ -690,7 +690,12 @@ export function createApi(options: ApiOptions) {
     /** E24 · One budget for N shots (estimates only): nothing is sent, nothing is spent. */
     budgetBatch: (
       ref: string,
-      body: { shots: string[]; reference_asset_ids: string[]; provider?: string },
+      body: {
+        shots: string[];
+        reference_asset_ids: string[];
+        provider?: string;
+        aspect_ratio?: string;
+      },
     ) => json<BatchOut>(`/v1/projects/${seg(ref)}/generations/batch`, send('POST', body)),
     batch: (ref: string, id: string) =>
       json<BatchOut>(`/v1/projects/${seg(ref)}/generations/batch/${seg(id)}`),

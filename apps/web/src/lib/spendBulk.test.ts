@@ -178,3 +178,14 @@ test('a failure is read into something a person can act on', () => {
   assert.equal(providerName('elevenlabs'), 'ElevenLabs');
   assert.equal(providerName('pexels'), 'pexels');
 });
+
+test('classifyFailure names an empty answer and an unreachable provider', () => {
+  assert.deepEqual(classifyFailure('ProviderError: the provider returned no image'), {
+    kind: 'noImage',
+  });
+  assert.deepEqual(classifyFailure('ProviderError: provider unreachable'), { kind: 'unreachable' });
+  assert.deepEqual(classifyFailure('ProviderError: generation provider error'), {
+    kind: 'other',
+    text: 'generation provider error',
+  });
+});

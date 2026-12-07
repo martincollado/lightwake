@@ -5,20 +5,27 @@
 // generates it straight away, one at a time (BulkSpendDialog).
 import {
   ArrowUpRight,
+  AudioLines,
   Ban,
+  ChevronDown,
+  ChevronRight,
   CircleCheck,
   CircleDashed,
   CircleX,
+  Image as ImageIcon,
+  ImageOff,
   Layers,
   Loader,
   Minus,
+  Pause,
   Play,
+  RotateCcw,
   TriangleAlert,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { ApiError, browserApi } from '../../lib/api.ts';
-import { groupByBatch, type SpendEntry } from '../../lib/batch.ts';
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, assetUrl, browserApi } from '../../lib/api.ts';
+import { formatDateTime, formatDuration } from '../../lib/format.ts';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
 import {
   canApprove,
@@ -47,6 +54,25 @@ import {
   SET_MAX,
   toggle,
 } from '../../lib/spendBulk.ts';
+import {
+  batchById,
+  canRetry,
+  type Filters,
+  type Group,
+  groupRows,
+  KINDS,
+  type KindKey,
+  kindCounts,
+  NO_FILTERS,
+  redoneBy,
+  redoneIds,
+  retryCost,
+  retryPlans,
+  segments,
+  TABS,
+  tabCounts,
+  visibleIds,
+} from '../../lib/spendList.ts';
 import type { Role, SpendRow, SpendStatus, SpendSummary } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { Input, Select } from '../ui/input.tsx';
@@ -66,6 +92,34 @@ const STATUS_VIEW: Record<SpendStatus, { Icon: typeof Loader; tone: string }> = 
   discarded: { Icon: Ban, tone: 'text-fg-muted' },
   external: { Icon: ArrowUpRight, tone: 'text-fg-muted' },
 };
+
+/** The bar's colour for each status it shows (tokens only). */
+const SEGMENT_TONE: Record<string, string> = {
+  completed: 'bg-ok',
+  failed: 'bg-destructive',
+  running: 'bg-info',
+  approved: 'bg-info/50',
+  budgeted: 'bg-accent/50',
+};
+
+const TAB_TONE: Record<string, string> = {
+  all: 'text-fg',
+  pending: 'text-accent',
+  running: 'text-info',
+  done: 'text-ok',
+  failed: 'text-destructive',
+};
+
+const KIND_ICON: Record<KindKey, typeof Loader> = {
+  image: ImageIcon,
+  voice: AudioLines,
+  music: AudioLines,
+  sfx: AudioLines,
+  other: Layers,
+};
+
+/** How many rows an open group shows before «Mostrar N más». */
+const GROUP_PAGE = 8;
 
 export default function SpendPanel({
   slug,
@@ -115,6 +169,14 @@ export default function SpendPanel({
   // Why an action on a row failed, shown on that row (not at the top of a long page).
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // The list's filters, and the rows that were on screen before the last reload: a row whose
+  // status changed stays where it was until the filters change (nothing moves under the mouse).
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [keep, setKeep] = useState<Set<string>>(new Set());
+  // Groups opened or closed by hand (otherwise: open while something in them waits or failed),
+  // and the open groups showing all their rows.
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState<BulkPlan | null>(null);
   const [bulkProgress, setBulkProgress] = useState<{ done: number; n: number } | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
@@ -150,6 +212,10 @@ export default function SpendPanel({
         return fmt(t.failure.providerDown, { provider: name, status: f.status });
       case 'refused':
         return fmt(t.failure.refused, { provider: name, status: f.status });
+      case 'noImage':
+        return fmt(t.failure.noImage, { provider: name });
+      case 'unreachable':
+        return fmt(t.failure.unreachable, { provider: name });
       default:
         return f.text;
     }
@@ -174,8 +240,22 @@ export default function SpendPanel({
     );
   }
 
-  /** What the row is for: a shot, a voice block, a sound cue, or nothing. */
+  const tv = t.view;
+
+  /** What the row is for, as the project names it: the shot, the voice cue and who says it, the
+   * sound cue, the music piece. Rows from an older API fall back on the raw target. */
   function targetText(row: SpendRow): string {
+    const label = row.label;
+    if (label?.type === 'shot') return fmt(t.shot, { code: label.code });
+    if (label?.type === 'voice') {
+      const head = label.speaker
+        ? fmt(tv.voice, { code: label.code, speaker: label.speaker })
+        : label.code;
+      return label.take ? `${head} · ${fmt(tv.take, { n: label.take })}` : head;
+    }
+    if (label?.type === 'sound_cue') return fmt(tv.soundCue, { name: label.name });
+    if (label?.type === 'music')
+      return label.name ? fmt(tv.music, { name: label.name }) : tv.musicUnnamed;
     if (row.target.shot) return fmt(t.shot, { code: String(row.target.shot) });
     if (row.target.block) return fmt(t.targetBlock, { code: String(row.target.block) });
     if (row.target.cue_id) return t.targetCue;
@@ -208,6 +288,8 @@ export default function SpendPanel({
         month === thisMonth ? null : api.spendSummary(),
       ]);
       setSummary(nextSummary);
+      // what is on screen now stays on screen after the reload, whatever its new status
+      setKeep(visibleIds(rows, filters, keep));
       setRows(nextRows);
       setSelected((prev) => pruneSelection(prev, nextRows, ready));
       setRowErrors((prev) => {
@@ -259,7 +341,13 @@ export default function SpendPanel({
 
   const tk = t.bulk;
   const editor = canEdit(role);
-  const selectedRows = rows.filter((r) => selected.has(r.id) && isBulkable(r, ready));
+  const groups = groupRows(rows);
+  const visible = visibleIds(rows, filters, keep);
+  const redone = redoneIds(rows);
+  // a button never acts on a row a filter hides: the selection counts only what is on screen
+  const selectedRows = rows.filter(
+    (r) => selected.has(r.id) && visible.has(r.id) && isBulkable(r, ready),
+  );
   const selectedPlan = bulkPlan(selectedRows, ready);
 
   /** The label of a «todo» button: what one click does and costs, from the set's state. */
@@ -419,84 +507,179 @@ export default function SpendPanel({
     }
   }
 
+  /** New filters start from what they show (no kept rows), and the selection keeps only what is
+   * still on screen. */
+  function changeFilters(next: Partial<Filters>) {
+    const merged = { ...filters, ...next };
+    const shown = visibleIds(rows, merged);
+    setFilters(merged);
+    setKeep(new Set());
+    setSelected((prev) => new Set([...prev].filter((id) => shown.has(id))));
+  }
+
+  const when = (iso: string | null) => (iso ? formatDateTime(locale, iso) : none);
+
+  /** Budgets again the failed shots (as they were made: provider, ratio, references), then opens
+   * the one-yes dialog on the new rows. Budgeting spends nothing; the yes is still Martin's. */
+  async function retry(failed: SpendRow[], key: string) {
+    const plans = retryPlans(failed);
+    if (plans.length === 0) return;
+    setBusy(key);
+    setBulkNote(null);
+    const made = new Set<string>();
+    try {
+      for (const plan of plans) {
+        const out = await browserApi().budgetBatch(plan.project, {
+          shots: plan.shots,
+          provider: plan.provider,
+          aspect_ratio: plan.aspect_ratio,
+          reference_asset_ids: plan.reference_asset_ids,
+        });
+        for (const item of out.items) made.add(item.id);
+      }
+      const fresh = await reload(summary.month);
+      const shots = plans.reduce((n, p) => n + p.shots.length, 0);
+      setBulkNote({ tone: 'ok', text: plural(locale, tv.retried, shots) });
+      const plan = fresh
+        ? bulkPlan(
+            fresh.filter((r) => made.has(r.id)),
+            ready,
+          )
+        : null;
+      if (plan && bulkAllowed(plan)) openBulk(plan);
+    } catch (error) {
+      setBulkNote({ tone: 'error', text: describe(error) });
+      if (made.size > 0) await reload(summary.month);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function renderMedia(row: SpendRow) {
+    const asset = row.asset;
+    const code = row.label?.type === 'shot' ? row.label.code : String(row.target.shot ?? '');
+    const box =
+      'flex h-10 w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-sm border border-border bg-surface-2';
+    if (asset?.mime.startsWith('image/'))
+      return (
+        <img
+          src={assetUrl(asset.id, 160)}
+          alt={fmt(tv.thumbnail, { code })}
+          loading="lazy"
+          className={`${box} object-cover`}
+        />
+      );
+    if (asset?.mime.startsWith('audio/'))
+      return (
+        <AudioChip
+          src={assetUrl(asset.id)}
+          seconds={asset.duration_s}
+          label={`${tv.listen} · ${targetText(row)}`}
+          className={box}
+        />
+      );
+    const generating = running === row.id || row.status === 'running';
+    const Icon = generating
+      ? Loader
+      : row.status === 'failed'
+        ? row.kind === 'image'
+          ? ImageOff
+          : CircleX
+        : (KIND_ICON[row.kind as KindKey] ?? Layers);
+    const tone = generating
+      ? 'text-info animate-spin'
+      : row.status === 'failed'
+        ? 'text-destructive'
+        : 'text-fg-muted';
+    return (
+      <span className={box} aria-hidden="true">
+        <Icon className={`size-4 ${tone}`} />
+      </span>
+    );
+  }
+
   function renderRow(row: SpendRow) {
     const status = effectiveStatus(row);
-    const view = STATUS_VIEW[status];
-    const cost = row.estimated_cost;
     const generating = running === row.id || row.status === 'running';
+    const view = generating ? STATUS_VIEW.running : STATUS_VIEW[status];
+    const cost = row.estimated_cost;
     const missing = lacksProvider(row, ready);
     const noKeyText = fmt(t.failure.noKey, { provider: providerName(row.provider) });
     // a failure stored on the row, else the one this screen just got for it
     const rowError = (row.status === 'failed' ? row.error : null) ?? rowErrors[row.id] ?? null;
     const rowErrorText =
       rowError && row.status === 'failed' ? failureText(rowError, row.provider) : rowError;
+    const project = row.project_slug ? encodeURIComponent(row.project_slug) : null;
+    const shot = row.label?.type === 'shot' ? row.label.code : null;
+    const href =
+      project && shot
+        ? `/p/${project}/planos/${encodeURIComponent(shot)}`
+        : project && row.kind !== 'image' && row.kind !== 'gear_specs'
+          ? `/p/${project}/sonido`
+          : null;
+    const title = targetText(row);
+    const voiceLine = row.label?.type === 'voice' ? row.label.text : null;
+    const retryable = editor && canRetry(row, redone);
     return (
-      <li key={row.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+      <li
+        key={row.id}
+        data-testid="spend-row"
+        className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5"
+      >
         {editor ? (
-          <span className="flex w-4 self-start pt-0.5">
+          <span className="flex w-4">
             {isBulkable(row, ready) ? selectBox([row.id], tk.selectRow) : null}
           </span>
         ) : null}
+        {renderMedia(row)}
         <div className="min-w-48 flex-1">
-          <p className={`flex items-center gap-2 text-sm font-medium ${view.tone}`}>
-            <view.Icon className="size-4 shrink-0" aria-hidden="true" />
-            {t.status[status]}
+          <p className="text-sm font-medium">
+            {href ? (
+              <a href={href} className="inline-flex items-center gap-1 text-accent hover:underline">
+                {title}
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
+              </a>
+            ) : (
+              title
+            )}
           </p>
-          <p className="mt-1 text-sm">
-            {t.kind[row.kind as keyof typeof t.kind] ?? row.kind}
-            <span className="data-mono text-fg-muted">
-              {' · '}
-              {row.provider}
-              {row.model ? ` · ${row.model}` : ''}
-            </span>
+          <p className="data-mono mt-0.5 text-xs text-fg-muted">
+            {voiceLine ? `«${voiceLine}» · ` : ''}
+            {t.kind[row.kind as keyof typeof t.kind] ?? row.kind} · {row.provider}
+            {row.model ? ` · ${row.model}` : ''}
+            {row.project_slug !== slug ? ` · ${row.project_title ?? t.noProject}` : ''}
           </p>
-          <p className="data-mono text-xs text-fg-muted">
-            {targetText(row)}
-            {' · '}
-            {row.project_title ?? t.noProject}
-          </p>
-          {status === 'completed' && row.project_slug ? (
-            <a
-              className="mt-1 inline-flex items-center gap-1 text-xs text-accent underline"
-              href={
-                row.target.shot
-                  ? `/p/${encodeURIComponent(row.project_slug)}/planos/${encodeURIComponent(String(row.target.shot))}`
-                  : `/p/${encodeURIComponent(row.project_slug)}/sonido`
-              }
-            >
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              {row.target.shot ? fmt(t.viewShot, { code: String(row.target.shot) }) : t.openSound}
-            </a>
-          ) : null}
           {rowError ? (
             classifyFailure(rowError).kind === 'noKey' || rowError === noKeyText ? (
               keyHint(row.provider, rowErrorText ?? undefined)
             ) : (
               <p className="mt-1 text-xs text-destructive" role="alert">
                 {rowErrorText}
+                {row.status === 'failed' && row.actual_cost === null
+                  ? ` ${t.failure.notCharged}`
+                  : ''}
+                {redone.has(row.id) ? (
+                  <span className="text-fg-muted"> · {tv.redoneRow}</span>
+                ) : null}
               </p>
             )
           ) : missing ? (
             keyHint(row.provider)
           ) : null}
         </div>
-        <dl className="data-mono grid grid-cols-[auto_auto] gap-x-4 text-sm">
-          <dt className="text-fg-muted">{t.colEstimated}</dt>
-          <dd className="text-right">{money(cost)}</dd>
-          <dt className="text-fg-muted">{t.colActual}</dt>
-          <dd className="text-right">{money(row.actual_cost)}</dd>
-        </dl>
-        <div className="flex gap-2">
-          {generating ? (
-            <p
-              className="flex items-center gap-2 text-sm text-fg-muted"
-              role="status"
-              data-testid="row-generating"
-            >
-              <Loader className="size-4 animate-spin" aria-hidden="true" />
-              {t.generating}
-            </p>
-          ) : null}
+        <span
+          className={`inline-flex items-center gap-1 rounded-full border border-current px-2 py-0.5 text-xs font-medium ${view.tone}`}
+        >
+          <view.Icon className={`size-3 ${generating ? 'animate-spin' : ''}`} aria-hidden="true" />
+          {generating ? t.generating : t.status[status]}
+        </span>
+        <span
+          className="data-mono w-20 text-right text-sm"
+          title={`${t.colEstimated} ${money(cost)} · ${t.colActual} ${money(row.actual_cost)}`}
+        >
+          {money(row.actual_cost ?? cost)}
+        </span>
+        <div className="flex min-h-8 flex-wrap justify-end gap-2 @3xl:w-64">
           {!generating && canApprove(row, role) ? (
             <Button
               size="sm"
@@ -534,26 +717,81 @@ export default function SpendPanel({
               {t.discard}
             </Button>
           ) : null}
+          {retryable ? (
+            <Button
+              size="sm"
+              variant="outline"
+              data-testid="retry-row"
+              disabled={busy !== null || bulkProgress !== null}
+              onClick={() => retry([row], row.id)}
+            >
+              <RotateCcw aria-hidden="true" />
+              {fmt(tv.retryOne, { cost: money(retryCost([row])) })}
+            </Button>
+          ) : null}
         </div>
       </li>
     );
   }
 
-  function renderGroup(group: Extract<SpendEntry, { kind: 'batch' }>) {
-    const g = tb.group;
-    const done = group.counts.completed ?? 0;
-    const failed = group.counts.failed ?? 0;
-    const discarded = group.counts.discarded ?? 0;
-    const codes = group.rows
-      .map((r) => r.target.shot)
-      .filter(Boolean)
-      .join(', ');
-    const plan = bulkPlan(group.rows, ready);
+  /** Open while something in it waits, runs or can be retried; closed when it is all settled. */
+  const isOpen = (g: Group) =>
+    opened[g.key] ??
+    (g.retryable.length > 0 ||
+      (g.counts.budgeted ?? 0) + (g.counts.approved ?? 0) + (g.counts.running ?? 0) > 0);
+
+  function groupTitle(g: Group) {
+    if (g.type === 'batch') return plural(locale, tv.batchTitle, g.size);
+    return tv.loose[g.family ?? 'other'];
+  }
+
+  function renderGroup(g: Group, shown: SpendRow[]) {
+    const open = isOpen(g);
+    const done = g.counts.completed ?? 0;
+    const plan = bulkPlan(
+      shown.filter((r) => isBulkable(r, ready)),
+      ready,
+    );
+    const parts = (
+      [
+        ['failed', (g.counts.failed ?? 0) - g.redone],
+        ['redone', g.redone],
+        ['running', g.counts.running ?? 0],
+        ['approved', g.counts.approved ?? 0],
+        ['budgeted', g.counts.budgeted ?? 0],
+      ] as const
+    )
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => plural(locale, tv.parts[k], n));
+    const later = redoneBy(groups, g.batchId);
+    const page = showAll.has(g.key) ? shown : shown.slice(0, GROUP_PAGE);
+    const Icon = g.type === 'batch' ? Layers : g.family === 'audio' ? AudioLines : ImageIcon;
+    const anchor = (id: string | null) => (id ? `lote-${id}` : undefined);
     return (
-      <li key={group.batchId} data-testid="spend-batch" className="bg-surface-2/40">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border px-4 py-3">
+      <li
+        key={g.key}
+        id={anchor(g.batchId)}
+        data-testid="spend-batch"
+        className="overflow-hidden rounded-lg border border-border bg-surface"
+      >
+        <div
+          className={`flex flex-wrap items-center gap-x-4 gap-y-2 bg-surface-2 px-4 py-3 ${open ? 'border-b border-border' : ''}`}
+        >
+          <button
+            type="button"
+            className="-m-1 rounded-sm p-1 text-fg-muted hover:text-fg"
+            aria-expanded={open}
+            aria-label={open ? tv.collapse : tv.expand}
+            onClick={() => setOpened((prev) => ({ ...prev, [g.key]: !open }))}
+          >
+            {open ? (
+              <ChevronDown className="size-4" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="size-4" aria-hidden="true" />
+            )}
+          </button>
           {editor ? (
-            <span className="flex w-4 self-start pt-0.5">
+            <span className="flex w-4">
               {plan.rows.length > 0
                 ? selectBox(
                     plan.rows.map((r) => r.id),
@@ -562,44 +800,232 @@ export default function SpendPanel({
                 : null}
             </span>
           ) : null}
-          <div className="min-w-48 flex-1">
-            <p className="flex items-center gap-2 text-sm font-medium">
-              <Layers className="size-4 shrink-0 text-accent" aria-hidden="true" />
-              {fmt(g.title, { n: group.size })}
+          <div className="min-w-56 flex-1">
+            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-medium">
+              <Icon className="size-4 shrink-0 text-accent" aria-hidden="true" />
+              {groupTitle(g)}
+              <span className="data-mono text-xs font-normal text-fg-muted">
+                {g.type === 'batch' ? when(g.createdAt) : tv.looseNote}
+                {g.rows[0]?.project_slug !== slug && g.rows[0]?.project_title
+                  ? ` · ${g.rows[0].project_title}`
+                  : ''}
+              </span>
             </p>
-            <p className="data-mono mt-1 text-xs text-fg-muted">
-              {fmt(g.progress, { done, n: group.size })}
-              {failed > 0 ? ` · ${plural(locale, g.failed, failed)}` : ''}
-              {discarded > 0 ? ` · ${plural(locale, g.discarded, discarded)}` : ''}
-              {codes ? ` · ${fmt(g.shots, { codes })}` : ''}
-            </p>
-            <progress
-              className="mt-2 h-1.5 w-full max-w-xs accent-[var(--accent)]"
-              max={group.size}
-              value={done}
-              aria-label={fmt(g.progress, { done, n: group.size })}
-            />
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span
+                className="flex h-1.5 w-48 overflow-hidden rounded-full bg-border"
+                role="img"
+                aria-label={`${done}/${g.size}`}
+              >
+                {segments(g).map((seg) => (
+                  <span
+                    key={seg.status}
+                    className={SEGMENT_TONE[seg.status]}
+                    style={{ width: `${(seg.n / g.size) * 100}%` }}
+                  />
+                ))}
+              </span>
+              <span className="data-mono text-sm">
+                {done}/{g.size}
+              </span>
+              {parts.length > 0 ? (
+                <span className="data-mono text-xs text-fg-muted">{parts.join(' · ')}</span>
+              ) : null}
+            </div>
+            {g.redoes.length > 0 || later.length > 0 ? (
+              <p className="mt-1.5 flex flex-wrap gap-1.5">
+                {g.redoes.map((r) => (
+                  <a
+                    key={r.batchId ?? r.createdAt ?? ''}
+                    href={r.batchId ? `#${anchor(r.batchId)}` : undefined}
+                    onClick={() => {
+                      const target = batchById(groups, r.batchId);
+                      if (target) setOpened((prev) => ({ ...prev, [target.key]: true }));
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent hover:underline"
+                  >
+                    <RotateCcw className="size-3" aria-hidden="true" />
+                    {fmt(r.batchId ? tv.redoes : tv.redoesLoose, { when: when(r.createdAt) })}
+                  </a>
+                ))}
+                {later.map((l) => (
+                  <a
+                    key={l.key}
+                    href={`#${anchor(l.batchId)}`}
+                    onClick={() => setOpened((prev) => ({ ...prev, [l.key]: true }))}
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs text-fg-muted hover:underline"
+                  >
+                    {fmt(tv.redoneBy, { when: when(l.createdAt) })}
+                  </a>
+                ))}
+              </p>
+            ) : null}
           </div>
-          <dl className="data-mono grid grid-cols-[auto_auto] gap-x-4 text-sm">
-            <dt className="text-fg-muted">{g.estimated}</dt>
-            <dd className="text-right">{money(group.estimated)}</dd>
-            <dt className="text-fg-muted">{g.actual}</dt>
-            <dd className="text-right">{group.actual > 0 ? money(group.actual) : none}</dd>
-          </dl>
-          {editor && bulkAllowed(plan) ? (
-            <Button
-              size="sm"
-              data-testid="bulk-group"
-              disabled={busy !== null || bulkProgress !== null}
-              onClick={() => openBulk(plan)}
-            >
-              <Play aria-hidden="true" />
-              {bulkButton(plan, false)}
-            </Button>
+          <span
+            className="data-mono text-sm"
+            title={`${tb.group.estimated} ${money(g.estimated)} · ${tb.group.actual} ${g.actual > 0 ? money(g.actual) : none}`}
+          >
+            {money(g.actual > 0 ? g.actual : g.estimated)}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {editor && g.retryable.length > 0 ? (
+              <Button
+                size="sm"
+                variant="outline"
+                data-testid="retry-group"
+                disabled={busy !== null || bulkProgress !== null}
+                onClick={() => retry(g.retryable, g.key)}
+              >
+                <RotateCcw aria-hidden="true" />
+                {fmt(tv.retryAll, { cost: money(retryCost(g.retryable)) })}
+              </Button>
+            ) : null}
+            {editor && bulkAllowed(plan) ? (
+              <Button
+                size="sm"
+                data-testid="bulk-group"
+                disabled={busy !== null || bulkProgress !== null}
+                onClick={() => openBulk(plan)}
+              >
+                <Play aria-hidden="true" />
+                {bulkButton(plan, false)}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        {open ? (
+          <>
+            <ul className="divide-y divide-border">{page.map(renderRow)}</ul>
+            {shown.length > GROUP_PAGE ? (
+              <button
+                type="button"
+                className="w-full border-t border-border px-4 py-2 text-xs text-fg-muted hover:text-fg"
+                onClick={() =>
+                  setShowAll((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(g.key)) next.delete(g.key);
+                    else next.add(g.key);
+                    return next;
+                  })
+                }
+              >
+                {showAll.has(g.key)
+                  ? tv.showLess
+                  : fmt(tv.showMore, { n: shown.length - GROUP_PAGE })}
+              </button>
+            ) : null}
+          </>
+        ) : null}
+      </li>
+    );
+  }
+
+  function renderFilters() {
+    const counts = tabCounts(rows, filters);
+    const kinds = kindCounts(rows);
+    const batches = groups.filter((g) => g.type === 'batch');
+    return (
+      <div className="mt-3 flex flex-col gap-3">
+        <div
+          role="tablist"
+          aria-label={tv.tabsLabel}
+          className="flex gap-1 overflow-x-auto border-b border-border"
+        >
+          {TABS.map((tab) => {
+            const active = filters.tab === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`tab-${tab}`}
+                onClick={() => changeFilters({ tab })}
+                className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 pt-2 pb-2.5 text-sm ${active ? 'border-fg font-medium text-fg' : 'border-transparent text-fg-muted hover:text-fg'}`}
+              >
+                {tv.tabs[tab]}
+                <span
+                  className={`data-mono rounded-full bg-surface-2 px-1.5 text-xs ${TAB_TONE[tab]}`}
+                >
+                  {counts[tab]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="label-mono">{tv.kindLabel}</span>
+          {KINDS.filter((k) => kinds[k] > 0).map((k) => {
+            const on = !filters.hiddenKinds.has(k);
+            const Icon = KIND_ICON[k];
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={on}
+                data-testid={`kind-${k}`}
+                onClick={() => {
+                  const next = new Set(filters.hiddenKinds);
+                  if (on) next.add(k);
+                  else next.delete(k);
+                  changeFilters({ hiddenKinds: next });
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm ${on ? 'border-accent bg-accent-soft text-fg' : 'border-control-border text-fg-muted'}`}
+              >
+                <Icon className={`size-3.5 ${on ? 'text-accent' : ''}`} aria-hidden="true" />
+                {t.kind[k as keyof typeof t.kind] ?? k}
+                <span className="data-mono text-xs text-fg-muted">{kinds[k]}</span>
+              </button>
+            );
+          })}
+          {batches.length > 0 ? (
+            <div className="ml-auto flex items-center gap-2">
+              <label className="label-mono" htmlFor="spend-batch-filter">
+                {tv.batchLabel}
+              </label>
+              <Select
+                id="spend-batch-filter"
+                className="w-64"
+                data-testid="batch-filter"
+                value={filters.batch ?? ''}
+                onChange={(event) => changeFilters({ batch: event.target.value || null })}
+              >
+                <option value="">{fmt(tv.allBatches, { n: batches.length })}</option>
+                {batches.map((g) => (
+                  <option key={g.key} value={g.batchId ?? ''}>
+                    {fmt(tv.batchOption, { n: g.size, when: when(g.createdAt) })}
+                  </option>
+                ))}
+              </Select>
+            </div>
           ) : null}
         </div>
-        <ul className="divide-y divide-border pl-4">{group.rows.map(renderRow)}</ul>
-      </li>
+      </div>
+    );
+  }
+
+  function renderList() {
+    const shownGroups = groups
+      .map((g) => ({ g, shown: g.rows.filter((r) => visible.has(r.id)) }))
+      .filter(({ shown }) => shown.length > 0);
+    if (shownGroups.length === 0)
+      return (
+        <div className="mt-3 rounded-lg border border-dashed border-control-border p-8 text-center text-sm text-fg-muted">
+          <p>{tv.noMatches}</p>
+          <Button
+            className="mt-3"
+            size="sm"
+            variant="outline"
+            onClick={() => changeFilters(NO_FILTERS)}
+          >
+            {tv.clearFilters}
+          </Button>
+        </div>
+      );
+    return (
+      <ul className="mt-3 flex flex-col gap-3">
+        {shownGroups.map(({ g, shown }) => renderGroup(g, shown))}
+      </ul>
     );
   }
 
@@ -835,11 +1261,10 @@ export default function SpendPanel({
           {t.empty}
         </p>
       ) : (
-        <ul className="mt-3 divide-y divide-border rounded-lg border border-border bg-surface">
-          {groupByBatch(rows).map((entry) =>
-            entry.kind === 'row' ? renderRow(entry.row) : renderGroup(entry),
-          )}
-        </ul>
+        <>
+          {renderFilters()}
+          {renderList()}
+        </>
       )}
       {!summary.network_enabled && rows.some((r) => r.status === 'approved') ? (
         <p className="mt-2 text-xs text-fg-muted">{t.runDisabled}</p>
@@ -898,5 +1323,46 @@ function Figure({
       <p className="data-mono mt-2 text-2xl">{value}</p>
       {note ? <p className="mt-1 text-xs text-destructive">{note}</p> : null}
     </div>
+  );
+}
+
+/** A compact player: play and pause with the length, no seek bar (the list is not a mixer). */
+function AudioChip({
+  src,
+  seconds,
+  label,
+  className,
+}: {
+  src: string;
+  seconds: number | null;
+  label: string;
+  className: string;
+}) {
+  const ref = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => () => ref.current?.pause(), []);
+  return (
+    <button
+      type="button"
+      className={`${className} gap-1.5 text-fg hover:bg-surface`}
+      aria-pressed={playing}
+      aria-label={label}
+      onClick={() => {
+        if (!ref.current) {
+          ref.current = new Audio(src);
+          ref.current.onended = () => setPlaying(false);
+        }
+        if (playing) ref.current.pause();
+        else void ref.current.play().catch(() => setPlaying(false));
+        setPlaying(!playing);
+      }}
+    >
+      {playing ? (
+        <Pause className="size-4" aria-hidden="true" />
+      ) : (
+        <Play className="size-4" aria-hidden="true" />
+      )}
+      {seconds ? <span className="data-mono text-xs">{formatDuration(seconds)}</span> : null}
+    </button>
   );
 }
