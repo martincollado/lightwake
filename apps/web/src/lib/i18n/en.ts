@@ -1221,6 +1221,10 @@ export const en: Messages = {
       },
       stopped: 'It stopped at a failure; what is left stays approved.',
       reason: 'Reason: {error}',
+      partlyApproved: {
+        one: '{n} generation was approved before the failure.',
+        other: '{n} generations were approved before the failure.',
+      },
       discardedN: { one: '{n} generation discarded.', other: '{n} generations discarded.' },
       ownerOnlyHint: 'Only the owner approves in bulk; ask for approval row by row.',
       blocked: {
