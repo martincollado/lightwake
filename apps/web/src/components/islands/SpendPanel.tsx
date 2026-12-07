@@ -177,6 +177,13 @@ export default function SpendPanel({
   // and the open groups showing all their rows.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
+  // a redo link to a batch the filters hide: clear them, then scroll once it is on screen
+  const [jump, setJump] = useState<string | null>(null);
+  useEffect(() => {
+    if (!jump) return;
+    document.getElementById(`lote-${jump}`)?.scrollIntoView({ block: 'start' });
+    setJump(null);
+  }, [jump]);
   const [bulk, setBulk] = useState<BulkPlan | null>(null);
   const [bulkProgress, setBulkProgress] = useState<{ done: number; n: number } | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
@@ -520,6 +527,17 @@ export default function SpendPanel({
 
   const when = (iso: string | null) => (iso ? formatDateTime(locale, iso) : none);
 
+  /** Opens the linked batch; when the tab or a filter hides it, shows everything first. */
+  function jumpToBatch(event: { preventDefault(): void }, batchId: string | null) {
+    const target = batchById(groups, batchId);
+    if (!target || !batchId) return;
+    setOpened((prev) => ({ ...prev, [target.key]: true }));
+    if (document.getElementById(`lote-${batchId}`)) return;
+    event.preventDefault();
+    changeFilters(NO_FILTERS);
+    setJump(batchId);
+  }
+
   /** Budgets again the failed shots (as they were made: provider, ratio, references), then opens
    * the one-yes dialog on the new rows. Budgeting spends nothing; the yes is still Martin's. */
   async function retry(failed: SpendRow[], key: string) {
@@ -840,10 +858,7 @@ export default function SpendPanel({
                   <a
                     key={r.batchId ?? r.createdAt ?? ''}
                     href={r.batchId ? `#${anchor(r.batchId)}` : undefined}
-                    onClick={() => {
-                      const target = batchById(groups, r.batchId);
-                      if (target) setOpened((prev) => ({ ...prev, [target.key]: true }));
-                    }}
+                    onClick={(event) => jumpToBatch(event, r.batchId)}
                     className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent hover:underline"
                   >
                     <RotateCcw className="size-3" aria-hidden="true" />
@@ -854,7 +869,7 @@ export default function SpendPanel({
                   <a
                     key={l.key}
                     href={`#${anchor(l.batchId)}`}
-                    onClick={() => setOpened((prev) => ({ ...prev, [l.key]: true }))}
+                    onClick={(event) => jumpToBatch(event, l.batchId)}
                     className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs text-fg-muted hover:underline"
                   >
                     {fmt(tv.redoneBy, { when: when(l.createdAt) })}
