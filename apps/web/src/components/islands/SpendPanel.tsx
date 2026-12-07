@@ -101,6 +101,9 @@ export default function SpendPanel({
   const [canSpend, setCanSpend] = useState<boolean | null>(null);
   // Who can run now (no key, or switched off, means no «Generar»); null while unknown.
   const [ready, setReady] = useState<Ready>(null);
+  // Settings have answered (or failed): bulk approval waits for this, not for `ready` itself, so a
+  // failed call never hides the button (the server still checks the key when it runs).
+  const [settled, setSettled] = useState(false);
   useEffect(() => {
     browserApi()
       .settings()
@@ -108,7 +111,8 @@ export default function SpendPanel({
         setCanSpend(settings.can_spend !== false);
         if (settings.generation_providers) setReady(new Set(settings.generation_providers));
       })
-      .catch(() => setCanSpend(true));
+      .catch(() => setCanSpend(true))
+      .finally(() => setSettled(true));
   }, []);
   // The row being generated, so it says so while the call lasts.
   const [running, setRunning] = useState<string | null>(null);
@@ -276,7 +280,7 @@ export default function SpendPanel({
   const bulkAllowed = (plan: BulkPlan) =>
     plan.rows.length > 0 &&
     (plan.toApprove.length > 0
-      ? canSpend !== false && ready !== null // approve only once we know which providers can run
+      ? canSpend !== false && settled // approve only once we know which providers can run
       : summary.network_enabled);
 
   function openBulk(plan: BulkPlan) {
