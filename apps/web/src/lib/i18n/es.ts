@@ -1088,9 +1088,31 @@ export const es = {
       keysLink: 'Añadirla en Ajustes → Claves de IA',
       askOwner: 'Pídele al propietario que la añada en Ajustes.',
       switchedOff: '{provider} está desactivado en este espacio (Ajustes → Integraciones).',
-      rateLimited: '{provider} ha limitado el ritmo. Espera un minuto y vuelve a generar.',
+      rateLimited:
+        '{provider} ha limitado el ritmo y no salió tras varios intentos. Reinténtalo en un rato.',
       providerDown: '{provider} no responde ahora mismo (HTTP {status}). Prueba más tarde.',
       refused: '{provider} ha rechazado la petición (HTTP {status}). Revisa la clave.',
+      interrupted:
+        'Se cortó mientras se generaba y no se envía otra vez sola. Reinténtala si quieres.',
+    },
+    queue: {
+      queued: 'En cola',
+      retrying: '{provider} ha limitado el ritmo; se reintentará a las {time}.',
+      retryingSoon: '{provider} ha limitado el ritmo; se reintentará.',
+      stopped: 'Parada: {reason} Sigue aprobada: puedes generarla o descartarla.',
+      progress: 'Generando {done}/{n}',
+      progressFailed: { one: '{n} fallida', other: '{n} fallidas' },
+      queuedN: {
+        one: '{n} generación en cola. El progreso se ve aquí.',
+        other: '{n} generaciones en cola. El progreso se ve aquí.',
+      },
+      alreadyN: { one: '{n} ya estaba en cola.', other: '{n} ya estaban en cola.' },
+      retry: 'Reintentar · {cost}',
+      retryGroup: 'Reintentar fallidas · {cost}',
+      retryTitle: 'Reintentar',
+      retryBody:
+        'Se vuelve a aprobar lo que falló, sin presupuestarlo otra vez: cuenta en el tope del mes como una aprobación y lo genera el servidor en cola.',
+      retryTarget: { one: '{n} generación fallida', other: '{n} generaciones fallidas' },
     },
     noProject: 'Sin proyecto',
     external: 'Registrada desde fuera',
@@ -1196,12 +1218,12 @@ export const es = {
       dialogTitle: 'Aprobar y generar',
       dialogTitleOffline: 'Aprobar',
       dialogBody:
-        'Un solo sí para todo lo de la lista. Se aprueba y se genera en seguida, de una en una; si una falla, se para y lo demás queda aprobado.',
+        'Un solo sí para todo lo de la lista. Se aprueba y el servidor lo genera en cola, al ritmo que acepta cada proveedor; si limita el ritmo, se reintenta solo. Puedes cerrar la página.',
       dialogBodyOffline:
         'La red de IA está desactivada en esta instancia: solo se aprueba y se reserva el importe. No se genera nada hasta que se active.',
       dialogTitleRunOnly: 'Generar lo aprobado',
       dialogBodyRunOnly:
-        'Ya está aprobado: solo se genera, de una en una. Si una falla, se para y lo demás queda aprobado.',
+        'Ya está aprobado: solo se genera, en cola y al ritmo de cada proveedor. Si limita el ritmo, se reintenta solo.',
       colKind: 'Tipo',
       colCount: 'Cuántas',
       colCost: 'Coste estimado',
@@ -1215,14 +1237,11 @@ export const es = {
       confirm: 'Aprobar y generar · {cost}',
       confirmOffline: 'Aprobar · {cost}',
       confirmRunOnly: 'Generar · {cost}',
-      progress: 'Generando {done} de {n}…',
-      done: { one: '{n} generación lista.', other: '{n} generaciones listas.' },
+      progress: 'Poniendo en cola {done} de {n}…',
       approvedOnly: {
         one: '{n} generación aprobada. No se ha generado nada: la red de IA está desactivada.',
         other: '{n} generaciones aprobadas. No se ha generado nada: la red de IA está desactivada.',
       },
-      stopped: 'Se paró en un fallo; lo que falta sigue aprobado.',
-      reason: 'Motivo: {error}',
       partlyApproved: {
         one: 'Se aprobó {n} generación antes del fallo.',
         other: 'Se aprobaron {n} generaciones antes del fallo.',

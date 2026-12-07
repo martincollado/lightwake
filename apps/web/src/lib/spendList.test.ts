@@ -70,6 +70,25 @@ const rows = [
 test('tabOf reads the status; a discarded row only shows under all', () => {
   assert.equal(tabOf({ status: 'budgeted' }), 'pending');
   assert.equal(tabOf({ status: 'approved' }), 'pending');
+  // waiting in the worker queue (E2E-08) is under way, not pending
+  const queued = {
+    run_id: 'r',
+    state: 'queued',
+    attempts: 0,
+    retry_at: null,
+    error: null,
+  } as const;
+  assert.equal(
+    tabOf({ status: 'approved', run: { ...queued, index: 0, size: 1, asset_id: null } }),
+    'running',
+  );
+  assert.equal(
+    tabOf({
+      status: 'approved',
+      run: { ...queued, state: 'stopped', index: 0, size: 1, asset_id: null },
+    }),
+    'pending',
+  );
   assert.equal(tabOf({ status: 'running' }), 'running');
   assert.equal(tabOf({ status: 'completed' }), 'done');
   assert.equal(tabOf({ status: 'failed' }), 'failed');

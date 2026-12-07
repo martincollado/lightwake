@@ -179,7 +179,15 @@ async def test_new_tools_are_listed_and_a_viewer_sees_only_reads(connect, engine
 async def test_ai_spend_can_only_be_budgeted_never_approved_or_run(connect):
     async with connect(API_KEY) as c:
         names = {t.name for t in await c.list_tools()}
-    assert not {n for n in names if "approve" in n or n.startswith("run_")}
+    # approving, running, trying again or queueing a run is the owner's yes in the app (E2E-08)
+    assert not {
+        n
+        for n in names
+        if "approve" in n
+        or "retry" in n
+        or n.startswith("run_")
+        or ("queue" in n and "generation" in n)
+    }
     assert "enrich_gear_model" in names and "budget_generation" in names
 
 

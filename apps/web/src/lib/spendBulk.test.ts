@@ -10,7 +10,6 @@ import {
   lacksProvider,
   providerName,
   pruneSelection,
-  RUN_CHUNK,
   readyFrom,
   SET_MAX,
   toggle,
@@ -47,6 +46,24 @@ test('only rows of a project, of a kind the app runs, that have not run yet go i
   assert.equal(isBulkable(row({ external: true, status: 'completed' })), false);
   for (const status of ['running', 'completed', 'failed', 'discarded'] as const)
     assert.equal(isBulkable(row({ status })), false, status);
+});
+
+test('an approved row the worker already has is not offered again', () => {
+  const run = (state: 'queued' | 'retrying' | 'stopped' | 'done') => ({
+    run_id: 'r1',
+    state,
+    attempts: 0,
+    retry_at: null,
+    error: null,
+    index: 0,
+    size: 1,
+    asset_id: null,
+  });
+  assert.equal(isBulkable(row({ status: 'approved', run: run('queued') })), false);
+  assert.equal(isBulkable(row({ status: 'approved', run: run('retrying') })), false);
+  // a run the worker stopped (a refused key) leaves the row approved: it can go again
+  assert.equal(isBulkable(row({ status: 'approved', run: run('stopped') })), true);
+  assert.equal(isBulkable(row({ status: 'approved', run: null })), true);
 });
 
 test('the plan approves the budgeted, runs everything open and sums by kind', () => {
@@ -94,8 +111,7 @@ test('one call per project, in screen order', () => {
   );
 });
 
-test('runs go one at a time', () => {
-  assert.deepEqual(chunks([1, 2, 3], RUN_CHUNK), [[1], [2], [3]]);
+test('calls are split in lists of at most the size', () => {
   assert.deepEqual(chunks([1, 2, 3, 4, 5, 6, 7], 3), [[1, 2, 3], [4, 5, 6], [7]]);
   assert.deepEqual(chunks([], 3), []);
 });
@@ -176,6 +192,15 @@ test('a failure is read into something a person can act on', () => {
     kind: 'other',
     text: 'generation provider error',
   });
+  // the worker's own words: cut off mid-call, or stopped because a sibling was refused
+  assert.deepEqual(
+    classifyFailure('interrupted: the worker stopped during the call; not sent again by itself'),
+    { kind: 'interrupted' },
+  );
+  assert.deepEqual(
+    classifyFailure('stopped: ProviderError: generation provider error (HTTP 403)'),
+    { kind: 'refused', status: 403 },
+  );
   assert.equal(providerName('elevenlabs'), 'ElevenLabs');
   assert.equal(providerName('pexels'), 'pexels');
 });

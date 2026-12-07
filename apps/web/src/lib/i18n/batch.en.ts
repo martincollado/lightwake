@@ -40,12 +40,15 @@ export const batchEn: typeof batchEs = {
   generateAll: 'Generate all {n} · {cost}',
   generateRest: 'Generate the remaining {n} · {cost}',
   generating: 'Generating…',
+  progress: 'Generating {done} of {n}…',
+  queuedHint:
+    "The server generates them at the provider's pace; you can close and they carry on in Spend.",
   networkOff:
     'AI network access is off on this instance: it will be approved, but nothing is generated until it is turned on.',
   trialDone: 'Test frame generated. Look at it before generating the rest.',
   trialResult: 'Test result',
   done: '{done} of {n} frames generated.',
-  stopped: 'It stopped at a failure; what is left stays approved and has not been charged.',
+  stopped: 'Some were not generated: nothing was charged and you can retry them from Spend.',
   approvedOnly: 'Approved. Nothing was generated: AI network access is off.',
   approveFailed: 'Could not approve the batch.',
   runFailed: 'Could not generate.',

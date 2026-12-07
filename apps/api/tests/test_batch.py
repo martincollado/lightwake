@@ -14,8 +14,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from lightwake_domain.ai.generators import FakeGenerator
+from lightwake_domain.ai.transport import ProviderError
 
-from .conftest import database_urls, running_app
+from .conftest import database_urls, drain_generations, running_app
 
 OWNER, APP = database_urls("api_batch")
 PNG = b"\x89PNG\r\n\x1a\n" + b"2" * 16
@@ -61,29 +62,40 @@ async def viewer(client):
 
 
 class Recorder(FakeGenerator):
-    """A fake that remembers the params it was asked to generate with."""
+    """A fake that remembers the params it was asked to generate with; `status` makes it answer
+    like a provider that refused with that HTTP status."""
 
-    def __init__(self, sink: list[dict[str, Any]], fail: bool = False) -> None:
+    def __init__(
+        self, sink: list[dict[str, Any]], fail: bool = False, status: int | None = None
+    ) -> None:
         super().__init__(kind="image", provider="gemini", cost_per_unit=Decimal("0.05"), fail=fail)
         self.sink = sink
+        self.status = status
 
     async def generate(self, params):
         self.sink.append(params)
+        if self.status is not None:
+            raise ProviderError(
+                f"generation provider error (HTTP {self.status})", status=self.status
+            )
         return await super().generate(params)
 
 
 @pytest.fixture
 def generators(app):
-    """`seen` lists the params every generate() received; `behaviour['fail']` breaks the provider."""
+    """`seen` lists the params every generate() received; `behaviour['fail']` breaks the provider
+    (no HTTP status: an unknown outcome), `behaviour['status']` makes it refuse with one;
+    `behaviour['factory']` is what the queue's drain uses."""
     from lightwake_api.providers import get_generator_factory
 
     seen: list[dict[str, Any]] = []
-    behaviour = {"fail": False}
+    behaviour: dict[str, Any] = {"fail": False, "status": None}
 
     def factory(provider: str, kind: str, api_key: str | None):
         assert (provider, kind) == ("gemini", "image")
-        return Recorder(seen, fail=behaviour["fail"])
+        return Recorder(seen, fail=behaviour["fail"], status=behaviour["status"])
 
+    behaviour["factory"] = factory
     app.dependency_overrides[get_generator_factory] = lambda: factory
     yield seen, behaviour
     app.dependency_overrides.pop(get_generator_factory, None)
@@ -140,6 +152,15 @@ def url(slug: str, batch: dict, action: str = "") -> str:
     return f"/v1/projects/{slug}/generations/batch/{batch['batch_id']}{action}"
 
 
+async def run(client, app, generators, slug: str, batch: dict) -> dict:
+    """«Generar»: the route queues (202) and answers at once; then the worker's turn. Returns the
+    queued answer with the batch as it is after the queue drained."""
+    r = await client.post(url(slug, batch, "/run"))
+    assert r.status_code == 202, r.text
+    await drain_generations(app, generators[1]["factory"])
+    return {**r.json(), "batch": (await client.get(url(slug, batch))).json()}
+
+
 async def committed(client) -> float:
     return (await client.get("/v1/spend/summary")).json()["committed"]
 
@@ -172,14 +193,13 @@ async def test_budget_estimates_n_images_and_spends_and_sends_nothing(client, ge
     assert one.status_code == 200 and one.json()["count"] == 3
 
 
-async def test_prompt_is_shot_plus_project_style_plus_references(client, generators, network):
+async def test_prompt_is_shot_plus_project_style_plus_references(client, app, generators, network):
     seen, _ = generators
     slug = await project(client, "Batch prompt", shots=1)
     ref = await upload(client, slug, 9)
     batch = await make_batch(client, slug, codes=("1.1",), refs=[ref])
     assert (await client.post(url(slug, batch, "/approve"))).status_code == 200
-    r = await client.post(url(slug, batch, "/run"))
-    assert r.status_code == 200, r.text
+    await run(client, app, generators, slug, batch)
     (params,) = seen
     assert params["prompt"].startswith("Prompt of shot 1")
     assert STYLE in params["prompt"] and "reference images" in params["prompt"]
@@ -220,7 +240,9 @@ async def test_cap_is_checked_for_the_whole_batch_or_none_of_it(client, generato
     assert await committed(client) == pytest.approx(base + 0.15)
 
 
-async def test_one_approve_then_run_makes_every_image_a_frame_version(client, generators, network):
+async def test_one_approve_then_run_makes_every_image_a_frame_version(
+    client, app, generators, network
+):
     seen, _ = generators
     slug = await project(client, "Batch run")
     old = await upload(client, slug, 5)
@@ -234,10 +256,18 @@ async def test_one_approve_then_run_makes_every_image_a_frame_version(client, ge
     assert seen == []
 
     r = await client.post(url(slug, batch, "/run"))
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert [x["status"] for x in body["ran"]] == ["completed"] * 3
-    assert body["batch"]["counts"] == {"completed": 3} and len(seen) == 3
+    assert r.status_code == 202, r.text
+    queued = r.json()
+    # queued and answered at once: nothing ran inside the request
+    assert len(queued["queued"]) == 3 and seen == []
+    assert [i["run"]["state"] for i in queued["batch"]["items"]] == ["queued"] * 3
+    assert {i["run"]["run_id"] for i in queued["batch"]["items"]} == {queued["run_id"]}
+    await drain_generations(app, generators[1]["factory"])
+    body = (await client.get(url(slug, batch))).json()
+    assert body["counts"] == {"completed": 3} and len(seen) == 3
+    assert [i["run"]["state"] for i in body["items"]] == ["done"] * 3
+    # the finished run names its asset: the dialog shows the test image from it
+    assert all(i["run"]["asset_id"] for i in body["items"])
     # shot 1.1 already had an active frame: the new one is a new, inactive version
     one = await frames(client, slug, "1.1")
     assert [(f["version"], f["active"]) for f in one] == [(1, True), (2, False)]
@@ -246,7 +276,7 @@ async def test_one_approve_then_run_makes_every_image_a_frame_version(client, ge
         (frame,) = await frames(client, slug, code)
         assert frame["version"] == 1 and frame["active"]
 
-    # claim-then-run: a second run finds nothing approved and pays nothing
+    # a second run finds nothing approved and pays nothing
     again = await client.post(url(slug, batch, "/run"))
     assert again.status_code == 409 and len(seen) == 3
 
@@ -262,17 +292,16 @@ async def test_run_is_refused_without_the_network_and_calls_nothing(client, gene
     assert (await client.get(url(slug, batch))).json()["counts"] == {"approved": 3}
 
 
-async def test_try_with_one_runs_only_the_first_then_the_rest(client, generators, network):
+async def test_try_with_one_runs_only_the_first_then_the_rest(client, app, generators, network):
     seen, _ = generators
     slug = await project(client, "Batch trial")
     batch = await make_batch(client, slug)
 
     r = await client.post(url(slug, batch, "/approve"), json={"first_only": True})
     assert r.status_code == 200 and r.json()["counts"] == {"approved": 1, "budgeted": 2}
-    r = await client.post(url(slug, batch, "/run"))
-    assert r.status_code == 200, r.text
-    assert len(r.json()["ran"]) == 1 and len(seen) == 1
-    items = r.json()["batch"]["items"]
+    r = await run(client, app, generators, slug, batch)
+    assert len(r["queued"]) == 1 and len(seen) == 1
+    items = r["batch"]["items"]
     assert [i["status"] for i in items] == ["completed", "budgeted", "budgeted"]
     assert len(await frames(client, slug, "1.1")) == 1
     assert await frames(client, slug, "1.2") == []
@@ -284,28 +313,52 @@ async def test_try_with_one_runs_only_the_first_then_the_rest(client, generators
     # the rest: one more explicit yes, one more explicit run
     r = await client.post(url(slug, batch, "/approve"))
     assert r.status_code == 200 and r.json()["counts"] == {"completed": 1, "approved": 2}
-    r = await client.post(url(slug, batch, "/run"))
-    assert [x["status"] for x in r.json()["ran"]] == ["completed", "completed"]
+    r = await run(client, app, generators, slug, batch)
+    assert len(r["queued"]) == 2 and r["batch"]["counts"] == {"completed": 3}
     assert len(seen) == 3
 
 
-async def test_a_failed_image_stops_the_batch_and_the_rest_stay_approved(
-    client, generators, network
+async def test_an_unknown_failure_fails_that_image_only_and_is_never_sent_again(
+    client, app, generators, network
 ):
+    """No HTTP status (a timeout, a dropped connection): the provider may have done the work, so
+    the row fails (refunded) and is not tried again by itself; the other images still run."""
     seen, behaviour = generators
     slug = await project(client, "Batch failure")
     batch = await make_batch(client, slug)
     assert (await client.post(url(slug, batch, "/approve"))).status_code == 200
     behaviour["fail"] = True
-    r = await client.post(url(slug, batch, "/run"))
-    assert r.status_code == 200, r.text
-    assert [x["status"] for x in r.json()["ran"]] == ["failed"]
-    assert len(seen) == 1
-    assert r.json()["batch"]["counts"] == {"failed": 1, "approved": 2}
+    r = await run(client, app, generators, slug, batch)
+    assert len(seen) == 3  # each image was tried once, and only once
+    assert r["batch"]["counts"] == {"failed": 3}
+    assert [i["run"]["state"] for i in r["batch"]["items"]] == ["failed"] * 3
+    assert all("fake provider failure" in i["error"] for i in r["batch"]["items"])
     assert await frames(client, slug, "1.1") == []
+    assert await drain_generations(app, behaviour["factory"]) == []  # nothing left queued
 
 
-async def test_discard_batch_keeps_what_already_ran(client, generators, network):
+async def test_a_refused_key_stops_the_rest_of_the_run_which_stays_approved(
+    client, app, generators, network
+):
+    """403: every sibling would get the same answer, so the run stops after the first image."""
+    seen, behaviour = generators
+    slug = await project(client, "Batch refused key")
+    batch = await make_batch(client, slug)
+    assert (await client.post(url(slug, batch, "/approve"))).status_code == 200
+    behaviour["status"] = 403
+    r = await run(client, app, generators, slug, batch)
+    assert len(seen) == 1
+    assert r["batch"]["counts"] == {"failed": 1, "approved": 2}
+    states = [i["run"]["state"] for i in r["batch"]["items"]]
+    assert states == ["failed", "stopped", "stopped"]
+    assert "HTTP 403" in r["batch"]["items"][1]["run"]["error"]
+    # the stopped ones can simply be run again once the key is fixed
+    behaviour["status"] = None
+    r = await run(client, app, generators, slug, batch)
+    assert r["batch"]["counts"] == {"failed": 1, "completed": 2} and len(seen) == 3
+
+
+async def test_discard_batch_keeps_what_already_ran(client, app, generators, network):
     slug = await project(client, "Batch discard")
     batch = await make_batch(client, slug)
     r = await client.post(url(slug, batch, "/discard"))
@@ -316,7 +369,7 @@ async def test_discard_batch_keeps_what_already_ran(client, generators, network)
 
     batch = await make_batch(client, slug)
     await client.post(url(slug, batch, "/approve"), json={"first_only": True})
-    assert (await client.post(url(slug, batch, "/run"))).status_code == 200
+    await run(client, app, generators, slug, batch)
     r = await client.post(url(slug, batch, "/discard"))
     assert r.json()["counts"] == {"completed": 1, "discarded": 2}
 

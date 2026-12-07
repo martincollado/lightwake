@@ -15,11 +15,11 @@
 - Batches (E24): `budget_batch` makes N budgeted generations that share a `batch_id` (kept in
   each row's `target` with `batch_index` and `batch_size`). `approve_batch` is ONE explicit yes
   for the batch (or just its first image, the test), cap-checked for all of it or none.
-  `run_batch` runs what is already approved, one `execute` per image in its own transactions;
+  Running what is approved is queued: `generation_runs` (one worker job per generation, E2E-08);
   it never approves anything. Nothing here runs by itself.
-- Sets (E18): `approve_set` / `run_set` / `discard_set` do the same for any generations of one
-  project picked by id (voices and music budgeted one by one have no batch). Same rules: one yes
-  for the set, all of it or none; running approves nothing.
+- Sets (E18): `approve_set` / `discard_set` do the same for any generations of one project picked
+  by id (voices and music budgeted one by one have no batch). Same rules: one yes for the set, all
+  of it or none; running (queued, `generation_runs.enqueue_set`) approves nothing.
 - `register_external` stores what Claude generated with its own connectors (ADR-006).
 - Metering (ADR-046): `approve` / `approve_batch` hand the estimate to `get_extensions().metering`
   (Community charges nothing; Cloud takes credits for AI the instance serves, never for the
@@ -51,6 +51,7 @@ from lightwake_domain.enums import AssetKind, AssetOrigin, GenerationKind, Gener
 from lightwake_domain.errors import (
     BudgetError,
     ConflictError,
+    DomainError,
     NotFoundError,
     ValidationError,
 )
@@ -344,11 +345,71 @@ async def finish_run(
     return gen
 
 
+async def release_run(
+    session: AsyncSession, actor: Actor, generation_id: uuid.UUID, trace_id: str | None = None
+) -> bool:
+    """Puts a claimed generation back to `approved` after a call the provider refused WITHOUT doing
+    the work (HTTP 429 or 5xx), so the queue can try again later (E2E-08). Nothing is refunded and
+    nothing is charged: the approval and its reservation under the monthly cap stand, and the next
+    claim pays nothing more. False when the row is no longer `running`."""
+    actor.write()
+    released = (
+        await session.execute(
+            update(Generation)
+            .where(
+                Generation.id == generation_id,
+                Generation.workspace_id == actor.workspace_id,
+                Generation.status == GenerationStatus.RUNNING,
+            )
+            .values(status=GenerationStatus.APPROVED, trace_id=trace_id or None)
+            .returning(Generation.id)
+        )
+    ).scalar_one_or_none()
+    if released is None:
+        return False
+    gen = await _get(session, actor, generation_id)
+    audit(session, actor, "generation.released", str(gen.id))
+    await _announce(session, actor, [gen])
+    return True
+
+
+@dataclass(frozen=True)
+class ProviderCall:
+    """What one call to a provider gave: the result, or the error and the HTTP status the provider
+    answered with (None when it never answered: a timeout or a dropped connection, whose outcome is
+    unknown)."""
+
+    result: GenerationResult | None
+    error: str | None
+    trace_id: str
+    status: int | None = None
+
+
+def provider_status(exc: BaseException) -> int | None:
+    """The HTTP status a provider error carries (`ProviderError(..., status=...)`), if any."""
+    status = getattr(exc, "context", {}).get("status") if isinstance(exc, DomainError) else None
+    return status if isinstance(status, int) else None
+
+
+async def call_provider(
+    provider: Generator, params: dict[str, Any], gen: Generation, actor: Actor
+) -> ProviderCall:
+    result, error, trace_id, status = await _call_provider_raw(provider, params, gen, actor)
+    return ProviderCall(result, error, trace_id, status)
+
+
 async def _call_provider(
     provider: Generator, params: dict[str, Any], gen: Generation, actor: Actor
 ) -> tuple[GenerationResult | None, str | None, str]:
     """Calls the provider inside a `generate_content` span (a no-op with tracing off). Returns the
     result, the error and the trace id."""
+    result, error, trace_id, _ = await _call_provider_raw(provider, params, gen, actor)
+    return result, error, trace_id
+
+
+async def _call_provider_raw(
+    provider: Generator, params: dict[str, Any], gen: Generation, actor: Actor
+) -> tuple[GenerationResult | None, str | None, str, int | None]:
     with tracing.generation_span(
         provider=gen.provider,
         # the model the generation was budgeted with (a voice picks its own), else the adapter's
@@ -367,7 +428,7 @@ async def _call_provider(
                 result = await provider.generate(params)
         except Exception as exc:  # recorded, not raised: the failure must survive the transaction
             span.set(**{"error.type": type(exc).__name__})
-            return None, f"{type(exc).__name__}: {exc}", span.trace_id
+            return None, f"{type(exc).__name__}: {exc}", span.trace_id, provider_status(exc)
         span.set(
             **{
                 "lightwake.cost.actual": float(result.actual_cost)
@@ -376,7 +437,7 @@ async def _call_provider(
                 "gen_ai.response.model": result.model,
             }
         )
-        return result, None, span.trace_id
+        return result, None, span.trace_id, None
 
 
 def _check_provider(gen: Generation, provider: Generator) -> None:
@@ -419,23 +480,13 @@ async def execute(
     gen = await _get(session, actor, generation_id)
     if gen.status != GenerationStatus.APPROVED:
         raise BudgetError("only approved generations can run", status=gen.status)
-    if gen.kind not in _ASSET_KIND:  # e.g. gear_specs: it has its own runner and makes no asset
-        raise ValidationError("this kind of generation is not run here", kind=gen.kind)
-    project = await session.get(Project, gen.project_id) if gen.project_id else None
-    shot = (gen.target or {}).get("shot")
-    if shot and project is not None and gen.kind == GenerationKind.IMAGE:
-        await get_shot_by_code(session, project, str(shot))  # ValidationError/NotFound, pre-spend
-    await audio.check_generation_target(session, gen.project_id, gen.kind, gen.target)
+    prepared = await prepare_run(session, actor, storage, gen)
     provider = await make_provider(gen)
     _check_provider(gen, provider)
-    # read before the claim: a missing reference fails here, before anything is spent
-    reference_images = await _load_reference_images(session, actor, storage, gen.params)
 
     async with workspace_scope(scope, actor.workspace_id) as s:
         claimed = await claim_run(s, actor, generation_id)
-        params = dict(claimed.params or {})
-    if reference_images:
-        params["reference_images"] = reference_images  # in memory only, never stored
+        params = prepared.params(claimed)
     # committed: from here on a second caller is refused, whatever happens to this request
     result, error, trace_id = await _call_provider(provider, params, gen, actor)
     async with workspace_scope(scope, actor.workspace_id) as s:
@@ -444,6 +495,53 @@ async def execute(
     await session.refresh(gen)
     if result is None:
         return gen, None
+    return gen, await keep_result(session, actor, storage, gen, prepared, result)
+
+
+@dataclass(frozen=True)
+class PreparedRun:
+    """What a run checked and read BEFORE the claim, so a bad target or a missing reference fails
+    while nothing is spent yet."""
+
+    project: Project | None
+    shot: str | None
+    reference_images: list[dict[str, str]]
+
+    def params(self, claimed: Generation) -> dict[str, Any]:
+        params = dict(claimed.params or {})
+        if self.reference_images:
+            params["reference_images"] = self.reference_images  # in memory only, never stored
+        return params
+
+
+async def prepare_run(
+    session: AsyncSession, actor: Actor, storage: Store, gen: Generation
+) -> PreparedRun:
+    """The pre-spend checks of a run: a kind the app runs, the shot or the audio target still
+    there, and the style references readable by the actor."""
+    if gen.kind not in _ASSET_KIND:  # e.g. gear_specs: it has its own runner and makes no asset
+        raise ValidationError("this kind of generation is not run here", kind=gen.kind)
+    project = await session.get(Project, gen.project_id) if gen.project_id else None
+    shot = (gen.target or {}).get("shot")
+    if shot and project is not None and gen.kind == GenerationKind.IMAGE:
+        await get_shot_by_code(session, project, str(shot))  # ValidationError/NotFound, pre-spend
+    await audio.check_generation_target(session, gen.project_id, gen.kind, gen.target)
+    # read before the claim: a missing reference fails here, before anything is spent
+    reference_images = await _load_reference_images(session, actor, storage, gen.params)
+    return PreparedRun(project, str(shot) if shot else None, reference_images)
+
+
+async def keep_result(
+    session: AsyncSession,
+    actor: Actor,
+    storage: Store,
+    gen: Generation,
+    prepared: PreparedRun,
+    result: GenerationResult,
+) -> Asset:
+    """Stores the bytes as an asset (provider URLs expire); an image with `target.shot` also
+    becomes a new frame version of that shot, and a voice or music piece is linked."""
+    project, shot = prepared.project, prepared.shot
     asset = await media.store_asset(
         session,
         actor,
@@ -460,7 +558,7 @@ async def execute(
             session, actor, str(project.id), str(shot), asset.id, generation_id=gen.id
         )
     await audio.link_generated(session, actor, gen, asset)
-    return gen, asset
+    return asset
 
 
 async def register_external(
@@ -801,58 +899,6 @@ async def discard_batch(
     return open_
 
 
-@dataclass(frozen=True)
-class BatchRunItem:
-    generation_id: uuid.UUID
-    status: str
-    asset_id: uuid.UUID | None = None
-    error: str | None = None
-
-
-async def _run_in_order(
-    actor: Actor,
-    storage: Store,
-    ready: Sequence[Generation],
-    make_provider: Callable[[Generation], Awaitable[Generator]],
-    scope: async_sessionmaker[AsyncSession],
-) -> list[BatchRunItem]:
-    """One `execute` each, in its own transactions (one failure cannot roll back what was already
-    paid for). Stops at the first failure: a systematic fault (a bad key) must not burn the rest."""
-    done: list[BatchRunItem] = []
-    for gen in ready:
-        try:
-            async with workspace_scope(scope, actor.workspace_id) as s:
-                result, asset = await execute(s, actor, storage, gen.id, make_provider, scope)
-        except Exception as exc:  # the claim and the outcome are committed; report and stop
-            done.append(BatchRunItem(gen.id, "failed", error=f"{type(exc).__name__}: {exc}"[:500]))
-            break
-        done.append(BatchRunItem(gen.id, result.status, asset.id if asset else None, result.error))
-        if result.status != GenerationStatus.COMPLETED:
-            break
-    return done
-
-
-async def run_batch(
-    session: AsyncSession,
-    actor: Actor,
-    storage: Store,
-    batch_id: uuid.UUID,
-    make_provider: Callable[[Generation], Awaitable[Generator]],
-    scope: async_sessionmaker[AsyncSession],
-    project_ref: str | None = None,
-    limit: int | None = None,
-) -> list[BatchRunItem]:
-    """Runs the batch's APPROVED images in order. Approves nothing; stops at the first failure."""
-    actor.write()
-    members = await get_batch(session, actor, batch_id, project_ref, Role.EDITOR)
-    ready = [g for g in members if g.status == GenerationStatus.APPROVED]
-    if limit is not None:
-        ready = ready[:limit]
-    if not ready:
-        raise ConflictError("nothing in this batch is approved to run")
-    return await _run_in_order(actor, storage, ready, make_provider, scope)
-
-
 # ── Sets of generations (E18 · «Aprobar y generar todo») ────────────────────
 # The same three steps as a batch, for any generations of ONE project picked by id: voices and
 # music budgeted one by one have no batch_id. Approving is still ONE explicit yes for the set
@@ -860,6 +906,7 @@ async def run_batch(
 
 MAX_SET = 200
 _RUNNABLE = frozenset(k.value for k in _ASSET_KIND)
+RUNNABLE = _RUNNABLE  # the kinds the app runs (and the queue, E2E-08)
 
 
 async def get_set(
@@ -953,23 +1000,3 @@ async def discard_set(
     audit(session, actor, "generation.set_discarded", str(open_[0].id), count=len(open_))
     await _discard_all(session, actor, open_, managed)
     return open_
-
-
-async def run_set(
-    session: AsyncSession,
-    actor: Actor,
-    storage: Store,
-    project_ref: str,
-    ids: Sequence[uuid.UUID],
-    make_provider: Callable[[Generation], Awaitable[Generator]],
-    scope: async_sessionmaker[AsyncSession],
-) -> list[BatchRunItem]:
-    """Runs the APPROVED generations among `ids`, in the order given. Approves nothing; stops at
-    the first failure. The web sends a few at a time, so no request runs for minutes."""
-    actor.write()
-    members = await get_set(session, actor, project_ref, ids)
-    _runnable_only(members)
-    ready = [g for g in members if g.status == GenerationStatus.APPROVED]
-    if not ready:
-        raise ConflictError("nothing here is approved to run")
-    return await _run_in_order(actor, storage, ready, make_provider, scope)

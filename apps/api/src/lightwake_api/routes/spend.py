@@ -14,7 +14,7 @@ from sqlalchemy import select
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_api.providers import AppSettings
 from lightwake_domain.persistence.models import Member
-from lightwake_domain.services import access, spend
+from lightwake_domain.services import access, generation_runs, spend
 
 router = APIRouter(prefix="/v1", tags=["spend"])
 
@@ -39,7 +39,14 @@ async def spend_summary(
 async def spend_generations(
     actor: CurrentActor, db: Db, month: str | None = None
 ) -> list[dict[str, Any]]:
-    return [spend.row_dict(row) for row in await spend.list_month(db, actor, month)]
+    rows = await spend.list_month(db, actor, month)
+    runs = await generation_runs.run_states(db, actor, [r.generation for r in rows])
+    return [
+        spend.row_dict(
+            row, runs[row.generation.id].as_dict() if row.generation.id in runs else None
+        )
+        for row in rows
+    ]
 
 
 @router.get("/spend/today")

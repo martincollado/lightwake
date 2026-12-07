@@ -2,7 +2,8 @@
 // E18 · Spend: month selector, estimated vs actual, the cap and what is left, and every
 // generation of the month with its actions. Approve opens the E9 budget dialog. «Aprobar y generar
 // todo» (per project, per batch, or over a selection) is ONE confirmation that approves the set and
-// generates it straight away, one at a time (BulkSpendDialog).
+// queues it for the worker (BulkSpendDialog); the page then polls the rows' run state (E2E-08),
+// with «7/23» per run and «Reintentar» on what failed without a charge.
 import {
   ArrowUpRight,
   AudioLines,
@@ -29,6 +30,7 @@ import { formatDateTime, formatDuration } from '../../lib/format.ts';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
 import {
   canApprove,
+  canConfirmApproval,
   canDiscard,
   canEdit,
   canRun,
@@ -50,7 +52,6 @@ import {
   providerName,
   pruneSelection,
   type Ready,
-  RUN_CHUNK,
   readyFrom,
   SET_MAX,
   toggle,
@@ -74,6 +75,15 @@ import {
   tabCounts,
   visibleIds,
 } from '../../lib/spendList.ts';
+import {
+  anyActive,
+  canRetry as canRequeue,
+  POLL_MS,
+  type QueuedOut,
+  retryClock,
+  runProgress,
+  runView,
+} from '../../lib/spendRun.ts';
 import type { Role, SpendRow, SpendStatus, SpendSummary } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { Input, Select } from '../ui/input.tsx';
@@ -195,7 +205,12 @@ export default function SpendPanel({
   const [bulkProgress, setBulkProgress] = useState<{ done: number; n: number } | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
   // Outcomes of the grouped actions, shown next to the bar that started them (not at the top).
-  const [bulkNote, setBulkNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  // `queue`: the «N en cola» note, which goes once the queue has nothing left of this list.
+  const [bulkNote, setBulkNote] = useState<{
+    tone: 'ok' | 'error';
+    text: string;
+    queue?: boolean;
+  } | null>(null);
   const [capText, setCapText] = useState(
     initialSummary.cap === null ? '' : String(initialSummary.cap).replace('.', ','),
   );
@@ -226,6 +241,8 @@ export default function SpendPanel({
         return fmt(t.failure.providerDown, { provider: name, status: f.status });
       case 'refused':
         return fmt(t.failure.refused, { provider: name, status: f.status });
+      case 'interrupted':
+        return t.failure.interrupted;
       case 'noImage':
         return fmt(t.failure.noImage, { provider: name });
       case 'unreachable':
@@ -293,9 +310,10 @@ export default function SpendPanel({
   };
 
   /** Reloads the month; returns the fresh rows (null when it failed and said so). */
-  async function reload(month: string): Promise<SpendRow[] | null> {
-    const seq = ++reloadSeq.current;
-    setLoading(true);
+  async function reload(month: string, quiet = false): Promise<SpendRow[] | null> {
+    // a poll takes no turn of its own: it never drops the owner's reload, only yields to a newer one
+    const seq = quiet ? reloadSeq.current : ++reloadSeq.current;
+    if (!quiet) setLoading(true);
     try {
       const api = browserApi();
       const [nextSummary, nextRows, nextCurrent] = await Promise.all([
@@ -307,7 +325,8 @@ export default function SpendPanel({
       if (seq !== reloadSeq.current) return null;
       setSummary(nextSummary);
       // what is on screen now stays on screen after the reload, whatever its new status
-      setKeep(visibleIds(rows, filters, keep));
+      // a poll leaves what stays on screen alone: its closure may hold an older tab or filter
+      if (!quiet) setKeep(visibleIds(rows, filters, keep));
       setRows(nextRows);
       setSelected((prev) => pruneSelection(prev, nextRows, ready));
       setRowErrors((prev) => {
@@ -319,15 +338,31 @@ export default function SpendPanel({
         return Object.fromEntries(Object.entries(prev).filter(([id]) => open.has(id)));
       });
       setCurrent(nextCurrent ?? nextSummary);
-      setCapText(nextSummary.cap === null ? '' : String(nextSummary.cap).replace('.', ','));
+      // a poll must not overwrite what the owner is typing in the cap field
+      if (!quiet)
+        setCapText(nextSummary.cap === null ? '' : String(nextSummary.cap).replace('.', ','));
       return nextRows;
     } catch (error) {
-      if (seq === reloadSeq.current) setMessage({ tone: 'error', text: describe(error) });
+      // a missed poll is not news: the next one tries again
+      if (!quiet && seq === reloadSeq.current) setMessage({ tone: 'error', text: describe(error) });
       return null;
     } finally {
-      if (seq === reloadSeq.current) setLoading(false);
+      if (!quiet && seq === reloadSeq.current) setLoading(false);
     }
   }
+
+  // While the worker has rows of this list, ask again every few seconds (skipped while the tab is
+  // hidden). A new list (each answer) schedules the next ask; nothing queued, no polling.
+  const polling = anyActive(rows);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `rows` re-arms the timer after each answer
+  useEffect(() => {
+    if (!polling) return;
+    const timer = window.setTimeout(() => {
+      if (document.hidden) setRows((prev) => [...prev]);
+      else void reload(summary.month, true);
+    }, POLL_MS);
+    return () => window.clearTimeout(timer);
+  }, [polling, rows, summary.month]);
 
   async function act(row: SpendRow, run: () => Promise<unknown>, done: string, generating = false) {
     setBusy(row.id);
@@ -411,8 +446,17 @@ export default function SpendPanel({
     setBulkError(text);
   }
 
-  /** ONE yes for the set (one call per project), then the run, one at a time with progress,
-   * stopping at the first failure. Whatever happens, the list is reloaded to show what is true. */
+  /** What a queue answer says, for the note under the bar: how many went in, and any that were
+   * already waiting (asked twice). */
+  function queuedText(out: Pick<QueuedOut, 'queued' | 'already'>) {
+    const parts = [plural(locale, t.queue.queuedN, out.queued.length)];
+    if (out.already.length > 0) parts.push(plural(locale, t.queue.alreadyN, out.already.length));
+    return parts.join(' ');
+  }
+
+  /** ONE yes for the set (one call per project), then the set goes to the worker's queue and the
+   * dialog closes: the rows show their progress as the page polls. Whatever happens, the list is
+   * reloaded to show what is true. */
   async function confirmBulk() {
     if (!bulk) return;
     const api = browserApi();
@@ -420,7 +464,7 @@ export default function SpendPanel({
     setBulkError(null);
     setBulkNote(null);
     setBulkProgress({ done: 0, n: plan.rows.length });
-    let done = 0;
+    const out = { queued: [] as string[], already: [] as string[] };
     let approved = 0;
     let approving = true;
     try {
@@ -436,36 +480,65 @@ export default function SpendPanel({
         return;
       }
       for (const [project, ids] of idsByProject(plan.rows)) {
-        for (const part of chunks(ids, RUN_CHUNK)) {
-          setRunning(part[0] ?? null);
+        for (const part of chunks(ids, SET_MAX)) {
           const result = await api.runSet(project, part);
-          done += result.ran.filter((r) => r.status === 'completed').length;
-          setBulkProgress({ done, n: plan.rows.length });
-          const failed = result.ran.find((r) => r.status !== 'completed');
-          if (failed) {
-            const who = plan.rows.find((r) => r.id === failed.id);
-            const readable = failed.error ? failureText(failed.error, who?.provider ?? '') : null;
-            if (readable) setRowErrors((prev) => ({ ...prev, [failed.id]: readable }));
-            const why = readable ? fmt(tk.reason, { error: readable }) : null;
-            await keepOpen(
-              plan,
-              [plural(locale, tk.done, done), tk.stopped, why].filter(Boolean).join(' '),
-            );
-            return;
-          }
+          out.queued.push(...result.queued);
+          out.already.push(...result.already);
+          setBulkProgress({ done: out.queued.length + out.already.length, n: plan.rows.length });
         }
       }
       await reload(summary.month);
       setBulk(null);
       setSelected(new Set());
-      setBulkNote({ tone: 'ok', text: plural(locale, tk.done, done) });
+      setBulkNote({ tone: 'ok', text: queuedText(out), queue: true });
     } catch (error) {
       // an approval may have gone through even if the run did not: say how many before the error
       const partly = approving && approved > 0 ? plural(locale, tk.partlyApproved, approved) : null;
       await keepOpen(plan, [partly, describe(error)].filter(Boolean).join(' '));
     } finally {
       setBulkProgress(null);
-      setRunning(null);
+    }
+  }
+
+  // «Reintentar»: the failed rows the next yes is for (one row, or a batch's failed ones).
+  const [retryRows, setRetryRows] = useState<SpendRow[] | null>(null);
+  const [retryError, setRetryError] = useState<string | null>(null);
+  // a row whose provider is not set up says so instead of offering a yes that would only fail
+  const mayRetry = (r: SpendRow) =>
+    canRequeue(r, role, summary.network_enabled, canSpend) &&
+    !lacksProvider(r, ready) &&
+    !redone.has(r.id); // a failure already budgeted again is not retried twice
+  const requeueable = (list: readonly SpendRow[]) => list.filter(mayRetry);
+  const costOf = (list: readonly SpendRow[]) =>
+    Math.round(list.reduce((sum, r) => sum + (r.estimated_cost ?? 0), 0) * 10_000) / 10_000;
+
+  function openRetry(list: SpendRow[]) {
+    if (list.length === 0) return;
+    setRetryError(null);
+    setRetryRows(list);
+  }
+
+  /** The yes again for what failed: same cap and metering as an approval, then queued. */
+  async function confirmRetry() {
+    if (!retryRows) return;
+    const api = browserApi();
+    setBusy('retry');
+    setRetryError(null);
+    const out = { queued: [] as string[], already: [] as string[] };
+    try {
+      for (const [project, ids] of idsByProject(retryRows))
+        for (const part of chunks(ids, SET_MAX)) {
+          const result = await api.retrySet(project, part);
+          out.queued.push(...result.queued);
+          out.already.push(...result.already);
+        }
+      setRetryRows(null);
+      setBulkNote({ tone: 'ok', text: queuedText(out), queue: true });
+    } catch (error) {
+      setRetryError(describe(error));
+    } finally {
+      await reload(summary.month);
+      setBusy(null);
     }
   }
 
@@ -640,7 +713,10 @@ export default function SpendPanel({
 
   function renderRow(row: SpendRow) {
     const status = effectiveStatus(row);
-    const generating = running === row.id || row.status === 'running';
+    const queue = runView(row);
+    const generating = running === row.id || row.status === 'running' || queue === 'generating';
+    // queued or waiting after a rate limit: the worker has it, so no «Generar» of its own
+    const waiting = queue === 'queued' || queue === 'retrying';
     const view = generating ? STATUS_VIEW.running : STATUS_VIEW[status];
     const cost = row.estimated_cost;
     const missing = lacksProvider(row, ready);
@@ -659,7 +735,8 @@ export default function SpendPanel({
           : null;
     const title = targetText(row);
     const voiceLine = row.label?.type === 'voice' ? row.label.text : null;
-    const retryable = editor && canRetry(row, redone);
+    // «Reintentar» budgets the shot again only where the queue's one yes does not apply
+    const retryable = editor && canRetry(row, redone) && !mayRetry(row);
     return (
       <li
         key={row.id}
@@ -707,13 +784,43 @@ export default function SpendPanel({
           ) : missing ? (
             keyHint(row.provider)
           ) : null}
+          {queue === 'retrying' ? (
+            <p className="mt-1 text-xs text-warn" role="status" data-testid="row-retrying">
+              {(() => {
+                const time = retryClock(row.run?.retry_at ?? null, locale);
+                const provider = providerName(row.provider);
+                return time
+                  ? fmt(t.queue.retrying, { provider, time })
+                  : fmt(t.queue.retryingSoon, { provider });
+              })()}
+            </p>
+          ) : null}
+          {queue === 'stopped' && row.run?.error ? (
+            <p className="mt-1 text-xs text-destructive" role="alert" data-testid="row-stopped">
+              {fmt(t.queue.stopped, { reason: failureText(row.run.error, row.provider) })}
+            </p>
+          ) : null}
         </div>
-        <span
-          className={`inline-flex items-center gap-1 rounded-full border border-current px-2 py-0.5 text-xs font-medium ${view.tone}`}
-        >
-          <view.Icon className={`size-3 ${generating ? 'animate-spin' : ''}`} aria-hidden="true" />
-          {generating ? t.generating : t.status[status]}
-        </span>
+        {waiting ? (
+          <span
+            className="inline-flex items-center gap-1 rounded-full border border-current px-2 py-0.5 text-xs font-medium text-info"
+            data-testid="row-queued"
+          >
+            <CircleDashed className="size-3" aria-hidden="true" />
+            {t.queue.queued}
+          </span>
+        ) : (
+          <span
+            className={`inline-flex items-center gap-1 rounded-full border border-current px-2 py-0.5 text-xs font-medium ${view.tone}`}
+            data-testid={generating ? 'row-generating' : undefined}
+          >
+            <view.Icon
+              className={`size-3 ${generating ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            {generating ? t.generating : t.status[status]}
+          </span>
+        )}
         <span
           className="data-mono w-20 text-right text-sm"
           title={`${t.colEstimated} ${money(cost)} · ${t.colActual} ${money(row.actual_cost)}`}
@@ -721,6 +828,17 @@ export default function SpendPanel({
           {money(row.actual_cost ?? cost)}
         </span>
         <div className="flex min-h-8 flex-wrap justify-end gap-2 @3xl:w-64">
+          {mayRetry(row) ? (
+            <Button
+              size="sm"
+              data-testid="row-retry"
+              disabled={busy !== null || bulkProgress !== null}
+              onClick={() => openRetry([row])}
+            >
+              <RotateCcw aria-hidden="true" />
+              {fmt(t.queue.retry, { cost: money(cost) })}
+            </Button>
+          ) : null}
           {!generating && canApprove(row, role) ? (
             <Button
               size="sm"
@@ -735,7 +853,7 @@ export default function SpendPanel({
                 : fmt(t.approveWithCost, { cost: money(cost) })}
             </Button>
           ) : null}
-          {!generating && !missing && row.status === 'approved' && canEdit(role) ? (
+          {!generating && !waiting && !missing && row.status === 'approved' && canEdit(role) ? (
             <Button
               size="sm"
               disabled={!canRun(row, role, summary.network_enabled) || busy === row.id}
@@ -779,6 +897,7 @@ export default function SpendPanel({
   const isOpen = (g: Group) =>
     opened[g.key] ??
     (g.retryable.length > 0 ||
+      requeueable(g.rows).length > 0 ||
       (g.counts.budgeted ?? 0) + (g.counts.approved ?? 0) + (g.counts.running ?? 0) > 0);
 
   function groupTitle(g: Group) {
@@ -789,6 +908,9 @@ export default function SpendPanel({
   function renderGroup(g: Group, shown: SpendRow[]) {
     const open = isOpen(g);
     const done = g.counts.completed ?? 0;
+    // one «Reintentar» per group: the queue's one yes again, else budgeting the shots again
+    const requeue = requeueable(g.rows);
+    const rebudget = g.retryable.filter((r) => !mayRetry(r));
     const plan = bulkPlan(
       shown.filter((r) => isBulkable(r, ready)),
       ready,
@@ -906,16 +1028,27 @@ export default function SpendPanel({
             {money(g.actual > 0 ? g.actual : g.estimated)}
           </span>
           <div className="flex flex-wrap gap-2">
-            {editor && g.retryable.length > 0 ? (
+            {requeue.length > 1 ? (
               <Button
                 size="sm"
                 variant="outline"
                 data-testid="retry-group"
                 disabled={busy !== null || bulkProgress !== null}
-                onClick={() => retry(g.retryable, g.key)}
+                onClick={() => openRetry(requeue)}
               >
                 <RotateCcw aria-hidden="true" />
-                {fmt(tv.retryAll, { cost: money(retryCost(g.retryable)) })}
+                {fmt(t.queue.retryGroup, { cost: money(costOf(requeue)) })}
+              </Button>
+            ) : editor && rebudget.length > 0 ? (
+              <Button
+                size="sm"
+                variant="outline"
+                data-testid="retry-group"
+                disabled={busy !== null || bulkProgress !== null}
+                onClick={() => retry(rebudget, g.key)}
+              >
+                <RotateCcw aria-hidden="true" />
+                {fmt(tv.retryAll, { cost: money(retryCost(rebudget)) })}
               </Button>
             ) : null}
             {editor && bulkAllowed(plan) ? (
@@ -1285,7 +1418,21 @@ export default function SpendPanel({
 
       <h2 className="label-mono mt-8">{t.list}</h2>
       {editor ? renderBulkBar() : null}
-      {bulkNote ? (
+      {runProgress(rows).map((p) => (
+        <p
+          key={p.runId}
+          role="status"
+          data-testid="run-progress"
+          className="mt-2 flex items-center gap-2 text-sm text-fg-muted"
+        >
+          <Loader className="size-4 animate-spin" aria-hidden="true" />
+          <span className="data-mono">
+            {fmt(t.queue.progress, { done: p.done, n: p.size })}
+            {p.failed > 0 ? ` · ${plural(locale, t.queue.progressFailed, p.failed)}` : ''}
+          </span>
+        </p>
+      ))}
+      {bulkNote && !(bulkNote.queue && !polling) ? (
         <p
           aria-live="polite"
           data-testid="bulk-note"
@@ -1320,6 +1467,55 @@ export default function SpendPanel({
         error={bulkError}
         onConfirm={confirmBulk}
         onClose={() => setBulk(null)}
+      />
+
+      <BudgetDialog
+        row={
+          retryRows
+            ? {
+                ...(retryRows[0] as SpendRow),
+                id: 'retry',
+                status: 'failed',
+                estimated_cost: costOf(retryRows),
+                error: null,
+              }
+            : null
+        }
+        cap={current?.cap ?? null}
+        committed={current?.committed ?? 0}
+        locale={locale}
+        copy={copy}
+        busy={busy !== null}
+        error={retryError}
+        title={t.queue.retryTitle}
+        body={t.queue.retryBody}
+        targetText={
+          retryRows && retryRows.length > 1
+            ? plural(locale, t.queue.retryTarget, retryRows.length)
+            : undefined
+        }
+        onApprove={confirmRetry}
+        onClose={() => setRetryRows(null)}
+        actions={
+          retryRows ? (
+            <Button
+              data-testid="retry-confirm"
+              // the same rule as an approval: not past the month cap (the API refuses it too)
+              disabled={
+                busy !== null ||
+                !canConfirmApproval(
+                  costOf(retryRows),
+                  current?.cap ?? null,
+                  current?.committed ?? 0,
+                )
+              }
+              onClick={confirmRetry}
+            >
+              <RotateCcw aria-hidden="true" />
+              {fmt(t.queue.retry, { cost: money(costOf(retryRows)) })}
+            </Button>
+          ) : undefined
+        }
       />
 
       <BudgetDialog
