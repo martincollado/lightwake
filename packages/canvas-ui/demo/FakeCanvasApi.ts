@@ -7,6 +7,7 @@ import type {
   LayoutMode,
   NewEdge,
   NewNode,
+  NodeTags,
   Proposal,
   ShotData,
 } from "../src/types";
@@ -100,6 +101,15 @@ export class FakeCanvasApi implements CanvasApi {
     this.log("removeEdge", id);
     await delay();
     this.view.edges = this.view.edges.filter((e) => e.id !== id);
+  }
+
+  async setTags(items: NodeTags[]): Promise<void> {
+    this.log("setTags", items);
+    await delay();
+    for (const item of items) {
+      const n = this.view.nodes.find((x) => x.id === item.id);
+      if (n) n.tags = [...item.tags];
+    }
   }
 
   async layout(mode: LayoutMode): Promise<void> {

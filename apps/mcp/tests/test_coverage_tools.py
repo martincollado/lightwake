@@ -100,6 +100,7 @@ NEW_WRITES = {
     "delete_people",
     "delete_documents",
     "move_canvas_nodes",
+    "tag_canvas_nodes",
     "budget_generation",
     "budget_frame_batch",
 }
@@ -559,6 +560,18 @@ async def test_music_segment_and_canvas_deletes_are_idempotent(connect):
             moves=[{"id": a, "x": 5, "y": 6}, {"id": b, "x": 7, "y": 8}],
         )
         assert moved == {"moved": 2}
+        tagged = await call(
+            c, "tag_canvas_nodes", project=slug, node_ids=[a, b], add=[" Niebla ", "amanecer"]
+        )
+        assert tagged == {"changed": 2}
+        again = await call(c, "tag_canvas_nodes", project=slug, node_ids=[a, b], add=["niebla"])
+        assert again == {"changed": 0}  # idempotent
+        await call(c, "tag_canvas_nodes", project=slug, node_ids=[b], remove=["niebla"])
+        board = await call(c, "view_canvas", project=slug)
+        tags = {n["id"]: n["tags"] for n in board["nodes"]}
+        assert tags[a] == ["niebla", "amanecer"] and tags[b] == ["amanecer"]
+        laid = await call(c, "layout_canvas", project=slug, mode="tags", within="as_is")
+        assert "laid_out" in laid
         with pytest.raises(ToolError):  # all or nothing
             await call(
                 c,
