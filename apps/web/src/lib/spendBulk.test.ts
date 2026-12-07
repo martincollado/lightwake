@@ -89,8 +89,9 @@ test('one call per project, in screen order', () => {
   );
 });
 
-test('runs go a few at a time', () => {
-  assert.deepEqual(chunks([1, 2, 3, 4, 5, 6, 7], RUN_CHUNK), [[1, 2, 3], [4, 5, 6], [7]]);
+test('runs go one at a time', () => {
+  assert.deepEqual(chunks([1, 2, 3], RUN_CHUNK), [[1], [2], [3]]);
+  assert.deepEqual(chunks([1, 2, 3, 4, 5, 6, 7], 3), [[1, 2, 3], [4, 5, 6], [7]]);
   assert.deepEqual(chunks([], 3), []);
 });
 

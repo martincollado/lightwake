@@ -20,11 +20,9 @@ export interface SetRunOut {
 /** The kinds the app runs itself (a gear sheet has its own runner and never goes in a set). */
 export const RUNNABLE_KINDS: readonly string[] = ['image', 'voice', 'music', 'sfx'];
 
-/** How many generations each run call carries: a short request, and progress between calls. */
-export const RUN_CHUNK = 3;
-
-/** The API's ceiling on ids per call (mirrors MAX_SET). */
-export const MAX_SET = 200;
+/** How many generations each run call carries: one, so no request waits on several slow clips
+ * (a proxy in front may cut it) and the progress moves after each one. */
+export const RUN_CHUNK = 1;
 
 /**
  * A row can go in a set when it belongs to a project, is of a kind the app runs, and has not run

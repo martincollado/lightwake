@@ -2,7 +2,7 @@
 // E18 · Spend: month selector, estimated vs actual, the cap and what is left, and every
 // generation of the month with its actions. Approve opens the E9 budget dialog. «Aprobar y generar
 // todo» (per project, per batch, or over a selection) is ONE confirmation that approves the set and
-// generates it straight away, a few at a time (BulkSpendDialog).
+// generates it straight away, one at a time (BulkSpendDialog).
 import {
   ArrowUpRight,
   Ban,
@@ -104,6 +104,8 @@ export default function SpendPanel({
   const [bulk, setBulk] = useState<BulkPlan | null>(null);
   const [bulkProgress, setBulkProgress] = useState<{ done: number; n: number } | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
+  // Outcomes of the grouped actions, shown next to the bar that started them (not at the top).
+  const [bulkNote, setBulkNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [capText, setCapText] = useState(
     initialSummary.cap === null ? '' : String(initialSummary.cap).replace('.', ','),
   );
@@ -123,7 +125,8 @@ export default function SpendPanel({
     return t.failed;
   };
 
-  async function reload(month: string) {
+  /** Reloads the month; returns the fresh rows (null when it failed and said so). */
+  async function reload(month: string): Promise<SpendRow[] | null> {
     setLoading(true);
     try {
       const api = browserApi();
@@ -137,8 +140,10 @@ export default function SpendPanel({
       setSelected((prev) => pruneSelection(prev, nextRows));
       setCurrent(nextCurrent ?? nextSummary);
       setCapText(nextSummary.cap === null ? '' : String(nextSummary.cap).replace('.', ','));
+      return nextRows;
     } catch (error) {
       setMessage({ tone: 'error', text: describe(error) });
+      return null;
     } finally {
       setLoading(false);
     }
@@ -195,54 +200,63 @@ export default function SpendPanel({
     setBulk(plan);
   }
 
-  /** ONE yes for the set (one call per project), then the run, a few at a time, stopping at the
-   * first failure. Whatever happens, the list is reloaded so it shows what is true now. */
+  /** After a stop or an error the dialog stays open on what is still left of the same set, so
+   * a second click goes on from there instead of re-sending ids that are no longer budgeted. */
+  async function keepOpen(plan: BulkPlan, text: string) {
+    const ids = new Set(plan.rows.map((r) => r.id));
+    const fresh = await reload(summary.month);
+    const left = fresh ? bulkPlan(fresh.filter((r) => ids.has(r.id))) : plan;
+    if (left.rows.length === 0) {
+      setBulk(null);
+      setBulkNote({ tone: 'error', text });
+      return;
+    }
+    setBulk(left);
+    setBulkError(text);
+  }
+
+  /** ONE yes for the set (one call per project), then the run, one at a time with progress,
+   * stopping at the first failure. Whatever happens, the list is reloaded to show what is true. */
   async function confirmBulk() {
     if (!bulk) return;
     const api = browserApi();
     const plan = bulk;
     setBulkError(null);
-    setMessage(null);
+    setBulkNote(null);
     setBulkProgress({ done: 0, n: plan.rows.length });
     let done = 0;
-    let stopped: string | null = null; // why it stopped: the error the run recorded
     try {
       for (const [project, ids] of idsByProject(plan.toApprove)) await api.approveSet(project, ids);
       if (!summary.network_enabled) {
         await reload(summary.month);
         setBulk(null);
         setSelected(new Set());
-        setMessage({ tone: 'ok', text: plural(locale, tk.approvedOnly, plan.toApprove.length) });
+        setBulkNote({ tone: 'ok', text: plural(locale, tk.approvedOnly, plan.toApprove.length) });
         return;
       }
-      outer: for (const [project, ids] of idsByProject(plan.rows)) {
+      for (const [project, ids] of idsByProject(plan.rows)) {
         for (const part of chunks(ids, RUN_CHUNK)) {
           const result = await api.runSet(project, part);
           done += result.ran.filter((r) => r.status === 'completed').length;
           setBulkProgress({ done, n: plan.rows.length });
           const failed = result.ran.find((r) => r.status !== 'completed');
           if (failed) {
-            stopped = failed.error ?? '';
-            break outer;
+            const why = failed.error ? fmt(tk.reason, { error: failed.error }) : null;
+            await keepOpen(
+              plan,
+              [plural(locale, tk.done, done), tk.stopped, why].filter(Boolean).join(' '),
+            );
+            return;
           }
         }
       }
       await reload(summary.month);
       setBulk(null);
       setSelected(new Set());
-      setMessage({
-        tone: stopped === null ? 'ok' : 'error',
-        text: [
-          plural(locale, tk.done, done),
-          stopped === null ? null : tk.stopped,
-          stopped ? fmt(tk.reason, { error: stopped }) : null,
-        ]
-          .filter(Boolean)
-          .join(' '),
-      });
+      setBulkNote({ tone: 'ok', text: plural(locale, tk.done, done) });
     } catch (error) {
-      setBulkError(describe(error));
-      await reload(summary.month); // an approval may have gone through even if the run did not
+      // an approval may have gone through even if the run did not
+      await keepOpen(plan, describe(error));
     } finally {
       setBulkProgress(null);
     }
@@ -251,16 +265,16 @@ export default function SpendPanel({
   async function discardSelected() {
     if (selectedRows.length === 0) return;
     setBusy('bulk');
-    setMessage(null);
+    setBulkNote(null);
     let n = 0;
     try {
       for (const [project, ids] of idsByProject(selectedRows)) {
         n += (await browserApi().discardSet(project, ids)).discarded?.length ?? 0;
       }
       setSelected(new Set());
-      setMessage({ tone: 'ok', text: plural(locale, tk.discardedN, n) });
+      setBulkNote({ tone: 'ok', text: plural(locale, tk.discardedN, n) });
     } catch (error) {
-      setMessage({ tone: 'error', text: describe(error) });
+      setBulkNote({ tone: 'error', text: describe(error) });
     } finally {
       await reload(summary.month);
       setBusy(null);
@@ -506,7 +520,9 @@ export default function SpendPanel({
         ) : (
           <>
             <div className="min-w-48 flex-1">
-              <p className="label-mono">{tk.projectLabel}</p>
+              <p className="label-mono">
+                {fmt(tk.projectLabel, { month: formatMonth(locale, summary.month) })}
+              </p>
               <p className="mt-1 text-sm">
                 {title ? `${title} · ` : ''}
                 <span className="data-mono text-fg-muted">
@@ -656,6 +672,15 @@ export default function SpendPanel({
 
       <h2 className="label-mono mt-8">{t.list}</h2>
       {editor ? renderBulkBar() : null}
+      {bulkNote ? (
+        <p
+          aria-live="polite"
+          data-testid="bulk-note"
+          className={`mt-2 text-sm ${bulkNote.tone === 'error' ? 'text-destructive' : 'text-ok'}`}
+        >
+          {bulkNote.text}
+        </p>
+      ) : null}
       {rows.length === 0 ? (
         <p className="mt-3 rounded-lg border border-dashed border-control-border p-8 text-center text-sm text-fg-muted">
           {t.empty}

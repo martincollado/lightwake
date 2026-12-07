@@ -1119,7 +1119,7 @@ export const es = {
       approveAll: 'Aprobar y generar todo · {cost}',
       approveAllOffline: 'Aprobar todo · {cost}',
       generateAll: 'Generar lo aprobado · {cost}',
-      projectLabel: 'Pendiente en este proyecto',
+      projectLabel: 'Pendiente en este proyecto · {month}',
       selectRow: 'Seleccionar esta generación',
       selectGroup: 'Seleccionar todo el lote',
       selected: { one: '{n} seleccionada', other: '{n} seleccionadas' },
@@ -1130,12 +1130,12 @@ export const es = {
       dialogTitle: 'Aprobar y generar',
       dialogTitleOffline: 'Aprobar',
       dialogBody:
-        'Un solo sí para todo lo de la lista. Se aprueba y se genera en seguida, de pocas en pocas; si una falla, se para y lo demás queda aprobado.',
+        'Un solo sí para todo lo de la lista. Se aprueba y se genera en seguida, de una en una; si una falla, se para y lo demás queda aprobado.',
       dialogBodyOffline:
         'La red de IA está desactivada en esta instancia: solo se aprueba y se reserva el importe. No se genera nada hasta que se active.',
       dialogTitleRunOnly: 'Generar lo aprobado',
       dialogBodyRunOnly:
-        'Ya está aprobado: solo se genera, de pocas en pocas. Si una falla, se para y lo demás queda aprobado.',
+        'Ya está aprobado: solo se genera, de una en una. Si una falla, se para y lo demás queda aprobado.',
       colKind: 'Tipo',
       colCount: 'Cuántas',
       colCost: 'Coste estimado',

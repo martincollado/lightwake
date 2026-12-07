@@ -1117,7 +1117,7 @@ export const en: Messages = {
       approveAll: 'Approve and generate all · {cost}',
       approveAllOffline: 'Approve all · {cost}',
       generateAll: 'Generate the approved · {cost}',
-      projectLabel: 'Pending in this project',
+      projectLabel: 'Pending in this project · {month}',
       selectRow: 'Select this generation',
       selectGroup: 'Select the whole batch',
       selected: { one: '{n} selected', other: '{n} selected' },
@@ -1128,12 +1128,12 @@ export const en: Messages = {
       dialogTitle: 'Approve and generate',
       dialogTitleOffline: 'Approve',
       dialogBody:
-        'One yes for everything on the list. It is approved and generated straight away, a few at a time; if one fails it stops and the rest stays approved.',
+        'One yes for everything on the list. It is approved and generated straight away, one at a time; if one fails it stops and the rest stays approved.',
       dialogBodyOffline:
         'AI network access is off on this instance: this only approves and reserves the amount. Nothing is generated until it is switched on.',
       dialogTitleRunOnly: 'Generate the approved',
       dialogBodyRunOnly:
-        'It is already approved: it is only generated, a few at a time. If one fails it stops and the rest stays approved.',
+        'It is already approved: it is only generated, one at a time. If one fails it stops and the rest stays approved.',
       colKind: 'Kind',
       colCount: 'How many',
       colCost: 'Estimated cost',
