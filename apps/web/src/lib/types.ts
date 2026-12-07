@@ -518,7 +518,6 @@ export interface SpendRow {
   /** The earlier failure of the same shot this row re-does. */
   redo_of?: { id: string; batch_id: string | null; created_at: string | null } | null;
   /** What «Reintentar» needs to budget the shot again as it was (images of a shot only). */
-  retry?: { aspect_ratio: string; reference_asset_ids: string[] } | null;
 }
 
 export type SpendLabel =

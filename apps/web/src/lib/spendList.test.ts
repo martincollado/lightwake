@@ -6,8 +6,6 @@ import {
   kindCounts,
   NO_FILTERS,
   redoneBy,
-  retryCost,
-  retryPlans,
   segments,
   tabCounts,
   tabOf,
@@ -36,7 +34,6 @@ function row(id: string, over: Partial<SpendRow> = {}): SpendRow {
     created_at: '2031-05-03T10:00:00+00:00',
     approved_at: null,
     error: null,
-    retry: { aspect_ratio: '16:9', reference_asset_ids: [] },
     ...over,
   };
 }
@@ -60,7 +57,6 @@ const rows = [
     provider: 'elevenlabs',
     status: 'completed',
     created_at: '2031-05-03T10:05:00+00:00',
-    retry: null,
   }),
   row('a0', { target: shot('2.3', A, 0, 3), status: 'completed', actual_cost: 0.074 }),
   row('a1', { target: shot('2.5', A, 1, 3), status: 'failed', error: 'x' }),
@@ -131,10 +127,6 @@ test('groups: newest first, a batch in its own order, with what it re-does and w
   );
   assert.equal(a.size, 3);
   assert.equal(a.redone, 1); // 2.5 is re-done in batch B
-  assert.deepEqual(
-    a.retryable.map((r) => r.id),
-    ['a2'],
-  );
   assert.deepEqual(segments(a), [
     { status: 'completed', n: 1 },
     { status: 'failed', n: 2 },
@@ -154,23 +146,4 @@ test('a status change never moves a group or a row', () => {
     rows.map((r) => (r.id === 'b0' ? { ...r, status: 'completed' as const } : r)),
   ).map((g) => g.rows.map((r) => r.id));
   assert.deepEqual(after, before);
-});
-
-test('retry budgets each shot once, split by how it was made', () => {
-  const failed = [
-    row('x1', { target: { shot: '1.1' }, status: 'failed' }),
-    row('x2', { target: { shot: '1.1' }, status: 'failed' }),
-    row('x3', {
-      target: { shot: '1.2' },
-      status: 'failed',
-      retry: { aspect_ratio: '9:16', reference_asset_ids: ['r2', 'r1'] },
-    }),
-    row('x4', { target: {}, status: 'failed', retry: null }),
-  ];
-  const plans = retryPlans(failed);
-  assert.equal(plans.length, 2);
-  assert.deepEqual(plans[0]?.shots, ['1.1']);
-  assert.deepEqual(plans[1]?.reference_asset_ids, ['r1', 'r2']);
-  assert.equal(plans[1]?.aspect_ratio, '9:16');
-  assert.equal(retryCost(failed), 0.15);
 });

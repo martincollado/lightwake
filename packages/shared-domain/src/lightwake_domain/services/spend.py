@@ -675,20 +675,6 @@ def row_dict(row: SpendRow, run: dict[str, Any] | None = None) -> dict[str, Any]
         "label": row.label,
         "asset": row.asset,
         "redo_of": row.redo_of,
-        "retry": _retry(gen),
-    }
-
-
-def _retry(gen: Generation) -> dict[str, Any] | None:
-    """What a «Reintentar» of a failed shot needs to budget it again as it was (the frame batch
-    route takes these): the style references and the aspect ratio. Only for images of a shot."""
-    if gen.kind != GenerationKind.IMAGE or _shot(gen) is None:
-        return None
-    params = gen.params or {}
-    refs = params.get("reference_asset_ids")
-    return {
-        "aspect_ratio": str(params.get("aspect_ratio") or "16:9"),
-        "reference_asset_ids": [str(r) for r in refs] if isinstance(refs, list) else [],
     }
 
 

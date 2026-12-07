@@ -114,8 +114,6 @@ export interface Group {
   redoes: { batchId: string | null; createdAt: string | null }[];
   /** Failed rows of the group already re-done by a later generation. */
   redone: number;
-  /** Failed rows of the group not re-done yet that «Reintentar» can budget again. */
-  retryable: SpendRow[];
 }
 
 const familyOf = (row: SpendRow): 'image' | 'audio' | 'other' => {
@@ -134,14 +132,6 @@ const indexOf = (row: SpendRow) => {
 export function redoneIds(rows: readonly SpendRow[]): Set<string> {
   return new Set(rows.map((r) => r.redo_of?.id).filter((id): id is string => Boolean(id)));
 }
-
-/** Whether «Reintentar» can budget this failed row again (an image of a shot, in a project). */
-export const canRetry = (row: SpendRow, redone: ReadonlySet<string>) =>
-  row.status === 'failed' &&
-  !redone.has(row.id) &&
-  row.retry != null &&
-  row.project_slug !== null &&
-  typeof row.target.shot === 'string';
 
 /**
  * Groups the month's rows: one group per batch, and per project the loose rows of each family.
@@ -171,7 +161,6 @@ export function groupRows(rows: readonly SpendRow[]): Group[] {
         createdAt: '',
         redoes: [],
         redone: 0,
-        retryable: [],
       };
       groups.set(key, g);
     }
@@ -193,7 +182,6 @@ export function groupRows(rows: readonly SpendRow[]): Group[] {
         g.actual += row.actual_cost ?? 0;
       }
       if (row.status === 'failed' && redone.has(row.id)) g.redone += 1;
-      if (canRetry(row, redone)) g.retryable.push(row);
       const prev = row.redo_of;
       if (prev) {
         const k = prev.batch_id ?? `row:${prev.id}`;
@@ -225,44 +213,3 @@ export const SEGMENTS = ['completed', 'failed', 'running', 'approved', 'budgeted
 export function segments(g: Group): { status: (typeof SEGMENTS)[number]; n: number }[] {
   return SEGMENTS.map((status) => ({ status, n: g.counts[status] ?? 0 })).filter((s) => s.n > 0);
 }
-
-/** What «Reintentar» budgets: per project, the shots and how they were made (provider, ratio,
- * references), one batch call each. Rows made differently go in separate calls. */
-export interface RetryPlan {
-  project: string;
-  provider: string;
-  aspect_ratio: string;
-  reference_asset_ids: string[];
-  shots: string[];
-  cost: number;
-}
-
-export function retryPlans(rows: readonly SpendRow[]): RetryPlan[] {
-  const plans = new Map<string, RetryPlan>();
-  for (const row of rows) {
-    if (!row.retry || !row.project_slug || typeof row.target.shot !== 'string') continue;
-    const refs = [...row.retry.reference_asset_ids].sort();
-    const key = [row.project_slug, row.provider, row.retry.aspect_ratio, refs.join(',')].join('|');
-    let plan = plans.get(key);
-    if (!plan) {
-      plan = {
-        project: row.project_slug,
-        provider: row.provider,
-        aspect_ratio: row.retry.aspect_ratio,
-        reference_asset_ids: refs,
-        shots: [],
-        cost: 0,
-      };
-      plans.set(key, plan);
-    }
-    if (!plan.shots.includes(row.target.shot)) {
-      plan.shots.push(row.target.shot);
-      plan.cost += row.estimated_cost ?? 0;
-    }
-  }
-  return [...plans.values()];
-}
-
-/** The estimated cost of retrying these rows (what the button says before anything happens). */
-export const retryCost = (rows: readonly SpendRow[]) =>
-  retryPlans(rows).reduce((total, p) => total + p.cost, 0);

@@ -1180,12 +1180,6 @@ export const en: Messages = {
       redoesLoose: 'Redoes failures of {when}',
       redoneBy: 'Redone in the batch of {when}',
       redoneRow: 'Redone later',
-      retryAll: 'Retry failed · {cost}',
-      retryOne: 'Retry · {cost}',
-      retried: {
-        one: '{n} shot budgeted again. Review and approve it.',
-        other: '{n} shots budgeted again. Review and approve them.',
-      },
       voice: '{code} · {speaker}',
       take: 'take {n}',
       soundCue: 'Sound effect · {name}',
