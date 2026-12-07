@@ -1185,13 +1185,10 @@ export const en: Messages = {
       confirmOffline: 'Approve · {cost}',
       confirmRunOnly: 'Generate · {cost}',
       progress: 'Queuing {done} of {n}…',
-      done: { one: '{n} generation ready.', other: '{n} generations ready.' },
       approvedOnly: {
         one: '{n} generation approved. Nothing was generated: AI network access is off.',
         other: '{n} generations approved. Nothing was generated: AI network access is off.',
       },
-      stopped: 'It stopped at a failure; what is left stays approved.',
-      reason: 'Reason: {error}',
       partlyApproved: {
         one: '{n} generation was approved before the failure.',
         other: '{n} generations were approved before the failure.',

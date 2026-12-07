@@ -79,9 +79,15 @@ export function batchStep(batch: BatchOut): BatchStep {
   };
 }
 
-/** True when something of the batch can still be discarded (nothing was generated for it). */
-export const hasOpenImages = (batch: BatchOut) =>
-  batch.items.some((i) => i.status === 'budgeted' || i.status === 'approved');
+/**
+ * What a cancel discards: images still budgeted, and approved ones that never went to the queue
+ * (approved with the network off). One the queue had (a run a refused key stopped) stays
+ * approved, to generate or retry from Gasto.
+ */
+export const openImageIds = (batch: BatchOut): string[] =>
+  batch.items
+    .filter((i) => i.status === 'budgeted' || (i.status === 'approved' && !i.run))
+    .map((i) => i.id);
 
 /** A batch as one spend-page row: the group header numbers. */
 export interface BatchSummary {

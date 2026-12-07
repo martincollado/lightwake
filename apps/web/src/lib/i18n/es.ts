@@ -1187,13 +1187,10 @@ export const es = {
       confirmOffline: 'Aprobar · {cost}',
       confirmRunOnly: 'Generar · {cost}',
       progress: 'Poniendo en cola {done} de {n}…',
-      done: { one: '{n} generación lista.', other: '{n} generaciones listas.' },
       approvedOnly: {
         one: '{n} generación aprobada. No se ha generado nada: la red de IA está desactivada.',
         other: '{n} generaciones aprobadas. No se ha generado nada: la red de IA está desactivada.',
       },
-      stopped: 'Se paró en un fallo; lo que falta sigue aprobado.',
-      reason: 'Motivo: {error}',
       partlyApproved: {
         one: 'Se aprobó {n} generación antes del fallo.',
         other: 'Se aprobaron {n} generaciones antes del fallo.',

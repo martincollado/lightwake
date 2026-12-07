@@ -13,8 +13,8 @@ import { ApiError, assetUrl, browserApi } from '../../lib/api.ts';
 import {
   type BatchOut,
   batchStep,
-  hasOpenImages,
   MAX_STYLE_REFERENCES,
+  openImageIds,
   toggleReference,
 } from '../../lib/batch.ts';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
@@ -64,10 +64,12 @@ export default function FrameBatchFlow({
   const [outcome, setOutcome] = useState<string | null>(null);
   // The run is in the queue: progress shows, and closing no longer discards anything.
   const [waiting, setWaiting] = useState<{ done: number; n: number } | null>(null);
-  const closed = useRef(false);
+  // Each run and each close or reopen takes a new token: a poll whose token is stale stops and
+  // touches nothing, so a reopened flow never gets the state of an earlier one.
+  const token = useRef(0);
   useEffect(
     () => () => {
-      closed.current = true;
+      token.current += 1;
     },
     [],
   );
@@ -84,7 +86,7 @@ export default function FrameBatchFlow({
     setTrialAsset(null);
     setOutcome(null);
     setWaiting(null);
-    closed.current = false;
+    token.current += 1;
     setLibrary(null);
     setLibraryError(false);
     let cancelled = false;
@@ -130,6 +132,8 @@ export default function FrameBatchFlow({
   async function go(first: boolean) {
     if (!batch) return;
     const api = browserApi();
+    const mine = ++token.current;
+    const stale = () => token.current !== mine;
     const before = batchStep(batch);
     setBusy(first ? 'trial' : 'all');
     setError(null);
@@ -150,9 +154,9 @@ export default function FrameBatchFlow({
       setBatch(current);
       const count = (b: BatchOut) => b.items.filter((i) => i.status === 'completed').length;
       setWaiting({ done: count(current), n: current.count });
-      while (anyActive(current.items) && !closed.current) {
+      while (anyActive(current.items) && !stale()) {
         await new Promise((resolve) => window.setTimeout(resolve, POLL_MS));
-        if (closed.current) return;
+        if (stale()) return;
         try {
           current = await api.batch(slug, batch.batch_id);
         } catch {
@@ -161,7 +165,7 @@ export default function FrameBatchFlow({
         setBatch(current);
         setWaiting({ done: count(current), n: current.count });
       }
-      if (closed.current) return;
+      if (stale()) return;
       setSummary(await api.spendSummary());
       if (first) setTrialAsset(current.items[0]?.run?.asset_id ?? null);
       const stopped = current.items.some(
@@ -182,24 +186,28 @@ export default function FrameBatchFlow({
         // keep what is on screen
       }
     } finally {
-      setBusy(null);
-      setWaiting(null);
+      if (!stale()) {
+        setBusy(null);
+        setWaiting(null);
+      }
     }
   }
 
-  /** Close: what has not run is discarded, so no estimate lingers as pending. While the queue is
-   * working, nothing is discarded: it keeps going and the rows show in Gasto. */
+  /** Close: what never went to the queue is discarded, so no estimate lingers as pending. While
+   * the queue is working nothing is discarded, and an image a run stopped (a refused key) stays
+   * approved, to generate or retry from Gasto as the outcome says. */
   async function close() {
     if (waiting !== null) {
-      closed.current = true;
+      token.current += 1;
       onClose(true);
       return;
     }
     if (busy !== null) return;
     const generated = batch?.items.some((i) => i.status === 'completed') ?? false;
-    if (batch && hasOpenImages(batch)) {
+    const open = batch ? openImageIds(batch) : [];
+    if (open.length > 0) {
       try {
-        await browserApi().discardBatch(slug, batch.batch_id);
+        await browserApi().discardSet(slug, open);
       } catch {
         setError(t.discardFailed);
       }

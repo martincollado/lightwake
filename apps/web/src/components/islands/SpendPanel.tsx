@@ -241,7 +241,9 @@ export default function SpendPanel({
         return Object.fromEntries(Object.entries(prev).filter(([id]) => open.has(id)));
       });
       setCurrent(nextCurrent ?? nextSummary);
-      setCapText(nextSummary.cap === null ? '' : String(nextSummary.cap).replace('.', ','));
+      // a poll must not overwrite what the owner is typing in the cap field
+      if (!quiet)
+        setCapText(nextSummary.cap === null ? '' : String(nextSummary.cap).replace('.', ','));
       return nextRows;
     } catch (error) {
       // a missed poll is not news: the next one tries again
