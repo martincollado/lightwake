@@ -1173,6 +1173,10 @@ export const es = {
       },
       stopped: 'Se paró en un fallo; lo que falta sigue aprobado.',
       reason: 'Motivo: {error}',
+      partlyApproved: {
+        one: 'Se aprobó {n} generación antes del fallo.',
+        other: 'Se aprobaron {n} generaciones antes del fallo.',
+      },
       discardedN: { one: '{n} generación descartada.', other: '{n} generaciones descartadas.' },
       ownerOnlyHint: 'Solo el propietario aprueba en grupo; pídele la aprobación fila a fila.',
       blocked: {

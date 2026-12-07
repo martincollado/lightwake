@@ -221,17 +221,28 @@ async def test_run_generates_frames_and_voices_in_order(client, generators, netw
     assert len(seen) == 4
 
 
-async def test_run_approves_nothing_and_needs_the_network(client, generators):
+async def test_run_approves_nothing_even_with_the_network(client, generators, network):
+    seen, _ = generators
+    slug = await project(client, "Set unapproved")
+    ids = await loose(client, slug)
+    # budgeted only, network on: run is not a way round the yes
+    r = await client.post(url(slug, "run"), json={"ids": ids})
+    assert r.status_code == 409, r.text
+    listed = (await client.get(f"/v1/projects/{slug}/generations")).json()
+    assert {g["status"] for g in listed} == {"budgeted"}
+    assert seen == []
+
+
+async def test_run_needs_the_network(client, generators):
     seen, _ = generators
     slug = await project(client, "Set offline")
     ids = await loose(client, slug)
-    # budgeted only: run is not a way round the yes
-    r = await client.post(url(slug, "run"), json={"ids": ids})
-    assert r.status_code == 409
     assert (await client.post(url(slug, "approve"), json={"ids": ids})).status_code == 200
     # approved, but the instance does not allow the network
     r = await client.post(url(slug, "run"), json={"ids": ids})
     assert r.status_code == 409, r.text
+    listed = (await client.get(f"/v1/projects/{slug}/generations")).json()
+    assert {g["status"] for g in listed} == {"approved"}
     assert seen == []
 
 

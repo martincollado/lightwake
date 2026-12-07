@@ -275,7 +275,9 @@ export default function SpendPanel({
   /** Approving needs the right to spend; generating what is approved does not. */
   const bulkAllowed = (plan: BulkPlan) =>
     plan.rows.length > 0 &&
-    (plan.toApprove.length > 0 ? canSpend !== false : summary.network_enabled);
+    (plan.toApprove.length > 0
+      ? canSpend !== false && ready !== null // approve only once we know which providers can run
+      : summary.network_enabled);
 
   function openBulk(plan: BulkPlan) {
     if (plan.rows.length === 0) return;
@@ -313,9 +315,13 @@ export default function SpendPanel({
     setBulkNote(null);
     setBulkProgress({ done: 0, n: plan.rows.length });
     let done = 0;
+    let approved = 0;
+    let approving = true;
     try {
       for (const [project, ids] of idsByProject(plan.toApprove))
-        for (const part of chunks(ids, SET_MAX)) await api.approveSet(project, part);
+        for (const part of chunks(ids, SET_MAX))
+          approved += (await api.approveSet(project, part)).approved?.length ?? 0;
+      approving = false;
       if (!summary.network_enabled) {
         await reload(summary.month);
         setBulk(null);
@@ -348,8 +354,9 @@ export default function SpendPanel({
       setSelected(new Set());
       setBulkNote({ tone: 'ok', text: plural(locale, tk.done, done) });
     } catch (error) {
-      // an approval may have gone through even if the run did not
-      await keepOpen(plan, describe(error));
+      // an approval may have gone through even if the run did not: say how many before the error
+      const partly = approving && approved > 0 ? plural(locale, tk.partlyApproved, approved) : null;
+      await keepOpen(plan, [partly, describe(error)].filter(Boolean).join(' '));
     } finally {
       setBulkProgress(null);
       setRunning(null);

@@ -39,6 +39,7 @@ import uuid
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+import structlog
 
 from lightwake_domain import live
 from lightwake_domain.ai import tracing
@@ -57,6 +58,8 @@ from lightwake_domain.persistence.models import Asset, Generation, Project, Shot
 from lightwake_domain.services import access, audio, entitlements, media, notifications, spend
 from lightwake_domain.services.common import audit, get_project, get_shot_by_code
 from lightwake_domain.storage import Storage as Store
+
+_log = structlog.get_logger(__name__)
 
 _ASSET_KIND = {
     GenerationKind.IMAGE: AssetKind.FRAME,
@@ -740,11 +743,26 @@ def _still_open(members: Sequence[Generation]) -> list[Generation]:
     ]
 
 
-async def _discard_all(session: AsyncSession, actor: Actor, open_: list[Generation]) -> None:
-    """Discards them, refunding what was charged at approval, and answers open requests."""
+async def _discard_all(
+    session: AsyncSession, actor: Actor, open_: list[Generation], managed: Collection[str]
+) -> None:
+    """Discards them, refunding what was charged at approval, and answers open requests. All or
+    none, like the approval: a refund that fails charges back the ones this call already gave
+    back, so no row is left approved with its charge returned (the transaction rolls back)."""
+    refunded: list[Generation] = []
+    try:
+        for gen in open_:
+            if gen.status == GenerationStatus.APPROVED:  # it was charged when approved
+                await entitlements.refund_generation(actor.workspace_id, gen.id)
+                refunded.append(gen)
+    except Exception:
+        for gen in refunded:
+            try:
+                await _charge(gen, actor, managed)
+            except Exception:  # logged: the metering and the rows may disagree for this one
+                _log.exception("ai_recharge_failed", generation_id=str(gen.id))
+        raise
     for gen in open_:
-        if gen.status == GenerationStatus.APPROVED:  # it was charged when approved
-            await entitlements.refund_generation(actor.workspace_id, gen.id)
         gen.status = GenerationStatus.DISCARDED
     for gen in open_:
         await notifications.settle_requests(session, actor, gen.id, "rejected")
@@ -752,7 +770,12 @@ async def _discard_all(session: AsyncSession, actor: Actor, open_: list[Generati
 
 
 async def discard_batch(
-    session: AsyncSession, actor: Actor, batch_id: uuid.UUID, project_ref: str | None = None
+    session: AsyncSession,
+    actor: Actor,
+    batch_id: uuid.UUID,
+    project_ref: str | None = None,
+    *,
+    managed: Collection[str],
 ) -> list[Generation]:
     """Discards what has not run (budgeted or approved); running and finished images stay. The
     rows are read again under the workspace lock and FOR UPDATE, so a run claimed or an approval
@@ -772,7 +795,7 @@ async def discard_batch(
         batch=batch_id,
         count=len(open_),
     )
-    await _discard_all(session, actor, open_)
+    await _discard_all(session, actor, open_, managed)
     return open_
 
 
@@ -910,7 +933,12 @@ async def approve_set(
 
 
 async def discard_set(
-    session: AsyncSession, actor: Actor, project_ref: str, ids: Sequence[uuid.UUID]
+    session: AsyncSession,
+    actor: Actor,
+    project_ref: str,
+    ids: Sequence[uuid.UUID],
+    *,
+    managed: Collection[str],
 ) -> list[Generation]:
     """Discards what has not run among `ids`; running and finished generations stay. Read again
     under the workspace lock and FOR UPDATE, as `discard_batch` does."""
@@ -921,7 +949,7 @@ async def discard_set(
     if not open_:
         raise ConflictError("nothing here can be discarded")
     audit(session, actor, "generation.set_discarded", str(open_[0].id), count=len(open_))
-    await _discard_all(session, actor, open_)
+    await _discard_all(session, actor, open_, managed)
     return open_
 
 

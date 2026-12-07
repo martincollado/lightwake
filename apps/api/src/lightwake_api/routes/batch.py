@@ -120,8 +120,10 @@ async def approve_batch(
 
 
 @router.post("/projects/{ref}/generations/batch/{batch_id}/discard")
-async def discard_batch(ref: str, batch_id: uuid.UUID, actor: CurrentActor, db: Db) -> dict:
-    await generations.discard_batch(db, actor, batch_id, ref)
+async def discard_batch(
+    ref: str, batch_id: uuid.UUID, actor: CurrentActor, db: Db, settings: AppSettings
+) -> dict:
+    await generations.discard_batch(db, actor, batch_id, ref, managed=settings.managed_providers)
     return _batch(batch_id, await generations.get_batch(db, actor, batch_id, ref))
 
 
@@ -199,8 +201,12 @@ async def approve_set(
 
 
 @router.post("/projects/{ref}/generations/discard")
-async def discard_set(ref: str, data: SetIn, actor: CurrentActor, db: Db) -> dict:
-    discarded = await generations.discard_set(db, actor, ref, data.ids)
+async def discard_set(
+    ref: str, data: SetIn, actor: CurrentActor, db: Db, settings: AppSettings
+) -> dict:
+    discarded = await generations.discard_set(
+        db, actor, ref, data.ids, managed=settings.managed_providers
+    )
     return {
         "discarded": [str(g.id) for g in discarded],
         "items": await _set(db, actor, ref, data.ids),

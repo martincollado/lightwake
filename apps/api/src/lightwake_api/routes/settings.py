@@ -15,10 +15,17 @@ from pydantic import BaseModel
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_api.providers import AppSettings
 from lightwake_api.routes.ai import backend_info
+from lightwake_domain import integrations
 from lightwake_domain.enums import ChecklistKind
 from lightwake_domain.persistence.models import McpToken
 from lightwake_domain.services import mcp_tokens, provider_keys, spend
 from lightwake_domain.services import settings as svc
+
+_GENERATORS = frozenset(
+    i.id
+    for cap in (integrations.IMAGE, integrations.TTS, integrations.SFX, integrations.MUSIC)
+    for i in integrations.providers_of(cap)
+)
 
 router = APIRouter(prefix="/v1", tags=["settings"])
 
@@ -41,9 +48,13 @@ async def get_settings(actor: CurrentActor, db: Db, settings: AppSettings) -> di
         "provider_keys": keys,
         # Who can run a generation right now, by the rule `key_for` applies when one runs: the
         # instance serves it (Vertex), or the workspace keeps a key the owner has not switched off.
+        # Only providers that generate media count: an LLM-only key is not "ready to generate".
         "generation_providers": sorted(
-            set(settings.managed_providers)
-            | (set(keys) - await provider_keys.switched_off(db, actor))
+            (
+                set(settings.managed_providers)
+                | (set(keys) - await provider_keys.switched_off(db, actor))
+            )
+            & _GENERATORS
         ),
         # ADR-033: Claude and Gemini through Vertex AI have no key; the screen shows where they run.
         "ai_backend": backend_info(settings),
