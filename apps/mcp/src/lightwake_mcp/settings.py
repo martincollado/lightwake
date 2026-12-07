@@ -20,7 +20,12 @@ from lightwake_domain.storage import GCSSettings
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+        # a start-up ValidationError otherwise prints `input_value=` (raw env, secrets included)
+        hide_input_in_errors=True,
+    )
 
     database_url: str = "postgresql+asyncpg://lightwake_app:lightwake_app@localhost:5440/lightwake"
     owner_database_url: str = (
