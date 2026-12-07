@@ -5,7 +5,7 @@
 import { CircleCheck, Loader, TriangleAlert } from 'lucide-react';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
 import { formatCost, projectCap } from '../../lib/spend.ts';
-import type { BulkPlan } from '../../lib/spendBulk.ts';
+import { type BulkPlan, providerName } from '../../lib/spendBulk.ts';
 import { Button } from '../ui/button.tsx';
 import {
   Dialog,
@@ -113,6 +113,23 @@ export default function BulkSpendDialog({
               : null}
             {plan.alreadyApproved.length > 0 && projects > 1 ? ' ' : null}
             {projects > 1 ? plural(locale, b.projects, projects) : null}
+          </p>
+        ) : null}
+
+        {plan && plan.blocked.length > 0 ? (
+          <p
+            data-testid="bulk-blocked"
+            className="mt-2 flex items-start gap-2 text-xs text-warn"
+            role="status"
+          >
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {plan.blocked
+                .map((x) =>
+                  plural(locale, b.blocked, x.count, { provider: providerName(x.provider) }),
+                )
+                .join(' ')}
+            </span>
           </p>
         ) : null}
 

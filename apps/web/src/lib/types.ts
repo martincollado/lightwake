@@ -564,6 +564,8 @@ export interface WorkspaceSettings {
   ai_network_enabled: boolean;
   /** E20b: providers with a key, names only (every member sees this). */
   provider_keys: string[];
+  /** Providers a generation can run with now: instance-served, or keyed and not switched off. */
+  generation_providers?: string[];
   /** ADR-033: where AI runs. On Vertex, Gemini needs no key and Claude is not used. */
   ai_backend?: AiBackend;
 }

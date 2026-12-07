@@ -1073,6 +1073,22 @@ export const es = {
     colActual: 'Real',
     shot: 'Plano {code}',
     noTarget: 'Sin destino',
+    targetCue: 'Para un cue de sonido',
+    targetBlock: 'Bloque {code}',
+    generating: 'Generando…',
+    viewShot: 'Ver plano {code}',
+    openSound: 'Abrir en Sonido',
+    noKeyBeforeApprove:
+      'Falta la clave de {provider}: si apruebas, se reserva el importe pero no se podrá generar hasta añadirla.',
+    failure: {
+      noKey: 'Falta la clave de {provider}.',
+      keysLink: 'Añadirla en Ajustes → Claves de IA',
+      askOwner: 'Pídele al propietario que la añada en Ajustes.',
+      switchedOff: '{provider} está desactivado en este espacio (Ajustes → Integraciones).',
+      rateLimited: '{provider} ha limitado el ritmo. Espera un minuto y vuelve a generar.',
+      providerDown: '{provider} no responde ahora mismo (HTTP {status}). Prueba más tarde.',
+      refused: '{provider} ha rechazado la petición (HTTP {status}). Revisa la clave.',
+    },
     noProject: 'Sin proyecto',
     external: 'Registrada desde fuera',
     approve: 'Aprobar',
@@ -1159,6 +1175,10 @@ export const es = {
       reason: 'Motivo: {error}',
       discardedN: { one: '{n} generación descartada.', other: '{n} generaciones descartadas.' },
       ownerOnlyHint: 'Solo el propietario aprueba en grupo; pídele la aprobación fila a fila.',
+      blocked: {
+        one: '{n} de {provider} se queda fuera: falta su clave.',
+        other: '{n} de {provider} se quedan fuera: falta su clave.',
+      },
     },
   },
   states: {

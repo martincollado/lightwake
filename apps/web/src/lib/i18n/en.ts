@@ -1071,6 +1071,22 @@ export const en: Messages = {
     colActual: 'Actual',
     shot: 'Shot {code}',
     noTarget: 'No target',
+    targetCue: 'For a sound cue',
+    targetBlock: 'Block {code}',
+    generating: 'Generating…',
+    viewShot: 'Open shot {code}',
+    openSound: 'Open in Sound',
+    noKeyBeforeApprove:
+      'The {provider} key is missing: approving reserves the amount, but nothing can be generated until it is added.',
+    failure: {
+      noKey: 'The {provider} key is missing.',
+      keysLink: 'Add it in Settings → AI keys',
+      askOwner: 'Ask the owner to add it in Settings.',
+      switchedOff: '{provider} is switched off in this workspace (Settings → Integrations).',
+      rateLimited: '{provider} is limiting the rate. Wait a minute and generate again.',
+      providerDown: '{provider} is not answering right now (HTTP {status}). Try again later.',
+      refused: '{provider} refused the request (HTTP {status}). Check the key.',
+    },
     noProject: 'No project',
     external: 'Registered from outside',
     approve: 'Approve',
@@ -1157,6 +1173,10 @@ export const en: Messages = {
       reason: 'Reason: {error}',
       discardedN: { one: '{n} generation discarded.', other: '{n} generations discarded.' },
       ownerOnlyHint: 'Only the owner approves in bulk; ask for approval row by row.',
+      blocked: {
+        one: '{n} from {provider} is left out: its key is missing.',
+        other: '{n} from {provider} are left out: its key is missing.',
+      },
     },
   },
   states: {

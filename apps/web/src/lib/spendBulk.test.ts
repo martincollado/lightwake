@@ -4,10 +4,14 @@ import { test } from 'node:test';
 import {
   bulkPlan,
   chunks,
+  classifyFailure,
   idsByProject,
   isBulkable,
+  lacksProvider,
+  providerName,
   pruneSelection,
   RUN_CHUNK,
+  SET_MAX,
   toggle,
 } from './spendBulk.ts';
 import type { SpendRow } from './types.ts';
@@ -102,4 +106,75 @@ test('selection toggles and drops what can no longer go in a set', () => {
   selected = toggle(selected, done.id);
   assert.deepEqual([...pruneSelection(selected, [open, done])], [open.id]);
   assert.deepEqual([...toggle(selected, open.id)], [done.id]);
+});
+
+test('a provider that cannot run now stays out of the plan, and the plan says so', () => {
+  const ready = new Set(['gemini']);
+  const frame = row();
+  const voice = row({ kind: 'voice', provider: 'elevenlabs', estimated_cost: 0.0148 });
+  const music = row({
+    kind: 'music',
+    provider: 'elevenlabs',
+    status: 'approved',
+    estimated_cost: 0.09,
+  });
+  assert.equal(lacksProvider(voice, ready), true);
+  assert.equal(lacksProvider(voice, null), false); // unknown leaves nobody out
+  assert.equal(lacksProvider(row({ provider: 'elevenlabs', status: 'completed' }), ready), false);
+  const plan = bulkPlan([frame, voice, music], ready);
+  // what is counted and shown is exactly what gets approved and run
+  assert.deepEqual(
+    plan.rows.map((r) => r.id),
+    [frame.id],
+  );
+  assert.equal(plan.totalCost, 0.04);
+  assert.deepEqual(plan.blocked, [{ provider: 'elevenlabs', count: 2 }]);
+  assert.deepEqual(bulkPlan([frame, voice], null).blocked, []);
+});
+
+test('only dollar estimates go in a set: the confirmation adds and shows dollars', () => {
+  assert.equal(isBulkable(row({ cost_unit: 'EUR' })), false);
+  const plan = bulkPlan([row(), row({ cost_unit: 'credits', estimated_cost: 5 })]);
+  assert.equal(plan.rows.length, 1);
+  assert.deepEqual(plan.units, ['USD']);
+});
+
+test('approve and discard calls never pass the API limit', () => {
+  const ids = Array.from({ length: 450 }, (_, i) => `g${i}`);
+  const parts = chunks(ids, SET_MAX);
+  assert.deepEqual(
+    parts.map((p) => p.length),
+    [200, 200, 50],
+  );
+});
+
+test('a failure is read into something a person can act on', () => {
+  assert.deepEqual(classifyFailure('no key stored for this provider'), { kind: 'noKey' });
+  assert.deepEqual(classifyFailure('NotFoundError: no key stored for this provider'), {
+    kind: 'noKey',
+  });
+  assert.deepEqual(
+    classifyFailure('ConflictError: this integration is switched off in this workspace'),
+    {
+      kind: 'switchedOff',
+    },
+  );
+  assert.deepEqual(classifyFailure('ProviderError: generation provider error (HTTP 429)'), {
+    kind: 'rateLimited',
+  });
+  assert.deepEqual(classifyFailure('ProviderError: generation provider error (HTTP 503)'), {
+    kind: 'providerDown',
+    status: 503,
+  });
+  assert.deepEqual(classifyFailure('ProviderError: generation provider error (HTTP 401)'), {
+    kind: 'refused',
+    status: 401,
+  });
+  // an unknown reason is shown as it is, without the class name
+  assert.deepEqual(classifyFailure('ProviderError: generation provider error'), {
+    kind: 'other',
+    text: 'generation provider error',
+  });
+  assert.equal(providerName('elevenlabs'), 'ElevenLabs');
+  assert.equal(providerName('pexels'), 'pexels');
 });

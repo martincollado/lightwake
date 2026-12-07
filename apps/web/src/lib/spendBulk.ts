@@ -24,15 +24,33 @@ export const RUNNABLE_KINDS: readonly string[] = ['image', 'voice', 'music', 'sf
  * (a proxy in front may cut it) and the progress moves after each one. */
 export const RUN_CHUNK = 1;
 
-/**
- * A row can go in a set when it belongs to a project, is of a kind the app runs, and has not run
- * yet: budgeted with an estimate (the API refuses one without), or already approved.
- */
-export function isBulkable(row: SpendRow): boolean {
+/** The most ids one approve or discard call takes (the API refuses more: `MAX_SET`). */
+export const SET_MAX = 200;
+
+/** The providers that can run right now (`generation_providers` of `GET /v1/settings`); null
+ * while unknown, which leaves nobody out. */
+export type Ready = ReadonlySet<string> | null;
+
+/** Waiting to run (or to be approved and run) and of a kind the app runs. */
+function open(row: SpendRow): boolean {
   if (row.project_slug === null || row.external) return false;
   if (!RUNNABLE_KINDS.includes(row.kind)) return false;
   if (row.status === 'approved') return true;
   return row.status === 'budgeted' && row.estimated_cost !== null;
+}
+
+/** An open row whose provider cannot run now (no key, or switched off). */
+export function lacksProvider(row: SpendRow, ready: Ready): boolean {
+  return ready !== null && open(row) && !ready.has(row.provider);
+}
+
+/**
+ * A row can go in a set when it belongs to a project, is of a kind the app runs, and has not run
+ * yet: budgeted with an estimate (the API refuses one without), or already approved. Its cost is
+ * in USD (the confirmation adds and shows dollars), and its provider can run now.
+ */
+export function isBulkable(row: SpendRow, ready: Ready = null): boolean {
+  return open(row) && row.cost_unit === 'USD' && !lacksProvider(row, ready);
 }
 
 export interface KindLine {
@@ -56,13 +74,19 @@ export interface BulkPlan {
   byKind: KindLine[];
   /** The cost units involved; more than one means the totals are not one sum. */
   units: string[];
+  /** Open rows left out because their provider cannot run now, per provider. */
+  blocked: { provider: string; count: number }[];
 }
 
 const round = (n: number) => Math.round(n * 10_000) / 10_000 + 0;
 
 /** What a confirmation over `rows` does. Rows that cannot go in a set are left out. */
-export function bulkPlan(rows: readonly SpendRow[]): BulkPlan {
-  const set = rows.filter(isBulkable);
+export function bulkPlan(rows: readonly SpendRow[], ready: Ready = null): BulkPlan {
+  const set = rows.filter((r) => isBulkable(r, ready));
+  const blocked = new Map<string, number>();
+  for (const row of rows) {
+    if (lacksProvider(row, ready)) blocked.set(row.provider, (blocked.get(row.provider) ?? 0) + 1);
+  }
   const toApprove = set.filter((r) => r.status === 'budgeted');
   const alreadyApproved = set.filter((r) => r.status === 'approved');
   const lines = new Map<string, KindLine>();
@@ -81,6 +105,7 @@ export function bulkPlan(rows: readonly SpendRow[]): BulkPlan {
     totalCost: sum(set),
     byKind: RUNNABLE_KINDS.flatMap((k) => (lines.has(k) ? [lines.get(k) as KindLine] : [])),
     units: [...new Set(set.map((r) => r.cost_unit))],
+    blocked: [...blocked].map(([provider, count]) => ({ provider, count })),
   };
 }
 
@@ -112,7 +137,43 @@ export function toggle(selected: ReadonlySet<string>, id: string): Set<string> {
 }
 
 /** Keeps only ids still on screen and still bulkable (after a reload some have run). */
-export function pruneSelection(selected: ReadonlySet<string>, rows: readonly SpendRow[]) {
-  const open = new Set(rows.filter(isBulkable).map((r) => r.id));
+export function pruneSelection(
+  selected: ReadonlySet<string>,
+  rows: readonly SpendRow[],
+  ready: Ready = null,
+) {
+  const open = new Set(rows.filter((r) => isBulkable(r, ready)).map((r) => r.id));
   return new Set([...selected].filter((id) => open.has(id)));
+}
+
+/** Brand names as people know them; anything else shows as the API names it. */
+const PROVIDER_NAMES: Record<string, string> = {
+  gemini: 'Gemini',
+  elevenlabs: 'ElevenLabs',
+  anthropic: 'Claude',
+};
+
+export function providerName(provider: string): string {
+  return PROVIDER_NAMES[provider] ?? provider;
+}
+
+/** What went wrong, read from the reason the API stored or answered (no new column: the
+ * provider error carries its HTTP status in the text). */
+export type Failure =
+  | { kind: 'noKey' }
+  | { kind: 'switchedOff' }
+  | { kind: 'rateLimited' }
+  | { kind: 'providerDown'; status: number }
+  | { kind: 'refused'; status: number }
+  | { kind: 'other'; text: string };
+
+export function classifyFailure(raw: string): Failure {
+  if (/no key stored/i.test(raw)) return { kind: 'noKey' };
+  if (/switched off/i.test(raw)) return { kind: 'switchedOff' };
+  const status = Number(/\bHTTP (\d{3})\b/.exec(raw)?.[1] ?? Number.NaN);
+  if (status === 429 || /resource exhausted|rate limit/i.test(raw)) return { kind: 'rateLimited' };
+  if (status >= 500) return { kind: 'providerDown', status };
+  if (status === 401 || status === 403) return { kind: 'refused', status };
+  // the exception's class name says nothing to a person
+  return { kind: 'other', text: raw.replace(/^[A-Za-z]+Error: /, '') };
 }
