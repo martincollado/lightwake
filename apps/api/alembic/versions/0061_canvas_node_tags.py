@@ -30,6 +30,9 @@ WORKSPACE_TABLES: list[str] = []
 
 
 def upgrade() -> None:
+    # canvas_nodes is read by every board: do not queue behind a long transaction (and make the
+    # board queue behind us); a timeout fails the migration job, which retries.
+    op.execute("SET LOCAL lock_timeout = '5s'")
     op.add_column(
         "canvas_nodes",
         sa.Column(
