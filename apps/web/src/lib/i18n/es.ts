@@ -1182,12 +1182,6 @@ export const es = {
       redoesLoose: 'Rehace fallidas del {when}',
       redoneBy: 'Rehecho en el lote del {when}',
       redoneRow: 'Rehecha más tarde',
-      retryAll: 'Reintentar fallidas · {cost}',
-      retryOne: 'Reintentar · {cost}',
-      retried: {
-        one: '{n} plano presupuestado de nuevo. Revísalo y apruébalo.',
-        other: '{n} planos presupuestados de nuevo. Revísalos y apruébalos.',
-      },
       voice: '{code} · {speaker}',
       take: 'toma {n}',
       soundCue: 'Efecto · {name}',
