@@ -60,6 +60,7 @@ Hoy no hay ninguna cadena de derivadas. Cada medio se sirve tal como se subió:
 - **Implementado (23 nov 2026):**
   - libvips 8.18.7 viene de la rueda `pyvips-binary` (LGPL).
   - FFmpeg 9.0.2 es una compilación estática fijada (BtbN `autobuild-2026-11-27-12-42`, GPL).
+  - BtbN borra sus autobuilds a las dos semanas y eso rompió el build del worker (7 dic 2026). Desde entonces el worker descarga nuestra copia, la Release `vendor-ffmpeg-<tag>` de este repositorio, con las mismas sumas. Para cambiar de versión se usa `task ffmpeg-mirror TAG=… NAME=…`, que copia los dos ficheros y fija el `Dockerfile`.
   - Las herramientas estáticas de libjxl 0.13.0 son de BSD-3.
   - Las dos últimas tienen sha256 verificado por arquitectura en el `Dockerfile` del worker.
 - **La métrica es la herramienta de referencia de libjxl, no el port de Python.** El port puntúa casi igual a 1376 px (0,3 puntos) pero discrepa en tamaños pequeños: pedía Q90 a 320 px donde la referencia acepta Q67. Además gastaba unos 800 MB por comparación y llevó al worker de pro a 1,8 de sus 2 Gi. El port queda solo como reserva donde la herramienta no está instalada (desarrollo, CI).
