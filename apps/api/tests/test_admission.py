@@ -137,3 +137,30 @@ async def test_the_admission_check_is_rate_limited(client, monkeypatch):
 
 async def test_the_admission_route_is_not_under_the_public_prefix(client):
     assert (await client.post("/v1/auth/admission", json={"email": "a@b.c"})).status_code == 404
+
+
+async def test_the_sign_in_mail_is_rendered_in_the_readers_language(client):
+    url = "https://studio.example/api/auth/magic-link/verify?token=abc"
+    es = await client.post(
+        "/internal/mail/magic-link",
+        json={"url": url, "locale": "es-ES", "minutes": 5, "email": "ana@example.org"},
+    )
+    en = await client.post(
+        "/internal/mail/magic-link", json={"url": url, "locale": "en", "minutes": 5}
+    )
+    assert es.status_code == 200 and en.status_code == 200, es.text
+    assert es.json()["subject"] == "Tu enlace para entrar en Lightwake"
+    assert en.json()["subject"] == "Your link to sign in to Lightwake"
+    body = es.json()
+    assert url.replace("&", "&amp;") in body["html"] and url in body["text"]
+    assert "5 minutos" in body["text"] and "ana@example.org" in body["html"]
+
+
+async def test_the_sign_in_mail_refuses_odd_links_and_lifetimes(client):
+    for payload in (
+        {"url": "javascript:alert(1)", "minutes": 5},
+        {"url": "https://x.example/v", "minutes": 0},
+        {"url": "https://x.example/v", "minutes": 600},
+    ):
+        r = await client.post("/internal/mail/magic-link", json=payload)
+        assert r.status_code == 422, payload

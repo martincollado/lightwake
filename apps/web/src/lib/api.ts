@@ -5,7 +5,7 @@
 import type { DeletionPreview } from './accountDeletion.ts';
 import type { AudioTimeline, CuePatch, SegmentBody, SegmentPatch } from './audio.ts';
 import type { RunResponse } from './audioGenerate.ts';
-import type { BatchOut, BatchRunOut } from './batch.ts';
+import type { BatchOut, BatchQueuedOut } from './batch.ts';
 import type { Brief, BriefPatch, OrganizeEstimate, OrganizeResult } from './brief.ts';
 import type { Chain } from './chain.ts';
 import type {
@@ -44,6 +44,8 @@ import type {
   GearModelSheet,
   ModelReviewBody,
 } from './gearEnrich.ts';
+import type { SetOut } from './spendBulk.ts';
+import type { SetQueuedOut } from './spendRun.ts';
 import type {
   SupportDesk,
   SupportKind,
@@ -699,7 +701,12 @@ export function createApi(options: ApiOptions) {
     /** E24 · One budget for N shots (estimates only): nothing is sent, nothing is spent. */
     budgetBatch: (
       ref: string,
-      body: { shots: string[]; reference_asset_ids: string[]; provider?: string },
+      body: {
+        shots: string[];
+        reference_asset_ids: string[];
+        provider?: string;
+        aspect_ratio?: string;
+      },
     ) => json<BatchOut>(`/v1/projects/${seg(ref)}/generations/batch`, send('POST', body)),
     batch: (ref: string, id: string) =>
       json<BatchOut>(`/v1/projects/${seg(ref)}/generations/batch/${seg(id)}`),
@@ -709,11 +716,25 @@ export function createApi(options: ApiOptions) {
         `/v1/projects/${seg(ref)}/generations/batch/${seg(id)}/approve`,
         send('POST', { first_only: firstOnly }),
       ),
-    /** Runs what is approved; the API refuses it unless the instance allows the network. */
+    /** Queues what is approved (202); refused unless the instance allows the network. */
     runBatch: (ref: string, id: string) =>
-      json<BatchRunOut>(`/v1/projects/${seg(ref)}/generations/batch/${seg(id)}/run`, send('POST')),
+      json<BatchQueuedOut>(
+        `/v1/projects/${seg(ref)}/generations/batch/${seg(id)}/run`,
+        send('POST'),
+      ),
     discardBatch: (ref: string, id: string) =>
       json<BatchOut>(`/v1/projects/${seg(ref)}/generations/batch/${seg(id)}/discard`, send('POST')),
+    /** E18 · The one explicit yes for the budgeted ones among `ids` (one project). */
+    approveSet: (ref: string, ids: string[]) =>
+      json<SetOut>(`/v1/projects/${seg(ref)}/generations/approve`, send('POST', { ids })),
+    /** Queues the approved ones among `ids` for the worker (202); poll the rows for progress. */
+    runSet: (ref: string, ids: string[]) =>
+      json<SetQueuedOut>(`/v1/projects/${seg(ref)}/generations/run`, send('POST', { ids })),
+    /** «Reintentar»: the yes again for the failed ones among `ids` (cap as an approval), queued. */
+    retrySet: (ref: string, ids: string[]) =>
+      json<SetQueuedOut>(`/v1/projects/${seg(ref)}/generations/retry`, send('POST', { ids })),
+    discardSet: (ref: string, ids: string[]) =>
+      json<SetOut>(`/v1/projects/${seg(ref)}/generations/discard`, send('POST', { ids })),
     // ── Gear catalogue (ADR-031) ────────────────────────────────────────────
     gearItems: (filter: { category?: string; status?: string; q?: string } = {}) => {
       const params = new URLSearchParams();

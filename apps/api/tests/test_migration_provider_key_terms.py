@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Migration 0060 (BYOK notice accepted with a provider key) run for real on a scratch database: a
+"""Migration 0062 (BYOK notice accepted with a provider key) run for real on a scratch database: a
 key from before keeps working and reads as without acceptance, the columns take one, deleting the
 user clears who accepted but keeps the version and the date, the downgrade drops the columns, and
 the models and the migrations agree."""
@@ -121,13 +121,13 @@ async def _check(dsn: str) -> None:
 def test_upgrade_adds_terms_downgrade_removes_and_models_match(scratch):
     owner_dsn, _app_dsn = scratch
     cfg = _cfg()
-    command.upgrade(cfg, "0059")
+    command.upgrade(cfg, "0061")
     _run(_seed(owner_dsn))
     assert not set(COLS) & _run(_columns(owner_dsn))
-    command.upgrade(cfg, "0060")
+    command.upgrade(cfg, "0062")
     assert set(COLS) <= _run(_columns(owner_dsn))
     _run(_check(owner_dsn))
-    command.downgrade(cfg, "0059")
+    command.downgrade(cfg, "0061")
     assert not set(COLS) & _run(_columns(owner_dsn))
     command.upgrade(cfg, "head")
     command.check(cfg)  # the models and the migrations describe the same schema

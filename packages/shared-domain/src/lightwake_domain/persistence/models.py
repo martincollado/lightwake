@@ -943,6 +943,10 @@ class CanvasNode(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     style: Mapped[dict | None] = mapped_column(JSONB)
     origin: Mapped[str] = mapped_column(String(8), default="manual")
     proposal_id: Mapped[uuid.UUID | None] = fk("proposals", nullable=True)
+    # free tags for «Ordenar por etiquetas»; order matters: the first one decides the column
+    tags: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default=text("'{}'::text[]")
+    )
 
 
 class CanvasEdge(IdMixin, WorkspaceMixin, Base):
@@ -1012,6 +1016,12 @@ class Job(IdMixin, TimestampMixin, WorkspaceMixin, Base):
             "priority",
             "created_at",
             postgresql_where=text("status = 'pending'"),
+        ),
+        # the run of a paid generation is looked up by the generation it runs (E2E-08)
+        Index(
+            "ix_jobs_run_generation",
+            text("(payload ->> 'generation_id')"),
+            postgresql_where=text("kind = 'run_generation'"),
         ),
     )
     kind: Mapped[str] = mapped_column(String(60))
@@ -1146,6 +1156,20 @@ class StoragePurge(Base):
     purged_workspace_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     requested_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class GenerationPacing(Base):
+    """When the next paid call to one provider bucket may start (E2E-08). INSTANCE-LEVEL: a
+    provider served by the instance (Vertex) has one quota for every workspace, so its bucket is
+    `<provider>/<model>`; a workspace's own key is `ws:<workspace id>/<provider>/<model>`. FORCE row
+    level security with NO policy: only the worker's owner role reads or writes it."""
+
+    __tablename__ = "generation_pacing"
+    bucket: Mapped[str] = mapped_column(String(240), primary_key=True)
+    next_start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
 

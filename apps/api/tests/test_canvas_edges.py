@@ -166,3 +166,101 @@ async def test_layout_modes_leave_no_overlaps_and_selection_moves_only_its_nodes
     assert (
         await client.post(f"/v1/projects/{slug}/canvas/layout", json={"mode": "zigzag"})
     ).status_code == 422
+
+
+async def test_a_removed_node_goes_back_by_its_row_id_with_its_edge(client):
+    """What the web canvas's undo does: a removed shot node is placed back with the row id the
+    view gave as `ref`, at its old box, and its edge is drawn again with the new id."""
+    slug = await _project(client, "Edges undo")
+    nodes, _ = await _connect(client, slug)
+    shot, other = nodes[0], nodes[1]
+    assert shot["kind"] == "shot" and shot["ref"]
+
+    assert (
+        await client.delete(f"/v1/projects/{slug}/canvas/nodes/{shot['id']}")
+    ).status_code == 204
+    assert (await _view(client, slug))["edges"] == []  # the edge went with its node
+
+    r = await client.post(
+        f"/v1/projects/{slug}/canvas/nodes",
+        json=[
+            {
+                "kind": "shot",
+                "ref": shot["ref"],
+                "x": shot["x"],
+                "y": shot["y"],
+                "width": shot["width"],
+                "height": shot["height"],
+            }
+        ],
+    )
+    assert r.status_code == 201, r.text
+    placed = r.json()["placed"]
+    assert len(placed) == 1 and placed[0] != shot["id"]
+    back = next(n for n in r.json()["nodes"] if n["id"] == placed[0])
+    assert back["ref"] == shot["ref"]
+    assert (back["x"], back["y"]) == (shot["x"], shot["y"])
+
+    r = await client.post(
+        f"/v1/projects/{slug}/canvas/edges",
+        json=[{"source": placed[0], "target": other["id"], "kind": "sequence"}],
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["ids"] == [(await _view(client, slug))["edges"][0]["id"]]
+
+
+async def test_a_row_id_of_another_project_is_not_found(client):
+    slug = await _project(client, "Edges ref one")
+    other = await _project(client, "Edges ref two")
+    foreign = (await _view(client, other))["nodes"][0]["ref"]
+    r = await client.post(
+        f"/v1/projects/{slug}/canvas/nodes",
+        json=[{"kind": "shot", "ref": foreign, "x": 0, "y": 0}],
+    )
+    assert r.status_code == 404
+
+
+async def test_tags_round_trip_and_the_tags_layout_frames_them(client, make_member):
+    slug = await _project(client, "Tags API")
+    nodes = (await _view(client, slug))["nodes"]
+    shots = [n for n in nodes if n["kind"] == "shot"]
+    a, b = shots[0]["id"], shots[1]["id"]
+
+    r = await client.put(
+        f"/v1/projects/{slug}/canvas/nodes/tags",
+        json={
+            "nodes": [{"id": a, "tags": [" Niebla ", "amanecer", "niebla"]}, {"id": b, "tags": []}]
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["changed"] == 1
+    tags = {n["id"]: n["tags"] for n in (await _view(client, slug))["nodes"]}
+    assert tags[a] == ["niebla", "amanecer"] and tags[b] == []
+
+    r = await client.post(
+        f"/v1/projects/{slug}/canvas/layout", json={"mode": "tags", "within": "as_is"}
+    )
+    assert r.status_code == 200, r.text
+    groups = {
+        n["content"]["group"]
+        for n in (await _view(client, slug))["nodes"]
+        if n["kind"] == "group" and isinstance(n.get("content"), dict) and "group" in n["content"]
+    }
+    assert groups == {"tag:niebla", "untagged"}
+
+    bad = await client.post(
+        f"/v1/projects/{slug}/canvas/layout", json={"mode": "tags", "within": "sideways"}
+    )
+    assert bad.status_code == 422
+    other = await _project(client, "Tags API other")
+    r = await client.put(
+        f"/v1/projects/{other}/canvas/nodes/tags", json={"nodes": [{"id": a, "tags": ["x"]}]}
+    )
+    assert r.status_code == 404
+    viewer = await make_member("viewer")
+    r = await client.put(
+        f"/v1/projects/{slug}/canvas/nodes/tags",
+        json={"nodes": [{"id": a, "tags": ["x"]}]},
+        headers=viewer,
+    )
+    assert r.status_code == 403

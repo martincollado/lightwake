@@ -58,6 +58,8 @@ ALLOWLIST: dict[str, str] = {
             "/v1/mobile/projects/{ref}/sites",
             "/v1/mobile/projects/{ref}/notes",
             "/v1/mobile/projects/{ref}/notes/{node_id}",
+            "/v1/mobile/projects/{ref}/notes/{node_id}/promote",
+            "/v1/mobile/projects/{ref}/parts",
             "/v1/mobile/projects/{ref}/photos",
             "/v1/mobile/projects/{ref}/images/{asset_id}",
             "/v1/mobile/projects/{ref}/sketches",
@@ -216,6 +218,9 @@ BODY_OVERRIDES = {
     ("PATCH", "/v1/projects/{ref}/canvas/nodes/positions"): lambda t: [
         {"id": t["ids"]["node"], "x": 1, "y": 1}
     ],
+    ("PUT", "/v1/projects/{ref}/canvas/nodes/tags"): lambda t: {
+        "nodes": [{"id": t["ids"]["node"], "tags": ["walk"]}]
+    },
     ("POST", "/v1/projects/{ref}/shots/{code}/gear/kit"): lambda t: {"kit_id": t["ids"]["kit"]},
     ("PUT", "/v1/projects/{ref}/shots/{code}/gear"): lambda t: {
         "item_ids": [t["ids"]["gear_item"]]

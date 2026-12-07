@@ -177,6 +177,7 @@ export const settingsEs = {
       'Enciende lo que vayas a usar, pon su clave y prueba la conexión. Apagada no llama a nadie.',
     phone: {
       fieldHint: 'Pégala desde {site}. «Probar conexión» se activa al pegarla; se guarda cifrada.',
+      partlyInstance: 'voz por tu instancia',
       instance: 'solo lectura',
       weather: 'sin clave · CC BY 4.0',
       notUsed: 'esta instancia usa Gemini',
@@ -193,6 +194,10 @@ export const settingsEs = {
     },
     noneOn:
       'Ninguna integración encendida todavía. Lo que pone tu instancia ya funciona; el resto, enciéndelo cuando lo vayas a usar.',
+    partlyInstanceLine: '{what}: lo pone tu instancia. Para lo demás, pega tu clave de {provider}.',
+    partlyInstanceOffLine: '{what}: lo pone tu instancia. Lo demás está apagado en este espacio.',
+    partlyInstanceKeyLine: '{what}: lo pone tu instancia; tu clave, para lo demás.',
+    capabilityNames: { tts: 'Voz', music: 'Música', sfx: 'Efectos', image: 'Imagen' },
     instanceLine: 'Solo lectura · sin clave que poner · {via}',
     // The forecast (E99a, E99b, M99a): keyless, served by the instance, one provider in use.
     weatherPlan: {

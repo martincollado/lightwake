@@ -14,10 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lightwake_domain import live
 from lightwake_domain.auth import Actor
 from lightwake_domain.canvas_layout import (
+    UNTAGGED,
     Box,
     Edge,
     Item,
     LayoutMode,
+    Within,
     estimate_size,
     free_spot,
     overlap,
@@ -40,7 +42,7 @@ from lightwake_domain.persistence.models import (
     ShotPermit,
     VoiceBlock,
 )
-from lightwake_domain.schemas import EdgeIn, NodeIn
+from lightwake_domain.schemas import EdgeIn, NodeIn, NodeTagsIn, normalize_tags
 from lightwake_domain.services import access
 from lightwake_domain.services.common import (
     audit,
@@ -90,7 +92,38 @@ async def get_canvas(
     return project, canvas
 
 
+_REF_MODEL: dict[NodeKind, Any] = {
+    NodeKind.SHOT: Shot,
+    NodeKind.PART: Part,
+    NodeKind.LOCATION: Location,
+    NodeKind.VOICE_BLOCK: VoiceBlock,
+    NodeKind.DOCUMENT: Document,
+    NodeKind.PERMIT: Permit,
+}
+
+
+def _as_uuid(ref: str) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(ref)
+    except ValueError:
+        return None
+
+
 async def _resolve(session: AsyncSession, project: Project, kind: NodeKind, ref: str) -> uuid.UUID:
+    """The domain row a node stands for: its visible key (shot code, part order, voice code,
+    place name, document title, permit entity) or the row's own id, which is what `view_canvas`
+    returns as `ref` (so a removed node can be placed back, e.g. by the web canvas's undo)."""
+    row_id = _as_uuid(ref)
+    if row_id is not None:
+        model = _REF_MODEL[kind]
+        found = (
+            await session.execute(
+                select(model.id).where(model.id == row_id, model.project_id == project.id)
+            )
+        ).scalar_one_or_none()
+        if found is None:
+            raise NotFoundError(f"{kind} not found", ref=ref)
+        return found
     if kind == NodeKind.SHOT:
         return (await get_shot_by_code(session, project, ref)).id
     if kind == NodeKind.PART:
@@ -188,6 +221,7 @@ async def place_nodes(
             style=item.style,
             origin=origin,
             proposal_id=proposal_id,
+            tags=list(item.tags),
         )
         box = Box(x, y, bw, bh)
         if not is_frame:
@@ -344,6 +378,69 @@ async def merge_sketch_change(
         session, actor, {node.canvas_id: [node_id]}, "canvas.sketch_updated", {}
     )
     return node
+
+
+async def _project_nodes(
+    session: AsyncSession, actor: Actor, ref: str, ids: list[uuid.UUID]
+) -> tuple[Project, dict[uuid.UUID, CanvasNode]]:
+    """The project (editor role) and the nodes `ids` on its canvases. A node of another project
+    or workspace (RLS hides it) is not found, the same as one that does not exist."""
+    project = await get_project(session, actor, ref, need=Role.EDITOR)
+    rows = (
+        (
+            await session.execute(
+                select(CanvasNode)
+                .join(Canvas, Canvas.id == CanvasNode.canvas_id)
+                .where(CanvasNode.id.in_(ids), Canvas.project_id == project.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    found = {n.id: n for n in rows}
+    missing = [str(i) for i in ids if i not in found]
+    if missing:
+        raise NotFoundError("node not found", id=missing[0])
+    return project, found
+
+
+async def set_node_tags(
+    session: AsyncSession, actor: Actor, ref: str, items: list[NodeTagsIn]
+) -> int:
+    """Gives each node exactly the tags listed (normalised, in that order). Idempotent: the same
+    call twice leaves the same tags. Returns how many nodes changed."""
+    actor.write()
+    project, found = await _project_nodes(session, actor, ref, [i.id for i in items])
+    changed = []
+    for item in items:
+        node = found[item.id]
+        if list(node.tags or []) != item.tags:
+            node.tags = list(item.tags)
+            changed.append(node.id)
+    if changed:
+        record(session, actor, "canvas.nodes_tagged", project.slug, count=len(changed))
+        await live.emit(session, project.id, live.CANVAS, changed, actor)
+    return len(changed)
+
+
+async def tag_nodes(
+    session: AsyncSession,
+    actor: Actor,
+    ref: str,
+    ids: list[uuid.UUID],
+    add: list[str] | None = None,
+    remove: list[str] | None = None,
+) -> int:
+    """Adds tags at the end of each node's list (the ones it already has keep their place) and
+    takes others away. Idempotent. Returns how many nodes changed."""
+    adding, removing = normalize_tags(add or []), set(normalize_tags(remove or []))
+    _, found = await _project_nodes(session, actor, ref, ids)
+    items = []
+    for node_id in ids:
+        now = [t for t in (found[node_id].tags or []) if t not in removing]
+        now += [t for t in adding if t not in now and t not in removing]
+        items.append(NodeTagsIn(id=node_id, tags=now))
+    return await set_node_tags(session, actor, ref, items)
 
 
 async def remove_node(session: AsyncSession, actor: Actor, node_id: uuid.UUID) -> None:
@@ -545,6 +642,7 @@ async def view_canvas(
                 "proposal": str(n.proposal_id) if n.proposal_id else None,
                 "data": data(n),
                 "ref": ref(n),
+                "tags": list(n.tags or []),
             }
             for n in nodes
         ],
@@ -595,6 +693,23 @@ def _stored_box(n: CanvasNode) -> Box:
     return Box(float(n.x), float(n.y), w, h)
 
 
+def frame_key(n: CanvasNode) -> str | None:
+    """The group a frame drawn by «Ordenar por tipo / por etiquetas» stands for (`content.group`:
+    `kind:<kind>`, `tag:<tag>` or `untagged`); None for any other node, frames made by hand too.
+    Only the key is stored: the label comes from the catalogue and the count is computed."""
+    if n.kind != NodeKind.GROUP or not isinstance(n.content, dict):
+        return None
+    key = n.content.get("group")
+    return key if isinstance(key, str) and key else None
+
+
+def _group_of(n: CanvasNode, mode: LayoutMode) -> str:
+    if mode == LayoutMode.KINDS:
+        return f"kind:{n.kind}"
+    tags = n.tags or []
+    return f"tag:{tags[0]}" if tags else UNTAGGED
+
+
 async def layout_canvas(
     session: AsyncSession,
     actor: Actor,
@@ -602,12 +717,15 @@ async def layout_canvas(
     mode: LayoutMode = LayoutMode.PARTS,
     canvas_name: str | None = None,
     ids: list[uuid.UUID] | None = None,
+    within: Within = Within.CODE,
 ) -> int:
     """Lays the canvas out in `mode` (see `canvas_layout`). Returns the shot count.
 
     Missing shot nodes are created (and, for the modes that group by part, part frames); nodes
     are moved and resized, never deleted, and the rows they point at are never touched. With
-    `mode=selection` only the nodes in `ids` move.
+    `mode=selection` only the nodes in `ids` move. `kinds` and `tags` put every card in a framed
+    column of its group (ordered `within`) and create nothing but their own frames; any mode but
+    `selection` drops the group frames it no longer needs (they hold nothing, only a key).
     """
     actor.write()
     project, canvas = await get_canvas(session, actor, ref, canvas_name, Role.EDITOR)
@@ -632,7 +750,8 @@ async def layout_canvas(
         ).scalars()
     )
     selection = mode == LayoutMode.SELECTION
-    if not selection:
+    grouping = mode in (LayoutMode.KINDS, LayoutMode.TAGS)
+    if not selection and not grouping:
         have_shot = {n.shot_id for n in nodes if n.shot_id is not None and n.proposal_id is None}
         have_part = {n.part_id for n in nodes if n.part_id is not None and n.proposal_id is None}
         fresh = [
@@ -659,6 +778,35 @@ async def layout_canvas(
         session.add_all(fresh)
         await session.flush()
         nodes += fresh
+
+    if not selection:
+        cards = [n for n in nodes if n.proposal_id is None and n.kind not in ("part", "group")]
+        wanted = {_group_of(n, mode) for n in cards} if grouping else set()
+        frames: dict[str, CanvasNode] = {}
+        dropped: list[CanvasNode] = []
+        for n in nodes:
+            key = frame_key(n) if n.proposal_id is None else None
+            if key is None:
+                continue
+            if key in wanted and key not in frames:
+                frames[key] = n
+            else:
+                dropped.append(n)
+        for n in dropped:
+            await session.delete(n)
+        new_frames = [
+            CanvasNode(
+                workspace_id=actor.workspace_id,
+                canvas_id=canvas.id,
+                kind=NodeKind.GROUP,
+                content={"group": key},
+            )
+            for key in sorted(wanted - frames.keys())
+        ]
+        session.add_all(new_frames)
+        await session.flush()
+        gone = {n.id for n in dropped}
+        nodes = [n for n in nodes if n.id not in gone] + new_frames
 
     shot_by_id = {s.id: s for s in shots}
     links = await _shot_links(session, [s.id for s in shots])
@@ -703,6 +851,8 @@ async def layout_canvas(
             y=float(n.y),
             fixed=n.proposal_id is not None,
         )
+        if grouping and not item.fixed:
+            item.group = frame_key(n) if n.kind == NodeKind.GROUP else _group_of(n, mode)
         if n.kind == NodeKind.PART and n.part_id is not None:
             item.part = part_order.get(n.part_id)
         elif n.kind == NodeKind.SHOT:
@@ -741,7 +891,7 @@ async def layout_canvas(
         if e.proposal_id is None
     ]
     selected = {str(i) for i in ids or []}
-    plan = plan_layout(items, edges, mode, selected)
+    plan = plan_layout(items, edges, mode, selected, within)
     by_id = {str(n.id): n for n in nodes}
     for node_id, box in plan.boxes.items():
         n = by_id[node_id]
@@ -758,6 +908,7 @@ async def layout_canvas(
         "canvas.laid_out",
         project.slug,
         mode=mode.value,
+        **({"within": within.value} if grouping else {}),
         nodes=len(plan.boxes),
         shots=len(shots),
     )

@@ -8,6 +8,10 @@
 **/.env
 **/.env.*
 !**/.env.example
+# the negation above re-includes files under the excluded apps below: keep them out explicitly
+apps/web/.env.example
+apps/local/.env.example
+ee/**/.env.example
 node_modules
 **/node_modules
 apps/web

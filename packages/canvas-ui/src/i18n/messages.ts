@@ -7,6 +7,8 @@ export interface Messages {
     proposal: string;
     essential: string;
     convertToShot: string;
+    imageChip: string;
+    pinned: string;
     photoNote: string;
     noFrame: string;
     noImage: string;
@@ -83,13 +85,36 @@ export interface Messages {
     layoutTime: string;
     layoutGrid: string;
     layoutSelection: string;
-    undoLayout: string;
+    layoutKinds: string;
+    layoutTags: string;
+    layoutByScript: string;
+    layoutByGroup: string;
+    layoutFree: string;
+    layoutNew: string;
+    layoutWithin: string;
+    withinCode: string;
+    withinTime: string;
+    withinAsIs: string;
+    layoutUndoHint: string; // "Every arrange is undone in one go with {keys}"
+    arrangedTags: string; // "Arranged by tags: {groups} groups, {n} nodes. {keys} puts it back."
+    arrangedKinds: string;
+    undo: string;
+    redo: string;
+    undoWhat: string; // "Undo: {what}"
+    redoWhat: string; // "Redo: {what}"
+    undoFailed: string;
+    redoFailed: string;
     comment: string;
     layoutFailed: string;
     minimap: string;
     semanticZoom: string;
     sketch: string;
   };
+  /** What an undo step was, in the toolbar's tooltip ({n}: how many). */
+  history: Record<
+    "move" | "arrange" | "add" | "remove" | "connect" | "disconnect" | "tag",
+    { one: string; many: string }
+  >;
   sketch: {
     node: string;
     untitled: string;
@@ -261,6 +286,45 @@ export interface Messages {
     guideWithThese: string;
     remove: string;
     removeNote: string;
+  };
+  /** «Etiquetar»: free tags on a selection, and the frames of «Arrange by kind / by tags». */
+  tags: {
+    action: string;
+    label: string;
+    input: string;
+    placeholder: string;
+    create: string; // "Create «{tag}»"
+    onBoard: string;
+    none: string;
+    hint: { one: string; many: string }; // "↵ add to the {n} · Esc close"
+    failed: string;
+    chips: string;
+  };
+  group: {
+    untagged: string;
+    kinds: Record<
+      | "shot"
+      | "part"
+      | "location"
+      | "voice_block"
+      | "document"
+      | "permit"
+      | "note"
+      | "image"
+      | "file"
+      | "link"
+      | "sketch"
+      | "group"
+      | "heading"
+      | "view",
+      string
+    >;
+  };
+  selection: {
+    label: string;
+    selected: { one: string; many: string }; // "{n} nodes"
+    arrange: string;
+    remove: string;
   };
   edge: {
     free: string;

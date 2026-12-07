@@ -3,6 +3,7 @@
 // two explicit buttons mean at each point, what is left to approve, how a batch is summed up.
 // No React and no fetching here, so it is tested on its own.
 import type { BudgetedGeneration } from './frames.ts';
+import type { QueuedOut } from './spendRun.ts';
 import type { SpendRow } from './types.ts';
 
 /** What the batch routes return: the members in order plus the sums the dialog shows. */
@@ -19,8 +20,8 @@ export interface BatchOut {
   items: BudgetedGeneration[];
 }
 
-export interface BatchRunOut {
-  ran: { id: string; status: string; asset_id: string | null; error: string | null }[];
+/** What `…/batch/{id}/run` answers (202): queued, nothing generated yet; poll the batch. */
+export interface BatchQueuedOut extends QueuedOut {
   batch: BatchOut;
 }
 
@@ -78,9 +79,15 @@ export function batchStep(batch: BatchOut): BatchStep {
   };
 }
 
-/** True when something of the batch can still be discarded (nothing was generated for it). */
-export const hasOpenImages = (batch: BatchOut) =>
-  batch.items.some((i) => i.status === 'budgeted' || i.status === 'approved');
+/**
+ * What a cancel discards: images still budgeted, and approved ones that never went to the queue
+ * (approved with the network off). One the queue had (a run a refused key stopped) stays
+ * approved, to generate or retry from Gasto.
+ */
+export const openImageIds = (batch: BatchOut): string[] =>
+  batch.items
+    .filter((i) => i.status === 'budgeted' || (i.status === 'approved' && !i.run))
+    .map((i) => i.id);
 
 /** A batch as one spend-page row: the group header numbers. */
 export interface BatchSummary {

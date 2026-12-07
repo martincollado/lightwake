@@ -8,7 +8,7 @@
 # The client dossier PDF (WeasyPrint) needs Pango and a font: python:3.15-slim ships none, and
 # without one the text renders blank. DejaVu is named in the dossier's font stacks as the fallback.
 
-FROM python:3.15-slim AS builder
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
@@ -28,13 +28,15 @@ RUN uv sync --frozen --no-dev --package lightwake-worker
 
 # FFmpeg 9.0 (ADR-028): a pinned static GPL build (BtbN/FFmpeg-Builds, LGPL/GPL, compatible with
 # AGPL) with libopus, libx264, SVT-AV1 and libvmaf, verified by sha256. Debian's package lags a
-# major version behind. To update: pick a new autobuild tag and both digests from its release.
-FROM python:3.15-slim AS ffmpeg
+# major version behind. BtbN prunes autobuilds after ~2 weeks, so the build downloads our own copy
+# (Release `vendor-ffmpeg-<tag>` of this repo). To update: `task ffmpeg-mirror TAG=... NAME=...`.
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS ffmpeg
 ARG TARGETARCH
-ARG FFMPEG_TAG=autobuild-2026-11-22-12-36
-ARG FFMPEG_NAME=ffmpeg-n9.0.2-61-gd59078794d
-ARG FFMPEG_SHA256_AMD64=12b0097290a6289794d34c3b65e23962afc55c4bf03efca273bd6f052ff46811
-ARG FFMPEG_SHA256_ARM64=74000a9214e1c416d8f5212d61849e444b59dafd90bd9f720219ba52cd6d2b86
+ARG FFMPEG_TAG=autobuild-2026-11-27-12-42
+ARG FFMPEG_NAME=ffmpeg-n9.0.2-982-g836df4e858
+ARG FFMPEG_SERIES=9.0
+ARG FFMPEG_SHA256_AMD64=a236601b679237dece06c8dbf1662cdb138f197c8109c9fa4ae5f0e884d61ffb
+ARG FFMPEG_SHA256_ARM64=c384a7a2bc6268a51b0a4d2d79ac647cd5e0360379f13db563646262dd3525da
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
@@ -43,15 +45,16 @@ RUN set -eu; \
       arm64) arch=linuxarm64; sum="$FFMPEG_SHA256_ARM64" ;; \
       *) echo "unsupported arch $TARGETARCH" >&2; exit 1 ;; \
     esac; \
-    file="$FFMPEG_NAME-$arch-gpl-9.0.tar.xz"; \
-    curl -fsSL -o /tmp/ffmpeg.tar.xz "https://github.com/BtbN/FFmpeg-Builds/releases/download/$FFMPEG_TAG/$file"; \
+    file="$FFMPEG_NAME-$arch-gpl-$FFMPEG_SERIES.tar.xz"; \
+    curl -fsSL --retry 3 -o /tmp/ffmpeg.tar.xz \
+      "https://github.com/martincollado/lightwake/releases/download/vendor-ffmpeg-$FFMPEG_TAG/$file"; \
     echo "$sum  /tmp/ffmpeg.tar.xz" | sha256sum -c -; \
     mkdir /opt/ffmpeg && tar -xJf /tmp/ffmpeg.tar.xz -C /opt/ffmpeg --strip-components=2 --wildcards '*/bin/ffmpeg' '*/bin/ffprobe'; \
     /opt/ffmpeg/ffmpeg -hide_banner -version | head -1
 
 # libjxl 0.13.0 tools (ADR-028): the reference SSIMULACRA2 that picks image quality, static and
 # sha256-verified per architecture (BSD-3).
-FROM python:3.15-slim AS jxl
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS jxl
 ARG TARGETARCH
 ARG JXL_VERSION=v0.13.0
 ARG JXL_SHA256_AMD64=637599dae477dbb4e6d6ee71b0554e8a65c20dc25fd2892cf2bebb935d54d527
@@ -74,7 +77,7 @@ RUN set -eu; \
 # api, mcp and worker images. Keep it byte-identical in the three Dockerfiles. Revision and sha256
 # are duplicated from packages/shared-domain/src/lightwake_domain/cine/embedding.py (MODEL_REVISION,
 # MODEL_FILES): update both together. A hash mismatch fails the build.
-FROM python:3.15-slim AS model
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS model
 RUN python - <<'PYEOF'
 import hashlib, os, urllib.request
 revision = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
@@ -99,7 +102,7 @@ for name, digest in files.items():
 print("model verified")
 PYEOF
 
-FROM python:3.15-slim AS runtime
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -116,7 +119,10 @@ RUN apt-get update \
     && ln -s "/usr/lib/$(uname -m)-linux-gnu/libjemalloc.so.2" /usr/local/lib/libjemalloc.so.2 \
     && test -e /usr/local/lib/libjemalloc.so.2 \
     && groupadd --gid 1001 app \
-    && useradd --uid 1001 --gid 1001 --no-create-home --shell /usr/sbin/nologin app
+    && useradd --uid 1001 --gid 1001 --no-create-home --shell /usr/sbin/nologin app \
+    # pip is not needed at runtime (the venv is copied in) and vendors urllib3, msgpack and setuptools
+    # that the scanners report (CVE-2026-97687, CVE-2026-114613, CVE-2025-47273): remove it.
+    && /usr/local/bin/python3 -m pip uninstall -y pip
 
 COPY --from=ffmpeg /opt/ffmpeg/ffmpeg /opt/ffmpeg/ffprobe /usr/local/bin/
 COPY --from=jxl /opt/jxl/tools/ssimulacra2 /opt/jxl/tools/butteraugli_main /usr/local/bin/

@@ -22,6 +22,7 @@ from lightwake_api.settings import Settings
 from lightwake_domain import criteria
 from lightwake_domain.ai.assistant import ask_canvas
 from lightwake_domain.byok import BYOK_TERMS_VERSION
+from lightwake_domain.ai.endpoints import kinds_served
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ConflictError, VertexManagedError
 from lightwake_domain.persistence.models import Generation
@@ -171,7 +172,9 @@ async def run_generation(
         raise ConflictError("AI network access is disabled on this instance")
 
     async def make_provider(gen: Generation):
-        return factory(gen.provider, gen.kind, await key_for(db, actor, settings, gen.provider))
+        return factory(
+            gen.provider, gen.kind, await key_for(db, actor, settings, gen.provider, gen.kind)
+        )
 
     gen, asset = await generations.execute(
         db, actor, request.app.state.storage, gid, make_provider, request.app.state.app_factory
@@ -213,7 +216,8 @@ def _refuse_managed(settings: Settings, provider: str) -> None:
 def backend_info(settings: Settings) -> dict:
     """What the settings screen shows about where Claude and Gemini are called (ADR-033)."""
     if settings.vertex is None:
-        return {"backend": "keys", "vertex": None, "providers": {}}
+        return {"backend": "keys", "vertex": None, "providers": {}, "instance_kinds": {}}
+    managed = settings.managed_providers
     return {
         # `litellm` reports as `vertex` (instance-managed AI, no keys: the screen reads that); the
         # gateway is a separate field.
@@ -222,11 +226,13 @@ def backend_info(settings: Settings) -> dict:
         "vertex": {"project": settings.vertex_project, "location": settings.vertex_location},
         # `vertex`: served by the instance identity, no key; `not_used`: switched off (Gemini only)
         "providers": {
-            **{p: "vertex" for p in sorted(settings.managed_providers)},
-            **{
-                p: "not_used"
-                for p in sorted(settings.refused_providers - settings.managed_providers)
-            },
+            **{p: "vertex" for p in sorted(managed)},
+            **{p: "not_used" for p in sorted(settings.refused_providers - managed)},
+        },
+        # kinds the instance serves for a provider that keeps the workspace key for the rest
+        # (ElevenLabs voice through LiteLLM, ADR-053): {"elevenlabs": ["voice"]}
+        "instance_kinds": {
+            p: list(kinds_served(managed, p)) for p in sorted({p for p, _ in managed.kinds})
         },
     }
 

@@ -125,7 +125,7 @@ def read_only_statements(tables: Sequence[str] = READ_ONLY_TABLES) -> list[str]:
 
 #: Instance-level tables only the owner role may touch: FORCE RLS with NO policy at all, so the app
 #: role reads and writes nothing even though `grant_statements()` grants it writes on ALL TABLES.
-OWNER_ONLY_TABLES = ("storage_purges",)
+OWNER_ONLY_TABLES = ("storage_purges", "generation_pacing")
 
 
 def owner_only_statements(tables: Sequence[str] = OWNER_ONLY_TABLES) -> list[str]:

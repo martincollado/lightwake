@@ -18,6 +18,7 @@ import nodemailer from 'nodemailer';
 import { Pool } from 'pg';
 import { AUTH_RATE_LIMIT, admissionHooks, mayCreateUser, trustedProxies } from './admission.ts';
 import { authBaseUrl, env } from './config.ts';
+import { MAGIC_LINK_SECONDS, magicLinkMail, mailLocale } from './magicLinkMail.ts';
 import { githubCredentials, googleCredentials, oidcCredentials, smtpConfig } from './providers.ts';
 import { isReservedTestEmail, reviewLogin, reviewLoginConfig } from './reviewLogin.ts';
 
@@ -85,19 +86,20 @@ function createAuth() {
       ...(smtp && transport
         ? [
             magicLink({
-              sendMagicLink: async ({ email, url }) => {
+              expiresIn: MAGIC_LINK_SECONDS,
+              sendMagicLink: async ({ email, url }, ctx) => {
                 // Mail only addresses that could get a login (or already have one): the form must
                 // not become a way to send mail from this instance to anyone. Same answer either
                 // way, so it tells nobody which addresses are known.
                 // Reserved test domains (the store-review account, ADR-051, signs in with its code) get no mail.
                 if (isReservedTestEmail(email)) return;
                 if (!(await knownOrAdmissible(pool, email))) return;
-                await transport.sendMail({
-                  from: smtp.from,
-                  to: email,
-                  subject: 'Lightwake',
-                  text: url,
-                });
+                const mail = await magicLinkMail(
+                  url,
+                  mailLocale(ctx?.headers ?? ctx?.request?.headers),
+                  email,
+                );
+                await transport.sendMail({ from: smtp.from, to: email, ...mail });
               },
             }),
           ]

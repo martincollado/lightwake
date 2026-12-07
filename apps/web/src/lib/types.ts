@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Types of the API contract (document format "lightwake/1"). Enumerations follow docs/glossary.md.
+import type { RunState } from './spendRun.ts';
 
 export type ProjectKind = 'video' | 'photo';
 export type Privacy = 'public' | 'private';
@@ -508,7 +509,28 @@ export interface SpendRow {
   created_at: string | null;
   approved_at: string | null;
   error: string | null;
+  /** The latest queued run (E2E-08); null or absent when it never went through the queue. */
+  run?: RunState | null;
+  /** What it is for, readable (absent on rows from an older API). */
+  label?: SpendLabel | null;
+  /** The file the run made: a thumbnail or a player. */
+  asset?: { id: string; kind: string; mime: string; duration_s: number | null } | null;
+  /** The earlier failure of the same shot this row re-does. */
+  redo_of?: { id: string; batch_id: string | null; created_at: string | null } | null;
+  /** What «Reintentar» needs to budget the shot again as it was (images of a shot only). */
 }
+
+export type SpendLabel =
+  | { type: 'shot'; code: string }
+  | {
+      type: 'voice';
+      code: string;
+      speaker: string | null;
+      text: string | null;
+      take: number | null;
+    }
+  | { type: 'sound_cue'; name: string }
+  | { type: 'music'; name: string | null };
 
 export interface SpendSummary {
   month: string;
@@ -564,6 +586,8 @@ export interface WorkspaceSettings {
   ai_network_enabled: boolean;
   /** E20b: providers with a key, names only (every member sees this). */
   provider_keys: string[];
+  /** Providers a generation can run with now: instance-served, or keyed and not switched off. */
+  generation_providers?: string[];
   /** ADR-033: where AI runs. On Vertex, Gemini needs no key and Claude is not used. */
   ai_backend?: AiBackend;
 }
@@ -574,6 +598,9 @@ export interface AiBackend {
   gateway?: 'litellm' | null;
   vertex: { project: string; location: string } | null;
   providers: Record<string, 'vertex' | 'not_used'>;
+  /** Kinds the instance serves for a provider that keeps the workspace key for the rest:
+   *  `{ elevenlabs: ['voice'] }` (ADR-053). */
+  instance_kinds?: Record<string, string[]>;
 }
 
 /** E20b · `GET /v1/settings/provider-keys` (owner only): never the key, only its ending. */
@@ -609,6 +636,9 @@ export interface IntegrationInfo {
   plan?: 'free' | 'commercial' | 'free_any_use' | null;
   /** False when the instance lists it but uses another one for the same job (the forecast). */
   in_use?: boolean;
+  /** Capabilities the instance serves although the workspace keeps its key for the rest
+   *  (ElevenLabs voice through LiteLLM, ADR-053): `['tts']`. */
+  instance_capabilities?: string[];
   config: Record<string, string>;
   /** Owner only. */
   last4: string | null;

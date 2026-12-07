@@ -1,16 +1,15 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Docked sidebar for every normal page. Same model as the board sidebar (lib/navModel.ts): inside a
-// project, and on workspace pages (references, settings...) while a project is remembered, it shows
-// the project block with its switcher, the project groups and the workspace items. Only a person
-// with no project yet sees the short workspace list.
+// The phone's navigation (top bar + side sheet, AppSidebar.tsx). Same model and order as the desktop
+// sidebar (BoardSidebar.astro, lib/navModel.ts): inside a project, and on workspace pages while a
+// project is remembered, the project block with its switcher, the project groups and the workspace
+// items. Only a person with no project yet sees the short workspace list.
 import { devBypass } from '../../lib/config.ts';
-import { NAV_GROUPS, type NavKey } from '../../lib/nav.ts';
+import { boardNavGroups, NAV_GROUPS, type NavKey } from '../../lib/nav.ts';
 import { buildNavSections, switchHref, visibleProjects } from '../../lib/navModel.ts';
 import { navLabel, shellCopy } from '../../lib/shell.ts';
 import { toSessionUser } from '../../lib/user.ts';
 import { switcherModel } from '../../lib/workspaces.ts';
-import { SIDEBAR_COOKIE_NAME } from '../ui/sidebar.tsx';
 import AppSidebar from './AppSidebar';
 
 interface Props {
@@ -29,8 +28,9 @@ const visible = visibleProjects((await Astro.locals.projectList()) ?? []);
 const shown = project ?? visible.find((p) => p.slug === lastProject) ?? null;
 const slug = shown?.slug ?? null;
 
+// Same order as the desktop sidebar: board order with a project, NAV_GROUPS without one.
 const sections = buildNavSections(
-  NAV_GROUPS,
+  slug ? boardNavGroups() : NAV_GROUPS,
   slug,
   (key) => navLabel(key, t.nav, shell),
   (key) => shell.groups[key],
@@ -55,7 +55,6 @@ const workspace = switcher
   ? { ...switcher, roleLabels: t.enums.role, copy: shell.workspace }
   : null;
 const showSignOut = !devBypass();
-const defaultOpen = Astro.cookies.get(SIDEBAR_COOKIE_NAME)?.value !== 'false';
 ---
 
 <AppSidebar
@@ -69,15 +68,12 @@ const defaultOpen = Astro.cookies.get(SIDEBAR_COOKIE_NAME)?.value !== 'false';
   workspace={workspace}
   showSignOut={showSignOut}
   user={user ? toSessionUser(user) : null}
-  defaultOpen={defaultOpen}
   barTitle={barTitle}
   copy={{
     appName: t.common.appName,
     projects: t.nav.projects,
     signOut: t.common.signOut,
     account: t.common.userMenu,
-    collapse: shell.collapse,
-    expand: shell.expand,
     openMenu: shell.openMenu,
     closeMenu: shell.closeMenu,
     menuTitle: shell.menuTitle,

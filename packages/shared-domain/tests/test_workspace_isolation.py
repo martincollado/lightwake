@@ -123,29 +123,36 @@ async def test_instance_level_tables_are_the_known_ones(engines):
     } | {n for n in found if n.startswith("alembic")}
 
 
-async def test_owner_only_tables_are_closed_to_the_app_role(engines):
-    """`storage_purges` has no `workspace_id`: forced RLS with no policy, so the app role neither
-    reads nor writes it, whatever the blanket grant says."""
+#: one row each owner-only table accepts, to prove the app role cannot see or touch it
+_OWNER_ONLY_ROWS = {
+    "storage_purges": "INSERT INTO storage_purges (purged_workspace_id) VALUES (gen_random_uuid())",
+    "generation_pacing": (
+        "INSERT INTO generation_pacing (bucket, next_start_at) "
+        "VALUES ('test/' || gen_random_uuid(), now())"
+    ),
+}
+
+
+@pytest.mark.parametrize("table", rls.OWNER_ONLY_TABLES)
+async def test_owner_only_tables_are_closed_to_the_app_role(engines, table):
+    """`storage_purges` and `generation_pacing` have no `workspace_id`: forced RLS with no
+    policy, so the app role neither reads nor writes them, whatever the blanket grant says."""
     owner_engine, app_engine = engines
     found = await _policies(owner_engine)
-    for table in rls.OWNER_ONLY_TABLES:
-        assert found[table]["enabled"] and found[table]["forced"], table
-        assert not found[table]["policies"], table
+    assert found[table]["enabled"] and found[table]["forced"], table
+    assert not found[table]["policies"], table
+    insert = _OWNER_ONLY_ROWS[table]
     async with owner_engine.begin() as conn:
-        await conn.execute(
-            text("INSERT INTO storage_purges (purged_workspace_id) VALUES (gen_random_uuid())")
-        )
+        await conn.execute(text(insert))
     async with app_engine.connect() as conn:
-        assert (await conn.execute(text("SELECT count(*) FROM storage_purges"))).scalar_one() == 0
-        deleted = await conn.execute(text("DELETE FROM storage_purges"))
+        assert (await conn.execute(text(f'SELECT count(*) FROM "{table}"'))).scalar_one() == 0
+        deleted = await conn.execute(text(f'DELETE FROM "{table}"'))
         assert deleted.rowcount == 0
     with pytest.raises(DBAPIError, match="row-level security"):
         async with app_engine.begin() as conn:
-            await conn.execute(
-                text("INSERT INTO storage_purges (purged_workspace_id) VALUES (gen_random_uuid())")
-            )
+            await conn.execute(text(insert))
     async with owner_engine.begin() as conn:
-        await conn.execute(text("DELETE FROM storage_purges"))
+        await conn.execute(text(f'DELETE FROM "{table}"'))
 
 
 async def test_each_workspace_sees_only_its_own_rows_in_every_table(engines, both):

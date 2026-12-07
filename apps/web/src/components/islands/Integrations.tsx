@@ -36,6 +36,7 @@ import {
   type Health,
   healthOf,
   INTEGRATION_META,
+  instanceParts,
   isFailure,
   isForecast,
   noneSwitchedOn,
@@ -305,6 +306,25 @@ export default function Integrations({
     // The stored credential's health; a pasted key's attempt speaks for the open field instead.
     const stored: Health = healthOf(info.last_test);
     const shown: Health | null = fieldOpen ? (attempt ? healthOf(attempt) : null) : stored;
+    // Served in part by the instance (ElevenLabs voice through LiteLLM): «Lo pone tu instancia»
+    // for that part while there is no key, and the key is still asked for the rest.
+    const parts = instanceParts(info);
+    // The switch and the key only govern the rest: the instance's part works even with it off.
+    const partCopy =
+      mode === 'off'
+        ? t.partlyInstanceOffLine
+        : info.last4
+          ? t.partlyInstanceKeyLine
+          : t.partlyInstanceLine;
+    const partLine = parts.length
+      ? fmt(partCopy, {
+          what: parts
+            .map((c) => t.capabilityNames[c as keyof typeof t.capabilityNames] ?? c)
+            .join(', '),
+          provider: names.name,
+        })
+      : '';
+    const partNoKey = parts.length > 0 && !info.last4 && mode === 'needs_key';
 
     let badge: { tone: BadgeTone; glyph: BadgeGlyph; text: string };
     if (isTesting) badge = { tone: 'busy', glyph: 'loader', text: t.badge.probing };
@@ -316,6 +336,8 @@ export default function Integrations({
       badge = { tone: 'neutral', glyph: 'circle-slash', text: t.badge.notUsed };
     else if (mode === 'unavailable')
       badge = { tone: 'neutral', glyph: 'hourglass', text: t.badge.unavailable };
+    else if (partNoKey && !attempt && !paused)
+      badge = { tone: 'info', glyph: 'server', text: t.badge.managed };
     else if (mode === 'off') badge = { tone: 'neutral', glyph: 'power-off', text: t.badge.off };
     else if (paused && !fieldOpen)
       badge = { tone: 'neutral', glyph: 'pause', text: t.badge.paused };
@@ -483,6 +505,10 @@ export default function Integrations({
         ? fmt(t.readyUntested, { last4: info.last4, date: dayOf(locale, info.updated_at) })
         : fmt(t.savedLineNoDate, { last4: info.last4 });
     else footText = names.missing;
+    if (partLine && !isRemoving && (mode === 'needs_key' || mode === 'off' || mode === 'ready')) {
+      footText = partNoKey || mode === 'off' ? partLine : `${footText} · ${partLine}`;
+      mono = false;
+    }
 
     // The phone card (M96) says the state in a few words beside its badge, and keeps a footer only
     // for the actions on a stored key: «Probada hoy a las 12:41 · Probar · Cambiar · Quitar».
@@ -498,6 +524,7 @@ export default function Integrations({
           : t.phone.offNoKey;
     else if (mode === 'ready' && isOwner && info.last4 && !fieldOpen)
       phoneMeta = `····${info.last4}`;
+    else if (partNoKey) phoneMeta = t.phone.partlyInstance;
     // A reader keeps the footer, whose words say what they may do («Pídele al propietario…»).
     const phoneFoot =
       !isOwner || isRemoving || mode === 'ready'

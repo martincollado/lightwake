@@ -64,12 +64,23 @@ export interface CanvasNode {
   width: number;
   height: number;
   content: NodeContent;
+  /**
+   * The content exactly as the host stores it, when what the card paints is read from it (a note's
+   * text out of its object, a place card painted from its row). Undo places this back; without it
+   * `content` is used.
+   */
+  storedContent?: NodeContent;
   origin: Origin;
   /** Proposal id when the node is a ghost (not applied yet), otherwise null. */
   proposal: string | null;
   data: NodeData;
   /** Id of the domain row a reference node stands for (place, permit, document...); null on free nodes. */
   ref?: string | null;
+  /**
+   * Free tags the person put on the card (lowercase, in the order given). The first one decides
+   * its column when the board is arranged by tags; the rest show as chips.
+   */
+  tags?: string[];
 }
 
 export interface CanvasEdge {
@@ -129,7 +140,14 @@ export interface FromSentenceResult {
 }
 
 export type AskContext = { kind: "board" } | { kind: "selection"; ids: string[] };
-export type LayoutMode = "parts" | "time" | "sites" | "grid" | "selection";
+export type LayoutMode = "parts" | "time" | "sites" | "grid" | "kinds" | "tags" | "selection";
+/** The order inside each group when the board is arranged by kind or by tags. */
+export type LayoutWithin = "code" | "time" | "as_is";
+/** The tags one node has, exactly (what «Etiquetar» writes). */
+export interface NodeTags {
+  id: string;
+  tags: string[];
+}
 
 /** Where a node was and how big it was: what «undo order» puts back. */
 export interface NodeBox {

@@ -27,7 +27,7 @@ BUILD="${SMOKE_BUILD:-1}"
 KEEP="${SMOKE_KEEP:-0}"
 REGISTRY="lightwake-smoke"
 VERSION="smoke"
-OWNER_EMAIL_ADDR="owner@smoke.test"
+OWNER_EMAIL_ADDR="owner@smoke.local"
 BASE="http://localhost:${SMOKE_HTTP_PORT}"
 MAIL="http://localhost:${SMOKE_MAIL_PORT}"
 
@@ -78,7 +78,7 @@ OVERRIDES="${WORK}/overrides.env"
   echo "PUBLIC_URL=${BASE}"
   echo "ACME_EMAIL=smoke@smoke.test"
   echo "LIGHTWAKE_REGISTRY=${REGISTRY}"
-  echo "LIGHTWAKE_VERSION=${VERSION}"
+  for svc in API MCP WORKER WEB; do echo "LIGHTWAKE_${svc}_TAG=${VERSION}"; done
   echo "POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24)"
   echo "POSTGRES_OWNER_PASSWORD=$(openssl rand -hex 24)"
   echo "POSTGRES_APP_PASSWORD=$(openssl rand -hex 24)"
@@ -185,7 +185,8 @@ dc exec -T postgres pg_dump -U lightwake -d lightwake -Fc >"${WORK}/lightwake.du
 [ -s "${WORK}/lightwake.dump" ] && ok "pg_dump produced a dump" || fail "empty dump"
 psql_admin postgres "CREATE DATABASE scratch OWNER lightwake_owner" >/dev/null
 psql_admin postgres "GRANT CONNECT ON DATABASE scratch TO lightwake_app" >/dev/null
-dc exec -T postgres pg_restore -U lightwake -d scratch --no-owner --role=lightwake_owner <"${WORK}/lightwake.dump"
+psql_admin scratch "CREATE EXTENSION IF NOT EXISTS vector" >/dev/null  # not a trusted extension (ADR-030)
+dc exec -T postgres pg_restore -U lightwake -d scratch --no-owner --no-comments --role=lightwake_owner <"${WORK}/lightwake.dump"
 expect "restored database has the project" "$(psql_admin scratch "select count(*) from projects")" "1"
 expect "restored tables belong to lightwake_owner" \
   "$(psql_admin scratch "select count(distinct tableowner) || min(tableowner) from pg_tables where schemaname='public'")" "1lightwake_owner"

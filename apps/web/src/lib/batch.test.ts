@@ -5,8 +5,8 @@ import {
   type BatchOut,
   batchStep,
   groupByBatch,
-  hasOpenImages,
   MAX_STYLE_REFERENCES,
+  openImageIds,
   toggleReference,
 } from './batch.ts';
 import type { BudgetedGeneration } from './frames.ts';
@@ -69,9 +69,23 @@ test('a one-image batch has nothing to test first', () => {
   assert.equal(batchStep(batch('budgeted')).trialAvailable, false);
 });
 
-test('open images are what a cancel discards', () => {
-  assert.equal(hasOpenImages(batch('completed', 'budgeted')), true);
-  assert.equal(hasOpenImages(batch('completed', 'failed', 'discarded')), false);
+test('open images are what a cancel discards, never one the queue stopped', () => {
+  assert.deepEqual(openImageIds(batch('completed', 'budgeted')), [item(1, 'budgeted').id]);
+  assert.deepEqual(openImageIds(batch('completed', 'failed', 'discarded')), []);
+  const stopped = batch('approved', 'approved');
+  const run = (state: 'stopped') => ({
+    run_id: 'r1',
+    state,
+    attempts: 1,
+    retry_at: null,
+    error: 'stopped: HTTP 403',
+    index: 0,
+    size: 2,
+    asset_id: null,
+  });
+  stopped.items[0] = { ...(stopped.items[0] as BudgetedGeneration), run: run('stopped') };
+  // approved with the network off (never queued) goes; the stopped one stays for Gasto
+  assert.deepEqual(openImageIds(stopped), [item(1, 'approved').id]);
 });
 
 test('references toggle and never pass the limit', () => {

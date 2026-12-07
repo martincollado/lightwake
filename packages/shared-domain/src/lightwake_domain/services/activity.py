@@ -171,6 +171,7 @@ _RASTRO: dict[str, _Spec] = {
     "canvas.nodes_added": _Spec("lienzo", (live.CANVAS,)),
     "canvas.edges_added": _Spec("lienzo", (live.CANVAS,), False),
     "canvas.nodes_moved": _Spec("lienzo", (live.CANVAS,), False),
+    "canvas.nodes_tagged": _Spec("lienzo", (live.CANVAS,), False),
     # a sketch is saved a few times per drawing: it tells the other viewers but stays out of the feed
     "canvas.sketch_updated": _Spec("lienzo", (live.CANVAS,), False),
     "canvas.note_updated": _Spec("lienzo", (live.CANVAS,), False),
@@ -230,6 +231,8 @@ _RASTRO: dict[str, _Spec] = {
     "generation.batch_budgeted": _Spec("gasto", (live.GENERATIONS,)),
     "generation.batch_approved": _Spec("gasto", (live.GENERATIONS,)),
     "generation.batch_discarded": _Spec("gasto", (live.GENERATIONS,)),
+    "generation.set_approved": _Spec("gasto", (live.GENERATIONS,)),
+    "generation.set_discarded": _Spec("gasto", (live.GENERATIONS,)),
 }
 ACTION_TYPE.update({a: spec.type for a, spec in _RASTRO.items()})
 ACTION_KINDS.update({a: spec.kinds for a, spec in _RASTRO.items()})
