@@ -304,3 +304,47 @@ async def test_owner_only_policy_refuses_an_editor_set(client, editor, generator
     assert {g["status"] for g in listed} == {"budgeted"}
     r = await client.post(url(slug, "approve"), json={"ids": ids})
     assert r.status_code == 200
+
+
+async def test_a_set_refuses_kinds_with_their_own_runner(client, generators, network):
+    """A gear sheet has its own runner and its own yes: a set that carries one is refused for
+    every action, and nothing in it is approved, run or discarded."""
+    slug = await project(client, "Set kinds")
+    ids = await loose(client, slug)
+    engine = create_async_engine(OWNER)
+    async with engine.begin() as conn:
+        ws, pid = (
+            await conn.execute(
+                text("SELECT workspace_id, id FROM projects WHERE slug = :s"), {"s": slug}
+            )
+        ).one()
+        sheet = uuid.uuid4()
+        await conn.execute(
+            text(
+                """INSERT INTO generations(id, workspace_id, project_id, provider, kind, target,
+                params, external_ids, estimated_cost, cost_unit, status, created_at, updated_at)
+                VALUES (:id, :ws, :pid, 'gemini', 'gear_specs', '{}', '{}', '{}', 0.01, 'USD',
+                'approved', now(), now())"""
+            ),
+            {"id": sheet, "ws": ws, "pid": pid},
+        )
+    await engine.dispose()
+    for action in ("approve", "discard", "run"):
+        r = await client.post(url(slug, action), json={"ids": [*ids, str(sheet)]})
+        assert r.status_code == 422, (action, r.text)
+    listed = {
+        g["id"]: g["status"] for g in (await client.get(f"/v1/projects/{slug}/generations")).json()
+    }
+    assert listed[str(sheet)] == "approved"
+    assert {listed[i] for i in ids} == {"budgeted"}
+    assert generators[0] == []
+
+
+async def test_set_approvals_and_discards_show_in_the_activity(client, generators):
+    slug = await project(client, "Set activity")
+    ids = await loose(client, slug)
+    await client.post(url(slug, "approve"), json={"ids": ids[:2]})
+    await client.post(url(slug, "discard"), json={"ids": ids[2:]})
+    feed = (await client.get(f"/v1/projects/{slug}/activity", params={"types": "gasto"})).json()
+    actions = {e.get("action") for e in feed["items"]}
+    assert {"generation.set_approved", "generation.set_discarded"} <= actions, feed

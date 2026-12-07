@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_api.providers import AppSettings, GeneratorFactoryDep, key_for
 from lightwake_api.routes.ai import _gen
+from lightwake_domain.db import workspace_scope
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ConflictError
 from lightwake_domain.persistence.models import Generation
@@ -24,6 +25,18 @@ from lightwake_domain.services import generations
 from lightwake_domain.services.common import get_project
 
 router = APIRouter(prefix="/v1", tags=["batch"])
+
+
+def _provider_maker(request: Request, actor: CurrentActor, settings: AppSettings, factory):
+    """Builds each run's adapter, reading the key in its OWN session: a run that fails must not
+    leave the request session in a state that breaks the answer read after it."""
+
+    async def make_provider(gen: Generation):
+        async with workspace_scope(request.app.state.app_factory, actor.workspace_id) as s:
+            key = await key_for(s, actor, settings, gen.provider)
+        return factory(gen.provider, gen.kind, key)
+
+    return make_provider
 
 
 class BatchIn(BaseModel):
@@ -128,8 +141,7 @@ async def run_batch(
     if not settings.ai_network_enabled:
         raise ConflictError("AI network access is disabled on this instance")
 
-    async def make_provider(gen: Generation):
-        return factory(gen.provider, gen.kind, await key_for(db, actor, settings, gen.provider))
+    make_provider = _provider_maker(request, actor, settings, factory)
 
     outcome = await generations.run_batch(
         db,
@@ -211,8 +223,7 @@ async def run_set(
     if not settings.ai_network_enabled:
         raise ConflictError("AI network access is disabled on this instance")
 
-    async def make_provider(gen: Generation):
-        return factory(gen.provider, gen.kind, await key_for(db, actor, settings, gen.provider))
+    make_provider = _provider_maker(request, actor, settings, factory)
 
     outcome = await generations.run_set(
         db,

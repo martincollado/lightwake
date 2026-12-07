@@ -632,8 +632,11 @@ async def get_batch(
     batch_id: uuid.UUID,
     project_ref: str | None = None,
     need: Role = Role.VIEWER,
+    *,
+    lock: bool = False,
 ) -> list[Generation]:
-    """The members of a batch in order. NotFoundError when it is not (in) this project."""
+    """The members of a batch in order. NotFoundError when it is not (in) this project. `lock`
+    takes their rows FOR UPDATE, so a concurrent claim, approval or discard waits for this one."""
     actor.read()
     stmt = select(Generation).where(
         Generation.workspace_id == actor.workspace_id,
@@ -643,6 +646,8 @@ async def get_batch(
     if project_ref is not None:
         project = await get_project(session, actor, project_ref, need)
         stmt = stmt.where(Generation.project_id == project.id)
+    if lock:
+        stmt = stmt.with_for_update(of=Generation)
     result = await session.execute(stmt.execution_options(populate_existing=True))
     rows = list(result.scalars())
     if not rows:
@@ -706,8 +711,8 @@ async def approve_batch(
     )  # 404 before taking the lock
     ws = await _lock_workspace(session, actor)
     members = await get_batch(
-        session, actor, batch_id, project_ref, Role.EDITOR
-    )  # fresh, after the lock
+        session, actor, batch_id, project_ref, Role.EDITOR, lock=True
+    )  # fresh and row-locked, after the workspace lock
     if first_only:
         waiting = members[:1] if members[0].status == GenerationStatus.BUDGETED else []
     else:
@@ -749,9 +754,13 @@ async def _discard_all(session: AsyncSession, actor: Actor, open_: list[Generati
 async def discard_batch(
     session: AsyncSession, actor: Actor, batch_id: uuid.UUID, project_ref: str | None = None
 ) -> list[Generation]:
-    """Discards what has not run (budgeted or approved); running and finished images stay."""
+    """Discards what has not run (budgeted or approved); running and finished images stay. The
+    rows are read again under the workspace lock and FOR UPDATE, so a run claimed or an approval
+    given meanwhile is seen as it is now (never discarded or refunded from a stale status)."""
     actor.write()
-    members = await get_batch(session, actor, batch_id, project_ref, Role.EDITOR)
+    await get_batch(session, actor, batch_id, project_ref, Role.EDITOR)  # 404 before the lock
+    await _lock_workspace(session, actor)
+    members = await get_batch(session, actor, batch_id, project_ref, Role.EDITOR, lock=True)
     open_ = _still_open(members)
     if not open_:
         raise ConflictError("nothing in this batch can be discarded")
@@ -834,9 +843,12 @@ async def get_set(
     project_ref: str,
     ids: Sequence[uuid.UUID],
     need: Role = Role.EDITOR,
+    *,
+    lock: bool = False,
 ) -> list[Generation]:
     """The generations, in the order given. NotFoundError when any of them is not in the project
-    (or not seen by the actor), so a set never reaches outside the project it names."""
+    (or not seen by the actor), so a set never reaches outside the project it names. `lock` takes
+    their rows FOR UPDATE (see `get_batch`)."""
     actor.read()
     wanted = list(dict.fromkeys(ids))
     if not wanted:
@@ -844,19 +856,24 @@ async def get_set(
     if len(wanted) > MAX_SET:
         raise ValidationError("too many generations at once", max=MAX_SET)
     project = await get_project(session, actor, project_ref, need)
-    result = await session.execute(
-        select(Generation)
-        .where(
-            Generation.workspace_id == actor.workspace_id,
-            Generation.project_id == project.id,
-            Generation.id.in_(wanted),
-        )
-        .execution_options(populate_existing=True)
+    stmt = select(Generation).where(
+        Generation.workspace_id == actor.workspace_id,
+        Generation.project_id == project.id,
+        Generation.id.in_(wanted),
     )
+    if lock:
+        stmt = stmt.with_for_update(of=Generation)
+    result = await session.execute(stmt.execution_options(populate_existing=True))
     found = {g.id: g for g in result.scalars()}
     if len(found) != len(wanted):
         raise NotFoundError("generation not found")
     return [found[i] for i in wanted]
+
+
+def _runnable_only(members: Sequence[Generation]) -> None:
+    """Sets carry only kinds the app runs: a gear sheet has its own runner and its own yes."""
+    if any(g.kind not in _RUNNABLE for g in members):
+        raise ValidationError("this kind of generation is not handled here")
 
 
 async def approve_set(
@@ -874,9 +891,8 @@ async def approve_set(
     actor.write()
     await get_set(session, actor, project_ref, ids)  # 404 before taking the lock
     ws = await _lock_workspace(session, actor)
-    members = await get_set(session, actor, project_ref, ids)  # fresh, after the lock
-    if any(g.kind not in _RUNNABLE for g in members):
-        raise ValidationError("this kind of generation is not approved here")
+    members = await get_set(session, actor, project_ref, ids, lock=True)  # fresh, after the lock
+    _runnable_only(members)
     waiting = [g for g in members if g.status == GenerationStatus.BUDGETED]
     if not waiting:
         raise ConflictError("nothing here is waiting for approval")
@@ -896,9 +912,12 @@ async def approve_set(
 async def discard_set(
     session: AsyncSession, actor: Actor, project_ref: str, ids: Sequence[uuid.UUID]
 ) -> list[Generation]:
-    """Discards what has not run among `ids`; running and finished generations stay."""
+    """Discards what has not run among `ids`; running and finished generations stay. Read again
+    under the workspace lock and FOR UPDATE, as `discard_batch` does."""
     actor.write()
-    open_ = _still_open(await get_set(session, actor, project_ref, ids))
+    _runnable_only(await get_set(session, actor, project_ref, ids))  # 404 / 422 before the lock
+    await _lock_workspace(session, actor)
+    open_ = _still_open(await get_set(session, actor, project_ref, ids, lock=True))
     if not open_:
         raise ConflictError("nothing here can be discarded")
     audit(session, actor, "generation.set_discarded", str(open_[0].id), count=len(open_))
@@ -919,6 +938,7 @@ async def run_set(
     the first failure. The web sends a few at a time, so no request runs for minutes."""
     actor.write()
     members = await get_set(session, actor, project_ref, ids)
+    _runnable_only(members)
     ready = [g for g in members if g.status == GenerationStatus.APPROVED]
     if not ready:
         raise ConflictError("nothing here is approved to run")

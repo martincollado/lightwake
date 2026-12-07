@@ -26,6 +26,7 @@ router = APIRouter(prefix="/v1", tags=["settings"])
 @router.get("/settings")
 async def get_settings(actor: CurrentActor, db: Db, settings: AppSettings) -> dict[str, Any]:
     cap = await spend.get_cap(db, actor)
+    keys = await provider_keys.providers_with_keys(db, actor)
     return {
         **await svc.get_all(db, actor),
         "monthly_cap_usd": float(cap) if cap is not None else None,
@@ -37,7 +38,13 @@ async def get_settings(actor: CurrentActor, db: Db, settings: AppSettings) -> di
         # E20b: whether this instance lets AI calls leave, and which providers have a key (names
         # only, for every member; the owner reads the key endings from /settings/provider-keys).
         "ai_network_enabled": settings.ai_network_enabled,
-        "provider_keys": await provider_keys.providers_with_keys(db, actor),
+        "provider_keys": keys,
+        # Who can run a generation right now, by the rule `key_for` applies when one runs: the
+        # instance serves it (Vertex), or the workspace keeps a key the owner has not switched off.
+        "generation_providers": sorted(
+            set(settings.managed_providers)
+            | (set(keys) - await provider_keys.switched_off(db, actor))
+        ),
         # ADR-033: Claude and Gemini through Vertex AI have no key; the screen shows where they run.
         "ai_backend": backend_info(settings),
     }
