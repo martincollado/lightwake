@@ -208,6 +208,10 @@ class GeminiImage(_HttpGenerator):
         raise ProviderError("the provider returned no image")
 
 
+#: the longest a single provider call may take (the music call below): the worker's stale-job
+#: threshold must stay well above it, or a slow call is taken for a dead worker
+MAX_CALL_S: Final = 300.0
+
 _VOICE_ID = re.compile(r"[A-Za-z0-9]{1,64}")
 
 
@@ -516,7 +520,7 @@ class ElevenLabsMusic(_ElevenLabsAudio):
                 "model_id": self.model,
                 "force_instrumental": bool(params.get("force_instrumental", True)),
             },
-            timeout_s=300.0,
+            timeout_s=MAX_CALL_S,
         )
 
     async def generate(self, params: dict[str, Any]) -> GenerationResult:

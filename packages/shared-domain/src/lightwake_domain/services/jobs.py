@@ -122,7 +122,12 @@ async def claim_next(
         await session.execute(
             select(Job)
             .where(*conditions)
-            .order_by(Job.priority, Job.created_at)
+            # jobs queued in one transaction share created_at: a run keeps the order it was given
+            .order_by(
+                Job.priority,
+                Job.created_at,
+                Job.payload["run_index"].as_integer().asc().nulls_last(),
+            )
             .limit(1)
             .with_for_update(skip_locked=True)
         )
@@ -192,6 +197,10 @@ async def mark_stopped(session: AsyncSession, job_id: uuid.UUID, error: str) -> 
     )
 
 
+#: what a job given back by `requeue_stale` says meanwhile (not a refusal by anyone)
+STALE_ERROR = "requeued after the worker stopped responding"
+
+
 async def requeue_stale(
     session: AsyncSession, older_than: timedelta, now: datetime | None = None
 ) -> int:
@@ -200,6 +209,6 @@ async def requeue_stale(
     result = await session.execute(
         update(Job)
         .where(Job.status == JobStatus.RUNNING, Job.updated_at < cutoff)
-        .values(status=JobStatus.PENDING, error="requeued after the worker stopped responding")
+        .values(status=JobStatus.PENDING, error=STALE_ERROR)
     )
     return result.rowcount or 0  # ty: ignore[missing-attribute]

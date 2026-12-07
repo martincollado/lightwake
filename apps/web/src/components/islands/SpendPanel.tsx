@@ -80,6 +80,7 @@ import {
   canRetry as canRequeue,
   POLL_MS,
   type QueuedOut,
+  RUNNABLE_KINDS,
   retryClock,
   runProgress,
   runView,
@@ -180,7 +181,6 @@ export default function SpendPanel({
       .finally(() => setSettled(true));
   }, []);
   // The row being generated, so it says so while the call lasts.
-  const [running, setRunning] = useState<string | null>(null);
   // Why an action on a row failed, shown on that row (not at the top of a long page).
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -364,9 +364,8 @@ export default function SpendPanel({
     return () => window.clearTimeout(timer);
   }, [polling, rows, summary.month]);
 
-  async function act(row: SpendRow, run: () => Promise<unknown>, done: string, generating = false) {
+  async function act(row: SpendRow, run: () => Promise<unknown>, done: string) {
     setBusy(row.id);
-    if (generating) setRunning(row.id);
     setMessage(null);
     setRowErrors(({ [row.id]: _, ...rest }) => rest);
     try {
@@ -381,7 +380,6 @@ export default function SpendPanel({
       return false;
     } finally {
       setBusy(null);
-      setRunning(null);
     }
   }
 
@@ -691,7 +689,7 @@ export default function SpendPanel({
           className={box}
         />
       );
-    const generating = running === row.id || row.status === 'running';
+    const generating = row.status === 'running';
     const Icon = generating
       ? Loader
       : row.status === 'failed'
@@ -714,7 +712,7 @@ export default function SpendPanel({
   function renderRow(row: SpendRow) {
     const status = effectiveStatus(row);
     const queue = runView(row);
-    const generating = running === row.id || row.status === 'running' || queue === 'generating';
+    const generating = row.status === 'running' || queue === 'generating';
     // queued or waiting after a rate limit: the worker has it, so no «Generar» of its own
     const waiting = queue === 'queued' || queue === 'retrying';
     const view = generating ? STATUS_VIEW.running : STATUS_VIEW[status];
@@ -858,7 +856,17 @@ export default function SpendPanel({
               size="sm"
               disabled={!canRun(row, role, summary.network_enabled) || busy === row.id}
               title={summary.network_enabled ? undefined : t.runDisabled}
-              onClick={() => act(row, () => browserApi().runGeneration(slug, row.id), t.ran, true)}
+              onClick={() =>
+                // a kind the queue runs goes through it too (paced and retried like a batch);
+                // anything else (a gear sheet, a row with no project) keeps its own runner
+                row.project_slug !== null && RUNNABLE_KINDS.includes(row.kind)
+                  ? act(
+                      row,
+                      () => browserApi().runSet(row.project_slug ?? slug, [row.id]),
+                      plural(locale, t.queue.queuedN, 1),
+                    )
+                  : act(row, () => browserApi().runGeneration(slug, row.id), t.ran)
+              }
             >
               <Play aria-hidden="true" />
               {fmt(t.runWithCost, { cost: money(cost) })}
