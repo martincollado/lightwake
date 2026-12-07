@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E10/E11 · The site form without the screen: reading a place from pasted text (coordinates or a
 // map link), the draft of every field, what changed, and the reality rule («no inventar datos de
-// realidad»). Pure, so `node --test` covers it. No geocoder: a place is a map click, a dragged pin
-// or pasted text, never a guess from a name.
+// realidad»). Pure, so `node --test` covers it. Nothing here guesses a place from a name: a place is a
+// map click, a dragged pin or pasted text. Cloud adds a search (lib/geocode.ts) that only proposes;
+// the proposal lands in `place` like any other text and the user's Save is what confirms it.
 import { type LatLon, parseCoords, round6 } from './mapGeo.ts';
 import type { RealityStatus, SiteLocation, SiteWrite } from './types.ts';
 

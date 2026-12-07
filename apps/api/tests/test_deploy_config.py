@@ -113,8 +113,9 @@ def test_pods_get_no_service_link_env_vars():
 
 
 def test_internal_routes_are_never_public():
-    """`/internal/*` (the admission check of the web's sign-up hook) answers whether an email could
-    join, so no public route may reach it: the API only gets `/api/v1/*` and `/api/healthz`."""
+    """`/internal/*` (the admission check of the web's sign-up hook, the sign-in mail it renders)
+    answers whether an email could join, so no public route may reach it: the API only gets
+    `/api/v1/*` and `/api/healthz`."""
     lines = (DEPLOY / "Caddyfile").read_text().splitlines()
     caddy = "\n".join(ln for ln in lines if not ln.lstrip().startswith("#"))
     matcher = re.search(r"@api path (.*)", caddy)

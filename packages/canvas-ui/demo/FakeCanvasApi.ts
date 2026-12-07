@@ -7,6 +7,7 @@ import type {
   LayoutMode,
   NewEdge,
   NewNode,
+  NodeTags,
   Proposal,
   ShotData,
 } from "../src/types";
@@ -34,25 +35,32 @@ export class FakeCanvasApi implements CanvasApi {
     return structuredClone(this.view);
   }
 
-  async placeNodes(nodes: NewNode[]): Promise<void> {
+  async placeNodes(nodes: NewNode[]): Promise<string[]> {
     this.log("placeNodes", nodes);
     await delay();
+    const ids: string[] = [];
     for (const n of nodes) {
+      const id = uid("node");
+      ids.push(id);
       this.view.nodes.push({
         ...n,
-        id: n.id ?? uid("node"),
+        id,
         origin: n.origin ?? "manual",
         proposal: null,
       });
     }
+    return ids;
   }
 
-  async addEdges(edges: NewEdge[]): Promise<void> {
+  async addEdges(edges: NewEdge[]): Promise<string[]> {
     this.log("addEdges", edges);
     await delay();
+    const ids: string[] = [];
     for (const e of edges) {
+      const id = uid("edge");
+      ids.push(id);
       this.view.edges.push({
-        id: uid("edge"),
+        id,
         source: e.source,
         target: e.target,
         kind: e.kind ?? "free",
@@ -60,6 +68,7 @@ export class FakeCanvasApi implements CanvasApi {
         proposal: null,
       });
     }
+    return ids;
   }
 
   async moveNodes(moves: { id: string; x: number; y: number }[]): Promise<void> {
@@ -92,6 +101,15 @@ export class FakeCanvasApi implements CanvasApi {
     this.log("removeEdge", id);
     await delay();
     this.view.edges = this.view.edges.filter((e) => e.id !== id);
+  }
+
+  async setTags(items: NodeTags[]): Promise<void> {
+    this.log("setTags", items);
+    await delay();
+    for (const item of items) {
+      const n = this.view.nodes.find((x) => x.id === item.id);
+      if (n) n.tags = [...item.tags];
+    }
   }
 
   async layout(mode: LayoutMode): Promise<void> {

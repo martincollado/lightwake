@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""`python -m lightwake_worker.main`: LISTEN lightwake_jobs + poll, one job at a time, clean SIGTERM."""
+"""`python -m lightwake_worker.main`: LISTEN lightwake_jobs + poll, clean SIGTERM.
+
+One loop runs the jobs one at a time; GENERATION_LANES more loops run only `run_generation` (paid
+generations, E2E-08), so a long batch never holds back mail or exports, and vice versa."""
 
 import asyncio
 import contextlib
@@ -14,12 +17,14 @@ import structlog
 
 from lightwake_domain import mail
 from lightwake_domain.ai import tracing
+from lightwake_domain.ai.endpoints import serves
+from lightwake_domain.ai.factory import default_generator_factory
 from lightwake_domain.ai.specs_researchers import default_researcher
 from lightwake_domain.db import make_engine, make_sessionmaker, owner_scope
 from lightwake_domain.services import jobs
 from lightwake_domain.storage import storage_from_env
 from lightwake_worker import isolation, maintenance, media_image
-from lightwake_worker.handlers import HANDLERS
+from lightwake_worker.handlers import GENERATION_KINDS, HANDLERS
 from lightwake_worker.logging import configure_logging
 from lightwake_worker.runner import AIConfig, process_one
 from lightwake_worker.settings import Settings
@@ -28,12 +33,17 @@ from lightwake_worker.transport import HttpxTransport
 log = structlog.get_logger()
 
 
-async def _listen(dsn: str, wake: asyncio.Event, stop: asyncio.Event) -> None:
+async def _listen(dsn: str, wakes: list[asyncio.Event], stop: asyncio.Event) -> None:
     """Best effort: if LISTEN is unavailable the poll still finds the jobs."""
+
+    def _wake(*_: object) -> None:
+        for wake in wakes:
+            wake.set()
+
     while not stop.is_set():
         try:
             conn = await asyncpg.connect(dsn)
-            await conn.add_listener(jobs.CHANNEL, lambda *_: wake.set())
+            await conn.add_listener(jobs.CHANNEL, _wake)
             log.info("worker.listening", channel=jobs.CHANNEL)
             while not stop.is_set() and not conn.is_closed():
                 with contextlib.suppress(TimeoutError):
@@ -56,8 +66,9 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     owner, app = make_sessionmaker(owner_engine), make_sessionmaker(app_engine)
     storage = storage_from_env(settings.storage_backend, settings.storage_local_path, settings.gcs)
     wake = asyncio.Event()
+    lane_wakes = [asyncio.Event() for _ in range(settings.generation_lanes)]
     listener = asyncio.create_task(
-        _listen(settings.owner_database_url.replace("+asyncpg", ""), wake, stop)
+        _listen(settings.owner_database_url.replace("+asyncpg", ""), [wake, *lane_wakes], stop)
     )
     log.info(
         "worker.start",
@@ -78,7 +89,33 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
                 gemini_model=settings.research_model,
             ),
             managed_providers=settings.managed_providers,
+            generators=lambda provider, kind, key: default_generator_factory(
+                provider,
+                kind,
+                key,
+                vertex=settings.vertex,
+                music_location=settings.vertex_music_location,
+                voice_gateway=serves(settings.managed_providers, "elevenlabs", "voice"),
+            ),
+            pacing=settings.pacing_rules,
+            max_attempts=settings.generation_max_attempts,
         )
+
+        async def lane(lane_wake: asyncio.Event) -> None:
+            """Only paid generations; each waits for its pacing slot in the queue, never here."""
+            while not stop.is_set():
+                try:
+                    while not stop.is_set() and await process_one(
+                        owner, app, storage, http, HANDLERS, ai=ai, kinds=GENERATION_KINDS
+                    ):
+                        pass
+                except Exception as exc:  # a lane must outlive a database blip
+                    log.warning("worker.lane_failed", error=str(exc))
+                lane_wake.clear()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(lane_wake.wait(), settings.poll_interval_s)
+
+        lanes = [asyncio.create_task(lane(w)) for w in lane_wakes]
         last_cleanup: float | None = None  # first pass runs at start-up, then once a day
         next_purge = time.monotonic()  # the same, unless a pass stops at its cap
         try:
@@ -116,6 +153,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
                     HANDLERS,
                     download_hosts=settings.download_allowed_hosts,
                     ai=ai,
+                    exclude=GENERATION_KINDS,
                 ):
                     pass
                 wake.clear()
@@ -123,6 +161,9 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
                     await asyncio.wait_for(wake.wait(), settings.poll_interval_s)
         finally:
             stop.set()
+            for w in lane_wakes:
+                w.set()
+            await asyncio.gather(*lanes, return_exceptions=True)  # a call in flight finishes
             await asyncio.to_thread(tracing.shutdown)  # exports what is queued; never raises
             await listener
             await owner_engine.dispose()

@@ -249,11 +249,65 @@ jobs:
         working-directory: apps/clipper
         run: pnpm run lint:check && pnpm run typecheck && pnpm run test && pnpm run build
 
+  # The four images build (amd64 only, no push, no secrets) and are checked as built artefacts by
+  # scripts/oss-image-check.sh: non-root, no secret-looking value, nothing of the private editions.
+  # Runs only when something that ends up in an image changed (the check is a step, not a `paths`
+  # filter, so `verify` always gets a result). Publishing is not done here.
+  images:
+    name: Image (${{ matrix.service }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api, mcp, worker, web]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Did anything that reaches an image change?
+        id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          base=""
+          case "$EVENT" in
+            pull_request) base="$BASE_SHA" ;;
+            push) base="$BEFORE_SHA" ;;
+          esac
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"   # manual run, first push or unknown base: build
+            exit 0
+          fi
+          if git diff --name-only "$base" HEAD -- apps packages ee deploy pyproject.toml uv.lock \
+              pnpm-lock.yaml pnpm-workspace.yaml package.json .dockerignore scripts/oss-image-check.sh \
+              .github/workflows/ci.yaml | grep -q .; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No image input changed: skipping." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build ${{ matrix.service }}
+        if: steps.changed.outputs.run == 'true'
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: docker build -f "apps/$SERVICE/Dockerfile" -t "lightwake-$SERVICE:ci" .
+
+      - name: Check the built image
+        if: steps.changed.outputs.run == 'true'
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: scripts/oss-image-check.sh "lightwake-$SERVICE:ci"
+
   # The single required status check: green here means green in the PR.
   verify:
     name: verify
     runs-on: ${{ vars.RUNNER || 'ubuntu-24.04' }}
-    needs: [lint, python, web]
+    needs: [lint, python, web, images]
     if: always()
     steps:
       - name: Require every job to pass
@@ -261,6 +315,8 @@ jobs:
           echo "lint: ${{ needs.lint.result }}"
           echo "python: ${{ needs.python.result }}"
           echo "web: ${{ needs.web.result }}"
+          echo "images: ${{ needs.images.result }}"
           test "${{ needs.lint.result }}" = "success"
           test "${{ needs.python.result }}" = "success"
           test "${{ needs.web.result }}" = "success"
+          test "${{ needs.images.result }}" = "success"

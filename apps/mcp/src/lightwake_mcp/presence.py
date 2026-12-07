@@ -52,6 +52,8 @@ LABELS: dict[str, dict[str, str]] = {
         "canvas_remove": "Quitando {n} nodos del lienzo",
         "canvas_remove.one": "Quitando 1 nodo del lienzo",
         "canvas_layout": "Ordenando el lienzo",
+        "canvas_tag": "Etiquetando {n} nodos",
+        "canvas_tag.one": "Etiquetando 1 nodo",
     },
     "en": {
         "read_project": "Reading the project",
@@ -72,6 +74,8 @@ LABELS: dict[str, dict[str, str]] = {
         "canvas_remove": "Removing {n} nodes from the canvas",
         "canvas_remove.one": "Removing 1 node from the canvas",
         "canvas_layout": "Laying out the canvas",
+        "canvas_tag": "Tagging {n} nodes",
+        "canvas_tag.one": "Tagging 1 node",
     },
 }
 
@@ -157,6 +161,7 @@ TOOLS: dict[str, Callable[[dict[str, Any]], Described]] = {
     "move_canvas_nodes": _node_ids("canvas_move", "moves", field="id"),
     "remove_canvas_nodes": _node_ids("canvas_remove", "node_ids", field=None),
     "layout_canvas": _plain("canvas_layout"),
+    "tag_canvas_nodes": _node_ids("canvas_tag", "node_ids", field=None),
 }
 _READ_PREFIXES = ("view_", "list_", "get_")
 

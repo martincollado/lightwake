@@ -5,6 +5,7 @@
 import { Camera } from 'lucide-react';
 import LocationsMap from '../../../../components/islands/LocationsMap';
 import Project from '../../../../layouts/Project.astro';
+import { cloudGeocode } from '../../../../lib/geocode.ts';
 import { fmt } from '../../../../lib/i18n/index.ts';
 import { parseShotsParam } from '../../../../lib/mapGeo.ts';
 import { load } from '../../../../lib/server-api.ts';
@@ -56,5 +57,6 @@ const copy = {
     highlightCodes={highlightCodes}
     initialSelected={initialSelected}
     canEdit={canEdit}
+    cloud={cloudGeocode(me)}
   />
 </Project>

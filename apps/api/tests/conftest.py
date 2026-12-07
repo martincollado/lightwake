@@ -140,3 +140,16 @@ def _fresh_rate_limits():
     ratelimit.reset()
     yield
     ratelimit.reset()
+
+
+async def drain_generations(app, factory, **kw):
+    """Runs the queued `run_generation` jobs as the worker would (E2E-08) with the test's generator
+    factory (`factory(provider, kind, key)`): the run routes only queue them now."""
+    from lightwake_domain.testing_generations import drain_generation_jobs
+
+    async def make_provider(gen):
+        return factory(gen.provider, gen.kind, None)
+
+    return await drain_generation_jobs(
+        app.state.owner_factory, app.state.app_factory, app.state.storage, make_provider, **kw
+    )

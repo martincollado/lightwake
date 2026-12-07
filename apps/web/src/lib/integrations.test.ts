@@ -8,6 +8,7 @@ import {
   groupIsInstance,
   HEALTH_BADGE,
   healthOf,
+  instanceParts,
   isFailure,
   missingKeyIds,
   noneSwitchedOn,
@@ -223,4 +224,14 @@ test('the forecast card has its own paused and failure lines: no AI network, no 
     rejectedBody: 'rejectedBody',
     noAnswerKept: 'noAnswerKept',
   });
+});
+
+test('a card the instance serves in part keeps the key for the rest (ElevenLabs voice)', () => {
+  const voice = info('elevenlabs', 'voice', { enabled: true, instance_capabilities: ['tts'] });
+  assert.deepEqual(instanceParts(voice), ['tts']);
+  // the key is still asked: music and effects need it
+  assert.equal(cardMode(voice, backend), 'needs_key');
+  assert.deepEqual(instanceParts(info('elevenlabs', 'voice')), []);
+  const served = info('gemini', 'image', { origin: 'instance', instance_capabilities: ['tts'] });
+  assert.deepEqual(instanceParts(served), []);
 });

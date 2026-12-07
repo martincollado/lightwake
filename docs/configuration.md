@@ -273,6 +273,7 @@ the upgrade itself is refused.
 | `LITELLM_GUARDRAILS` | api | JSON, path to the guardrails asked for on every request of that path (`"guardrails": [...]` in the body), e.g. `{"brief": ["lightwake-pii-contact"]}`. Empty (default): none beyond what the gateway applies by tag. The guardrail must exist in LiteLLM (an unknown name is an error there). |
 | `LITELLM_MCP_URL` | api | LiteLLM's MCP gateway (Streamable HTTP, `Authorization: Bearer` with the key). Default `{LITELLM_BASE_URL}/mcp/`. |
 | `LITELLM_MCP_TOOLS` | api | JSON, path to the MCP tools that path may use: `{"director": ["server/tool"]}` (LiteLLM names a tool `server-tool`) or `server/*`. Default empty: nothing is exposed and no connection is made. Only tools that declare `readOnlyHint: true` are ever offered, even when named (ADR-025: what writes must be a proposal), their results come back fenced as untrusted data, and a dead or empty MCP gateway never fails a turn. Chat paths only (never the one-shot runs). |
+| `LITELLM_ELEVENLABS_VOICE` | api | `true`: the gateway also serves ElevenLabs text to speech (ADR-053), as `elevenlabs/<model>` entries for `eleven_multilingual_v2`, `eleven_v3` and `eleven_v4` with the instance's ElevenLabs key and a pinned `input_cost_per_character`. Voice then needs no workspace key (the workspace's virtual key pays and the gateway reports the cost); music and sound effects keep the workspace key. Default `false`; only with `AI_BACKEND=litellm`. |
 | `LENS_FEEDBACK_URL` | api | The LiteLLM **backend** (admin) service, where Lens takes feedback (`PUT {url}/lens/feedback`), e.g. `http://litellm-backend:4001`; not the gateway's. The virtual key must be allowed that route (`allowed_routes`). Empty (default): the thumbs stays on the answer and is not forwarded. Forwarding is in the background (never blocks the request) and its outcome is kept on the answer (`feedback_lens_status`: `sent`, `failed`, `skipped`). |
 | `ENVIRONMENT` | api, mcp, worker | `pro` or `stg`; the trace resource's `deployment.environment`. Empty (default) omits it. Anything but empty, `dev`, `local` or `test` also makes the start-up check `SECRETS_KEY` strictly. |
 | `GEMINI_MODEL_ASSISTANT` | api | Gemini model for the canvas assistant and the specialists other than the writer, and for the key test. Default `gemini-4-argon`. |
@@ -296,7 +297,7 @@ Heavy camera media (RAW, proxies) never goes to storage: it stays on the machine
 | Variable | Used by | Description |
 | --- | --- | --- |
 | `MCP_API_KEY` | mcp | Long-lived key for agents and Claude Code (`Authorization: Bearer ...`). Generate with `openssl rand -base64 32`. Interactive clients use OAuth instead. |
-| `MCP_JWT_SECRET` | mcp, api | HS256 key that signs the OAuth access tokens, at least 32 bytes: `openssl rand -base64 32`. **Unset = OAuth is off** (the API key still works); there is no default. Rotating it signs every connector out. The API reads the same key to verify the capture tokens of the clipper and the mobile app (ADR-044). Env only, never on a command line. |
+| `MCP_JWT_SECRET` | mcp, api | HS256 key that signs the OAuth access tokens, at least 32 bytes: `openssl rand -base64 32`. **Required by `deploy/compose.yml`** (the stack refuses it empty or weak); outside that stack, unset = OAuth is off (the API key still works). There is no default. Rotating it signs every connector out. The API reads the same key to verify the capture tokens of the clipper and the mobile app (ADR-044). Env only, never on a command line. |
 | `MCP_PUBLIC_URL` | mcp, api | Public origin of the instance, no path (compose sets it from `PUBLIC_URL`). Issuer of the tokens and base of `/oauth/*`; must be https. |
 | `OAUTH_NATIVE_SCHEMES` | mcp | Comma separated private-use URI schemes a native app may use as its OAuth redirect (RFC 8252), e.g. `lightwake` for the mobile capture app. Empty (default) = only `https` and loopback redirects. |
 | `OAUTH_KNOWN_REDIRECT_ORIGINS` | mcp | Comma separated exact origins the consent screen shows as a known return address (display only: what a client may use is its registered redirect URI). Default `https://claude.ai,https://claude.com`. Loopback and the Lightwake app's address always count; any other address is shown with a warning. A browser extension (the clipper) needs its exact `https://<extension id>.chromiumapp.org`. |
@@ -401,8 +402,8 @@ else sees only the projects they are on (directly or through a team), with a rol
 | `PUBLIC_HOST` | Hostname Caddy serves and gets a certificate for. |
 | `PUBLIC_URL` | Full public URL (`https://` + host). Feeds `WEB_ORIGIN` and `BETTER_AUTH_URL`. |
 | `ACME_EMAIL` | Contact email for Let's Encrypt. |
-| `LIGHTWAKE_REGISTRY` | Registry namespace of the images (default `ghcr.io/OWNER`), or the prefix of images you built yourself. |
-| `LIGHTWAKE_VERSION` | Image tag to run (default `latest`; pin a release in production). |
+| `LIGHTWAKE_REGISTRY` | Registry namespace of the images (default `docker.io/mcolladodev`), or the prefix of images you built yourself. |
+| `LIGHTWAKE_API_TAG`, `LIGHTWAKE_MCP_TAG`, `LIGHTWAKE_WORKER_TAG`, `LIGHTWAKE_WEB_TAG` | Image tag of each service (they are versioned separately; the defaults are the latest stable versions). Pin by digest with `<tag>@sha256:<digest>`. |
 
 ## Local development
 

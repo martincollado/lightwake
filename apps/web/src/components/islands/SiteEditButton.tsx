@@ -3,6 +3,7 @@
 // sheet reloads at the new address.
 import { Pencil } from 'lucide-react';
 import { useState } from 'react';
+import type { Locale } from '../../lib/i18n/index.ts';
 import { draftFromLocation, type SiteDraft } from '../../lib/siteForm.ts';
 import { applyDraft, mineChanges, siteRows } from '../../lib/siteStale.ts';
 import type { StaleInfo } from '../../lib/stale.ts';
@@ -16,10 +17,14 @@ export default function SiteEditButton({
   slug,
   location,
   copy,
+  locale,
+  cloud,
 }: {
   slug: string;
   location: SiteLocation;
   copy: SiteFormCopy;
+  locale: Locale;
+  cloud?: { workspaceId: string } | null;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<SiteDraft>(() => draftFromLocation(location));
@@ -106,6 +111,8 @@ export default function SiteEditButton({
           ) : null
         }
         onClose={() => setOpen(false)}
+        locale={locale}
+        cloud={cloud}
         copy={copy}
       />
     </>

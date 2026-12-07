@@ -202,7 +202,15 @@ def test_litellm_backend_needs_a_gateway_key_and_project():
         Settings(ai_backend="litellm", litellm_base_url="http://gw:4000", litellm_api_key="k")
     s = Settings(**base, litellm_base_url="http://gw:4000", litellm_api_key="sk-secret")
     assert s.managed_providers == {"gemini"} and s.vertex.gateway.base_url == "http://gw:4000"
+    assert s.managed_providers.kinds == frozenset()
     assert "sk-secret" not in repr(s)
+    voice = Settings(
+        **base,
+        litellm_base_url="http://gw:4000",
+        litellm_api_key="k",
+        litellm_elevenlabs_voice=True,
+    )
+    assert voice.managed_providers.kinds == {("elevenlabs", "voice")}
 
 
 def test_an_unknown_weather_provider_stops_the_worker_at_startup(monkeypatch):

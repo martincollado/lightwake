@@ -14,6 +14,7 @@ Nothing here logs a credential.
 """
 
 import asyncio
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
 import json
 import os
@@ -111,6 +112,10 @@ class LiteLLMGateway:
     def __post_init__(self) -> None:
         if not self.base_url or not self.api_key:
             raise ValidationError("LITELLM_BASE_URL and LITELLM_API_KEY are required for litellm")
+
+    def speech_url(self) -> str:
+        """LiteLLM's OpenAI-shaped text-to-speech route (ElevenLabs voice, ADR-053)."""
+        return f"{self.base_url.rstrip('/')}/v1/audio/speech"
 
 
 @dataclass(frozen=True)
@@ -249,9 +254,50 @@ def vertex_config(
     return None
 
 
-def managed_providers(backend: str) -> frozenset[str]:
-    """Providers served without a workspace key: Gemini (and Lyria) on Vertex or through LiteLLM."""
-    return VERTEX_MANAGED if backend in ("vertex", "litellm") else frozenset()
+#: (provider, kind) pairs a LiteLLM gateway can serve for a provider that otherwise needs a
+#: workspace key (ADR-053): ElevenLabs text to speech, on its native `/v1/audio/speech` route.
+GATEWAY_KINDS: Final = frozenset({("elevenlabs", "voice")})
+
+
+class ManagedAI(frozenset[str]):
+    """The providers the instance serves for every kind (plain names, so `provider in managed` and
+    iterating keep meaning "fully served"), plus `kinds`: (provider, kind) pairs it serves for a
+    provider whose other kinds still need the workspace key (ElevenLabs voice through LiteLLM,
+    while music and effects keep the workspace key). Set operations return a plain frozenset, which
+    drops `kinds`: pass the object itself where the kind matters (`serves`)."""
+
+    kinds: frozenset[tuple[str, str]]
+
+    def __new__(
+        cls, providers: Iterable[str] = (), kinds: Iterable[tuple[str, str]] = ()
+    ) -> ManagedAI:
+        made = super().__new__(cls, providers)
+        made.kinds = frozenset(kinds)
+        return made
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return (ManagedAI, (frozenset(self), self.kinds))
+
+
+def serves(managed: Collection[str], provider: str, kind: str | None = None) -> bool:
+    """True when the instance serves `provider` (for `kind`, when given) without a workspace key."""
+    if provider in managed:
+        return True
+    return kind is not None and (provider, kind) in getattr(managed, "kinds", frozenset())
+
+
+def kinds_served(managed: Collection[str], provider: str) -> tuple[str, ...]:
+    """The kinds the instance serves for a provider it does not fully serve, sorted."""
+    return tuple(sorted(k for p, k in getattr(managed, "kinds", frozenset()) if p == provider))
+
+
+def managed_providers(backend: str, gateway_kinds: Iterable[tuple[str, str]] = ()) -> ManagedAI:
+    """Providers served without a workspace key: Gemini (and Lyria) on Vertex or through LiteLLM;
+    with LiteLLM, also the `gateway_kinds` the instance turned on (`LITELLM_ELEVENLABS_VOICE`)."""
+    if backend not in ("vertex", "litellm"):
+        return ManagedAI()
+    kinds = frozenset(gateway_kinds) & GATEWAY_KINDS if backend == "litellm" else frozenset()
+    return ManagedAI(VERTEX_MANAGED, kinds)
 
 
 def refused_providers(backend: str) -> frozenset[str]:

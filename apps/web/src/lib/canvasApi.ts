@@ -88,11 +88,18 @@ function readContent(kind: string, content: unknown, data: NodeData): NodeConten
   if (isObj(content)) {
     const keys = Object.keys(content);
     if (keys.length === 1 && typeof content.text === 'string') return content.text;
-    // A note the mobile app linked to a shot or a site, or gave a photo (ADR-049), keeps those ids
+    // A note the mobile app linked to a shot or a site, or gave photos (ADR-049), keeps those ids
     // next to its text: the canvas shows the text, as for any note.
-    // (a photo-only note keeps its object so the card can say it is a photo)
-    if (kind === 'note' && typeof content.text === 'string' && (content.text || !content.asset))
+    // (a photo-only note keeps its object so the card can say it is a photo; so does a note with
+    // a pin or tags, which the card paints)
+    if (kind === 'note' && typeof content.text === 'string') {
+      const photos =
+        Boolean(content.asset) || (Array.isArray(content.assets) && content.assets.length > 0);
+      const decorated =
+        content.pinned === true || (Array.isArray(content.tags) && content.tags.length > 0);
+      if (decorated || (photos && !content.text)) return content;
       return content.text;
+    }
     return content;
   }
   if (typeof content === 'string') return content;
@@ -126,9 +133,15 @@ export function toCanvasNode(raw: Obj): CanvasNode {
     width: typeof raw.width === 'number' ? raw.width : size.width,
     height: typeof raw.height === 'number' ? raw.height : size.height,
     content: readContent(kind, content, data),
+    // what undo places back: the stored object, not what the card paints from it
+    storedContent: isObj(raw.content) ? raw.content : null,
     origin: (str(raw.origin) ?? 'manual') as CanvasNode['origin'],
     proposal,
     data,
+    // the domain row a reference card stands for (place, permit, shot...): what undo places back
+    ...(typeof raw.ref === 'string' ? { ref: raw.ref } : {}),
+    // free tags (the first decides the column of «Ordenar por etiquetas»)
+    ...(Array.isArray(raw.tags) && raw.tags.length > 0 ? { tags: raw.tags.map(String) } : {}),
   };
 }
 
@@ -226,6 +239,10 @@ export function toNodeIn(node: NewNode): Json {
     width: node.width,
     height: node.height,
     content,
+    // a domain card (shot, part, place...) is placed by its row id, as the view gave it
+    ...(node.ref ? { ref: node.ref } : {}),
+    // a card placed back by undo keeps its tags
+    ...(node.tags && node.tags.length > 0 ? { tags: node.tags } : {}),
   };
 }
 
@@ -283,16 +300,20 @@ export function createCanvasApi(slug: string, options: CanvasApiOptions = {}): C
       return withLiveBrief(view, brief, slug, (options.locale ?? 'es') as Locale);
     },
     async placeNodes(nodes) {
-      await getJson(`${root}/canvas/nodes`, send('POST', nodes.map(toNodeIn)));
+      const r = (await getJson(`${root}/canvas/nodes`, send('POST', nodes.map(toNodeIn)))) as {
+        placed?: unknown;
+      } | null;
+      return Array.isArray(r?.placed) ? r.placed.map(String) : undefined;
     },
     async addEdges(edges: NewEdge[]) {
-      await getJson(
+      const r = (await getJson(
         `${root}/canvas/edges`,
         send(
           'POST',
           edges.map((e) => ({ source: e.source, target: e.target, kind: e.kind, label: e.label })),
         ),
-      );
+      )) as { ids?: unknown } | null;
+      return Array.isArray(r?.ids) ? r.ids.map(String) : undefined;
     },
     async moveNodes(moves) {
       await getJson(`${root}/canvas/nodes/positions`, send('PATCH', moves));
@@ -313,8 +334,14 @@ export function createCanvasApi(slug: string, options: CanvasApiOptions = {}): C
     async removeEdge(id) {
       await getJson(`${root}/canvas/edges/${encodeURIComponent(id)}`, send('DELETE'));
     },
-    async layout(mode, ids) {
-      await getJson(`${root}/canvas/layout`, send('POST', { mode, ids }));
+    async layout(mode, ids, within) {
+      await getJson(
+        `${root}/canvas/layout`,
+        send('POST', { mode, ids, ...(within ? { within } : {}) }),
+      );
+    },
+    async setTags(items) {
+      await getJson(`${root}/canvas/nodes/tags`, send('PUT', { nodes: items }));
     },
     async ask(request: string, context: AskContext) {
       const proposal = toProposal(

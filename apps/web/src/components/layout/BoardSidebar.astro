@@ -1,10 +1,24 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Floating sidebar of the canvas-first shell (Pen E40a expanded, E40b folded to an icon rail).
-// Renders NAV_GROUPS (board order: Referencias next to Sitios), the same config as the docked sidebar. Fold state lives on
-// <html data-board-sidebar="collapsed|expanded">, set before paint by an inline script in
-// Board.astro and persisted in localStorage `lightwake:board-sidebar`.
-import { PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react';
+// The one desktop sidebar of the studio (Pen E40a expanded, E40b folded to an icon rail): the Lienzo
+// and every other page draw this same component, so it looks the same everywhere. A floating card
+// 12px from the edges, 240px wide (52px folded). Below md it is hidden: the phone uses the top bar
+// and side sheet of AppSidebar.tsx.
+//
+// Model (lib/navModel.ts, board order: Referencias next to Sitios): inside a project, and on
+// workspace pages while a project is remembered, the project block with its switcher, the project
+// groups and the workspace items; with no project at all, a «Proyectos» row and the workspace items.
+// With a project the card has exactly the Lienzo's rows on every page (the logo and «Todos los
+// proyectos» in the switcher lead to the list).
+//
+// Fold state lives on <html data-board-sidebar="collapsed|expanded">, set before paint by the inline
+// script below and kept in localStorage `lightwake:board-sidebar`. Ctrl/⌘ + B folds it.
+// Chrome sizes, as `--board-left` (the content keeps clear of the card with it):
+//   expanded  -> 264px (12 margin + 240 sidebar + 12 gap)
+//   collapsed ->  76px (12 margin +  52 rail    + 12 gap)
+// Events (window): `lightwake:board-sidebar` {collapsed} on every fold change;
+//   `lightwake:board-panel` {panel:'sites'|'references'} when Sitios or Referencias is clicked on the canvas.
+import { Clapperboard, PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react';
 import { devBypass } from '../../lib/config.ts';
 import { boardNavGroups, NAV_GROUPS, type NavKey } from '../../lib/nav.ts';
 import { buildNavSections, switchHref, visibleProjects } from '../../lib/navModel.ts';
@@ -18,17 +32,28 @@ import ProjectSwitcher from './ProjectSwitcher';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 
 interface Props {
-  slug: string;
-  project: { title: string; kind: string; privacy: string };
+  /** The open project; null on workspace pages (the remembered project is shown instead). */
+  project?: { slug: string; title: string; kind: string; privacy: string } | null;
   active?: NavKey;
+  /** A Cuenta page: the Cuenta row is the current one. */
+  account?: boolean;
 }
-const { slug, project, active } = Astro.props;
-const { t, locale } = Astro.locals;
+const { project = null, active, account = false } = Astro.props;
+const { t, locale, lastProject } = Astro.locals;
 const pathname = Astro.url.pathname;
 const shell = shellCopy(locale);
 
+const visible = visibleProjects((await Astro.locals.projectList()) ?? []);
+const shown = project ?? visible.find((p) => p.slug === lastProject) ?? null;
+const slug = shown?.slug ?? null;
+// Only a person with no project yet gets the «Proyectos» row.
+const inProjects = shown === null;
+const projectsActive = inProjects && active === undefined && !account;
+
+// Board order (Referencias next to Sitios) needs a project; without one Referencias stays with the
+// other workspace items, so no group is left with a label over a single row.
 const groups = buildNavSections(
-  boardNavGroups(),
+  slug ? boardNavGroups() : NAV_GROUPS,
   slug,
   (key) => navLabel(key, t.nav, shell),
   (key) => shell.groups[key],
@@ -41,18 +66,34 @@ const bottomGroups = groups.filter((g) => g.key === 'bottom');
 const metaOf = (kind: string, privacy: string) =>
   `${t.enums.kind[kind as 'video' | 'photo'] ?? kind} · ${t.enums.privacy[privacy as 'public' | 'private'] ?? privacy}`;
 const workspace = switcherModel(await Astro.locals.workspaceList(), Astro.locals.me);
-const visible = visibleProjects((await Astro.locals.projectList()) ?? []);
-const choices = visible.some((p) => p.slug === slug) ? visible : [{ ...project, slug }, ...visible];
+// The open project stays listed even if the list failed or it is archived.
+const choices = project && !visible.some((p) => p.slug === project.slug) ? [project, ...visible] : visible;
 const switcher = choices.map((p) => ({
   slug: p.slug,
   title: p.title,
   meta: metaOf(p.kind, p.privacy),
-  href: p.slug === slug ? pathname : switchHref(pathname, p.slug, NAV_GROUPS),
+  // The open project links to the page you are on; the others to the same section, else the canvas.
+  href: p.slug === project?.slug ? pathname : switchHref(pathname, p.slug, NAV_GROUPS),
 }));
+const rowClass = (current: boolean) => [
+  'bsb-item relative flex items-center gap-3 rounded-md px-3 py-2 text-sm whitespace-nowrap hover:bg-surface-2 hover:text-fg',
+  current ? 'bg-surface-2 text-fg' : 'text-fg-muted',
+];
 ---
 
+<!-- Before first paint: restore the fold so there is no jump. -->
+<script is:inline>
+  (() => {
+    let state = 'expanded';
+    try {
+      if (localStorage.getItem('lightwake:board-sidebar') === 'collapsed') state = 'collapsed';
+    } catch (_) {}
+    document.documentElement.dataset.boardSidebar = state;
+  })();
+</script>
+
 <aside
-  class="board-sidebar bg-surface border-border fixed top-3 bottom-3 left-3 z-40 hidden flex-col overflow-hidden rounded-lg border md:flex"
+  class="board-sidebar bg-surface border-border fixed top-3 bottom-3 left-3 z-40 hidden flex-col overflow-hidden rounded-lg border md:flex print:hidden"
   aria-label={shell.sidebarLabel}
 >
   <div class="bsb-head flex items-center justify-between gap-2 px-4 pt-4 pb-3">
@@ -62,7 +103,7 @@ const switcher = choices.map((p) => ({
       data-board-toggle
       aria-expanded="true"
       aria-label={shell.collapse}
-      title={shell.collapse}
+      title={`${shell.collapse} (Ctrl+B)`}
       data-label-collapse={shell.collapse}
       data-label-expand={shell.expand}
       class="text-fg-muted hover:bg-surface-2 hover:text-fg flex size-8 shrink-0 items-center justify-center rounded-md"
@@ -88,29 +129,55 @@ const switcher = choices.map((p) => ({
     )
   }
 
-  <div class="bsb-project mx-3 mb-2">
-    <ProjectSwitcher
-      client:load
-      current={{ slug, title: project.title, meta: metaOf(project.kind, project.privacy) }}
-      items={switcher}
-      allHref="/"
-      copy={{ allProjects: shell.allProjects, switchProject: shell.switchProject }}
-    />
-  </div>
+  {
+    shown && (
+      <div class="bsb-project mx-3 mb-2">
+        <ProjectSwitcher
+          client:load
+          current={{ slug: shown.slug, title: shown.title, meta: metaOf(shown.kind, shown.privacy) }}
+          items={switcher}
+          allHref="/"
+          copy={{ allProjects: shell.allProjects, switchProject: shell.switchProject }}
+        />
+      </div>
+    )
+  }
 
-  <nav class="bsb-nav flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3">
+  <nav
+    aria-label={slug ? t.common.projectNav : t.common.mainNav}
+    class="bsb-nav flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3"
+  >
+    {
+      inProjects && (
+        <div class="bsb-group flex flex-col gap-0.5">
+          <a
+            href="/"
+            aria-current={projectsActive ? 'page' : undefined}
+            aria-label={t.nav.projects}
+            title={t.nav.projects}
+            class:list={rowClass(projectsActive)}
+          >
+            {projectsActive && <span class="bg-accent absolute top-2 bottom-2 left-0 w-0.5 rounded" />}
+            <Clapperboard className="size-4 shrink-0" aria-hidden="true" />
+            <span class="bsb-text">{t.nav.projects}</span>
+          </a>
+        </div>
+      )
+    }
     {mainGroups.map((group) => <BoardSidebarGroup group={group} active={active} />)}
   </nav>
   {/* Pinned bottom section (E40a): stays put while the nav above scrolls on its own. */}
   <div class="bsb-bottom border-border flex shrink-0 flex-col gap-0.5 border-t px-2 py-2">
     {bottomGroups.map((group) => <BoardSidebarGroup group={group} active={active} />)}
-    {/* Cuenta (E97): the person's own settings, also reachable from the canvas. */}
+    {/* Cuenta (E97): the person's own settings. */}
     <a
       href="/cuenta"
+      aria-current={account ? 'page' : undefined}
       aria-label={t.account.title}
       title={t.account.title}
-      class="bsb-item text-fg-muted hover:bg-surface-2 hover:text-fg flex items-center gap-3 rounded-md px-3 py-2 text-sm whitespace-nowrap"
+      class:list={rowClass(account)}
     >
+      {account && <span class="bg-accent absolute top-2 bottom-2 left-0 w-0.5 rounded" />}
       <UserRound className="size-4 shrink-0" aria-hidden="true" />
       <span class="bsb-text">{t.account.title}</span>
     </a>
@@ -125,8 +192,22 @@ const switcher = choices.map((p) => ({
 </aside>
 
 <style is:global>
+  :root {
+    --board-left: 264px;
+  }
+  :root[data-board-sidebar='collapsed'] {
+    --board-left: 76px;
+  }
   .board-sidebar {
     width: 240px;
+    /* The canvas bundle (packages/canvas-ui) ships Tailwind's default theme, which on the Lienzo
+       redefines these on :root (system font, other radii). Pinned here to the studio's own tokens so
+       the card is the same on every page. */
+    --font-sans: var(--font-text);
+    --radius-sm: 6px;
+    --radius-md: 6px;
+    --radius-lg: 10px;
+    font-family: var(--font-text);
   }
   html[data-board-sidebar='collapsed'] .board-sidebar {
     width: 52px;
@@ -186,12 +267,12 @@ const switcher = choices.map((p) => ({
     toggle.setAttribute('aria-expanded', String(!collapsed));
     if (label) {
       toggle.setAttribute('aria-label', label);
-      toggle.title = label;
+      toggle.title = `${label} (Ctrl+B)`;
     }
   }
   sync();
 
-  toggle?.addEventListener('click', () => {
+  function fold() {
     const collapsed = root.dataset.boardSidebar !== 'collapsed';
     root.dataset.boardSidebar = collapsed ? 'collapsed' : 'expanded';
     try {
@@ -201,7 +282,32 @@ const switcher = choices.map((p) => ({
     }
     sync();
     window.dispatchEvent(new CustomEvent('lightwake:board-sidebar', { detail: { collapsed } }));
+  }
+  toggle?.addEventListener('click', fold);
+
+  // Ctrl/⌘ + B, as the shadcn sidebar did, except while typing; only where the card is shown.
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'b' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      (target.isContentEditable || target.closest('input, textarea, select, [contenteditable="true"]'))
+    )
+      return;
+    if (!toggle || toggle.offsetParent === null) return;
+    event.preventDefault();
+    fold();
   });
+
+  // The current row into view inside the nav's own scroller (on a short window the lower rows are
+  // below the fold).
+  const current = document.querySelector<HTMLElement>('.bsb-nav [aria-current="page"]');
+  const scroller = current?.closest<HTMLElement>('.bsb-nav');
+  if (current && scroller) {
+    const r = current.getBoundingClientRect();
+    const s = scroller.getBoundingClientRect();
+    if (r.top < s.top || r.bottom > s.bottom) scroller.scrollTop += r.top - s.top - (s.height - r.height) / 2;
+  }
 
   // Sitios and Referencias open a panel over the canvas instead of navigating; the href is the
   // no-JS fallback (and a modified click still opens the page).
@@ -209,7 +315,7 @@ const switcher = choices.map((p) => ({
     link.addEventListener('click', (event) => {
       if (event.defaultPrevented || event.button !== 0) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      // no canvas mounted (the project failed to load): the link goes to its page
+      // no canvas on this page (another page, or the project failed to load): the link goes to its page
       if (!document.querySelector('[data-canvas-mount]')) return;
       event.preventDefault();
       window.dispatchEvent(

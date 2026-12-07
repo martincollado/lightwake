@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any, Literal
 import uuid
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from lightwake_domain.enums import (
     TAKES_MAX,
@@ -311,6 +311,26 @@ class MixSpanIn(In):
 # ── Canvas and proposals ────────────────────────────────────────────────────
 
 
+TAG_MAX_LEN, TAGS_MAX = 40, 20
+
+
+def normalize_tags(tags: list[str]) -> list[str]:
+    """Canvas tags as stored: trimmed, inner spaces collapsed, lower case, no empties or repeats,
+    in the order given (the first one decides the column of «Ordenar por etiquetas")."""
+    out: list[str] = []
+    for raw in tags:
+        tag = " ".join(str(raw).split()).lower()
+        if not tag:
+            continue
+        if len(tag) > TAG_MAX_LEN:
+            raise ValueError(f"a tag is at most {TAG_MAX_LEN} characters")
+        if tag not in out:
+            out.append(tag)
+    if len(out) > TAGS_MAX:
+        raise ValueError(f"a node has at most {TAGS_MAX} tags")
+    return out
+
+
 class NodeIn(In):
     kind: NodeKind
     ref: str | None = None  # domain node: shot code, part order, location name, voice code…
@@ -320,6 +340,18 @@ class NodeIn(In):
     height: float | None = None
     content: dict | None = None
     style: dict | None = None
+    tags: list[str] = Field(default_factory=list)
+
+    _tags = field_validator("tags")(classmethod(lambda cls, v: normalize_tags(v)))
+
+
+class NodeTagsIn(In):
+    """The whole tag list of one node (what undo puts back)."""
+
+    id: uuid.UUID
+    tags: list[str]
+
+    _tags = field_validator("tags")(classmethod(lambda cls, v: normalize_tags(v)))
 
 
 class EdgeIn(In):

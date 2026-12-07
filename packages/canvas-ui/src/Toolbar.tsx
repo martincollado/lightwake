@@ -9,14 +9,16 @@ import {
   MousePointer2,
   Pencil,
   Plus,
+  Redo2,
   StickyNote,
   Undo2,
 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { Tool } from "./context";
-import type { Messages } from "./i18n";
-import type { LayoutMode } from "./types";
+import type { HistoryEntry } from "./history";
+import { format, type Messages } from "./i18n";
+import type { LayoutMode, LayoutWithin } from "./types";
 
 export interface ToolbarProps {
   messages: Messages;
@@ -33,14 +35,21 @@ export interface ToolbarProps {
   onNewShot?: () => void;
   onFit: () => void;
   onJump: (nodeId: string) => void;
-  onLayout: (mode: LayoutMode) => void;
+  /** `within`: the order inside each group, for «by node type» and «by tags». */
+  onLayout: (mode: LayoutMode, within?: LayoutWithin) => void;
   /** «Arrange selection» needs at least one node selected. */
   canArrangeSelection: boolean;
   /** The last «Arrange» failed (the board did not change). */
   layoutError?: boolean;
-  /** The last arrangement can be taken back. */
-  canUndoLayout: boolean;
-  onUndoLayout: () => void;
+  /** The step ⌘Z would take back, and the one ⇧⌘Z would put again (none: the button is off). */
+  undoStep?: HistoryEntry;
+  redoStep?: HistoryEntry;
+  /** An undo or redo is being stored. */
+  historyBusy?: boolean;
+  /** The last undo or redo could not be stored (the stacks did not move). */
+  historyError?: "undo" | "redo" | null;
+  onUndo: () => void;
+  onRedo: () => void;
   onToggleMinimap: () => void;
   /** The comment tool (key C); absent when the host has no comments. */
   commentMode?: boolean;
@@ -50,12 +59,15 @@ export interface ToolbarProps {
 
 function Btn({
   label,
+  title,
   active,
   disabled,
   onClick,
   children,
 }: {
   label: string;
+  /** Tooltip, when it says more than the name (the step and its shortcut). */
+  title?: string;
   active?: boolean;
   disabled?: boolean;
   onClick?: () => void;
@@ -65,7 +77,7 @@ function Btn({
     <button
       type="button"
       aria-label={label}
-      title={label}
+      title={title ?? label}
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
@@ -132,6 +144,111 @@ function ToolbarMenu({
   );
 }
 
+const itemClass =
+  "flex min-h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-[var(--surface-2)]";
+const sectionClass =
+  "px-2.5 pt-2 pb-1 font-[family-name:var(--font-mono)] text-[0.625rem] uppercase tracking-[1.5px] text-[var(--fg-muted)]";
+
+/**
+ * «Ordenar»: by the script (parts, time, sites), by groups (node type, tags; with the order inside
+ * each group) and free (grid, selection). Every arrange is one undo step.
+ */
+export function LayoutMenu({
+  messages,
+  canArrangeSelection,
+  onLayout,
+}: {
+  messages: Messages;
+  canArrangeSelection: boolean;
+  onLayout: (mode: LayoutMode, within?: LayoutWithin) => void;
+}) {
+  const m = messages.toolbar;
+  const [within, setWithin] = useState<LayoutWithin>("code");
+  const item = (
+    mode: LayoutMode,
+    label: string,
+    opts: { fresh?: boolean; disabled?: boolean } = {},
+  ) => (
+    <DropdownMenu.Item
+      key={mode}
+      disabled={opts.disabled}
+      onSelect={() =>
+        mode === "kinds" || mode === "tags" ? onLayout(mode, within) : onLayout(mode)
+      }
+      className={itemClass}
+    >
+      <span className="flex-1">{label}</span>
+      {opts.fresh && (
+        <span className="rounded-[var(--radius-sm)] bg-[var(--accent-soft)] px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[0.5625rem] uppercase tracking-[1px] text-[var(--accent)]">
+          {m.layoutNew}
+        </span>
+      )}
+    </DropdownMenu.Item>
+  );
+  const withinOptions: [LayoutWithin, string][] = [
+    ["code", m.withinCode],
+    ["time", m.withinTime],
+    ["as_is", m.withinAsIs],
+  ];
+  const keys = isApplePlatform() ? "⌘Z" : "Ctrl+Z";
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger
+        aria-label={m.layout}
+        className="flex h-8 items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--surface)] px-1.5 text-[0.75rem] text-[var(--fg-muted)] outline-none hover:text-[var(--fg)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] data-[state=open]:bg-[var(--surface-2)] data-[state=open]:text-[var(--fg)]"
+      >
+        <span className="truncate">{m.layout}</span>
+        <ChevronDown size={14} aria-hidden="true" className="shrink-0" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={6}
+          collisionPadding={8}
+          className="z-[60] max-h-[min(32rem,var(--radix-dropdown-menu-content-available-height))] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] p-1 font-[family-name:var(--font-text)] text-[0.8125rem] text-[var(--fg)] shadow-[0_10px_30px_rgba(0,0,0,0.4)]"
+        >
+          <DropdownMenu.Label className={sectionClass}>{m.layoutByScript}</DropdownMenu.Label>
+          {item("parts", m.layoutParts)}
+          {item("time", m.layoutTime)}
+          {item("sites", m.layoutSites)}
+          <DropdownMenu.Separator className="my-1 h-px bg-[var(--border)]" />
+          <DropdownMenu.Label className={sectionClass}>{m.layoutByGroup}</DropdownMenu.Label>
+          {item("kinds", m.layoutKinds, { fresh: true })}
+          {item("tags", m.layoutTags, { fresh: true })}
+          <div className="flex items-center gap-2 px-2.5 py-1.5">
+            <span className="text-[0.75rem] text-[var(--fg-muted)]">{m.layoutWithin}</span>
+            <DropdownMenu.RadioGroup
+              value={within}
+              onValueChange={(v) => setWithin(v as LayoutWithin)}
+              aria-label={m.layoutWithin}
+              className="flex flex-1 rounded-[var(--radius-sm)] border border-[var(--border)] p-0.5"
+            >
+              {withinOptions.map(([value, label]) => (
+                <DropdownMenu.RadioItem
+                  key={value}
+                  value={value}
+                  // picking the order keeps the menu open: the arrange is the next click
+                  onSelect={(e) => e.preventDefault()}
+                  className="flex-1 cursor-pointer rounded-[calc(var(--radius-sm)-2px)] px-1.5 py-1 text-center whitespace-nowrap text-[0.6875rem] text-[var(--fg-muted)] outline-none select-none data-[highlighted]:text-[var(--fg)] data-[state=checked]:bg-[var(--surface-2)] data-[state=checked]:text-[var(--fg)]"
+                >
+                  {label}
+                </DropdownMenu.RadioItem>
+              ))}
+            </DropdownMenu.RadioGroup>
+          </div>
+          <DropdownMenu.Separator className="my-1 h-px bg-[var(--border)]" />
+          <DropdownMenu.Label className={sectionClass}>{m.layoutFree}</DropdownMenu.Label>
+          {item("grid", m.layoutGrid)}
+          {item("selection", m.layoutSelection, { disabled: !canArrangeSelection })}
+          <p className="mt-1 border-t border-[var(--border)] px-2.5 pt-2 pb-1.5 font-[family-name:var(--font-mono)] text-[0.5625rem] uppercase tracking-[1.5px] text-[var(--fg-muted)]">
+            {format(m.layoutUndoHint, { keys })}
+          </p>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 export function Toolbar(p: ToolbarProps) {
   const m = p.messages.toolbar;
   return (
@@ -187,26 +304,62 @@ export function Toolbar(p: ToolbarProps) {
         items={p.parts.map((part) => ({ value: part.id, label: part.label }))}
         onPick={p.onJump}
       />
-      <ToolbarMenu
-        label={m.layout}
-        placeholder={m.layout}
-        items={[
-          { value: "parts", label: m.layoutParts },
-          { value: "sites", label: m.layoutSites },
-          { value: "time", label: m.layoutTime },
-          { value: "grid", label: m.layoutGrid },
-          { value: "selection", label: m.layoutSelection, disabled: !p.canArrangeSelection },
-        ]}
-        onPick={(value) => p.onLayout(value as LayoutMode)}
+      <LayoutMenu
+        messages={p.messages}
+        canArrangeSelection={p.canArrangeSelection}
+        onLayout={p.onLayout}
       />
       {p.layoutError && (
         <span role="alert" className="px-1.5 text-[0.75rem] text-[var(--warn)]">
           {m.layoutFailed}
         </span>
       )}
-      <Btn label={m.undoLayout} disabled={!p.canUndoLayout} onClick={p.onUndoLayout}>
+      <span className="mx-1 h-5 w-px bg-[var(--border)]" />
+      <Btn
+        label={m.undo}
+        title={historyTitle(p.messages, "undo", p.undoStep)}
+        disabled={!p.undoStep || p.historyBusy}
+        onClick={p.onUndo}
+      >
         <Undo2 size={16} />
       </Btn>
+      <Btn
+        label={m.redo}
+        title={historyTitle(p.messages, "redo", p.redoStep)}
+        disabled={!p.redoStep || p.historyBusy}
+        onClick={p.onRedo}
+      >
+        <Redo2 size={16} />
+      </Btn>
+      {p.historyError && (
+        <span role="alert" className="px-1.5 text-[0.75rem] text-[var(--warn)]">
+          {p.historyError === "undo" ? m.undoFailed : m.redoFailed}
+        </span>
+      )}
     </div>
   );
+}
+
+/** Apple keyboards say ⌘ and ⇧; the rest, Ctrl. */
+export function isApplePlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  return /mac|iphone|ipad/i.test(nav.userAgentData?.platform ?? nav.platform ?? nav.userAgent);
+}
+
+/** «Deshacer: mover 3 nodos (⌘Z)», or the bare name and shortcut when there is nothing to do. */
+export function historyTitle(
+  messages: Messages,
+  dir: "undo" | "redo",
+  entry: HistoryEntry | undefined,
+  apple = isApplePlatform(),
+): string {
+  const m = messages.toolbar;
+  const keys = dir === "undo" ? (apple ? "⌘Z" : "Ctrl+Z") : apple ? "⇧⌘Z" : "Ctrl+Y";
+  if (!entry) return `${dir === "undo" ? m.undo : m.redo} (${keys})`;
+  const h = messages.history;
+  const what = format(entry.count === 1 ? h[entry.action].one : h[entry.action].many, {
+    n: entry.count,
+  });
+  return `${format(dir === "undo" ? m.undoWhat : m.redoWhat, { what })} (${keys})`;
 }

@@ -6,6 +6,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sun,
+  Tag,
   Trash2,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -17,6 +18,8 @@ export interface BatchBarProps {
   onMap?: () => void;
   onOrderBySun?: () => void;
   onGroup: () => void;
+  /** «Etiquetar» (T); absent when the host cannot save tags. */
+  onTag?: () => void;
   onCheckReality: () => void;
   onGenerateFrames?: () => void;
   onGuideWithThese?: () => void;
@@ -75,6 +78,7 @@ export function BatchBar(p: BatchBarProps) {
         <Action icon={<MapIcon size={14} />} label={m.batch.map} onClick={p.onMap} />
         <Action icon={<Sun size={14} />} label={m.batch.orderBySun} onClick={p.onOrderBySun} />
         <Action icon={<Group size={14} />} label={m.batch.group} onClick={p.onGroup} />
+        {p.onTag && <Action icon={<Tag size={14} />} label={m.tags.action} onClick={p.onTag} />}
         <Action
           icon={<ShieldCheck size={14} />}
           label={m.batch.checkReality}

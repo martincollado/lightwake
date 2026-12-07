@@ -7,7 +7,8 @@
 import { MapPin, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
-import { fmt, type Messages } from '../../lib/i18n/index.ts';
+import { centroidOf } from '../../lib/geocode.ts';
+import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
 import {
   addAlternativeOps,
   alternativeChoices,
@@ -33,11 +34,21 @@ interface Props {
   code: string;
   canEdit: boolean;
   copy: ShotSitePickerCopy;
+  locale: Locale;
+  cloud?: { workspaceId: string } | null;
   /** Tells the sheet where the shot is (its time zone dates a reality check). */
   onSites?: (sites: ShotSites) => void;
 }
 
-export default function ShotSitePicker({ slug, code, canEdit, copy, onSites }: Props) {
+export default function ShotSitePicker({
+  slug,
+  code,
+  canEdit,
+  copy,
+  locale,
+  cloud,
+  onSites,
+}: Props) {
   const t = copy.shotSites;
   const [locations, setLocations] = useState<SiteLocation[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -314,6 +325,10 @@ export default function ShotSitePicker({ slug, code, canEdit, copy, onSites }: P
         error={dialogError}
         onSubmit={() => void createAndLink()}
         onClose={() => setDialog(null)}
+        locale={locale}
+        cloud={cloud}
+        near={centroidOf(locations ?? [])}
+        sites={locations ?? []}
         copy={copy}
       />
     </section>

@@ -5,9 +5,11 @@ import type {
   CanvasView,
   FromSentenceResult,
   LayoutMode,
+  LayoutWithin,
   NewEdge,
   NewNode,
   NodeBox,
+  NodeTags,
   Proposal,
   SentenceStep,
 } from "./types";
@@ -23,8 +25,13 @@ export type CanvasEvent =
  */
 export interface CanvasApi {
   getCanvas(name?: string): Promise<CanvasView>;
-  placeNodes(nodes: NewNode[]): Promise<void>;
-  addEdges(edges: NewEdge[]): Promise<void>;
+  /**
+   * Places nodes. Resolves with the ids of the new nodes, in the order sent: undo and redo need them
+   * to tie a node placed back to the steps that name it (a host that gives none gets no undo of it).
+   */
+  placeNodes(nodes: NewNode[]): Promise<string[] | void>;
+  /** Adds edges; resolves with their ids, in the order sent (as `placeNodes`). */
+  addEdges(edges: NewEdge[]): Promise<string[] | void>;
   /** Called with debounced, batched position updates. */
   moveNodes(moves: NodeBox[]): Promise<void>;
   /** Removes the node from the canvas only. It never deletes the domain row. */
@@ -41,8 +48,16 @@ export interface CanvasApi {
    * (the server keeps what others drew meanwhile). Preferred over `saveSketch` when present.
    */
   mergeSketch?(id: string, change: SketchChange): Promise<unknown>;
-  /** The server arranges the board (one engine for API, MCP and web). `ids`: the nodes of mode=selection. */
-  layout(mode: LayoutMode, ids?: string[]): Promise<void>;
+  /**
+   * The server arranges the board (one engine for API, MCP and web). `ids`: the nodes of
+   * mode=selection; `within`: the order inside each group of mode=kinds or mode=tags.
+   */
+  layout(mode: LayoutMode, ids?: string[], within?: LayoutWithin): Promise<void>;
+  /**
+   * Sets the exact tags of each node (idempotent). Optional: without it the canvas shows tags but
+   * does not offer «Etiquetar».
+   */
+  setTags?(items: NodeTags[]): Promise<void>;
   ask(request: string, context: AskContext): Promise<Proposal>;
   /**
    * E25. One sentence for an empty project: the host sends it to the Writer and streams its steps;

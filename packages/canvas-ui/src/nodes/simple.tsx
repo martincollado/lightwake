@@ -1,38 +1,63 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useViewport } from "@xyflow/react";
-import { ExternalLink, File as FileIcon, FileText, MapPin, Mic, ShieldCheck } from "lucide-react";
+import {
+  ExternalLink,
+  File as FileIcon,
+  FileText,
+  MapPin,
+  Mic,
+  Pin,
+  ShieldCheck,
+} from "lucide-react";
 import { useAgentTyping } from "../agentWrite";
 import { useCanvasUi } from "../context";
 import { FrameImage } from "../FrameImage";
 import { asRecord, asText, str } from "../format";
+import { groupKeyOf } from "../history";
+import type { Messages } from "../i18n";
 import { RealityBadge } from "../RealityBadge";
 import type {
   CanvasNode,
   InfoContent,
   LocationContent,
+  NodeContent,
   PartData,
   Reality,
   VoiceBlockData,
 } from "../types";
 import { WrittenBy } from "../WrittenBy";
+import { NoteMarkdown } from "./noteMarkdown";
 import { Handles, MonoLabel, NodeShell, type RjNodeProps } from "./shell";
 
 /** Part group: dashed frame (6/4) with the part label. Shots sit on top of it. */
+/** The title of a group frame of «Arrange by kind / by tags»: its tag, «Untagged» or the kind. */
+export function groupLabel(key: string, messages: Messages): string {
+  if (key.startsWith("tag:")) return key.slice(4);
+  if (key.startsWith("kind:")) {
+    const kind = key.slice(5) as keyof Messages["group"]["kinds"];
+    return messages.group.kinds[kind] ?? kind;
+  }
+  return messages.group.untagged;
+}
+
 export function PartGroupView({ node, selected }: { node: CanvasNode; selected?: boolean }) {
-  const { messages, compact } = useCanvasUi();
+  const { messages, compact, groupCounts } = useCanvasUi();
   // On the overview the label is scaled up so it stays about 13px on screen (QA 2026-11-23).
   const { zoom } = useViewport();
   const part = node.data as PartData | null;
-  const label = part
-    ? `${part.order} · ${part.name}${part.subtitle ? ` · ${part.subtitle}` : ""}`
-    : asText(node.content) || messages.node.part;
+  const key = groupKeyOf(node);
+  const label = key
+    ? `${groupLabel(key, messages)} · ${groupCounts?.get(key) ?? 0}`
+    : part
+      ? `${part.order} · ${part.name}${part.subtitle ? ` · ${part.subtitle}` : ""}`
+      : asText(node.content) || messages.node.part;
   return (
     <NodeShell
       proposal={node.proposal}
       selected={selected}
       dashed
-      testId="part-group"
+      testId={key ? "group-frame" : "part-group"}
       className="h-full w-full !bg-transparent"
     >
       {compact ? (
@@ -179,15 +204,34 @@ export function InfoNode({ data, selected }: RjNodeProps) {
   );
 }
 
+/** What a note's content holds: the text (a Markdown subset), the pin, the tags and whether it has
+ * photos. The canvas hands over a plain string when there is only text. */
+export function noteParts(content: NodeContent): {
+  text: string;
+  pinned: boolean;
+  tags: string[];
+  hasPhoto: boolean;
+} {
+  const rec = asRecord(content);
+  const tags = Array.isArray(rec.tags)
+    ? rec.tags.filter((t): t is string => typeof t === "string" && t !== "")
+    : [];
+  const assets = Array.isArray(rec.assets) ? rec.assets.length : 0;
+  return {
+    text: asText(content) || str(rec.text) || "",
+    pinned: rec.pinned === true,
+    tags,
+    hasPhoto: assets > 0 || Boolean(str(rec.asset)),
+  };
+}
+
 /** Free note (surface-2) with the accent «Convert to shot» action. */
 export function NoteView({ node, selected }: { node: CanvasNode; selected?: boolean }) {
   const { messages, onConvertNoteToShot } = useCanvasUi();
-  const text = asText(node.content);
+  const { text, pinned, tags, hasPhoto } = noteParts(node.content);
   const typed = useAgentTyping(text, node);
   // a note the mobile app made with only a photo (ADR-049) has no text to show
-  const placeholder = str(asRecord(node.content).asset)
-    ? messages.node.photoNote
-    : messages.node.empty;
+  const placeholder = hasPhoto ? messages.node.photoNote : messages.node.empty;
   return (
     <div
       data-testid="note-node"
@@ -205,9 +249,36 @@ export function NoteView({ node, selected }: { node: CanvasNode; selected?: bool
           {messages.node.proposal}
         </span>
       )}
-      <p className="line-clamp-12 whitespace-pre-wrap text-[12px] leading-snug">
-        {text ? typed.shown : placeholder}
-      </p>
+      {pinned && (
+        <Pin
+          aria-label={messages.node.pinned}
+          data-testid="note-pin"
+          size={12}
+          className="absolute top-2 right-2 text-[var(--accent)]"
+        />
+      )}
+      {text ? (
+        <div
+          data-testid="note-body"
+          className={`max-h-[12lh] overflow-hidden text-[12px] leading-snug ${pinned ? "pr-4" : ""}`}
+        >
+          <NoteMarkdown text={typed.shown} labels={{ image: messages.node.imageChip }} />
+        </div>
+      ) : (
+        <p className="text-[12px] leading-snug">{placeholder}</p>
+      )}
+      {tags.length > 0 && (
+        <ul data-testid="note-tags" className="mt-2 flex flex-wrap gap-1">
+          {tags.map((tag) => (
+            <li
+              key={tag}
+              className="rounded-full border border-[var(--border)] px-1.5 py-px text-[10px] leading-snug text-[var(--fg-muted)]"
+            >
+              {tag}
+            </li>
+          ))}
+        </ul>
+      )}
       <WrittenBy by={typed.by} />
       {onConvertNoteToShot && !node.proposal && (
         <button

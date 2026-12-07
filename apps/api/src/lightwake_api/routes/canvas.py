@@ -12,12 +12,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from lightwake_api.deps import CurrentActor, Db, current_actor
-from lightwake_domain.canvas_layout import LayoutMode
+from lightwake_domain.canvas_layout import LayoutMode, Within
 from lightwake_domain.db import bind_workspace
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ForbiddenError, NotFoundError
 from lightwake_domain.persistence.models import AuditEntry
-from lightwake_domain.schemas import EdgeIn, NodeIn
+from lightwake_domain.schemas import EdgeIn, NodeIn, NodeTagsIn
 from lightwake_domain.services import access, canvas
 from lightwake_domain.services.common import get_project
 
@@ -33,16 +33,18 @@ async def view(ref: str, actor: CurrentActor, db: Db, name: str | None = None) -
 async def place(
     ref: str, items: list[NodeIn], actor: CurrentActor, db: Db, name: str | None = None
 ) -> dict:
-    await canvas.place_nodes(db, actor, ref, items, canvas_name=name)
-    return await canvas.view_canvas(db, actor, ref, name)
+    placed = await canvas.place_nodes(db, actor, ref, items, canvas_name=name)
+    view = await canvas.view_canvas(db, actor, ref, name)
+    # the ids of the new nodes, in the order sent (the web canvas's undo needs them)
+    return {**view, "placed": [str(n.id) for n in placed]}
 
 
 @router.post("/canvas/edges", status_code=201)
 async def edges(
     ref: str, items: list[EdgeIn], actor: CurrentActor, db: Db, name: str | None = None
 ) -> dict:
-    await canvas.add_edges(db, actor, ref, items, canvas_name=name)
-    return {"count": len(items)}
+    added = await canvas.add_edges(db, actor, ref, items, canvas_name=name)
+    return {"count": len(items), "ids": [str(e.id) for e in added]}
 
 
 class Move(BaseModel):
@@ -58,6 +60,17 @@ async def move(ref: str, items: list[Move], actor: CurrentActor, db: Db) -> dict
     await get_project(db, actor, ref, Role.EDITOR)  # the project first: nodes are checked by id
     await canvas.move_nodes(db, actor, [(m.id, m.x, m.y, m.width, m.height) for m in items])
     return {"count": len(items)}
+
+
+class TagsIn(BaseModel):
+    nodes: list[NodeTagsIn]  # each node with its whole tag list, in order (the first decides)
+
+
+@router.put("/canvas/nodes/tags")
+async def set_tags(ref: str, body: TagsIn, actor: CurrentActor, db: Db) -> dict:
+    """Sets the tags of nodes (normalised; idempotent). «Ordenar por etiquetas» groups by them."""
+    changed = await canvas.set_node_tags(db, actor, ref, body.nodes)
+    return {"count": len(body.nodes), "changed": changed}
 
 
 @router.put("/canvas/nodes/{node_id}/sketch")
@@ -95,6 +108,7 @@ async def remove_edge(ref: str, edge_id: uuid.UUID, actor: CurrentActor, db: Db)
 class LayoutIn(BaseModel):
     mode: LayoutMode = LayoutMode.PARTS
     ids: list[uuid.UUID] | None = None  # the nodes to arrange, for mode=selection
+    within: Within = Within.CODE  # kinds and tags: the order inside each group
 
 
 @router.post("/canvas/layout")
@@ -105,9 +119,10 @@ async def layout(
     name: str | None = None,
     body: LayoutIn | None = None,
 ) -> dict:
-    """Arranges the canvas (parts, time, sites, grid) or only the selected nodes. No overlaps."""
+    """Arranges the canvas (parts, time, sites, grid, kinds, tags) or only the selected nodes. No
+    overlaps."""
     body = body or LayoutIn()
-    count = await canvas.layout_canvas(db, actor, ref, body.mode, name, body.ids)
+    count = await canvas.layout_canvas(db, actor, ref, body.mode, name, body.ids, body.within)
     return {"count": count}
 
 

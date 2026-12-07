@@ -189,6 +189,17 @@ async def test_sfx_generate_parse_and_errors():
     assert err.value.context["status"] == 401
 
 
+async def test_a_provider_error_names_its_http_status():
+    """The stored reason carries the status, so the panel can tell a rate limit (429) or an
+    outage (5xx) from a refusal, without a new column."""
+    for status in (429, 503):
+        with pytest.raises(ProviderError) as err:
+            await ElevenLabsSfx("k" * 10, Recorder(HttpResponse(status, b"busy"))).generate(
+                {"text": "x", "duration_seconds": 3}
+            )
+        assert str(err.value) == f"generation provider error (HTTP {status})"
+
+
 # ── ElevenLabs music ────────────────────────────────────────────────────────────────────────
 
 

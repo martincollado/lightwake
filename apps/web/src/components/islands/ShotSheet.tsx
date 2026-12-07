@@ -214,6 +214,7 @@ function ShotSheetInner({
   canEdit,
   kind = 'video',
   essentials,
+  cloud,
 }: {
   slug: string;
   shot: Shot;
@@ -223,6 +224,8 @@ function ShotSheetInner({
   kind?: ProjectKind;
   /** How many shots of the project are essential, of how many (E80d). */
   essentials?: { essential: number; total: number };
+  /** Cloud only: the address search of the «nuevo sitio» dialog. */
+  cloud?: { workspaceId: string } | null;
 }) {
   const photo = kind === 'photo';
   const t = copy.shot;
@@ -728,6 +731,8 @@ function ShotSheetInner({
         code={shot.code}
         canEdit={canEdit}
         copy={copy}
+        locale={locale}
+        cloud={cloud}
         onSites={onSites}
       />
 
