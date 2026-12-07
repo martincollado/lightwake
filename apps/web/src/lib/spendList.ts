@@ -2,6 +2,8 @@
 // E18 · The generations list: status tabs with their counts, kind and batch filters, and the
 // rows grouped by batch (with progress, what each batch re-does and what is left to retry).
 // Pure logic, no React, so it is tested on its own.
+
+import { isActive } from './spendRun.ts';
 import type { SpendRow } from './types.ts';
 
 /** The tabs. `all` shows everything; the others are a reading of the row's status. */
@@ -19,11 +21,12 @@ export const kindOf = (row: Pick<SpendRow, 'kind'>): KindKey =>
  * The one place that says which tab a status belongs to. Budgeted and approved wait for a yes or
  * a run; running is in progress; a discarded row only shows under «Todas».
  */
-export function tabOf(row: Pick<SpendRow, 'status'>): Exclude<Tab, 'all'> | null {
+export function tabOf(row: Pick<SpendRow, 'status' | 'run'>): Exclude<Tab, 'all'> | null {
   switch (row.status) {
     case 'budgeted':
-    case 'approved':
       return 'pending';
+    case 'approved':
+      return isActive(row) ? 'running' : 'pending'; // waiting in the queue is under way
     case 'running':
       return 'running';
     case 'completed':

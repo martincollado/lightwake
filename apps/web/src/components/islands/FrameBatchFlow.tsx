@@ -5,19 +5,22 @@
 //   2. the budget dialog (the shared BudgetDialog) with per-image price, N, total and what is
 //      left of the cap, and two separate buttons: «Probar con 1» (approves and generates just
 //      the first) and «Generar las N». Cancelling discards what has not run.
-// Nothing here runs by itself: every paid call is behind one of those clicks.
-import { useEffect, useState } from 'react';
+// Nothing here runs by itself: every paid call is behind one of those clicks. The run goes to the
+// worker's queue (E2E-08): the dialog polls the batch until it is done, and closing it while the
+// queue works leaves the queue alone (the rest shows in Gasto).
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, assetUrl, browserApi } from '../../lib/api.ts';
 import {
   type BatchOut,
   batchStep,
-  hasOpenImages,
   MAX_STYLE_REFERENCES,
+  openImageIds,
   toggleReference,
 } from '../../lib/batch.ts';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
 import { type LibraryReference, referencesClient } from '../../lib/references.ts';
 import { canConfirmApproval, formatCost } from '../../lib/spend.ts';
+import { anyActive, POLL_MS } from '../../lib/spendRun.ts';
 import type { SpendRow, SpendSummary } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import {
@@ -59,6 +62,17 @@ export default function FrameBatchFlow({
   const [error, setError] = useState<string | null>(null);
   const [trialAsset, setTrialAsset] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
+  // The run is in the queue: progress shows, and closing no longer discards anything.
+  const [waiting, setWaiting] = useState<{ done: number; n: number } | null>(null);
+  // Each run and each close or reopen takes a new token: a poll whose token is stale stops and
+  // touches nothing, so a reopened flow never gets the state of an earlier one.
+  const token = useRef(0);
+  useEffect(
+    () => () => {
+      token.current += 1;
+    },
+    [],
+  );
 
   const open = codes !== null && codes.length > 0;
   const money = (value: number | null) => formatCost(locale, value, copy.common.notRecorded);
@@ -71,6 +85,8 @@ export default function FrameBatchFlow({
     setError(null);
     setTrialAsset(null);
     setOutcome(null);
+    setWaiting(null);
+    token.current += 1;
     setLibrary(null);
     setLibraryError(false);
     let cancelled = false;
@@ -116,6 +132,8 @@ export default function FrameBatchFlow({
   async function go(first: boolean) {
     if (!batch) return;
     const api = browserApi();
+    const mine = ++token.current;
+    const stale = () => token.current !== mine;
     const before = batchStep(batch);
     setBusy(first ? 'trial' : 'all');
     setError(null);
@@ -131,15 +149,30 @@ export default function FrameBatchFlow({
         setOutcome(t.approvedOnly);
         return;
       }
-      const result = await api.runBatch(slug, batch.batch_id);
-      setBatch(result.batch);
+      // queued: the worker generates at the provider's pace; follow the batch until it is done
+      current = (await api.runBatch(slug, batch.batch_id)).batch;
+      setBatch(current);
+      const count = (b: BatchOut) => b.items.filter((i) => i.status === 'completed').length;
+      setWaiting({ done: count(current), n: current.count });
+      while (anyActive(current.items) && !stale()) {
+        await new Promise((resolve) => window.setTimeout(resolve, POLL_MS));
+        if (stale()) return;
+        try {
+          current = await api.batch(slug, batch.batch_id);
+        } catch {
+          continue; // a missed poll: ask again
+        }
+        setBatch(current);
+        setWaiting({ done: count(current), n: current.count });
+      }
+      if (stale()) return;
       setSummary(await api.spendSummary());
-      const firstRun = result.ran[0];
-      if (first) setTrialAsset(firstRun?.asset_id ?? null);
-      const done = result.batch.items.filter((i) => i.status === 'completed').length;
-      const stopped = result.ran.some((r) => r.status !== 'completed');
+      if (first) setTrialAsset(current.items[0]?.run?.asset_id ?? null);
+      const stopped = current.items.some(
+        (i) => i.status === 'failed' || (i.status === 'approved' && i.run?.state === 'stopped'),
+      );
       setOutcome(
-        [fmt(t.done, { done, n: result.batch.count }), stopped ? t.stopped : null]
+        [fmt(t.done, { done: count(current), n: current.count }), stopped ? t.stopped : null]
           .filter(Boolean)
           .join(' '),
       );
@@ -153,17 +186,28 @@ export default function FrameBatchFlow({
         // keep what is on screen
       }
     } finally {
-      setBusy(null);
+      if (!stale()) {
+        setBusy(null);
+        setWaiting(null);
+      }
     }
   }
 
-  /** Close: what has not run is discarded, so no estimate lingers as pending. */
+  /** Close: what never went to the queue is discarded, so no estimate lingers as pending. While
+   * the queue is working nothing is discarded, and an image a run stopped (a refused key) stays
+   * approved, to generate or retry from Gasto as the outcome says. */
   async function close() {
+    if (waiting !== null) {
+      token.current += 1;
+      onClose(true);
+      return;
+    }
     if (busy !== null) return;
     const generated = batch?.items.some((i) => i.status === 'completed') ?? false;
-    if (batch && hasOpenImages(batch)) {
+    const open = batch ? openImageIds(batch) : [];
+    if (open.length > 0) {
       try {
-        await browserApi().discardBatch(slug, batch.batch_id);
+        await browserApi().discardSet(slug, open);
       } catch {
         setError(t.discardFailed);
       }
@@ -329,6 +373,11 @@ export default function FrameBatchFlow({
                 </figure>
               ) : null}
               {!networkEnabled && !nothingLeft ? <p className="text-warn">{t.networkOff}</p> : null}
+              {waiting ? (
+                <p role="status" className="text-fg-muted" data-testid="batch-waiting">
+                  {fmt(t.progress, waiting)} {t.queuedHint}
+                </p>
+              ) : null}
               {outcome ? (
                 <p role="status" className="text-ok">
                   {outcome}

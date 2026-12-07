@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Pure logic of the frame area of the shot sheet (E8 + E9): the versions strip, preview and
 // comparison, the "new version" menu and the generate flow. No React here so it is tested alone.
+import type { RunState } from './spendRun.ts';
 import type { SpendRow } from './types.ts';
 
 export type FrameOrigin = 'uploaded' | 'generated' | 'external';
@@ -32,6 +33,8 @@ export interface BudgetedGeneration {
   cost_unit: string;
   approved_at: string | null;
   error: string | null;
+  /** The latest queued run (E2E-08), on batch and set answers. */
+  run?: RunState | null;
 }
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
