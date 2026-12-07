@@ -8,7 +8,7 @@ type FetchFn = typeof fetch;
 export async function cloudRequest<T>(
   path: string,
   workspaceId: string,
-  init: { method?: 'GET' | 'POST'; body?: unknown } = {},
+  init: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal } = {},
   fetchFn: FetchFn = (input, options) => fetch(input, options),
 ): Promise<T> {
   const hasBody = init.body !== undefined;
@@ -17,6 +17,7 @@ export async function cloudRequest<T>(
     credentials: 'same-origin',
     headers: cloudHeaders(workspaceId, hasBody),
     ...(hasBody ? { body: JSON.stringify(init.body) } : {}),
+    ...(init.signal ? { signal: init.signal } : {}),
   });
   if (!response.ok) throw new CloudError(response.status);
   return (await response.json()) as T;
