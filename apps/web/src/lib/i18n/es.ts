@@ -1085,7 +1085,8 @@ export const es = {
       keysLink: 'Añadirla en Ajustes → Claves de IA',
       askOwner: 'Pídele al propietario que la añada en Ajustes.',
       switchedOff: '{provider} está desactivado en este espacio (Ajustes → Integraciones).',
-      rateLimited: '{provider} ha limitado el ritmo. Espera un minuto y vuelve a generar.',
+      rateLimited:
+        '{provider} ha limitado el ritmo y no salió tras varios intentos. Reinténtalo en un rato.',
       providerDown: '{provider} no responde ahora mismo (HTTP {status}). Prueba más tarde.',
       refused: '{provider} ha rechazado la petición (HTTP {status}). Revisa la clave.',
       interrupted:

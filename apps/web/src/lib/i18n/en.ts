@@ -1083,7 +1083,8 @@ export const en: Messages = {
       keysLink: 'Add it in Settings → AI keys',
       askOwner: 'Ask the owner to add it in Settings.',
       switchedOff: '{provider} is switched off in this workspace (Settings → Integrations).',
-      rateLimited: '{provider} is limiting the rate. Wait a minute and generate again.',
+      rateLimited:
+        '{provider} is limiting the rate and it did not go through after several tries. Retry it in a while.',
       providerDown: '{provider} is not answering right now (HTTP {status}). Try again later.',
       refused: '{provider} refused the request (HTTP {status}). Check the key.',
       interrupted:
