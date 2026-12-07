@@ -18,6 +18,7 @@ import WeatherCard from '../../../../components/WeatherCard.astro';
 import Project from '../../../../layouts/Project.astro';
 import { assetUrl } from '../../../../lib/api.ts';
 import { formatCoords, todayIn } from '../../../../lib/format.ts';
+import { cloudGeocode } from '../../../../lib/geocode.ts';
 import { fmt } from '../../../../lib/i18n/index.ts';
 import { hasCoords } from '../../../../lib/mapGeo.ts';
 import { clockOf, formatTaken, SUN_TOKEN } from '../../../../lib/scouting.ts';
@@ -89,6 +90,8 @@ const projectShots = (doc?.shots ?? []).map((shot) => ({
         slug={slug}
         location={location}
         copy={editCopy}
+        locale={locale}
+        cloud={cloudGeocode(me)}
       />
     )
   }

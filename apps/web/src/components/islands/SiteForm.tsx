@@ -3,17 +3,35 @@
 // draft lives in the host (the map island fills `place` from a pin; the sheet keeps its own), so
 // this is a controlled component. Every field of the location is here; the reality of a site is
 // not one of them, because it is the worst of its shots and is noted shot by shot.
-import { MapPin } from 'lucide-react';
+import { MapPin, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useId, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
-import { fmt, type Messages } from '../../lib/i18n/index.ts';
-import { bodyFromDraft, diffBody, isShortMapsLink, type SiteDraft } from '../../lib/siteForm.ts';
+import { cloudRequest } from '../../lib/cloudApi.ts';
+import {
+  chooseOutcome,
+  cleanQuery,
+  type GeocodeCandidate,
+  searchPlaces,
+  shouldAutoSearch,
+} from '../../lib/geocode.ts';
+import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
+import { formatLatLon, type LatLon } from '../../lib/mapGeo.ts';
+import {
+  bodyFromDraft,
+  diffBody,
+  isShortMapsLink,
+  parsePlace,
+  type SiteDraft,
+} from '../../lib/siteForm.ts';
 import { guarded, type StaleInfo, staleFrom } from '../../lib/stale.ts';
 import type { SiteLocation, SiteWrite } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog.tsx';
 import { Input, Label, Textarea } from '../ui/input.tsx';
+
+// MapLibre is heavy: it loads when the dialog opens, not with the page that holds the button.
+const SitePointMap = lazy(() => import('./SitePointMap.tsx'));
 
 /** `live` is only needed where the sheet can show the «alguien cambió esta ficha» banner. */
 export type SiteFormCopy = Pick<Messages, 'sitesEdit' | 'common' | 'errors'> & {
@@ -87,12 +105,25 @@ interface Props {
   error: string | null;
   onSubmit: () => void;
   onClose: () => void;
-  /** Only the map screen can pick a point on the map. */
+  /** Only the map screen can pick a point on the big map (the dialog has its own small map). */
   onPickOnMap?: () => void;
+  locale: Locale;
+  /** Cloud only: the search for a name or an address. Absent (Community): the manual path alone. */
+  cloud?: { workspaceId: string } | null;
+  /** Where to look first: the centre of the project's other sites, when there are any. */
+  near?: LatLon | null;
   /** Anything that belongs between the error line and the buttons (the stale banner). */
   notice?: ReactNode;
   copy: SiteFormCopy;
 }
+
+type SearchState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'hit'; candidate: GeocodeCandidate; others: GeocodeCandidate[]; attribution: string }
+  | { status: 'many'; candidates: GeocodeCandidate[]; attribution: string }
+  | { status: 'none' }
+  | { status: 'unavailable' };
 
 const COMMON_ZONES = ['Europe/Madrid', 'Atlantic/Canary', 'Europe/Lisbon', 'Europe/Paris'];
 
@@ -117,6 +148,9 @@ export function SiteFormDialog({
   onSubmit,
   onClose,
   onPickOnMap,
+  locale,
+  cloud,
+  near,
   notice,
   copy,
 }: Props) {
@@ -127,6 +161,128 @@ export function SiteFormDialog({
     onDraftChange({ ...draft, [key]: value });
   const title = location ? fmt(t.editTitle, { name: location.name }) : t.createTitle;
   const errorId = `${id}-error`;
+
+  const point = useMemo(() => parsePlace(draft.place), [draft.place]);
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState<SearchState>({ status: 'idle' });
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const nearRef = useRef<LatLon | null>(null);
+  nearRef.current = point ?? near ?? null;
+  const running = useRef<AbortController | null>(null);
+  const autoTried = useRef(false);
+  const placeBefore = useRef<string | null>(null);
+  const placeInput = useRef<HTMLInputElement>(null);
+  const queryInput = useRef<HTMLInputElement>(null);
+
+  // Every opening starts clean: no old results, one automatic search again, no request in flight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the opening matters here.
+  useEffect(() => {
+    running.current?.abort();
+    running.current = null;
+    autoTried.current = false;
+    placeBefore.current = null;
+    setQuery('');
+    setSearch({ status: 'idle' });
+    return () => running.current?.abort();
+  }, [open]);
+
+  /** A proposal goes into the place field like any pasted text; nothing is saved by it. */
+  const propose = useCallback(
+    (candidate: GeocodeCandidate, others: GeocodeCandidate[], attribution: string) => {
+      if (placeBefore.current === null) placeBefore.current = draftRef.current.place;
+      onDraftChange({ ...draftRef.current, place: formatLatLon(candidate) });
+      setSearch({ status: 'hit', candidate, others, attribution });
+    },
+    [onDraftChange],
+  );
+
+  const runSearch = useCallback(
+    async (text: string, auto: boolean) => {
+      if (!cloud) return;
+      const clean = cleanQuery(text);
+      if (!clean) {
+        if (!auto) queryInput.current?.focus();
+        return;
+      }
+      running.current?.abort();
+      const controller = new AbortController();
+      running.current = controller;
+      setSearch({ status: 'loading' });
+      let answer: Awaited<ReturnType<typeof searchPlaces>>;
+      try {
+        answer = await searchPlaces(
+          (path, signal) => cloudRequest(path, cloud.workspaceId, { signal }),
+          clean,
+          nearRef.current,
+          locale,
+          controller.signal,
+        );
+      } catch {
+        return; // a newer search (or closing) took over
+      }
+      if (running.current !== controller) return;
+      running.current = null;
+      // The automatic search never overwrites a point the person placed while it was running.
+      if (auto && draftRef.current.place.trim() !== '') {
+        setSearch({ status: 'idle' });
+        return;
+      }
+      // The manual path takes the focus on a miss, except after the automatic search: the person
+      // has already moved on to the next field and must not be pulled back.
+      const manual = () => (auto ? undefined : placeInput.current?.focus());
+      if (answer.status === 'unavailable') {
+        setSearch({ status: 'unavailable' });
+        manual();
+        return;
+      }
+      const { candidates, attribution } = answer.result;
+      const outcome = chooseOutcome(clean, candidates);
+      if (outcome.kind === 'none') {
+        setSearch({ status: 'none' });
+        manual();
+      } else if (outcome.kind === 'one') propose(outcome.candidate, outcome.others, attribution);
+      else setSearch({ status: 'many', candidates: outcome.candidates, attribution });
+    },
+    [cloud, locale, propose],
+  );
+
+  /** «No es este»: the proposed point goes away and the place field is as it was before. */
+  const rejectHit = () => {
+    if (search.status !== 'hit') return;
+    onDraftChange({ ...draftRef.current, place: placeBefore.current ?? '' });
+    placeBefore.current = null;
+    if (search.others.length > 0) {
+      setSearch({ status: 'many', candidates: search.others, attribution: search.attribution });
+    } else {
+      setSearch({ status: 'none' });
+      placeInput.current?.focus();
+    }
+  };
+
+  /** The person moved the point by hand (typing, tapping the map, dragging the pin): the proposal is theirs now. */
+  const manualPlace = (text: string) => {
+    if (text.trim() !== '') {
+      running.current?.abort(); // a search still running would land on top of the person's point
+      running.current = null;
+      setSearch((cur) => (cur.status === 'loading' ? { status: 'idle' } : cur));
+    }
+    placeBefore.current = null;
+    setSearch((cur) => (cur.status === 'hit' ? { status: 'idle' } : cur));
+    set('place', text);
+  };
+
+  const clearPoint = () => {
+    manualPlace('');
+    placeInput.current?.focus();
+  };
+
+  const s = t.search;
+  const loading = search.status === 'loading';
+  const mapCopy = {
+    ...t.point,
+    pinLabel: t.pick.pinLabel,
+  };
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
@@ -152,21 +308,148 @@ export function SiteFormDialog({
               required
               maxLength={300}
               onChange={(event) => set('name', event.target.value)}
+              onBlur={() => {
+                if (
+                  cloud &&
+                  shouldAutoSearch({
+                    isNew: location === null,
+                    name: draftRef.current.name,
+                    place: draftRef.current.place,
+                    alreadyTried: autoTried.current,
+                  })
+                ) {
+                  autoTried.current = true;
+                  setQuery(draftRef.current.name.trim());
+                  void runSearch(draftRef.current.name, true);
+                }
+              }}
             />
           </div>
+
+          {cloud ? (
+            <div>
+              <Label htmlFor={`${id}-search`}>{s.label}</Label>
+              <div className="flex gap-2">
+                <Input
+                  id={`${id}-search`}
+                  ref={queryInput}
+                  type="text"
+                  enterKeyHint="search"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={s.placeholder}
+                  value={query}
+                  maxLength={200}
+                  aria-describedby={`${id}-search-status`}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                    event.preventDefault(); // Enter searches; it does not submit the form
+                    void runSearch(query, false);
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="shrink-0"
+                  disabled={loading}
+                  aria-busy={loading}
+                  onClick={() => void runSearch(query, false)}
+                >
+                  <Search aria-hidden="true" />
+                  {loading ? s.searching : s.action}
+                </Button>
+              </div>
+              <div id={`${id}-search-status`} aria-live="polite" className="mt-2 text-sm">
+                {search.status === 'hit' ? (
+                  <div className="border-accent bg-accent-soft rounded-md border p-3">
+                    <p className="text-fg font-medium">
+                      {fmt(s.found, { name: search.candidate.name })}
+                    </p>
+                    {search.candidate.detail ? (
+                      <p className="text-fg-muted text-xs">{search.candidate.detail}</p>
+                    ) : null}
+                    <p className="text-fg-muted mt-1 text-xs">{s.foundHint}</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={rejectHit}
+                    >
+                      {s.notThis}
+                    </Button>
+                  </div>
+                ) : null}
+                {search.status === 'many' ? (
+                  <div>
+                    <p className="text-fg font-medium">{s.pickTitle}</p>
+                    <p className="text-fg-muted text-xs">{s.pickHint}</p>
+                    <ul className="mt-2 space-y-1.5">
+                      {search.candidates.map((candidate) => (
+                        <li key={`${candidate.lat},${candidate.lon},${candidate.name}`}>
+                          <button
+                            type="button"
+                            aria-label={fmt(s.pickItem, {
+                              name: [candidate.name, candidate.detail].filter(Boolean).join(', '),
+                            })}
+                            onClick={() =>
+                              propose(
+                                candidate,
+                                search.candidates.filter((c) => c !== candidate),
+                                search.attribution,
+                              )
+                            }
+                            className="border-control-border hover:bg-surface-2 flex min-h-10 w-full flex-col rounded-md border px-3 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
+                          >
+                            <span className="text-fg text-sm">{candidate.name}</span>
+                            {candidate.detail ? (
+                              <span className="text-fg-muted text-xs">{candidate.detail}</span>
+                            ) : null}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {search.status === 'none' ? <p className="text-fg-muted">{s.none}</p> : null}
+                {search.status === 'unavailable' ? (
+                  <p className="text-fg-muted">{s.unavailable}</p>
+                ) : null}
+                {search.status === 'hit' || search.status === 'many' ? (
+                  <p className="text-fg-muted mt-2 text-[0.6875rem]">
+                    {fmt(s.attribution, { attribution: search.attribution })}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          <Suspense
+            fallback={<div className="bg-surface border-border h-56 rounded-lg border sm:h-64" />}
+          >
+            <SitePointMap
+              point={point}
+              near={near ?? null}
+              locale={locale}
+              copy={mapCopy}
+              onChange={(at) => manualPlace(formatLatLon(at))}
+            />
+          </Suspense>
 
           <div>
             <Label htmlFor={`${id}-place`}>{t.fields.place}</Label>
             <div className="flex gap-2">
               <Input
                 id={`${id}-place`}
+                ref={placeInput}
                 inputMode="text"
                 autoComplete="off"
                 spellCheck={false}
                 placeholder={t.fields.placePlaceholder}
                 value={draft.place}
                 aria-describedby={`${id}-place-help`}
-                onChange={(event) => set('place', event.target.value)}
+                onChange={(event) => manualPlace(event.target.value)}
               />
               {onPickOnMap ? (
                 <Button type="button" variant="outline" className="shrink-0" onClick={onPickOnMap}>
@@ -176,8 +459,25 @@ export function SiteFormDialog({
               ) : null}
             </div>
             <p id={`${id}-place-help`} className="text-fg-muted mt-1.5 text-xs">
-              {t.fields.placeHelp}
+              {cloud ? t.fields.placeHelpCloud : t.fields.placeHelp}
             </p>
+            <div className="mt-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+                <p className="text-fg font-mono" aria-live="polite">
+                  {point
+                    ? fmt(t.point.readout, {
+                        lat: point.lat.toFixed(6),
+                        lon: point.lon.toFixed(6),
+                      })
+                    : t.point.empty}
+                </p>
+                {point ? (
+                  <Button type="button" variant="ghost" size="sm" onClick={clearPoint}>
+                    {t.point.clear}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

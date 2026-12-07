@@ -31,10 +31,10 @@ RUN uv sync --frozen --no-dev --package lightwake-worker
 # major version behind. To update: pick a new autobuild tag and both digests from its release.
 FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS ffmpeg
 ARG TARGETARCH
-ARG FFMPEG_TAG=autobuild-2026-11-22-12-36
-ARG FFMPEG_NAME=ffmpeg-n9.0.2-61-gd59078794d
-ARG FFMPEG_SHA256_AMD64=12b0097290a6289794d34c3b65e23962afc55c4bf03efca273bd6f052ff46811
-ARG FFMPEG_SHA256_ARM64=74000a9214e1c416d8f5212d61849e444b59dafd90bd9f720219ba52cd6d2b86
+ARG FFMPEG_TAG=autobuild-2026-11-27-12-42
+ARG FFMPEG_NAME=ffmpeg-n9.0.2-982-g836df4e858
+ARG FFMPEG_SHA256_AMD64=a236601b679237dece06c8dbf1662cdb138f197c8109c9fa4ae5f0e884d61ffb
+ARG FFMPEG_SHA256_ARM64=c384a7a2bc6268a51b0a4d2d79ac647cd5e0360379f13db563646262dd3525da
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
