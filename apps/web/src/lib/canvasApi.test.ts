@@ -445,3 +445,144 @@ test('toProposal titles an assign_gear change with its pieces and kit', () => {
   });
   assert.equal(proposal.changes[0]?.title, '1.3 · Sony α7 IV, ND 64, Kit dron');
 });
+
+// Undo/redo on the board (canvas-ui `history.ts`, imported from source: it only imports types)
+// driven over this HTTP adapter against a server kept in memory: the requests it sends and that
+// the stored board ends where it started.
+import {
+  applyOp,
+  createHistory,
+  removedEntry,
+  specOf,
+} from '../../../../packages/canvas-ui/src/history.ts';
+
+test('undo places back what the API stores, not what the card paints from it', () => {
+  const view = toCanvasView({
+    canvas: { id: 'c1', name: 'Ideas', viewport: null },
+    nodes: [
+      { id: 'a', kind: 'note', x: 0, y: 0, content: { text: 'Hola', assets: ['p1'] } },
+      { id: 'b', kind: 'location', x: 0, y: 0, content: null, data: { name: 'Faro' }, ref: 'r' },
+    ],
+    edges: [],
+  });
+  const [note, place] = view.nodes as [CanvasNode, CanvasNode];
+  assert.equal(note.content, 'Hola'); // the card paints the text
+  assert.deepEqual(toNodeIn(specOf(note).node).content, { text: 'Hola', assets: ['p1'] });
+  assert.deepEqual(place.content, { name: 'Faro' }); // painted from its row
+  assert.equal(toNodeIn(specOf(place).node).content, null); // and not frozen into it
+});
+
+test('undo of a removed card places it back by its row id, at its box, with its edge; redo removes it', async () => {
+  type Row = { id: string; kind: string; x: number; y: number; ref: string | null };
+  let nodes: Row[] = [
+    { id: 'n1', kind: 'shot', x: 40, y: 80, ref: 'row-1' },
+    { id: 'n2', kind: 'note', x: 300, y: 80, ref: null },
+  ];
+  let edges = [{ id: 'e1', source: 'n1', target: 'n2', kind: 'sequence', label: null }];
+  let seq = 0;
+  const calls: string[] = [];
+  const view = () => ({
+    canvas: { id: 'c1', name: 'Ideas', viewport: null },
+    nodes: nodes.map((n) => ({
+      ...n,
+      width: 220,
+      height: 190,
+      content: n.kind === 'note' ? { text: 'hi' } : null,
+      origin: 'manual',
+      proposal: null,
+      data:
+        n.kind === 'shot'
+          ? { code: '1.1', what: '', reality: 'safe', frame_asset: null, essential: false }
+          : null,
+    })),
+    edges: edges.map((e) => ({ ...e, proposal: null })),
+  });
+  const fakeFetch = (async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+    const path = url.replace('/api/v1/projects/s', '');
+    calls.push(`${method} ${path}`);
+    let out: unknown = {};
+    if (method === 'GET' && path === '/canvas') out = view();
+    else if (method === 'DELETE' && path.startsWith('/canvas/nodes/')) {
+      const id = path.split('/').pop();
+      nodes = nodes.filter((n) => n.id !== id);
+      edges = edges.filter((e) => e.source !== id && e.target !== id);
+      return new Response(null, { status: 204 });
+    } else if (method === 'POST' && path === '/canvas/nodes') {
+      const placed = (body as Row[]).map((n) => {
+        const id = `p${++seq}`;
+        nodes.push({ id, kind: n.kind, x: n.x + 9, y: n.y, ref: n.ref ?? null }); // nudged
+        return id;
+      });
+      out = { ...view(), placed };
+    } else if (method === 'PATCH' && path === '/canvas/nodes/positions') {
+      for (const m of body as Row[]) Object.assign(nodes.find((n) => n.id === m.id) ?? {}, m);
+    } else if (method === 'POST' && path === '/canvas/edges') {
+      const ids = (body as typeof edges).map((e) => {
+        const id = `q${++seq}`;
+        edges.push({ ...e, id });
+        return id;
+      });
+      out = { count: ids.length, ids };
+    }
+    return new Response(JSON.stringify(out), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as unknown as typeof fetch;
+
+  const api = createCanvasApi('s', { fetch: fakeFetch });
+  const history = createHistory();
+  const before = await api.getCanvas();
+  assert.equal(before.nodes[0]?.ref, 'row-1'); // the view's row id reaches the canvas
+  const step = removedEntry(before, ['n1']);
+  assert.ok(step);
+  await api.removeNode('n1');
+
+  calls.length = 0;
+  await applyOp(step.undo, api, history, await api.getCanvas());
+  assert.deepEqual(calls, [
+    'GET /canvas',
+    'POST /canvas/nodes',
+    'PATCH /canvas/nodes/positions',
+    'POST /canvas/edges',
+  ]);
+  const back = nodes.find((n) => n.kind === 'shot');
+  assert.deepEqual(back, {
+    id: 'p1',
+    kind: 'shot',
+    x: 40,
+    y: 80,
+    ref: 'row-1',
+    width: 220,
+    height: 190,
+  });
+  assert.deepEqual(
+    edges.map((e) => [e.source, e.target]),
+    [['p1', 'n2']],
+  );
+
+  calls.length = 0;
+  await applyOp(step.redo, api, history, await api.getCanvas());
+  assert.deepEqual(calls, ['GET /canvas', 'DELETE /canvas/nodes/p1']);
+  assert.deepEqual(
+    nodes.map((n) => n.id),
+    ['n2'],
+  );
+  assert.deepEqual(edges, []);
+});
+
+test('toNodeIn sends a domain card by its row id', () => {
+  const node = {
+    kind: 'shot',
+    x: 1,
+    y: 2,
+    width: 220,
+    height: 190,
+    content: null,
+    data: null,
+    ref: 'row-1',
+  };
+  assert.equal(toNodeIn(node as never).ref, 'row-1');
+});

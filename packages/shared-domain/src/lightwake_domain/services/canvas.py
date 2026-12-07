@@ -90,7 +90,38 @@ async def get_canvas(
     return project, canvas
 
 
+_REF_MODEL: dict[NodeKind, Any] = {
+    NodeKind.SHOT: Shot,
+    NodeKind.PART: Part,
+    NodeKind.LOCATION: Location,
+    NodeKind.VOICE_BLOCK: VoiceBlock,
+    NodeKind.DOCUMENT: Document,
+    NodeKind.PERMIT: Permit,
+}
+
+
+def _as_uuid(ref: str) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(ref)
+    except ValueError:
+        return None
+
+
 async def _resolve(session: AsyncSession, project: Project, kind: NodeKind, ref: str) -> uuid.UUID:
+    """The domain row a node stands for: its visible key (shot code, part order, voice code,
+    place name, document title, permit entity) or the row's own id, which is what `view_canvas`
+    returns as `ref` (so a removed node can be placed back, e.g. by the web canvas's undo)."""
+    row_id = _as_uuid(ref)
+    if row_id is not None:
+        model = _REF_MODEL[kind]
+        found = (
+            await session.execute(
+                select(model.id).where(model.id == row_id, model.project_id == project.id)
+            )
+        ).scalar_one_or_none()
+        if found is None:
+            raise NotFoundError(f"{kind} not found", ref=ref)
+        return found
     if kind == NodeKind.SHOT:
         return (await get_shot_by_code(session, project, ref)).id
     if kind == NodeKind.PART:

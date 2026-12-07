@@ -58,6 +58,16 @@ import {
   TOOLBAR_GAP_PX,
   TOP_OVERLAY_PX,
 } from "./freeArea";
+import {
+  addedEntry,
+  applyOp,
+  createHistory,
+  type History,
+  type HistoryEntry,
+  moveEntry,
+  refreshPlace,
+  removedEntry,
+} from "./history";
 import { defaultMessages, format, type Locale, type Messages } from "./i18n";
 import { createMoveBatcher, type MoveBatcher } from "./moveBatcher";
 import { nodeTypes } from "./nodes";
@@ -337,6 +347,7 @@ function Inner(props: ProjectCanvasProps) {
   const glideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draggingIds = useRef(new Set<string>());
   const dragFrom = useRef<{ x: number; y: number } | null>(null);
+  const dragBefore = useRef<NodeBox[]>([]);
   const partAtRef = useRef<(v: { x: number; y: number; zoom: number }) => number | null>(
     () => null,
   );
@@ -349,9 +360,19 @@ function Inner(props: ProjectCanvasProps) {
   const onPresenceRef = useRef(props.onPresence);
   onPresenceRef.current = props.onPresence;
 
+  // One line of writes for drags and undo/redo: an undo must never overtake the drag it takes back.
+  const writeChain = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueue = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const next = writeChain.current.then(fn, fn);
+    writeChain.current = next.catch(() => {});
+    return next;
+  }, []);
   const batcherRef = useRef<MoveBatcher | null>(null);
   if (batcherRef.current === null) {
-    batcherRef.current = createMoveBatcher((moves) => api.moveNodes(moves), moveDebounceMs);
+    batcherRef.current = createMoveBatcher(
+      (moves) => enqueue(() => api.moveNodes(moves)).catch(() => {}),
+      moveDebounceMs,
+    );
   }
   const batcher = batcherRef.current;
   useEffect(() => () => batcher.dispose(), [batcher]);
@@ -393,6 +414,26 @@ function Inner(props: ProjectCanvasProps) {
     if (draggingIds.current.size > 0) refreshAfterDrag.current = true;
     else void refresh();
   }, [refresh]);
+
+  // Undo / redo (⌘Z, ⇧⌘Z): what the person did on this board in this page visit.
+  const historyRef = useRef<History | null>(null);
+  if (historyRef.current === null) historyRef.current = createHistory();
+  const history = historyRef.current;
+  const [, setHistoryTick] = useState(0);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const historyBusyRef = useRef(false);
+  const [historyError, setHistoryError] = useState<"undo" | "redo" | null>(null);
+  const record = useCallback(
+    (entry: HistoryEntry | null) => {
+      if (!entry) return;
+      history.push(entry);
+      setHistoryError(null);
+      setHistoryTick((t) => t + 1);
+    },
+    [history],
+  );
+  const viewRef = useRef<CanvasView | null>(null);
+  viewRef.current = view;
 
   // Server updates: the live socket and the audit stream.
   useEffect(
@@ -580,23 +621,53 @@ function Inner(props: ProjectCanvasProps) {
     });
   }, [nodes, hoverEdge, view, highlightedIds, peerRings, peerMoves, gliding]);
 
+  // Moves that are not a drag (arrow keys on a selected card) become one step after a short pause.
+  const nudge = useRef<{
+    before: Map<string, NodeBox>;
+    after: Map<string, NodeBox>;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
   const onNodesChange: OnNodesChange<RjNode> = useCallback(
     (changes) => {
-      setNodes((nds) => changes.applyTo(nds));
       for (const c of changes) {
-        if (c.type === "position" && c.position) {
-          batcher.queue({ id: c.id, x: Math.round(c.position.x), y: Math.round(c.position.y) });
+        if (c.type !== "position" || !c.position) continue;
+        const at = { id: c.id, x: Math.round(c.position.x), y: Math.round(c.position.y) };
+        if (!c.dragging && draggingIds.current.size === 0) {
+          const was = nodesRef.current.find((n) => n.id === c.id);
+          if (was) {
+            const n = nudge.current ?? { before: new Map(), after: new Map(), timer: null };
+            nudge.current = n;
+            if (!n.before.has(c.id)) {
+              n.before.set(c.id, {
+                id: c.id,
+                x: Math.round(was.position.x),
+                y: Math.round(was.position.y),
+              });
+            }
+            n.after.set(c.id, at);
+            if (n.timer) clearTimeout(n.timer);
+            n.timer = setTimeout(() => {
+              nudge.current = null;
+              record(moveEntry("move", [...n.before.values()], [...n.after.values()]));
+            }, moveDebounceMs);
+          }
         }
+        batcher.queue(at);
       }
+      setNodes((nds) => changes.applyTo(nds));
     },
-    [setNodes, batcher],
+    [setNodes, batcher, record, moveDebounceMs],
   );
 
   const onConnect: OnConnect = useCallback(
     (c) => {
-      void api.addEdges([{ source: c.source, target: c.target, kind: "free" }]).then(refresh);
+      void (async () => {
+        const ids = await api.addEdges([{ source: c.source, target: c.target, kind: "free" }]);
+        const v = await refresh();
+        if (v && Array.isArray(ids)) record(addedEntry(v, [], ids));
+      })();
     },
-    [api, refresh],
+    [api, refresh, record],
   );
 
   const selectedNodes = useMemo(
@@ -808,7 +879,11 @@ function Inner(props: ProjectCanvasProps) {
       onEdgeHover: setHoverEdge,
       onRemoveEdge: (id: string) => {
         setSelectedEdge(null);
-        void api.removeEdge(id).then(refresh);
+        const entry = viewRef.current ? removedEntry(viewRef.current, [], [id]) : null;
+        void api
+          .removeEdge(id)
+          .then(() => record(entry))
+          .finally(() => void refresh());
       },
     }),
     // getAssetUrl is expected to be stable; callers wrap it in useCallback.
@@ -823,6 +898,7 @@ function Inner(props: ProjectCanvasProps) {
       props.agentWrites,
       api,
       refresh,
+      record,
       editingSketch,
       saveSketch,
       canDrawSketch,
@@ -853,20 +929,26 @@ function Inner(props: ProjectCanvasProps) {
     return spotNear({ x: p.x - size.width / 2, y: p.y - size.height / 2 }, size, storedObstacles());
   };
 
-  const addNote = () => {
+  /** The ids a place created: what the host answered, or what is new on the board. */
+  const placedIds = (ids: string[] | void, before: Set<string>, v: CanvasView) =>
+    Array.isArray(ids) ? ids : v.nodes.filter((n) => !before.has(n.id)).map((n) => n.id);
+  const knownIds = () => new Set((viewRef.current?.nodes ?? []).map((n) => n.id));
+
+  const addNote = async () => {
     const p = freeSpotAtCenter(NOTE_SIZE);
-    void api
-      .placeNodes([
-        { kind: "note", x: p.x, y: p.y, ...NOTE_SIZE, content: messages.node.newNote, data: null },
-      ])
-      .then(refresh);
+    const known = knownIds();
+    const ids = await api.placeNodes([
+      { kind: "note", x: p.x, y: p.y, ...NOTE_SIZE, content: messages.node.newNote, data: null },
+    ]);
+    const v = await refresh();
+    if (v) record(addedEntry(v, placedIds(ids, known, v), []));
   };
 
   // A new sketch: a blank page in a free spot, and the pen is in the person's hand at once.
   const addSketch = async () => {
     const p = freeSpotAtCenter(SKETCH_SIZE);
     const known = new Set((view?.nodes ?? []).map((n) => n.id));
-    await api.placeNodes([
+    const ids = await api.placeNodes([
       {
         kind: "sketch",
         x: p.x,
@@ -878,6 +960,7 @@ function Inner(props: ProjectCanvasProps) {
     ]);
     const v = await refresh();
     const made = v?.nodes.find((n) => n.kind === "sketch" && !known.has(n.id));
+    if (v) record(addedEntry(v, placedIds(ids, known, v), []));
     if (made) setEditingSketch(made.id);
   };
 
@@ -920,7 +1003,7 @@ function Inner(props: ProjectCanvasProps) {
     const before = new Set((view?.nodes ?? []).map((n) => n.id));
     // beside its shot, or near the drop point, never on top of other cards (zoom-independent)
     const { x, y } = referenceSpot(at, shot?.id ?? null);
-    await api.placeNodes([
+    const ids = await api.placeNodes([
       {
         kind: "image",
         x,
@@ -930,14 +1013,24 @@ function Inner(props: ProjectCanvasProps) {
         data: null,
       },
     ]);
+    let placedId = Array.isArray(ids) ? ids[0] : undefined;
+    let edgeIds: string[] = [];
     if (shot) {
-      const after = await api.getCanvas(canvasName);
-      const placed = after.nodes.find(
-        (n) => !before.has(n.id) && n.kind === "image" && asRecord(n.content).asset === saved.asset,
-      );
-      if (placed) await api.addEdges([{ source: placed.id, target: shot.id, kind: "reference" }]);
+      if (!placedId) {
+        const after = await api.getCanvas(canvasName);
+        placedId = after.nodes.find(
+          (n) =>
+            !before.has(n.id) && n.kind === "image" && asRecord(n.content).asset === saved.asset,
+        )?.id;
+      }
+      if (placedId) {
+        const made = await api.addEdges([{ source: placedId, target: shot.id, kind: "reference" }]);
+        if (Array.isArray(made)) edgeIds = made;
+      }
     }
-    await refresh();
+    const v = await refresh();
+    // the card and its line to the shot are one step
+    if (v) record(addedEntry(v, placedId ? [placedId] : placedIds(ids, before, v), edgeIds));
   };
   // Centre of what the host's chrome leaves free (sidebar, panels, inspector), not of the element:
   // an added reference must land where the person can see it.
@@ -996,30 +1089,35 @@ function Inner(props: ProjectCanvasProps) {
     });
   }, [rf]);
 
-  const group = () => {
+  const group = async () => {
     const b = getNodesBounds(selectedShots);
     const pad = 40;
-    void api
-      .placeNodes([
-        {
-          kind: "group",
-          x: b.x - pad,
-          y: b.y - pad - 16,
-          width: b.width + pad * 2,
-          height: b.height + pad * 2 + 16,
-          content: "",
-          data: null,
-        },
-      ])
-      .then(refresh);
+    const known = knownIds();
+    const ids = await api.placeNodes([
+      {
+        kind: "group",
+        x: b.x - pad,
+        y: b.y - pad - 16,
+        width: b.width + pad * 2,
+        height: b.height + pad * 2 + 16,
+        content: "",
+        data: null,
+      },
+    ]);
+    const v = await refresh();
+    if (v) record(addedEntry(v, placedIds(ids, known, v), []));
   };
 
-  const remove = () => {
-    // Removes nodes from the canvas only; shots are never deleted.
-    void Promise.all(
-      selectedNodes.filter((n) => !n.data.node.proposal).map((n) => api.removeNode(n.id)),
-    ).then(refresh);
+  /** Removes nodes from the canvas only (shots are never deleted); one step puts them all back. */
+  const removeNodes = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const entry = viewRef.current ? removedEntry(viewRef.current, ids) : null;
+    void Promise.all(ids.map((id) => api.removeNode(id)))
+      .then(() => record(entry))
+      .finally(() => void refresh());
   };
+  const remove = () =>
+    removeNodes(selectedNodes.filter((n) => !n.data.node.proposal).map((n) => n.id));
 
   const ask = (request: string) => {
     setAsking(true);
@@ -1128,9 +1226,8 @@ function Inner(props: ProjectCanvasProps) {
     );
   };
 
-  // «Ordenar»: one server-side layout, then the view fits the new board. The positions it
-  // replaced are kept so «Deshacer orden» can put them back (a layout is safe to try).
-  const [undoBoxes, setUndoBoxes] = useState<NodeBox[] | null>(null);
+  // «Ordenar»: one server-side layout, then the view fits the new board. The boxes it replaced
+  // are one undo step (⌘Z or the toolbar), so a layout is always safe to try.
   const [layoutError, setLayoutError] = useState(false);
   const arrange = async (mode: LayoutMode) => {
     batcher.flush(); // a drag still waiting to be sent must not land after the layout
@@ -1150,20 +1247,77 @@ function Inner(props: ProjectCanvasProps) {
     }
     const v = await refresh();
     if (!v) return;
-    setUndoBoxes(before);
+    record(
+      moveEntry(
+        "arrange",
+        before,
+        v.nodes.map(({ id, x, y, width, height }) => ({ id, x, y, width, height })),
+      ),
+    );
     fitView(v);
   };
-  const undoArrange = async () => {
-    if (!undoBoxes) return;
-    batcher.flush();
-    const current = await api.getCanvas(canvasName);
-    const alive = new Set(current.nodes.map((n) => n.id));
-    const moves = undoBoxes.filter((b) => alive.has(b.id));
-    if (moves.length > 0) await api.moveNodes(moves);
-    setUndoBoxes(null);
+
+  /** Takes back (or puts again) the last step, stores it, and only then moves the stacks. */
+  const step = async (dir: "undo" | "redo") => {
+    if (historyBusyRef.current) return;
+    const entry = dir === "undo" ? history.peekUndo() : history.peekRedo();
+    if (!entry) return;
+    historyBusyRef.current = true;
+    setHistoryBusy(true);
+    setHistoryError(null);
+    batcher.flush(); // a drag still waiting goes first (same write line)
+    let ok = false;
+    try {
+      await enqueue(async () => {
+        const current = await api.getCanvas(canvasName);
+        const op = dir === "undo" ? entry.undo : entry.redo;
+        // what is removed now is what the step after puts back (a note's text typed since)
+        if (op.kind === "remove") {
+          if (dir === "undo") entry.redo = refreshPlace(entry.redo, history, current);
+          else entry.undo = refreshPlace(entry.undo, history, current);
+        }
+        await applyOp(op, api, history, current);
+      });
+      if (dir === "undo") history.commitUndo();
+      else history.commitRedo();
+      ok = true;
+    } catch {
+      setHistoryError(dir);
+    } finally {
+      historyBusyRef.current = false;
+      setHistoryBusy(false);
+      setHistoryTick((t) => t + 1);
+    }
+    // what the server holds now is what the board shows, whether the step went through or not
     const v = await refresh();
-    if (v) fitView(v);
+    if (ok && v && entry.action === "arrange") fitView(v);
   };
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  // ⌘Z / Ctrl+Z undoes, ⇧⌘Z / Ctrl+Shift+Z / Ctrl+Y redoes. A text field keeps its own undo, and
+  // nothing happens mid-drag, while a sketch is being drawn or over a dialog.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      const undo = k === "z" && !e.shiftKey;
+      const redo = (k === "z" && e.shiftKey) || (k === "y" && e.ctrlKey && !e.shiftKey);
+      if (!undo && !redo) return;
+      const el = e.target as HTMLElement | null;
+      if (
+        el &&
+        (/^(input|textarea|select)$/i.test(el.tagName) ||
+          el.isContentEditable ||
+          el.closest?.('[role="dialog"]'))
+      )
+        return;
+      if (editingSketchRef.current || draggingIds.current.size > 0) return;
+      e.preventDefault();
+      void stepRef.current(undo ? "undo" : "redo");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const fitBoard = () => {
     fitNodes(rf.getNodes(), { duration: awaitingFirstFitRef.current ? 0 : 300 });
     setAwaitingFirstFit(false);
@@ -1416,6 +1570,11 @@ function Inner(props: ProjectCanvasProps) {
               onNodeDragStart={(_, node, dragged) => {
                 for (const n of dragged) draggingIds.current.add(n.id);
                 dragFrom.current = absolutePosition(node);
+                dragBefore.current = dragged.map((n) => ({
+                  id: n.id,
+                  x: Math.round(n.position.x),
+                  y: Math.round(n.position.y),
+                }));
               }}
               onNodeDrag={(_, node) => {
                 const at = absolutePosition(node);
@@ -1431,7 +1590,20 @@ function Inner(props: ProjectCanvasProps) {
                   },
                 });
               }}
-              onNodeDragStop={() => {
+              onNodeDragStop={(_, _node, dragged) => {
+                // a drag of one or many cards is one step
+                record(
+                  moveEntry(
+                    "move",
+                    dragBefore.current,
+                    dragged.map((n) => ({
+                      id: n.id,
+                      x: Math.round(n.position.x),
+                      y: Math.round(n.position.y),
+                    })),
+                  ),
+                );
+                dragBefore.current = [];
                 dragFrom.current = null;
                 onPresenceRef.current?.({ moving: null });
                 draggingIds.current.clear();
@@ -1457,9 +1629,7 @@ function Inner(props: ProjectCanvasProps) {
                 ),
                 edges: [],
               })}
-              onNodesDelete={(deleted) => {
-                void Promise.all(deleted.map((n) => api.removeNode(n.id))).then(refresh);
-              }}
+              onNodesDelete={(deleted) => removeNodes(deleted.map((n) => n.id))}
               deleteKeyCode={["Backspace", "Delete"]}
               nodesDraggable={tool !== "hand"}
               nodesConnectable={tool === "connect"}
@@ -1632,7 +1802,7 @@ function Inner(props: ProjectCanvasProps) {
                 shotCount={selectedShots.length}
                 onMap={props.onShowMap && (() => props.onShowMap?.(shotCodes))}
                 onOrderBySun={props.onOrderBySun && (() => props.onOrderBySun?.(shotCodes))}
-                onGroup={group}
+                onGroup={() => void group()}
                 onCheckReality={checkReality}
                 onGenerateFrames={
                   props.onGenerateFrames && (() => props.onGenerateFrames?.(shotCodes))
@@ -1671,7 +1841,7 @@ function Inner(props: ProjectCanvasProps) {
               parts={parts}
               minimap={minimap}
               onTool={setTool}
-              onAddNote={addNote}
+              onAddNote={() => void addNote()}
               onAddSketch={canDrawSketch ? () => void addSketch() : undefined}
               sketching={editingSketch !== null}
               onNewShot={props.onNewShot && (() => props.onNewShot?.(freeSpotAtCenter(SHOT_SIZE)))}
@@ -1685,8 +1855,12 @@ function Inner(props: ProjectCanvasProps) {
               onLayout={(mode) => void arrange(mode)}
               layoutError={layoutError}
               canArrangeSelection={selectedIds.length > 0}
-              canUndoLayout={undoBoxes !== null}
-              onUndoLayout={() => void undoArrange()}
+              undoStep={history.peekUndo()}
+              redoStep={history.peekRedo()}
+              historyBusy={historyBusy}
+              historyError={historyError}
+              onUndo={() => void step("undo")}
+              onRedo={() => void step("redo")}
               onToggleMinimap={() => setMinimap((v) => !v)}
               commentMode={props.commentMode}
               onToggleComment={

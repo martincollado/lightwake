@@ -64,6 +64,12 @@ export interface CanvasNode {
   width: number;
   height: number;
   content: NodeContent;
+  /**
+   * The content exactly as the host stores it, when what the card paints is read from it (a note's
+   * text out of its object, a place card painted from its row). Undo places this back; without it
+   * `content` is used.
+   */
+  storedContent?: NodeContent;
   origin: Origin;
   /** Proposal id when the node is a ghost (not applied yet), otherwise null. */
   proposal: string | null;

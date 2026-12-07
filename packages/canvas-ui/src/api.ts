@@ -23,8 +23,13 @@ export type CanvasEvent =
  */
 export interface CanvasApi {
   getCanvas(name?: string): Promise<CanvasView>;
-  placeNodes(nodes: NewNode[]): Promise<void>;
-  addEdges(edges: NewEdge[]): Promise<void>;
+  /**
+   * Places nodes. Resolves with the ids of the new nodes, in the order sent: undo and redo need them
+   * to tie a node placed back to the steps that name it (a host that gives none gets no undo of it).
+   */
+  placeNodes(nodes: NewNode[]): Promise<string[] | void>;
+  /** Adds edges; resolves with their ids, in the order sent (as `placeNodes`). */
+  addEdges(edges: NewEdge[]): Promise<string[] | void>;
   /** Called with debounced, batched position updates. */
   moveNodes(moves: NodeBox[]): Promise<void>;
   /** Removes the node from the canvas only. It never deletes the domain row. */
