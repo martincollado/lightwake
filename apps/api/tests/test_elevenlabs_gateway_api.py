@@ -121,7 +121,9 @@ async def test_a_voice_run_goes_through_the_gateway_and_music_keeps_the_key(
         return FakeGenerator(kind, provider=provider)
 
     app.dependency_overrides[get_generator_factory] = lambda: factory
-    await client.put("/v1/settings/provider-keys/elevenlabs", json={"api_key": "xi-workspace-key-0001"})
+    await client.put(
+        "/v1/settings/provider-keys/elevenlabs", json={"api_key": "xi-workspace-key-0001"}
+    )
     try:
 
         async def go(kind, params):
