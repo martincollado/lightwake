@@ -293,15 +293,22 @@ export default function Integrations({
     // Served in part by the instance (ElevenLabs voice through LiteLLM): «Lo pone tu instancia»
     // for that part while there is no key, and the key is still asked for the rest.
     const parts = instanceParts(info);
+    // The switch and the key only govern the rest: the instance's part works even with it off.
+    const partCopy =
+      mode === 'off'
+        ? t.partlyInstanceOffLine
+        : info.last4
+          ? t.partlyInstanceKeyLine
+          : t.partlyInstanceLine;
     const partLine = parts.length
-      ? fmt(t.partlyInstanceLine, {
+      ? fmt(partCopy, {
           what: parts
             .map((c) => t.capabilityNames[c as keyof typeof t.capabilityNames] ?? c)
             .join(', '),
           provider: names.name,
         })
       : '';
-    const partNoKey = parts.length > 0 && !info.last4 && (mode === 'needs_key' || mode === 'off');
+    const partNoKey = parts.length > 0 && !info.last4 && mode === 'needs_key';
 
     let badge: { tone: BadgeTone; glyph: BadgeGlyph; text: string };
     if (isTesting) badge = { tone: 'busy', glyph: 'loader', text: t.badge.probing };
@@ -483,7 +490,7 @@ export default function Integrations({
         : fmt(t.savedLineNoDate, { last4: info.last4 });
     else footText = names.missing;
     if (partLine && !isRemoving && (mode === 'needs_key' || mode === 'off' || mode === 'ready')) {
-      footText = partNoKey ? partLine : `${footText} · ${partLine}`;
+      footText = partNoKey || mode === 'off' ? partLine : `${footText} · ${partLine}`;
       mono = false;
     }
 

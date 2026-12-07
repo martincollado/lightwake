@@ -306,7 +306,7 @@ def get_generator_factory(request: Request) -> GeneratorFactory:
 
 
 async def key_for(
-    session: AsyncSession, actor: Actor, settings: Settings, provider: str, kind: str | None = None
+    session: AsyncSession, actor: Actor, settings: Settings, provider: str, kind: str
 ) -> str | None:
     """The workspace key an adapter needs; None when the instance serves the provider (Vertex), or
     serves it for this kind (ElevenLabs voice through LiteLLM, ADR-053: the instance wins over a

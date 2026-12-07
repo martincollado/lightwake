@@ -371,9 +371,11 @@ async def active_capabilities(
         _registry(registry).values(),
         strict=True,
     ):
-        if not s.active:
-            continue
         if networks is not None and i.network is not Network.NONE and i.network not in networks:
+            continue
+        # what the instance serves in part works with no key and with the switch off (ADR-053)
+        caps |= set(s.instance_capabilities)
+        if not s.active:
             continue
         caps |= i.capabilities
         if s.origin == Origin.INSTANCE.value:

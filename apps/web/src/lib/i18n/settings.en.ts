@@ -197,6 +197,8 @@ export const settingsEn: typeof settingsEs = {
       'No integration switched on yet. What your instance provides already works; switch on the rest when you need it.',
     partlyInstanceLine:
       '{what}: your instance provides it. For the rest, paste your {provider} key.',
+    partlyInstanceOffLine: '{what}: your instance provides it. The rest is off in this workspace.',
+    partlyInstanceKeyLine: '{what}: your instance provides it; your key, for the rest.',
     capabilityNames: { tts: 'Voice', music: 'Music', sfx: 'Effects', image: 'Image' },
     instanceLine: 'Read only · no key to put · {via}',
     weatherPlan: {

@@ -86,6 +86,8 @@ async def test_settings_and_integrations_say_the_instance_serves_the_voice(clien
     assert el["origin"] == "workspace" and el["instance_capabilities"] == ["tts"]
     gem = (await client.get("/v1/integrations/gemini")).json()
     assert gem["origin"] == "instance" and gem["instance_capabilities"] == []
+    caps = (await client.get("/v1/integrations/capabilities")).json()["capabilities"]
+    assert "tts" in caps  # no workspace key, the voice still works
     # music and effects still need the workspace key: it can be stored
     put = await client.put("/v1/settings/provider-keys/elevenlabs", json={"api_key": "k" * 20})
     assert put.status_code == 200
@@ -94,6 +96,8 @@ async def test_settings_and_integrations_say_the_instance_serves_the_voice(clien
     assert (await client.get("/v1/settings")).json()["ai_backend"]["instance_kinds"] == {}
     el = (await client.get("/v1/integrations/elevenlabs")).json()
     assert el["instance_capabilities"] == []
+    caps = (await client.get("/v1/integrations/capabilities")).json()["capabilities"]
+    assert "tts" not in caps
 
 
 async def test_a_voice_run_goes_through_the_gateway_and_music_keeps_the_key(
@@ -144,6 +148,29 @@ async def test_a_voice_run_goes_through_the_gateway_and_music_keeps_the_key(
         assert sent[0].headers["x-litellm-api-key"] == "Bearer sk-instance"  # Community: one key
         await go("music", {"prompt": "y", "music_length_ms": 5000})
         assert keys["music"] == "xi-workspace-1"
+        # switched off in the workspace: the switch governs its key (music, effects), not the
+        # instance's voice (ADR-053)
+        off = await client.put("/v1/integrations/elevenlabs/state", json={"enabled": False})
+        assert off.status_code == 200 and not off.json()["enabled"]
+        keys.clear()
+        _, ran = await go("voice", {"text": "Hola", "voice_id": "v1"})
+        assert ran["status"] == "completed" and keys["voice"] is None
+        gen = (
+            await client.post(
+                f"/v1/projects/{slug}/generations",
+                json={
+                    "kind": "music",
+                    "provider": "elevenlabs",
+                    "target": {},
+                    "params": {"prompt": "z", "music_length_ms": 5000},
+                },
+            )
+        ).json()
+        base = f"/v1/projects/{slug}/generations/{gen['id']}"
+        assert (await client.post(f"{base}/approve")).status_code == 200
+        refused = await client.post(f"{base}/run")
+        assert refused.status_code == 409 and keys.get("music") is None
     finally:
+        await client.put("/v1/integrations/elevenlabs/state", json={"enabled": True})
         app.dependency_overrides.pop(get_generator_factory, None)
         await client.delete("/v1/settings/provider-keys/elevenlabs")
