@@ -400,8 +400,10 @@ export default function SpendPanel({
   // «Reintentar»: the failed rows the next yes is for (one row, or a batch's failed ones).
   const [retryRows, setRetryRows] = useState<SpendRow[] | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
-  const retryable = (list: readonly SpendRow[]) =>
-    list.filter((r) => canRetry(r, role, summary.network_enabled, canSpend));
+  // a row whose provider is not set up says so instead of offering a yes that would only fail
+  const mayRetry = (r: SpendRow) =>
+    canRetry(r, role, summary.network_enabled, canSpend) && !lacksProvider(r, ready);
+  const retryable = (list: readonly SpendRow[]) => list.filter(mayRetry);
   const costOf = (list: readonly SpendRow[]) =>
     Math.round(list.reduce((sum, r) => sum + (r.estimated_cost ?? 0), 0) * 10_000) / 10_000;
 
@@ -605,7 +607,7 @@ export default function SpendPanel({
               {t.generating}
             </p>
           ) : null}
-          {canRetry(row, role, summary.network_enabled, canSpend) ? (
+          {mayRetry(row) ? (
             <Button
               size="sm"
               data-testid="row-retry"
