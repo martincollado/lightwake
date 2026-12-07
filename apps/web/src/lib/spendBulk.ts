@@ -165,6 +165,8 @@ export type Failure =
   | { kind: 'rateLimited' }
   | { kind: 'providerDown'; status: number }
   | { kind: 'refused'; status: number }
+  | { kind: 'noImage' }
+  | { kind: 'unreachable' }
   | { kind: 'other'; text: string };
 
 export function classifyFailure(raw: string): Failure {
@@ -174,6 +176,8 @@ export function classifyFailure(raw: string): Failure {
   if (status === 429 || /resource exhausted|rate limit/i.test(raw)) return { kind: 'rateLimited' };
   if (status >= 500) return { kind: 'providerDown', status };
   if (status === 401 || status === 403) return { kind: 'refused', status };
+  if (/returned no image/i.test(raw)) return { kind: 'noImage' };
+  if (/unreachable|timed out|timeout/i.test(raw)) return { kind: 'unreachable' };
   // the exception's class name says nothing to a person
   return { kind: 'other', text: raw.replace(/^[A-Za-z]+Error: /, '') };
 }
