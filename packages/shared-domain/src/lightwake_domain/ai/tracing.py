@@ -30,18 +30,20 @@ from typing import Any, Final
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
+from opentelemetry.sdk.trace import Event, ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import (
     BatchSpanProcessor,
     SpanExporter,
     SpanExportResult,
     SpanProcessor,
 )
-from opentelemetry.trace import StatusCode
+from opentelemetry.trace import Status, StatusCode
 from pydantic_ai.capabilities import Instrumentation
 from pydantic_ai.capabilities.hooks import Hooks
 from pydantic_ai.models.instrumented import InstrumentationSettings
 import structlog
+
+from lightwake_domain.logsafe import redact
 
 log = structlog.get_logger(__name__)
 
@@ -82,9 +84,50 @@ class ExportStats:
         return {"exported": self.exported, "failed": self.failed, "last_failure": self.last_failure}
 
 
+def _scrub_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, bytes):
+        return redact(value.decode("utf-8", errors="replace"))
+    if isinstance(value, list | tuple):
+        return tuple(_scrub_value(v) for v in value)
+    return value
+
+
+def _scrub_attributes(attributes: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    if attributes is None:
+        return None
+    return {k: _scrub_value(v) for k, v in attributes.items()}
+
+
+def scrub_span(span: ReadableSpan) -> ReadableSpan:
+    """A copy of `span` with credentials masked in its attributes, its events (the
+    `exception.message` and `exception.stacktrace` that `record_exception` writes) and its status
+    description, which is what Lens would otherwise show and store."""
+    events = [Event(e.name, _scrub_attributes(e.attributes), e.timestamp) for e in span.events]
+    status = span.status
+    if status.description:
+        status = Status(status.status_code, redact(status.description))
+    return ReadableSpan(
+        name=span.name,
+        context=span.context,
+        parent=span.parent,
+        resource=span.resource,
+        attributes=_scrub_attributes(span.attributes),
+        events=events,
+        links=span.links,
+        kind=span.kind,
+        status=status,
+        start_time=span.start_time,
+        end_time=span.end_time,
+        instrumentation_scope=span.instrumentation_scope,
+    )
+
+
 class QuietExporter(SpanExporter):
     """Wraps a span exporter so that nothing it does can reach a turn or flood the log: an
-    exception becomes `FAILURE`, and the first failure (and the first success after it) is logged
+    exception becomes `FAILURE`, spans are scrubbed of credentials before they leave (`scrub_span`),
+    and the first failure (and the first success after it) is logged
     once. The text of the failure is the exception's class, never its message (it may carry the
     URL or headers)."""
 
@@ -96,7 +139,7 @@ class QuietExporter(SpanExporter):
 
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
         try:
-            result = self._inner.export(spans)
+            result = self._inner.export([scrub_span(sp) for sp in spans])
         except Exception as exc:
             result = SpanExportResult.FAILURE
             reason = type(exc).__name__

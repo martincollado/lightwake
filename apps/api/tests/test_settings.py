@@ -148,7 +148,8 @@ async def test_settings_say_which_providers_have_a_key_and_whether_ai_can_leave(
     assert first["provider_keys"] == []
     assert isinstance(first["ai_network_enabled"], bool)
     put = await client.put(
-        "/v1/settings/provider-keys/anthropic", json={**ACCEPT, "api_key": "sk-ant-test-123456"}
+        "/v1/settings/provider-keys/anthropic",
+        json={**ACCEPT, "api_key": "sk-ant-test-0000000003456"},
     )
     assert put.status_code == 200 and put.json()["last4"] == "3456"
     got = (await client.get("/v1/settings", headers=viewer)).json()
@@ -172,7 +173,8 @@ async def test_a_stored_key_is_checked_with_one_free_call_and_never_echoed(clien
         return HttpResponse(status=answer["status"])
 
     await client.put(
-        "/v1/settings/provider-keys/elevenlabs", json={**ACCEPT, "api_key": "sk-fake-000000"}
+        "/v1/settings/provider-keys/elevenlabs",
+        json={**ACCEPT, "api_key": "sk-fake-0000000000000000"},
     )
     app.dependency_overrides[get_transport] = lambda: fake
     try:
@@ -186,7 +188,7 @@ async def test_a_stored_key_is_checked_with_one_free_call_and_never_echoed(clien
             "status": 401,
         }
         assert seen[-1].method == "GET" and seen[-1].url.endswith("/v1/user")
-        assert seen[-1].headers["xi-api-key"] == "sk-fake-000000"
+        assert seen[-1].headers["xi-api-key"] == "sk-fake-0000000000000000"
         assert "sk-fake" not in bad.text
         answer["status"] = 200
         assert (await client.post("/v1/settings/provider-keys/elevenlabs/test")).json()[

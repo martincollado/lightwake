@@ -266,3 +266,40 @@ def test_a_generation_span_is_a_no_op_with_tracing_off_and_marks_failures():
     ):
         raise RuntimeError("boom")
     assert exporter.get_finished_spans()[0].status.status_code.name == "ERROR"
+
+
+def test_spans_are_scrubbed_of_credentials_before_they_leave():
+    """`record_exception` writes `exception.message` and `exception.stacktrace`; the status
+    description and the attributes can carry a key too. None of it may reach Lens."""
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.trace import Status, StatusCode
+
+    key = "sk-ant-api03-ZQ7K2WX9PL4MN8RT5VB1cd34"
+    inner = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(tracing.QuietExporter(inner)))
+    with provider.get_tracer("t").start_as_current_span("chat m") as span:
+        span.set_attribute("url", f"https://h.test/v1?apikey={key}")
+        span.set_attribute("lines", [f"Bearer {'z' * 24}", "plain"])
+        span.set_attribute("tokens", 12)
+        try:
+            raise RuntimeError(f"upstream refused {key}")
+        except RuntimeError as exc:
+            span.record_exception(exc)
+            span.set_status(Status(StatusCode.ERROR, f"RuntimeError: refused {key}"))
+    (out,) = inner.get_finished_spans()
+    dump = out.to_json()
+    assert key not in dump and key[:8] not in dump and "z" * 24 not in dump
+    event = next(e for e in out.events if e.name == "exception")
+    assert event.attributes["exception.message"] == "upstream refused sk-ant-…cd34"
+    assert key not in event.attributes["exception.stacktrace"]
+    assert out.status.status_code is StatusCode.ERROR
+    assert out.status.description == "RuntimeError: refused sk-ant-…cd34"
+    assert out.attributes["tokens"] == 12 and out.attributes["lines"][1] == "plain"
+    assert out.name == "chat m" and out.context.trace_id  # nothing else changed
+    # the copy goes through the real OTLP encoder (the exporter's path), key-free
+    from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
+
+    wire = encode_spans([tracing.scrub_span(sp) for sp in inner.get_finished_spans()])
+    assert key.encode() not in wire.SerializeToString()
+    assert b"upstream refused sk-ant-" in wire.SerializeToString()

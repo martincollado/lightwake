@@ -246,3 +246,49 @@ async def test_save_unsplash_keeps_the_link_and_pings_download(connect, engines,
         assert out["stored"] == "link" and out["created"] is True
         assert "Unsplash" in out["license"]
         assert any("/photos/us1/download" in r.url for r in net.requests)
+
+
+async def test_a_canary_key_never_comes_back_through_the_tools_or_the_logs(
+    connect, engines, net, capsys, caplog
+):
+    """MCP half of the canary check: the key is stored, the tools list and use it against a
+    provider that refuses it and echoes it; neither it nor its first eight characters show up in
+    any tool answer, error, log line or in what the process printed."""
+    import logging
+
+    import structlog
+
+    canary = "sk-ant-api03-ZQ7K2WX9PL4MN8RT5VB1cd34"
+    net.json(
+        "https://api.unsplash.com/search/photos?",
+        {"errors": [f"Invalid access token {canary}"]},
+        status=401,
+    )
+    seen: list[str] = []
+    with caplog.at_level(logging.INFO):
+        async with connect(API_KEY) as c:
+            slug = await _seed(c)
+            s, actor = await _owner_session(engines, slug)
+            async with s:
+                await provider_keys.set_key(
+                    s,
+                    actor,
+                    "unsplash",
+                    canary,
+                    secrets_key=SECRETS_KEY,
+                    accepted_terms_version=BYOK_TERMS_VERSION,
+                )
+                await s.commit()
+            seen.append(str(await call(c, "reference_providers")))
+            try:
+                seen.append(str(await call(c, "search_references", q="fog", provider="unsplash")))
+            except ToolError as exc:
+                seen.append(str(exc))
+            structlog.get_logger().info(
+                "probe", url=f"https://h.test/v1?apikey={canary}", api_key=canary
+            )
+            logging.getLogger("httpx").warning("GET https://h.test/?key=%s", canary)
+    out = capsys.readouterr()
+    everything = "\n".join([*seen, out.out, out.err, caplog.text])
+    assert net.requests, "the provider was really called with the key"
+    assert canary not in everything and canary[:8] not in everything

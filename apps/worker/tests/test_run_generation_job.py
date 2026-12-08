@@ -222,6 +222,23 @@ async def test_a_refused_key_stops_the_run_and_the_rest_stay_approved(
     assert all(j.status == "failed" and "HTTP 403" in j.error for j in rest)
 
 
+async def test_the_reason_a_run_is_stopped_is_censored_before_it_is_stored(
+    scope, owner, owner_factory
+):
+    slug, ids = await _approved_frames(scope, owner, 3)
+    await _queue(scope, owner, slug, ids)
+    first, *rest = await _jobs(owner_factory)
+    key = "sk-ant-api03-ZQ7K2WX9PL4MN8RT5VB1cd34"
+    async with scope(owner) as s:
+        stopped = await generation_runs._stop_siblings(
+            s, first.id, first.payload["run_id"], f"stopped: HTTP 403 for {key} at ?apikey={key}"
+        )
+    assert stopped == len(rest)
+    for job in (await _jobs(owner_factory))[1:]:
+        assert job.status == "failed" and "HTTP 403" in job.error
+        assert key not in job.error and key[:8] not in job.error
+
+
 async def test_pacing_spaces_the_calls_per_bucket_in_the_queue_not_in_the_worker(
     scope, owner, owner_factory, app_factory, storage, make_http
 ):

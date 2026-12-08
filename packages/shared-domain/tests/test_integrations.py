@@ -27,7 +27,7 @@ from lightwake_domain.services import integrations as svc
 from lightwake_domain.services import provider_keys as pk
 
 SECRET = "instance-secret-for-tests"
-KEY = "xi-abcdefgh-1234"
+KEY = "xi-abcdefghijklmnopqrstuvw-1234"
 
 
 def _by_id(states):
@@ -144,7 +144,7 @@ async def test_aerset_stays_off_with_a_key_until_the_owner_switches_it_on(scope,
             s,
             owner,
             "aerset",
-            "aek_abcdefghij",
+            "aek_abcdefghijklmnopqrs",
             secrets_key=SECRET,
             accepted_terms_version=BYOK_TERMS_VERSION,
         )
@@ -364,7 +364,7 @@ async def test_recording_a_test_never_switches_a_key_off_and_a_new_key_forgets_i
             s,
             owner,
             "elevenlabs",
-            "xi-new-key-5678",
+            "xi-new-key-0123456789-5678",
             secrets_key=SECRET,
             accepted_terms_version=BYOK_TERMS_VERSION,
         )

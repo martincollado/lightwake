@@ -630,7 +630,8 @@ async def test_web_contract_fixtures_match_the_real_responses(client, example_v0
     try:
         fx.json("status-no-key", (await client.get("/v1/assistant/status", params=q)).json())
         await client.put(
-            "/v1/settings/provider-keys/anthropic", json={**ACCEPT, "api_key": "test-key-only"}
+            "/v1/settings/provider-keys/anthropic",
+            json={**ACCEPT, "api_key": "test-key-only-0123456"},
         )
         try:
             fx.json(

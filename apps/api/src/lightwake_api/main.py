@@ -57,7 +57,7 @@ from lightwake_api.routes import support as support_routes
 from lightwake_api.routes.batch import router as batch_router
 from lightwake_api.routes.chain import router as chain_router
 from lightwake_api.settings import get_settings
-from lightwake_domain import mail
+from lightwake_domain import logsetup, mail
 from lightwake_domain.ai import tracing
 from lightwake_domain.ai.transport import ProviderError
 from lightwake_domain.db import make_engine, make_sessionmaker
@@ -100,6 +100,7 @@ def _drop_cached_actors() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings = get_settings()
+    logsetup.configure(json=False)  # credentials never reach a log line (lightwake_domain.logsafe)
     app_engine = make_engine(settings.database_url)
     owner_engine = make_engine(settings.owner_database_url, pool_size=2)
     app.state.settings = settings

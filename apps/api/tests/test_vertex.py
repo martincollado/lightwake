@@ -189,7 +189,11 @@ def test_lens_tracing_only_on_the_gateway_backend():
     base = {"vertex_project": "p", "litellm_base_url": "http://gw:4000", "litellm_api_key": "k"}
     assert Settings(**base, ai_backend="litellm").lens_config() is None  # off by default
     on = Settings(
-        **base, ai_backend="litellm", lens_tracing_enabled=True, environment="stg"
+        **base,
+        ai_backend="litellm",
+        lens_tracing_enabled=True,
+        environment="stg",
+        secrets_key="s" * 40,  # outside development the instance secret must be a real one
     ).lens_config("1.2.3")
     assert on is not None and on.traces_url() == "http://gw:4000/v1/traces"
     assert on.api_key == "k" and on.include_content and on.environment == "stg"

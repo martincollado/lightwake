@@ -125,7 +125,8 @@ async def test_music_and_sfx_run_register_and_activate(client, app):
     app.state.settings.ai_network_enabled = True
     for provider in ("gemini", "elevenlabs"):
         await client.put(
-            f"/v1/settings/provider-keys/{provider}", json={**ACCEPT, "api_key": "test-key-123"}
+            f"/v1/settings/provider-keys/{provider}",
+            json={**ACCEPT, "api_key": "test-key-1234567890"},
         )
     try:
 

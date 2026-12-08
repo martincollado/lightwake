@@ -388,7 +388,7 @@ export const settingsEn: typeof settingsEs = {
     help: 'Paste it from the clipboard. It is stored encrypted and never shown in full again: afterwards you only see its ending.',
     confirmRemove: 'Remove the key ····{last4}? {effect}',
     tooShort:
-      'The key is too short: 8 characters at least. Copy it whole from the provider’s site.',
+      'The key is too short: 16 characters at least. Copy it whole from the provider’s site.',
     savedOk: '{provider} key saved.',
     removedOk: '{provider} key removed.',
     footer:
