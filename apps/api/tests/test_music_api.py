@@ -123,7 +123,9 @@ async def test_music_and_sfx_run_register_and_activate(client, app):
     app.dependency_overrides[get_generator_factory] = lambda: factory
     app.state.settings.ai_network_enabled = True
     for provider in ("gemini", "elevenlabs"):
-        await client.put(f"/v1/settings/provider-keys/{provider}", json={"api_key": "test-key-123"})
+        await client.put(
+            f"/v1/settings/provider-keys/{provider}", json={"api_key": "test-key-1234567890"}
+        )
     try:
 
         async def go(kind, provider, target, params):

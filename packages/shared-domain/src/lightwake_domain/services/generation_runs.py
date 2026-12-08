@@ -41,6 +41,7 @@ from lightwake_domain.auth import Actor
 from lightwake_domain.db import owner_scope, workspace_scope
 from lightwake_domain.enums import GenerationStatus, JobStatus, Role
 from lightwake_domain.errors import ConflictError, DomainError, ForbiddenError, ValidationError
+from lightwake_domain.logsafe import redact
 from lightwake_domain.persistence.models import Generation, Job
 from lightwake_domain.services import generations, jobs, pacing
 from lightwake_domain.services.common import audit
@@ -325,7 +326,7 @@ async def _stop_siblings(
             Job.payload["run_id"].astext == run_id,
             Job.id != job_id,
         )
-        .values(status=JobStatus.FAILED, error=reason[:4000], run_after=None)
+        .values(status=JobStatus.FAILED, error=redact(reason)[:4000], run_after=None)
     )
     return result.rowcount or 0  # ty: ignore[missing-attribute]
 

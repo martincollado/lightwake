@@ -26,7 +26,7 @@ from lightwake_domain.services import integrations as svc
 from lightwake_domain.services import provider_keys as pk
 
 SECRET = "instance-secret-for-tests"
-KEY = "xi-abcdefgh-1234"
+KEY = "xi-abcdefghijklmnopqrstuvw-1234"
 
 
 def _by_id(states):
@@ -117,7 +117,7 @@ async def test_instance_served_gemini_needs_no_key_and_extends_capabilities(scop
 
 async def test_aerset_stays_off_with_a_key_until_the_owner_switches_it_on(scope, owner):
     async with scope(owner) as s:
-        await svc.set_credential(s, owner, "aerset", "aek_abcdefghij", secrets_key=SECRET)
+        await svc.set_credential(s, owner, "aerset", "aek_abcdefghijklmnopqrs", secrets_key=SECRET)
         a = _by_id(await svc.list_integrations(s, owner))["aerset"]
         assert a.configured and not a.enabled and not a.active and a.available
         assert "drones.briefing" not in await svc.active_capabilities(s, owner)
@@ -294,7 +294,9 @@ async def test_recording_a_test_never_switches_a_key_off_and_a_new_key_forgets_i
         assert st.last_tested_at is not None
         assert not await svc.is_switched_off(s, owner, "elevenlabs")
         assert "elevenlabs" not in await pk.switched_off(s, owner)
-        st = await svc.set_credential(s, owner, "elevenlabs", "xi-new-key-5678", secrets_key=SECRET)
+        st = await svc.set_credential(
+            s, owner, "elevenlabs", "xi-new-key-0123456789-5678", secrets_key=SECRET
+        )
         assert st.last_test_result is None and st.last_tested_at is None
 
 
