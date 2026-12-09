@@ -17,6 +17,7 @@ from lightwake_domain.enums import (
     PHOTO_SHOT_FIELDS,
     AssetKind,
     ChecklistKind,
+    FrameStylePreset,
     LocationRole,
     ProjectKind,
     ProjectStatus,
@@ -111,8 +112,11 @@ async def update_project(
     actor.write()
     project = await get_project(session, actor, ref, need=Role.EDITOR)
     changes = patch.model_dump(exclude_unset=True)
+    if "frame_style_preset" not in changes and (changes.get("frame_style") or "").strip():
+        # A client that only writes the text (the MCP, an older script) means that text to be used.
+        changes["frame_style_preset"] = FrameStylePreset.CUSTOM.value
     if changes.get("frame_style_preset", "") is None:
-        del changes["frame_style_preset"]  # never NULL: leaving it out keeps the current one
+        del changes["frame_style_preset"]  # never NULL: an explicit null keeps the current one
     archived = ProjectStatus.ARCHIVED.value
     if project.status == archived and changes.get("status", archived) != archived:
         await entitlements.require_project_slot(session, actor)  # reactivating takes a slot

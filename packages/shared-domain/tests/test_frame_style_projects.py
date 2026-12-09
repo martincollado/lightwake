@@ -45,6 +45,19 @@ async def test_the_patch_changes_the_preset_and_a_null_one_keeps_it(scope, owner
     )
 
 
+async def test_writing_only_the_text_makes_the_style_custom(scope, owner):
+    async with scope(owner) as s:
+        p = await projects_svc.create_project(s, owner, ProjectIn(title="P"))
+        await projects_svc.update_project(s, owner, p.slug, ProjectPatch(frame_style="  "))
+        assert p.frame_style_preset == "cinematic"  # blank text changes nothing
+        await projects_svc.update_project(s, owner, p.slug, ProjectPatch(frame_style="ink wash"))
+        doc = await exchange.export_project(s, owner, p.slug)
+    assert (doc["project"]["frame_style_preset"], doc["project"]["frame_style_prompt"]) == (
+        "custom",
+        "ink wash",
+    )
+
+
 async def test_a_frame_from_the_mcp_gets_the_style_and_the_web_prompt_keeps_one(scope, owner):
     async with scope(owner) as s:
         p = await projects_svc.create_project(
@@ -86,3 +99,16 @@ async def test_a_batch_uses_the_preset_and_follows_a_change(scope, owner):
     assert first.params["prompt"] == f"a lighthouse\n\n{CINEMATIC}"
     assert second.params["prompt"] == "a lighthouse\n\noil on canvas"
     assert second.params["style_preset"] == "custom"
+
+
+async def test_export_then_import_keeps_the_preset_and_an_unknown_one_falls_back(scope, owner):
+    async with scope(owner) as s:
+        p = await projects_svc.create_project(
+            s, owner, ProjectIn(title="P", frame_style_preset=FrameStylePreset.WATERCOLOR)
+        )
+        doc = await exchange.export_project(s, owner, p.slug)
+        again = await exchange.import_project(s, owner, doc)  # frame_style_prompt is ignored
+        doc["project"] |= {"frame_style_preset": "oil", "frame_style": "ink wash"}
+        newer = await exchange.import_project(s, owner, doc)
+    assert again.frame_style_preset == "watercolor"
+    assert newer.frame_style_preset == "custom"

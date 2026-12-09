@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import example_day, frame_styles, gear
 from lightwake_domain.auth import Actor
-from lightwake_domain.enums import ChecklistKind, RealityStatus
+from lightwake_domain.enums import ChecklistKind, FrameStylePreset, RealityStatus
 from lightwake_domain.errors import ValidationError
 from lightwake_domain.persistence.models import (
     Asset,
@@ -553,9 +553,10 @@ async def import_project(session: AsyncSession, actor: Actor, doc: dict[str, Any
         "frame_style", "frame_style_preset", "angle", "contrasts", "language", "timezone", "shoot_from", "shoot_to",
         "note",
     }  # fmt: skip
-    project = await svc.create_project(
-        session, actor, ProjectIn(**{k: v for k, v in p.items() if k in keep and v is not None})
-    )
+    fields = {k: v for k, v in p.items() if k in keep and v is not None}
+    if fields.get("frame_style_preset") not in set(FrameStylePreset):
+        fields.pop("frame_style_preset", None)  # unknown (a newer instance): the text decides
+    project = await svc.create_project(session, actor, ProjectIn(**fields))
     ref = str(project.id)
 
     def bare(items: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -648,6 +648,24 @@ async def test_update_project_persists_the_edit(connect):
         assert project["privacy"] == "public" and project["note"] == "n"
 
 
+async def test_update_project_switches_the_frame_style(connect):
+    async with connect(API_KEY) as c:
+        slug = await _seed(c)
+        await call(c, "update_project", project=slug, patch={"frame_style_preset": "charcoal"})
+        project = (await call(c, "view_project", project=slug))["project"]
+        assert project["frame_style_preset"] == "charcoal"
+        assert project["frame_style_prompt"].startswith("Charcoal")
+        with pytest.raises(ToolError):
+            await call(c, "update_project", project=slug, patch={"frame_style_preset": "oil"})
+        # writing only the text means using it
+        await call(c, "update_project", project=slug, patch={"frame_style": "ink on rice paper"})
+        project = (await call(c, "view_project", project=slug))["project"]
+        assert (project["frame_style_preset"], project["frame_style_prompt"]) == (
+            "custom",
+            "ink on rice paper",
+        )
+
+
 async def test_another_workspace_cannot_delete_canvas_rows(connect, engines):
     async with connect(API_KEY) as c:
         slug = await _seed(c)
