@@ -23,18 +23,22 @@ launched every 3 s hit the provider's per-minute quota (HTTP 429) and 17 failed 
     the row fails and is never sent again by itself. «Reintentar» is the owner's call.
 - A job that finds its OWN earlier claim still `running` (the worker died mid-call and the job was
   requeued) fails the row as interrupted instead of calling again: the provider may have done it.
+- A job that is no longer its generation's latest (a «Reintentar» queued a new one) does nothing,
+  and a job whose run was stopped by a sibling's refusal stops before its claim.
+- A completed row and its asset are committed together: no poll sees `done` without the file.
 
 No job queues another paid job: a retry is the same job waiting again, for the same approval.
 """
 
 from collections.abc import Awaitable, Callable, Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 import uuid
 
-from sqlalchemy import select, update
+from sqlalchemy import exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+import structlog
 
 from lightwake_domain.ai.generators import Generator
 from lightwake_domain.auth import Actor
@@ -47,10 +51,21 @@ from lightwake_domain.services import generations, jobs, pacing
 from lightwake_domain.services.common import audit
 from lightwake_domain.storage import Storage as Store
 
+_log = structlog.get_logger(__name__)
+
 RUN_JOB = "run_generation"
 _ACTIVE = (JobStatus.PENDING, JobStatus.RUNNING)
-#: provider answers that mean "not now, the work was not done": tried again, same approval
-RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+#: provider answers that mean "not now, the work was not done": tried again, same approval.
+#: Any 5xx but the two that say the request itself will never be served.
+_NEVER_SERVED = frozenset({501, 505})
+
+
+def is_retryable(status: int | None) -> bool:
+    return status is not None and (
+        status in (408, 429) or (500 <= status < 600 and status not in _NEVER_SERVED)
+    )
+
+
 #: answers every sibling would get too (the key, the permission, the model): the run stops
 SYSTEMATIC_STATUSES = frozenset({401, 403, 404})
 DEFAULT_MAX_ATTEMPTS = 6
@@ -94,9 +109,17 @@ async def _active_jobs(session: AsyncSession, ids: Sequence[uuid.UUID]) -> set[u
 
 
 async def _enqueue(
-    session: AsyncSession, actor: Actor, members: Sequence[Generation], empty: str
+    session: AsyncSession,
+    actor: Actor,
+    members: Sequence[Generation],
+    empty: str,
+    *,
+    fresh: bool = False,
 ) -> Queued:
-    """Queues the approved ones among `members` (the caller holds the workspace lock)."""
+    """Queues the approved ones among `members` (the caller holds the workspace lock). `fresh`:
+    queue them even beside a job that is still live, for rows that just failed (that job has
+    already recorded its outcome and only waits to be marked done; once a newer job exists it
+    stands down, see `run_job`)."""
     ready = [
         g
         for g in members
@@ -106,7 +129,7 @@ async def _enqueue(
     ]
     if not ready:
         raise ConflictError(empty)
-    live = await _active_jobs(session, [g.id for g in ready])
+    live = set() if fresh else await _active_jobs(session, [g.id for g in ready])
     todo = [g for g in ready if g.id not in live]
     if not todo:
         return Queued(None, [], [g.id for g in ready])
@@ -191,7 +214,7 @@ async def retry_failed(
         gen.error = None
     audit(session, actor, "generation.retried", str(failed[0].id), count=len(failed), cost=total)
     await generations._announce(session, actor, failed)
-    return await _enqueue(session, actor, failed, "nothing here failed to try again")
+    return await _enqueue(session, actor, failed, "nothing here failed to try again", fresh=True)
 
 
 # ── Progress (API) ──────────────────────────────────────────────────────────
@@ -233,7 +256,8 @@ def _state(gen: Generation, job: Job) -> RunStateName | None:
     if gen.status != GenerationStatus.APPROVED:
         return None  # discarded while queued: the job will skip it
     if job.status == JobStatus.PENDING:
-        return "retrying" if job.error else "queued"
+        # a provider asked to slow down; a worker that died is not the provider's doing
+        return "retrying" if job.error and job.error != jobs.STALE_ERROR else "queued"
     if job.status == JobStatus.RUNNING:
         return "queued"  # picked up, waiting for its pacing slot or about to claim
     if job.status == JobStatus.FAILED:
@@ -315,9 +339,21 @@ async def _note_claim(s: AsyncSession, job_id: uuid.UUID, claimed: bool) -> None
 async def _stop_siblings(
     s: AsyncSession, job_id: uuid.UUID, run_id: str | None, reason: str
 ) -> int:
-    """Fails the run's other WAITING jobs: their rows stay approved, to run again or discard."""
+    """Fails the run's other WAITING jobs: their rows stay approved, to run again or discard. The
+    ones another lane already picked up keep their status but carry the reason, so they stop
+    before their claim (`_run_stopped`)."""
     if not run_id:
         return 0
+    await s.execute(
+        update(Job)
+        .where(
+            Job.kind == RUN_JOB,
+            Job.status == JobStatus.RUNNING,
+            Job.payload["run_id"].astext == run_id,
+            Job.id != job_id,
+        )
+        .values(error=reason[:4000])
+    )
     result = await s.execute(
         update(Job)
         .where(
@@ -329,6 +365,53 @@ async def _stop_siblings(
         .values(status=JobStatus.FAILED, error=redact(reason)[:4000], run_after=None)
     )
     return result.rowcount or 0  # ty: ignore[missing-attribute]
+
+
+async def _superseded(s: AsyncSession, job: Job) -> bool:
+    """A newer `run_generation` job exists for the same generation: this one stands down."""
+    gen_id = str(job.payload["generation_id"])
+    return bool(
+        await s.scalar(
+            select(
+                exists().where(
+                    Job.kind == RUN_JOB,
+                    Job.payload["generation_id"].astext == gen_id,
+                    Job.id != job.id,
+                    Job.created_at > job.created_at,
+                )
+            )
+        )
+    )
+
+
+async def _run_stopped(s: AsyncSession, job_id: uuid.UUID, run_id: str | None) -> str | None:
+    """The reason the run was stopped by a sibling's refusal (`stopped: ...` on this job, or on a
+    sibling failed for good), if it was."""
+    if not run_id:
+        return None
+    reason = await s.scalar(
+        select(Job.error)
+        .where(
+            Job.kind == RUN_JOB,
+            Job.payload["run_id"].astext == run_id,
+            Job.error.like("stopped: %"),
+            or_(
+                Job.id == job_id,
+                Job.status == JobStatus.FAILED,
+            ),
+        )
+        .limit(1)
+    )
+    return reason.removeprefix("stopped: ") if reason else None
+
+
+def _requester(actor: Actor, requested_by: object) -> Actor:
+    """The worker's actor, named after the person who queued the job (`via:user_id`), for the
+    provider call only: authorisation and the records stay the worker's."""
+    if not isinstance(requested_by, str) or ":" not in requested_by:
+        return actor
+    user_id = requested_by.split(":", 1)[1]
+    return replace(actor, user_id=user_id) if user_id else actor
 
 
 async def run_job(
@@ -366,6 +449,8 @@ async def run_job(
         return JobOutcome("done", result={"failed": "interrupted"})
     if gen.status != GenerationStatus.APPROVED:
         return JobOutcome("skipped", result={"skipped": str(gen.status)})  # discarded, ran...
+    if job is not None and await _superseded(session, job):
+        return JobOutcome("skipped", result={"skipped": "a newer run of this generation"})
     if not config.network_enabled:
         return JobOutcome("stopped", error="AI network access is disabled on this instance")
 
@@ -397,6 +482,10 @@ async def run_job(
 
     try:
         async with workspace_scope(scope, actor.workspace_id) as s:
+            # a sibling's refusal may have stopped the run while this job was already picked up
+            reason = await _run_stopped(s, job_id, run_id)
+            if reason is not None:
+                return JobOutcome("stopped", error=reason)
             claimed = await generations.claim_run(s, actor, gen_id)
             params = prepared.params(claimed)
             await _note_claim(s, job_id, claimed=True)
@@ -404,10 +493,12 @@ async def run_job(
         return JobOutcome("skipped", result={"skipped": f"{type(exc).__name__}: {exc}"})
     # committed: whatever happens now, this approval cannot be paid for twice
 
-    call = await generations.call_provider(provider, params, gen, actor)
+    # the gateway's spend log names who queued it, not the worker
+    caller = _requester(actor, payload.get("requested_by"))
+    call = await generations.call_provider(provider, params, gen, caller)
     if call.result is None:
         error = call.error or "unknown error"
-        if call.status in RETRY_STATUSES and attempt < config.max_attempts:
+        if is_retryable(call.status) and attempt < config.max_attempts:
             async with workspace_scope(scope, actor.workspace_id) as s:
                 await generations.release_run(s, actor, gen_id, call.trace_id)
                 await _note_claim(s, job_id, claimed=False)
@@ -420,9 +511,23 @@ async def run_job(
                 stopped = await _stop_siblings(s, job_id, run_id, f"stopped: {error}")
         return JobOutcome("done", result={"failed": error, "stopped_siblings": stopped})
 
-    async with workspace_scope(scope, actor.workspace_id) as s:
-        await generations.finish_run(s, actor, gen_id, call.result, None, call.trace_id)
-        await _note_claim(s, job_id, claimed=False)
-    await session.refresh(gen)
-    asset = await generations.keep_result(session, actor, storage, gen, prepared, call.result)
-    return JobOutcome("done", result={"completed": str(gen_id), "asset_id": str(asset.id)})
+    try:  # the outcome and its asset in one transaction: no poll sees `done` without the file.
+        # The file first: if storing fails, nothing of this attempt was settled yet
+        async with workspace_scope(scope, actor.workspace_id) as s:
+            running = await s.get(Generation, gen_id)
+            if running is None:  # not ours any more (it cannot be: the claim is committed)
+                raise ConflictError("generation vanished after its claim")
+            asset = await generations.keep_result(s, actor, storage, running, prepared, call.result)
+            asset_id = str(asset.id)
+            await generations.finish_run(s, actor, gen_id, call.result, None, call.trace_id)
+            await _note_claim(s, job_id, claimed=False)
+    except Exception as exc:  # storing failed: the spend is real, so it is recorded without a file
+        _log.exception("generation_asset_failed", generation_id=str(gen_id))
+        async with workspace_scope(scope, actor.workspace_id) as s:
+            await generations.finish_run(s, actor, gen_id, call.result, None, call.trace_id)
+            await _note_claim(s, job_id, claimed=False)
+        return JobOutcome(
+            "done",
+            result={"completed": str(gen_id), "asset_error": f"{type(exc).__name__}: {exc}"},
+        )
+    return JobOutcome("done", result={"completed": str(gen_id), "asset_id": asset_id})
