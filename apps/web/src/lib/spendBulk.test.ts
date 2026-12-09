@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  approvesAndRuns,
   bulkPlan,
   chunks,
   classifyFailure,
@@ -226,4 +227,18 @@ test('a kind the instance serves runs with no workspace key; the rest of that pr
   assert.equal(lacksProvider(voice, ready), false);
   assert.equal(lacksProvider(music, ready), true);
   assert.equal(readyFrom({}), null);
+});
+
+test('the row offers one «Aprobar y generar» only where the queue can run it', () => {
+  const ready = new Set(['gemini']);
+  assert.equal(approvesAndRuns(row(), ready, true), true);
+  assert.equal(approvesAndRuns(row(), null, null), true); // settings not read yet: assume it can
+  // a plain «Aprobar» stays for these
+  assert.equal(approvesAndRuns(row({ provider: 'elevenlabs', kind: 'voice' }), ready, true), false);
+  assert.equal(approvesAndRuns(row({ kind: 'gear_sheet' }), ready, true), false);
+  assert.equal(approvesAndRuns(row({ project_slug: null }), ready, true), false);
+  assert.equal(approvesAndRuns(row(), ready, false), false); // may only ask for approval
+  // already approved: that row's own «Generar» queues it, nothing to approve
+  assert.equal(approvesAndRuns(row({ status: 'approved' }), ready, true), false);
+  assert.equal(approvesAndRuns(row({ estimated_cost: null }), ready, true), false);
 });

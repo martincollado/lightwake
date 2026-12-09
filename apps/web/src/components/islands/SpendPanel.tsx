@@ -42,6 +42,7 @@ import {
   recentMonths,
 } from '../../lib/spend.ts';
 import {
+  approvesAndRuns,
   type BulkPlan,
   bulkPlan,
   chunks,
@@ -379,6 +380,30 @@ export default function SpendPanel({
     }
   }
 
+  /** Unticks only what a confirmation acted on: a row's own button leaves the rest ticked. */
+  const dropIds = (prev: ReadonlySet<string>, done: readonly SpendRow[]) => {
+    const gone = new Set(done.map((r) => r.id));
+    return new Set([...prev].filter((id) => !gone.has(id)));
+  };
+
+  /** «Generar» on an approved row: into the worker's queue as a set of one, with the same note
+   * under the bar as a batch («1 en cola») and the row's progress as the page polls. */
+  async function queueOne(row: SpendRow, project: string) {
+    setBusy(row.id);
+    setMessage(null);
+    setBulkNote(null);
+    setRowErrors(({ [row.id]: _, ...rest }) => rest);
+    try {
+      const out = await browserApi().runSet(project, [row.id]);
+      await reload(summary.month);
+      setBulkNote({ tone: 'ok', text: queuedText(out), queue: true });
+    } catch (error) {
+      setRowErrors((prev) => ({ ...prev, [row.id]: describe(error) }));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function approve() {
     if (!dialogRow) return;
     setDialogError(null);
@@ -469,7 +494,7 @@ export default function SpendPanel({
       if (!summary.network_enabled) {
         await reload(summary.month);
         setBulk(null);
-        setSelected(new Set());
+        setSelected((prev) => dropIds(prev, plan.rows));
         setBulkNote({ tone: 'ok', text: plural(locale, tk.approvedOnly, plan.toApprove.length) });
         return;
       }
@@ -483,7 +508,7 @@ export default function SpendPanel({
       }
       await reload(summary.month);
       setBulk(null);
-      setSelected(new Set());
+      setSelected((prev) => dropIds(prev, plan.rows));
       setBulkNote({ tone: 'ok', text: queuedText(out), queue: true });
     } catch (error) {
       // an approval may have gone through even if the run did not: say how many before the error
@@ -689,6 +714,9 @@ export default function SpendPanel({
           : null;
     const title = targetText(row);
     const voiceLine = row.label?.type === 'voice' ? row.label.text : null;
+    // «Aprobar y generar» in one go when the queue can run it; a plain «Aprobar» stays only where
+    // it cannot (no key for the provider yet, a kind the queue does not run, no right to spend)
+    const oneYes = canApprove(row, role) && approvesAndRuns(row, ready, canSpend);
     return (
       <li
         key={row.id}
@@ -791,7 +819,20 @@ export default function SpendPanel({
               {fmt(t.queue.retry, { cost: money(cost) })}
             </Button>
           ) : null}
-          {!generating && canApprove(row, role) ? (
+          {!generating && oneYes ? (
+            // one button, one path: the same yes and the same queue as the bar below
+            <Button
+              size="sm"
+              data-testid="row-approve-run"
+              disabled={!settled || busy !== null || bulkProgress !== null}
+              onClick={() => openBulk(bulkPlan([row], ready))}
+            >
+              <Play aria-hidden="true" />
+              {fmt(summary.network_enabled ? tk.confirm : tk.confirmOffline, {
+                cost: money(cost),
+              })}
+            </Button>
+          ) : !generating && canApprove(row, role) ? (
             <Button
               size="sm"
               disabled={busy === row.id}
@@ -814,11 +855,7 @@ export default function SpendPanel({
                 // a kind the queue runs goes through it too (paced and retried like a batch);
                 // anything else (a gear sheet, a row with no project) keeps its own runner
                 row.project_slug !== null && RUNNABLE_KINDS.includes(row.kind)
-                  ? act(
-                      row,
-                      () => browserApi().runSet(row.project_slug ?? slug, [row.id]),
-                      plural(locale, t.queue.queuedN, 1),
-                    )
+                  ? queueOne(row, row.project_slug)
                   : act(row, () => browserApi().runGeneration(slug, row.id), t.ran)
               }
             >

@@ -61,6 +61,21 @@ export function isBulkable(row: SpendRow, ready: Ready = null): boolean {
   return open(row) && row.cost_unit === 'USD' && !lacksProvider(row, ready);
 }
 
+/**
+ * The row's own button is «Aprobar y generar»: the same one yes and the same queue as the bar.
+ * A plain «Aprobar» is left only where the queue cannot run the row now: its provider has no key
+ * (approve now, add the key later), a kind or row the queue does not run, or a member who may
+ * only ask for approval (`canSpend === false`). With the AI network off the same button says
+ * «Aprobar» and only approves, as the bar does.
+ */
+export function approvesAndRuns(
+  row: SpendRow,
+  ready: Ready,
+  canSpend: boolean | null | undefined,
+): boolean {
+  return row.status === 'budgeted' && canSpend !== false && isBulkable(row, ready);
+}
+
 export interface KindLine {
   kind: string;
   count: number;
