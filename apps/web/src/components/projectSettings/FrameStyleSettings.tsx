@@ -91,6 +91,10 @@ function Sample({
       loading="lazy"
       className="aspect-video w-full object-cover"
       onError={() => setBroken(true)}
+      // an image that failed before hydration fires no onError: check it once mounted
+      ref={(img) => {
+        if (img?.complete && img.naturalWidth === 0) setBroken(true);
+      }}
     />
   );
 }
@@ -205,7 +209,7 @@ export default function FrameStyleSettings({
 
       <fieldset
         disabled={!canEdit || busy === 'save'}
-        className="grid grid-cols-2 gap-3 @3xl:grid-cols-3 @3xl:gap-4"
+        className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @3xl:grid-cols-3 @3xl:gap-4"
       >
         <legend className="sr-only">{t.section}</legend>
         {FRAME_STYLE_PRESETS.map((key) => {
