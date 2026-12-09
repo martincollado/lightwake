@@ -32,6 +32,7 @@ from lightwake_api.routes import (
     exports,
     exports_web,
     external,
+    frame_style,
     gear,
     instagram_references,
     integrations,
@@ -213,6 +214,7 @@ app.include_router(cine.router)
 app.include_router(collab.router)
 app.include_router(support_routes.router)
 app.include_router(brief.router)
+app.include_router(frame_style.router)
 app.include_router(captures.router)
 app.include_router(capture_grants.router)
 app.include_router(mobile.router)

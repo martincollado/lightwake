@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lightwake_domain import example_day, gear
+from lightwake_domain import example_day, frame_styles, gear
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import ChecklistKind, RealityStatus
 from lightwake_domain.errors import ValidationError
@@ -289,6 +289,11 @@ async def export_project(
             "content_end_s": _num(project.content_end_s),
             "fps": project.fps,
             "frame_style": project.frame_style,
+            "frame_style_preset": project.frame_style_preset,
+            #: what the style adds to every frame prompt (E101), resolved from the preset
+            "frame_style_prompt": frame_styles.style_text(
+                project.frame_style_preset, project.frame_style
+            ),
             "angle": project.angle,
             "contrasts": project.contrasts,
             "language": project.language,
@@ -545,7 +550,7 @@ async def import_project(session: AsyncSession, actor: Actor, doc: dict[str, Any
     p = doc["project"]
     keep = {
         "title", "subtitle", "kind", "privacy", "target_duration_s", "content_end_s", "fps",
-        "frame_style", "angle", "contrasts", "language", "timezone", "shoot_from", "shoot_to",
+        "frame_style", "frame_style_preset", "angle", "contrasts", "language", "timezone", "shoot_from", "shoot_to",
         "note",
     }  # fmt: skip
     project = await svc.create_project(

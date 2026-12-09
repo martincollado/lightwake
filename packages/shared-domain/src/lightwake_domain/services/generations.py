@@ -41,7 +41,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import structlog
 
-from lightwake_domain import live
+from lightwake_domain import frame_styles, live
 from lightwake_domain.ai import tracing
 from lightwake_domain.ai.gateway_scope import use_gateway
 from lightwake_domain.ai.generators import GenerationResult, Generator
@@ -153,12 +153,13 @@ async def budget(
     kind = GenerationKind(kind).value
     if provider.kind != kind:
         raise ValidationError("generator does not make this kind", kind=kind)
-    project_id = (
-        (await get_project(session, actor, project_ref, need=Role.EDITOR)).id
-        if project_ref
-        else None
+    project = (
+        await get_project(session, actor, project_ref, need=Role.EDITOR) if project_ref else None
     )
+    project_id = project.id if project else None
     await audio.check_generation_target(session, project_id, kind, target)
+    if project is not None and kind == GenerationKind.IMAGE.value and target.get("shot"):
+        params = _styled(project, params)
     est = provider.estimate(params)
     gen = Generation(
         workspace_id=actor.workspace_id,
@@ -647,7 +648,19 @@ async def _load_reference_images(
 
 def _shot_prompt(shot: Shot, style: str) -> str:
     own = (shot.frame_prompt or "").strip() or (shot.what or "").strip()
-    return "\n\n".join(part for part in (own, (style or "").strip()) if part)
+    return frame_styles.with_style(own, style) if own else ""
+
+
+def _styled(project: Project, params: dict[str, Any]) -> dict[str, Any]:
+    """A frame's params with the project's style in the prompt (E101), whoever composed it: the
+    web previews the whole prompt, the MCP may send only the shot's part. Added once, never
+    twice; the preset is kept beside it so the spend page can say which look it was."""
+    style = frame_styles.style_text(project.frame_style_preset, project.frame_style)
+    out = dict(params)
+    if str(out.get("prompt", "")).strip():
+        out["prompt"] = frame_styles.with_style(str(out["prompt"]), style)
+    out["style_preset"] = project.frame_style_preset
+    return out
 
 
 async def budget_batch(
@@ -688,7 +701,9 @@ async def budget_batch(
     prompts: list[tuple[str, str]] = []
     for code in codes:
         shot = await get_shot_by_code(session, project, code)
-        prompt = _shot_prompt(shot, project.frame_style)
+        prompt = _shot_prompt(
+            shot, frame_styles.style_text(project.frame_style_preset, project.frame_style)
+        )
         if not prompt:
             raise ValidationError("the shot has nothing to base a prompt on", shot=code)
         if refs:

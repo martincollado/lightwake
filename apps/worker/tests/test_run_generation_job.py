@@ -13,6 +13,7 @@ import uuid
 import pytest
 from sqlalchemy import select, update
 
+from lightwake_domain import frame_styles
 from lightwake_domain.ai.endpoints import ManagedAI
 from lightwake_domain.ai.generators import FakeGenerator
 from lightwake_domain.ai.transport import ProviderError
@@ -141,7 +142,9 @@ async def test_a_queued_run_makes_every_frame_once_with_the_workspace_key(
     await _queue(scope, owner, slug, ids)
     calls: list[dict[str, Any]] = []
     await _work(owner_factory, app_factory, storage, make_http, _ai([], calls))
-    assert [c["prompt"] for c in calls] == ["Frame 1", "Frame 2", "Frame 3"]
+    # The project's frame style (cinematic by default) is appended to every shot prompt.
+    style = frame_styles.FRAGMENTS[frame_styles.DEFAULT]
+    assert [c["prompt"] for c in calls] == [f"Frame {n}\n\n{style}" for n in (1, 2, 3)]
     assert [g.status for g in await _rows(scope, owner, ids)] == ["completed"] * 3
     async with scope(owner) as s:
         assert len(list((await s.execute(select(Frame))).scalars())) == 3

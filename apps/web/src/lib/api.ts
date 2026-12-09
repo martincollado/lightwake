@@ -18,6 +18,7 @@ import type {
   ThreadOut,
 } from './collab.ts';
 import type { DayPlan, ProgressResult } from './dayPlan.ts';
+import type { FrameStylePreset, StyleEstimate, StyleProposal } from './frameStyles.ts';
 import type { BudgetedGeneration, FrameVersion } from './frames.ts';
 import type {
   CatalogModel,
@@ -462,6 +463,17 @@ export function createApi(options: ApiOptions) {
     organizeBrief: (ref: string, text: string, locale: string) =>
       json<OrganizeResult>(
         `/v1/projects/${seg(ref)}/brief/organize`,
+        send('POST', { text, locale }),
+      ),
+    /** What each frame style preset adds to the prompt (E101), from the server. */
+    frameStyles: () =>
+      json<{ presets: { key: FrameStylePreset; prompt: string }[] }>('/v1/frame-styles'),
+    /** «Mejorar con IA» of a custom frame style (E101b): its price first, then the proposal. */
+    frameStyleEstimate: (ref: string, chars: number) =>
+      json<StyleEstimate>(`/v1/projects/${seg(ref)}/frame-style/improve/estimate?chars=${chars}`),
+    improveFrameStyle: (ref: string, text: string, locale: string) =>
+      json<StyleProposal>(
+        `/v1/projects/${seg(ref)}/frame-style/improve`,
         send('POST', { text, locale }),
       ),
     briefStructurePrompt: (ref: string, locale: string) =>

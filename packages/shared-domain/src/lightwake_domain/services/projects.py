@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lightwake_domain import live
+from lightwake_domain import frame_styles, live
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import (
     PHOTO_SHOT_FIELDS,
@@ -91,7 +91,11 @@ async def create_project(session: AsyncSession, actor: Actor, data: ProjectIn) -
         )
     ).first():
         slug, n = f"{base}-{n}", n + 1
-    project = Project(workspace_id=actor.workspace_id, slug=slug, **data.model_dump())
+    fields = data.model_dump()
+    fields["frame_style_preset"] = (
+        data.frame_style_preset or frame_styles.initial_preset(data.frame_style)
+    ).value
+    project = Project(workspace_id=actor.workspace_id, slug=slug, **fields)
     session.add(project)
     await session.flush()
     session.add(MixSettings(workspace_id=actor.workspace_id, project_id=project.id))
@@ -107,6 +111,8 @@ async def update_project(
     actor.write()
     project = await get_project(session, actor, ref, need=Role.EDITOR)
     changes = patch.model_dump(exclude_unset=True)
+    if changes.get("frame_style_preset", "") is None:
+        del changes["frame_style_preset"]  # never NULL: leaving it out keeps the current one
     archived = ProjectStatus.ARCHIVED.value
     if project.status == archived and changes.get("status", archived) != archived:
         await entitlements.require_project_slot(session, actor)  # reactivating takes a slot
