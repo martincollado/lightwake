@@ -171,6 +171,7 @@ _RASTRO: dict[str, _Spec] = {
     "canvas.nodes_added": _Spec("lienzo", (live.CANVAS,)),
     "canvas.edges_added": _Spec("lienzo", (live.CANVAS,), False),
     "canvas.nodes_moved": _Spec("lienzo", (live.CANVAS,), False),
+    "canvas.nodes_tagged": _Spec("lienzo", (live.CANVAS,), False),
     # a sketch is saved a few times per drawing: it tells the other viewers but stays out of the feed
     "canvas.sketch_updated": _Spec("lienzo", (live.CANVAS,), False),
     "canvas.note_updated": _Spec("lienzo", (live.CANVAS,), False),

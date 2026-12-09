@@ -126,6 +126,14 @@ tasks:
       - task: test
       - task: test-web
 
+  # BtbN prunes its FFmpeg autobuilds after ~2 weeks; the worker builds from our own copy (ADR-028).
+  ffmpeg-mirror:
+    desc: Copy a BtbN FFmpeg autobuild to this repo's Releases and pin the worker to it (TAG=autobuild-... NAME=ffmpeg-n...)
+    requires:
+      vars: [TAG, NAME]
+    cmds:
+      - scripts/mirror_ffmpeg.sh "{{.TAG}}" "{{.NAME}}" "{{.SERIES | default "9.0"}}"
+
   promote-backup:
     desc: Database backup of the production cluster for the api candidate stg runs + BACKUP_ACK_API, before merging develop into main
     cmds:

@@ -59,7 +59,6 @@ import {
 } from '../../lib/spendBulk.ts';
 import {
   batchById,
-  canRetry,
   type Filters,
   type Group,
   groupRows,
@@ -69,8 +68,6 @@ import {
   NO_FILTERS,
   redoneBy,
   redoneIds,
-  retryCost,
-  retryPlans,
   segments,
   TABS,
   tabCounts,
@@ -196,7 +193,6 @@ export default function SpendPanel({
   // a redo link to a batch the filters hide: clear them, then scroll once it is on screen
   const [jump, setJump] = useState<string | null>(null);
   const reloadSeq = useRef(0);
-  const retrying = useRef(false);
   useEffect(() => {
     if (!jump) return;
     document.getElementById(`lote-${jump}`)?.scrollIntoView({ block: 'start' });
@@ -651,46 +647,6 @@ export default function SpendPanel({
     setJump(batchId);
   }
 
-  /** Budgets again the failed shots (as they were made: provider, ratio, references), then opens
-   * the one-yes dialog on the new rows. Budgeting spends nothing; the yes is still Martin's. */
-  async function retry(failed: SpendRow[], key: string) {
-    const plans = retryPlans(failed);
-    // a second click lands before the button is disabled: one retry at a time
-    if (plans.length === 0 || retrying.current) return;
-    retrying.current = true;
-    setBusy(key);
-    setBulkNote(null);
-    const made = new Set<string>();
-    try {
-      for (const plan of plans) {
-        const out = await browserApi().budgetBatch(plan.project, {
-          shots: plan.shots,
-          provider: plan.provider,
-          aspect_ratio: plan.aspect_ratio,
-          reference_asset_ids: plan.reference_asset_ids,
-        });
-        for (const item of out.items) made.add(item.id);
-      }
-      // new rows belong to this month, whatever month is on screen
-      const fresh = await reload(thisMonth);
-      const shots = plans.reduce((n, p) => n + p.shots.length, 0);
-      setBulkNote({ tone: 'ok', text: plural(locale, tv.retried, shots) });
-      const plan = fresh
-        ? bulkPlan(
-            fresh.filter((r) => made.has(r.id)),
-            ready,
-          )
-        : null;
-      if (plan && bulkAllowed(plan)) openBulk(plan);
-    } catch (error) {
-      setBulkNote({ tone: 'error', text: describe(error) });
-      if (made.size > 0) await reload(thisMonth);
-    } finally {
-      retrying.current = false;
-      setBusy(null);
-    }
-  }
-
   function renderMedia(row: SpendRow) {
     const asset = row.asset;
     const code = row.label?.type === 'shot' ? row.label.code : String(row.target.shot ?? '');
@@ -758,8 +714,6 @@ export default function SpendPanel({
           : null;
     const title = targetText(row);
     const voiceLine = row.label?.type === 'voice' ? row.label.text : null;
-    // «Reintentar» budgets the shot again only where the queue's one yes does not apply
-    const retryable = editor && canRetry(row, redone) && !mayRetry(row);
     // «Aprobar y generar» in one go when the queue can run it; a plain «Aprobar» stays only where
     // it cannot (no key for the provider yet, a kind the queue does not run, no right to spend)
     const oneYes = canApprove(row, role) && approvesAndRuns(row, ready, canSpend);
@@ -921,18 +875,6 @@ export default function SpendPanel({
               {t.discard}
             </Button>
           ) : null}
-          {retryable ? (
-            <Button
-              size="sm"
-              variant="outline"
-              data-testid="retry-row"
-              disabled={busy !== null || bulkProgress !== null}
-              onClick={() => retry([row], row.id)}
-            >
-              <RotateCcw aria-hidden="true" />
-              {fmt(tv.retryOne, { cost: money(retryCost([row])) })}
-            </Button>
-          ) : null}
         </div>
       </li>
     );
@@ -941,8 +883,7 @@ export default function SpendPanel({
   /** Open while something in it waits, runs or can be retried; closed when it is all settled. */
   const isOpen = (g: Group) =>
     opened[g.key] ??
-    (g.retryable.length > 0 ||
-      requeueable(g.rows).length > 0 ||
+    ((g.counts.failed ?? 0) - g.redone > 0 ||
       (g.counts.budgeted ?? 0) + (g.counts.approved ?? 0) + (g.counts.running ?? 0) > 0);
 
   function groupTitle(g: Group) {
@@ -953,9 +894,8 @@ export default function SpendPanel({
   function renderGroup(g: Group, shown: SpendRow[]) {
     const open = isOpen(g);
     const done = g.counts.completed ?? 0;
-    // one «Reintentar» per group: the queue's one yes again, else budgeting the shots again
+    // one «Reintentar» per group: the queue's one yes again for its failed rows
     const requeue = requeueable(g.rows);
-    const rebudget = g.retryable.filter((r) => !mayRetry(r));
     const plan = bulkPlan(
       shown.filter((r) => isBulkable(r, ready)),
       ready,
@@ -1083,17 +1023,6 @@ export default function SpendPanel({
               >
                 <RotateCcw aria-hidden="true" />
                 {fmt(t.queue.retryGroup, { cost: money(costOf(requeue)) })}
-              </Button>
-            ) : editor && rebudget.length > 0 ? (
-              <Button
-                size="sm"
-                variant="outline"
-                data-testid="retry-group"
-                disabled={busy !== null || bulkProgress !== null}
-                onClick={() => retry(rebudget, g.key)}
-              >
-                <RotateCcw aria-hidden="true" />
-                {fmt(tv.retryAll, { cost: money(retryCost(rebudget)) })}
               </Button>
             ) : null}
             {editor && bulkAllowed(plan) ? (

@@ -19,12 +19,19 @@ from lightwake_domain.ai.endpoints import (
 from lightwake_domain.ai.gemini_models import DEFAULT_MODEL as DEFAULT_GEMINI_MODEL
 from lightwake_domain.ai.generators import MAX_CALL_S
 from lightwake_domain.ai.tracing import TracingConfig
+from lightwake_domain.secrets_policy import check_secrets_key
 from lightwake_domain.services.pacing import Rules
+from lightwake_domain.services.provider_keys import Keyring
 from lightwake_domain.storage import GCSSettings
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+        # a start-up ValidationError otherwise prints `input_value=` (raw env, secrets included)
+        hide_input_in_errors=True,
+    )
 
     # APP role (NOBYPASSRLS): runs every job inside a workspace scope.
     database_url: str = "postgresql+asyncpg://lightwake_app:lightwake_app@localhost:5440/lightwake"
@@ -69,7 +76,10 @@ class Settings(BaseSettings):
     # Paid AI jobs (enrich_gear, ADR-031): off by default, like the API's switch. The worker reads a
     # workspace's provider key only with this on and SECRETS_KEY set (the same value as the API's).
     ai_network_enabled: bool = False
-    secrets_key: str = ""
+    secrets_key: SecretStr = SecretStr("")
+    # While rotating SECRETS_KEY: the value it replaces. Stored keys under it stay readable; new ones
+    # use SECRETS_KEY. Remove it once `lightwake_api.scripts.rotate_secrets_key` has run.
+    secrets_key_previous: SecretStr = SecretStr("")
     # Queued generations (run_generation, E2E-08). GENERATION_LANES jobs of that kind run at once in
     # this worker, beside the other jobs. GENERATION_PACING spaces the paid calls per provider and
     # model across every worker: `provider[/model]=concurrency/per_minute`, comma-separated, `*` for
@@ -124,6 +134,23 @@ class Settings(BaseSettings):
     @property
     def pacing_rules(self) -> Rules:
         return Rules.parse(self.generation_pacing)
+
+    @model_validator(mode="after")
+    def _secrets_key_is_real(self) -> Self:
+        check_secrets_key(
+            self.secrets_key,
+            self.secrets_key_previous,
+            environment=self.environment,
+            service="worker",
+        )
+        return self
+
+    @property
+    def keyring(self) -> Keyring:
+        """SECRETS_KEY (and the previous one, while rotating) for the encryption helpers."""
+        return Keyring(
+            self.secrets_key.get_secret_value(), self.secrets_key_previous.get_secret_value()
+        )
 
     @model_validator(mode="after")
     def _vertex_needs_project(self) -> Self:

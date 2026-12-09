@@ -55,6 +55,7 @@ from lightwake_domain.errors import (
     NotFoundError,
     ValidationError,
 )
+from lightwake_domain.logsafe import redact
 from lightwake_domain.persistence.models import Asset, Generation, Project, Shot, Workspace
 from lightwake_domain.services import access, audio, entitlements, media, notifications, spend
 from lightwake_domain.services.common import audit, get_project, get_shot_by_code
@@ -331,7 +332,7 @@ async def finish_run(
     gen.trace_id = trace_id or None
     if result is None:
         gen.status = GenerationStatus.FAILED
-        gen.error = (error or "unknown error")[:500]
+        gen.error = redact(error or "unknown error")[:500]
         # nothing was delivered. Best effort: the failure below must be recorded whatever happens
         await entitlements.refund_generation(actor.workspace_id, gen.id, best_effort=True)
         audit(session, actor, "generation.failed", str(gen.id))

@@ -14,6 +14,8 @@ import { useAgentTyping } from "../agentWrite";
 import { useCanvasUi } from "../context";
 import { FrameImage } from "../FrameImage";
 import { asRecord, asText, str } from "../format";
+import { groupKeyOf } from "../history";
+import type { Messages } from "../i18n";
 import { RealityBadge } from "../RealityBadge";
 import type {
   CanvasNode,
@@ -29,20 +31,33 @@ import { NoteMarkdown } from "./noteMarkdown";
 import { Handles, MonoLabel, NodeShell, type RjNodeProps } from "./shell";
 
 /** Part group: dashed frame (6/4) with the part label. Shots sit on top of it. */
+/** The title of a group frame of «Arrange by kind / by tags»: its tag, «Untagged» or the kind. */
+export function groupLabel(key: string, messages: Messages): string {
+  if (key.startsWith("tag:")) return key.slice(4);
+  if (key.startsWith("kind:")) {
+    const kind = key.slice(5) as keyof Messages["group"]["kinds"];
+    return messages.group.kinds[kind] ?? kind;
+  }
+  return messages.group.untagged;
+}
+
 export function PartGroupView({ node, selected }: { node: CanvasNode; selected?: boolean }) {
-  const { messages, compact } = useCanvasUi();
+  const { messages, compact, groupCounts } = useCanvasUi();
   // On the overview the label is scaled up so it stays about 13px on screen (QA 2026-11-23).
   const { zoom } = useViewport();
   const part = node.data as PartData | null;
-  const label = part
-    ? `${part.order} · ${part.name}${part.subtitle ? ` · ${part.subtitle}` : ""}`
-    : asText(node.content) || messages.node.part;
+  const key = groupKeyOf(node);
+  const label = key
+    ? `${groupLabel(key, messages)} · ${groupCounts?.get(key) ?? 0}`
+    : part
+      ? `${part.order} · ${part.name}${part.subtitle ? ` · ${part.subtitle}` : ""}`
+      : asText(node.content) || messages.node.part;
   return (
     <NodeShell
       proposal={node.proposal}
       selected={selected}
       dashed
-      testId="part-group"
+      testId={key ? "group-frame" : "part-group"}
       className="h-full w-full !bg-transparent"
     >
       {compact ? (

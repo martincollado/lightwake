@@ -31,7 +31,7 @@ from lightwake_domain.ai.endpoints import VertexConfig
 from lightwake_domain.ai.specs_researchers import default_researcher
 from lightwake_domain.ai.transport import Transport, no_network
 from lightwake_domain.auth import Actor
-from lightwake_domain.canvas_layout import LayoutMode
+from lightwake_domain.canvas_layout import LayoutMode, Within
 from lightwake_domain.db import workspace_scope
 from lightwake_domain.enums import (
     AssetKind,
@@ -103,6 +103,7 @@ from lightwake_domain.services import tides as tides_svc
 from lightwake_domain.services import weather as weather_svc
 from lightwake_domain.services.audio import MixSettingsIn, MusicPieceIn, VoiceTakeIn
 from lightwake_domain.services.common import get_project, shot_code
+from lightwake_domain.services.provider_keys import SecretsKey
 from lightwake_domain.storage import Storage
 from lightwake_mcp.presence import AgentPresence, request_actor
 from lightwake_mcp.scopes import (
@@ -192,7 +193,7 @@ def build_server(
     transport: Transport = no_network,
     references_network_enabled: bool = False,
     references_user_agent: str = references_http.USER_AGENT,
-    secrets_key: str = "",
+    secrets_key: SecretsKey = "",
     gear_photo_network_enabled: bool = False,
 ) -> FastMCP:
     # ADR-052: beacons need an engine of their own (autocommit); a factory without one just has none
@@ -728,15 +729,34 @@ def build_server(
         mode: LayoutMode = LayoutMode.PARTS,
         canvas: str | None = None,
         node_ids: list[uuid.UUID] | None = None,
+        within: Within = Within.CODE,
     ) -> dict[str, Any]:
         """Auto-layout the canvas without overlaps. mode: parts (a column per part), time (the
-        chain, in rows), sites (shots under their location), grid (compact), or selection (only
-        node_ids, placed in free space). Notes, references, permits and places go next to the shot
-        they link to; the rest goes in a strip below the board."""
+        chain, in rows), sites (shots under their location), grid (compact), selection (only
+        node_ids, placed in free space), kinds (a framed column per node kind) or tags (a framed
+        column per tag: a node goes to its first tag, untagged ones last; tag them with
+        tag_canvas_nodes). within orders each kinds/tags column: code, time or as_is. Otherwise
+        notes, references, permits and places go next to the shot they link to; the rest goes in
+        a strip below the board."""
         async with scoped() as (s, a):
             return {
-                "laid_out": await canvas_svc.layout_canvas(s, a, project, mode, canvas, node_ids)
+                "laid_out": await canvas_svc.layout_canvas(
+                    s, a, project, mode, canvas, node_ids, within
+                )
             }
+
+    @mcp.tool(tags=WRITES)
+    async def tag_canvas_nodes(
+        project: str,
+        node_ids: list[uuid.UUID],
+        add: list[str] | None = None,
+        remove: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Adds and removes free tags on canvas nodes (ids from view_canvas). Tags are board
+        organisation only: lower case, the ones a node had keep their order and new ones go last
+        (layout_canvas mode=tags groups a node by its first tag). Idempotent."""
+        async with scoped() as (s, a):
+            return {"changed": await canvas_svc.tag_nodes(s, a, project, node_ids, add, remove)}
 
     @mcp.tool(tags=READ_ONLY)
     async def view_canvas(project: str, canvas: str | None = None) -> dict[str, Any]:

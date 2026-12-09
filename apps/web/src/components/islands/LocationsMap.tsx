@@ -18,6 +18,7 @@ import type { GeoJSONSource, SymbolLayerSpecification } from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { browserApi } from '../../lib/api.ts';
 import { formatCoords } from '../../lib/format.ts';
+import { centroidOf } from '../../lib/geocode.ts';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
 import {
   countByFilter,
@@ -71,6 +72,8 @@ interface Props {
   /** Location id from `?sel=` (the sheet's «Abrir en el mapa»). */
   initialSelected: string | null;
   canEdit: boolean;
+  /** Cloud only: the workspace the address search asks on behalf of. */
+  cloud?: { workspaceId: string } | null;
 }
 
 const SOURCE = 'sites';
@@ -102,6 +105,7 @@ export default function LocationsMap({
   highlightCodes,
   initialSelected,
   canEdit,
+  cloud,
 }: Props) {
   const t = copy.sitesMap;
   const [locations, setLocations] = useState(initialLocations);
@@ -782,6 +786,10 @@ export default function LocationsMap({
         onSubmit={() => void submit()}
         onClose={closeEditor}
         onPickOnMap={mapFailed ? undefined : beginPick}
+        locale={locale}
+        cloud={cloud}
+        near={centroidOf(locations)}
+        sites={locations}
         copy={copy}
       />
     </div>

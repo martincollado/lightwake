@@ -35,6 +35,7 @@ from lightwake_domain.integrations import DRONES_BRIEFING, Network
 from lightwake_domain.persistence.models import DroneBriefing, Location
 from lightwake_domain.services import access, integrations, provider_keys
 from lightwake_domain.services.common import get_project
+from lightwake_domain.services.provider_keys import SecretsKey
 from lightwake_domain.services.weather import shoot_dates
 
 INTEGRATION = "aerset"
@@ -47,7 +48,7 @@ class DroneSource:
     transport: Transport = no_network
     network_enabled: bool = False
     base_url: str = "https://api.aerset.com"
-    secrets_key: str = ""
+    secrets_key: SecretsKey = ""
     managed: Collection[str] = ()
 
 

@@ -80,7 +80,7 @@ async def search(
             page=page,
             orientation=orientation,
             color=color,
-            secrets_key=settings.secrets_key,
+            secrets_key=settings.keyring,
             network_enabled=settings.references_network_enabled,
             user_agent=settings.references_user_agent,
         )
@@ -125,7 +125,7 @@ async def save(
             shot=data.shot,
             project=data.project,
             tags=data.tags,
-            secrets_key=settings.secrets_key,
+            secrets_key=settings.keyring,
             network_enabled=settings.references_network_enabled,
             user_agent=settings.references_user_agent,
         )

@@ -38,6 +38,8 @@ spec:
             - { name: DATABASE_URL, value: "postgresql+asyncpg://$(DB_APP_USER):$(DB_APP_PASSWORD)@lightwake-db-rw:5432/lightwake" }
             - { name: OWNER_DATABASE_URL, value: "postgresql+asyncpg://$(DB_OWNER_USER):$(DB_OWNER_PASSWORD)@lightwake-db-rw:5432/lightwake" }
             - { name: SECRETS_KEY, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SECRETS_KEY } } }
+            # Only while rotating SECRETS_KEY (the value it replaces); see docs/configuration.md.
+            - { name: SECRETS_KEY_PREVIOUS, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SECRETS_KEY_PREVIOUS, optional: true } } }
             - { name: SMTP_URL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_URL, optional: true } } }
             - { name: SMTP_FROM, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_FROM, optional: true } } }
             - { name: OWNER_EMAIL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: OWNER_EMAIL } } }
@@ -89,6 +91,8 @@ spec:
             - { name: DATABASE_URL, value: "postgresql+asyncpg://$(DB_APP_USER):$(DB_APP_PASSWORD)@lightwake-db-rw:5432/lightwake" }
             - { name: OWNER_DATABASE_URL, value: "postgresql+asyncpg://$(DB_OWNER_USER):$(DB_OWNER_PASSWORD)@lightwake-db-rw:5432/lightwake" }
             - { name: SECRETS_KEY, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SECRETS_KEY } } }
+            # Only while rotating SECRETS_KEY (the value it replaces); see docs/configuration.md.
+            - { name: SECRETS_KEY_PREVIOUS, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SECRETS_KEY_PREVIOUS, optional: true } } }
             - { name: SMTP_URL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_URL, optional: true } } }
             - { name: SMTP_FROM, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_FROM, optional: true } } }
             - { name: OWNER_EMAIL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: OWNER_EMAIL } } }
@@ -138,6 +142,8 @@ spec:
             - { name: DATABASE_URL, value: "postgresql+asyncpg://$(DB_APP_USER):$(DB_APP_PASSWORD)@lightwake-db-rw:5432/lightwake" }
             - { name: OWNER_DATABASE_URL, value: "postgresql+asyncpg://$(DB_OWNER_USER):$(DB_OWNER_PASSWORD)@lightwake-db-rw:5432/lightwake" }
             - { name: SECRETS_KEY, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SECRETS_KEY } } }
+            # Only while rotating SECRETS_KEY (the value it replaces); see docs/configuration.md.
+            - { name: SECRETS_KEY_PREVIOUS, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SECRETS_KEY_PREVIOUS, optional: true } } }
             - { name: SMTP_URL, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_URL, optional: true } } }
             - { name: SMTP_FROM, valueFrom: { secretKeyRef: { name: lightwake-secrets, key: SMTP_FROM, optional: true } } }
             - { name: GOOGLE_APPLICATION_CREDENTIALS, value: /etc/gcp-wif/credential-config.json }

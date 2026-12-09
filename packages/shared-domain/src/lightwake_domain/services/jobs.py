@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import JobStatus, Role
 from lightwake_domain.errors import ForbiddenError
+from lightwake_domain.logsafe import redact
 from lightwake_domain.persistence.models import Asset, Generation, Job
 from lightwake_domain.services import access
 from lightwake_domain.services.common import get_project
@@ -160,7 +161,7 @@ async def mark_failed(
     job = (
         await session.execute(select(Job).where(Job.id == job_id).with_for_update())
     ).scalar_one()
-    job.error = error[:4000]
+    job.error = redact(error)[:4000]
     if job.attempts >= MAX_ATTEMPTS:
         job.status = JobStatus.FAILED
         job.run_after = None
@@ -182,7 +183,11 @@ async def reschedule(
     """Back to pending until `at`, outside the generic retry count: the handler decided when (a
     provider that asked to slow down, a pacing slot not free yet). `counted=False` gives the
     attempt back (waiting for a slot is not a try); `error` is what the person sees meanwhile."""
-    values: dict[str, Any] = {"status": JobStatus.PENDING, "run_after": at, "error": error}
+    values: dict[str, Any] = {
+        "status": JobStatus.PENDING,
+        "run_after": at,
+        "error": None if error is None else redact(error)[:4000],
+    }
     if not counted:
         values["attempts"] = Job.attempts - 1
     await session.execute(update(Job).where(Job.id == job_id).values(**values))
@@ -193,7 +198,7 @@ async def mark_stopped(session: AsyncSession, job_id: uuid.UUID, error: str) -> 
     await session.execute(
         update(Job)
         .where(Job.id == job_id)
-        .values(status=JobStatus.FAILED, error=error[:4000], run_after=None)
+        .values(status=JobStatus.FAILED, error=redact(error)[:4000], run_after=None)
     )
 
 

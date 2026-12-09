@@ -33,6 +33,7 @@ from lightwake_domain.references.models import (
 )
 from lightwake_domain.services import access, media, provider_keys
 from lightwake_domain.services.common import audit, get_project, get_shot_by_code
+from lightwake_domain.services.provider_keys import SecretsKey
 from lightwake_domain.storage import Storage as Store
 
 log = structlog.get_logger()
@@ -110,7 +111,7 @@ async def _adapter(
     provider: str,
     transport: Transport,
     *,
-    secrets_key: str,
+    secrets_key: SecretsKey,
     network_enabled: bool,
     user_agent: str,
 ) -> Adapter | Unsplash:
@@ -190,7 +191,7 @@ async def search(
     page: int = 1,
     orientation: str | None = None,
     color: str | None = None,
-    secrets_key: str = "",
+    secrets_key: SecretsKey = "",
     network_enabled: bool = False,
     user_agent: str = http.USER_AGENT,
 ) -> SearchPage:
@@ -272,7 +273,7 @@ async def save_result(
     shot: str | None = None,
     project: str | None = None,
     tags: list[str] | None = None,
-    secrets_key: str = "",
+    secrets_key: SecretsKey = "",
     network_enabled: bool = False,
     user_agent: str = http.USER_AGENT,
 ) -> SaveOutcome:

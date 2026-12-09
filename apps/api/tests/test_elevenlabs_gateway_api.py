@@ -121,7 +121,9 @@ async def test_a_voice_run_goes_through_the_gateway_and_music_keeps_the_key(
         return FakeGenerator(kind, provider=provider)
 
     app.dependency_overrides[get_generator_factory] = lambda: factory
-    await client.put("/v1/settings/provider-keys/elevenlabs", json={"api_key": "xi-workspace-1"})
+    await client.put(
+        "/v1/settings/provider-keys/elevenlabs", json={"api_key": "xi-workspace-key-0001"}
+    )
     try:
 
         async def go(kind, params):
@@ -147,7 +149,7 @@ async def test_a_voice_run_goes_through_the_gateway_and_music_keeps_the_key(
         assert sent[0].json_body["input"] == "[warmly] Hola"
         assert sent[0].headers["x-litellm-api-key"] == "Bearer sk-instance"  # Community: one key
         await go("music", {"prompt": "y", "music_length_ms": 5000})
-        assert keys["music"] == "xi-workspace-1"
+        assert keys["music"] == "xi-workspace-key-0001"
         # switched off in the workspace: the switch governs its key (music, effects), not the
         # instance's voice (ADR-053)
         off = await client.put("/v1/integrations/elevenlabs/state", json={"enabled": False})

@@ -131,6 +131,17 @@ def _forget_failed_weather_calls():
     _weather_svc._FAILED_UNTIL.clear()
 
 
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """The limiter is per process and the module client shares one workspace: every test starts
+    with empty buckets (the limits themselves have their own tests)."""
+    from lightwake_api import ratelimit
+
+    ratelimit.reset()
+    yield
+    ratelimit.reset()
+
+
 async def drain_generations(app, factory, **kw):
     """Runs the queued `run_generation` jobs as the worker would (E2E-08) with the test's generator
     factory (`factory(provider, kind, key)`): the run routes only queue them now."""
