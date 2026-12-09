@@ -13,7 +13,7 @@
 
 import base64
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 import uuid
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
@@ -23,12 +23,13 @@ from pydantic import SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lightwake_domain import byok
 from lightwake_domain.auth import Actor
 from lightwake_domain.errors import ConflictError, NotFoundError, ValidationError
 from lightwake_domain.integrations import REGISTRY
 from lightwake_domain.logsafe import last4 as _last4
 from lightwake_domain.logsafe import register_secret
-from lightwake_domain.persistence.models import ProviderKey, WorkspaceIntegration
+from lightwake_domain.persistence.models import AuthUser, ProviderKey, WorkspaceIntegration
 from lightwake_domain.services.common import audit
 
 # Every integration of the registry with a secret field (ADR-047); the secret is stored under its id.
@@ -46,6 +47,9 @@ class ProviderKeyInfo:
     provider: str
     last4: str
     updated_at: datetime | None
+    # The BYOK notice accepted when the key was stored (lightwake_domain.byok); None on old keys.
+    terms_version: str | None = None
+    terms_accepted_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -131,7 +135,13 @@ def _check_provider(provider: str) -> None:
 
 
 def _info(row: ProviderKey) -> ProviderKeyInfo:
-    return ProviderKeyInfo(provider=row.provider, last4=row.last4, updated_at=row.updated_at)
+    return ProviderKeyInfo(
+        provider=row.provider,
+        last4=row.last4,
+        updated_at=row.updated_at,
+        terms_version=row.terms_version,
+        terms_accepted_at=row.terms_accepted_at,
+    )
 
 
 async def _row(session: AsyncSession, actor: Actor, provider: str) -> ProviderKey | None:
@@ -151,10 +161,14 @@ async def set_key(
     api_key: str,
     *,
     secrets_key: SecretsKey,
+    accepted_terms_version: str | None = None,
 ) -> ProviderKeyInfo:
-    """Stores or replaces the key. Owner only."""
+    """Stores or replaces the key. Owner only. `accepted_terms_version` must be the current BYOK
+    notice (`lightwake_domain.byok`): who accepted it, when and which version is kept with the key
+    and in the audit entry; without it nothing is stored (`byok_terms_required`)."""
     actor.admin()
     _check_provider(provider)
+    terms = byok.require_accepted(accepted_terms_version)
     api_key = api_key.strip()
     if len(api_key) < MIN_KEY_LENGTH:
         raise ValidationError("api key is too short", minimum=MIN_KEY_LENGTH)
@@ -172,9 +186,15 @@ async def set_key(
     else:
         row.ciphertext = ciphertext
         row.last4 = ending
+    row.terms_version = terms
+    row.terms_accepted_at = datetime.now(UTC)
+    # Only a person with a login row can be pointed at (an MCP key or a service identity has none);
+    # the audit entry below always names the actor.
+    known = await session.scalar(select(AuthUser.id).where(AuthUser.id == actor.user_id))
+    row.terms_accepted_by = known
     await session.flush()
     await session.refresh(row)
-    audit(session, actor, "provider_key.set", provider, last4=ending)
+    audit(session, actor, "provider_key.set", provider, last4=ending, terms_version=terms)
     return _info(row)
 
 

@@ -19,7 +19,8 @@ from lightwake_api.providers import (
     connection_check,
 )
 from lightwake_api.settings import Settings
-from lightwake_domain import logsafe
+from lightwake_domain import byok, logsafe
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.errors import (
     ConflictError,
     DomainError,
@@ -43,12 +44,16 @@ class ConfigIn(BaseModel):
 
 class CredentialIn(BaseModel):
     secret: str
+    # The BYOK notice the owner ticked (lightwake_domain.byok.BYOK_TERMS_VERSION); required.
+    accepted_terms_version: str | None = None
 
 
 class TestIn(BaseModel):
     # A key just pasted: tested first and stored only when the provider accepts it. Without it, the
     # stored credential (or the instance's identity) is tested and the outcome is kept.
     secret: str | None = None
+    # Required with `secret` (a pasted key is stored when accepted); not with a test of the stored one.
+    accepted_terms_version: str | None = None
 
 
 def _managed(settings: Settings) -> frozenset[str]:
@@ -101,6 +106,9 @@ def _out(s: svc.IntegrationState, settings: Settings) -> dict[str, Any]:
         "config": s.config,
         "last4": s.last4,
         "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+        "terms_version": s.terms_version,  # owner only: the notice accepted with the credential
+        "terms_accepted_at": s.terms_accepted_at.isoformat() if s.terms_accepted_at else None,
+        "terms_current": BYOK_TERMS_VERSION,
         "last_test": (
             {
                 "result": s.last_test_result,
@@ -165,6 +173,7 @@ async def put_credential(
     integration_id: str, data: CredentialIn, actor: CurrentActor, db: Db, settings: AppSettings
 ) -> dict:
     actor.admin()  # before the limiter: somebody who may not do this cannot spend the budget
+    byok.require_accepted(data.accepted_terms_version)  # nor can a request without the notice
     ratelimit.hit("credential_write", str(actor.workspace_id))
     s = await svc.set_credential(
         db,
@@ -172,6 +181,7 @@ async def put_credential(
         integration_id,
         data.secret,
         secrets_key=settings.keyring,
+        accepted_terms_version=data.accepted_terms_version,
         managed=_managed(settings),
     )
     return _out(s, settings)
@@ -216,9 +226,12 @@ async def test_connection(
     instance = s.origin == Origin.INSTANCE.value
     if candidate is not None and instance:
         raise VertexManagedError("the instance serves this integration", provider=s.id)
+    if candidate is not None:
+        byok.require_accepted(data.accepted_terms_version if data else None)  # before any call
     # One attempt, counted once, after every refusal that costs nothing (role, empty or short key,
-    # unavailable, refused, instance-served). A pasted key that works is stored by the service
-    # below, which does not go through the credential_write limiter again. 429 before any call.
+    # missing notice, unavailable, refused, instance-served). A pasted key that works is stored by
+    # the service below, which does not go through the credential_write limiter again. 429 before
+    # any call.
     ratelimit.hit("credential_test", str(actor.workspace_id))
     if candidate is not None:
         try:
@@ -230,7 +243,13 @@ async def test_connection(
                 saved = result == "ok"
                 if saved:
                     await svc.set_credential(
-                        db, actor, s.id, candidate, secrets_key=settings.keyring, managed=managed
+                        db,
+                        actor,
+                        s.id,
+                        candidate,
+                        secrets_key=settings.keyring,
+                        accepted_terms_version=data.accepted_terms_version if data else None,
+                        managed=managed,
                     )
                     if not s.enabled:
                         await svc.set_enabled(db, actor, s.id, True, managed=managed)

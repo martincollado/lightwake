@@ -13,6 +13,7 @@ from sqlalchemy import select
 import structlog
 
 from lightwake_domain import logsafe, logsetup
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.persistence.models import Job
 from lightwake_domain.services import jobs
 from lightwake_domain.services import provider_keys as pk
@@ -33,7 +34,14 @@ def _logging_set_up_and_restored():
 async def test_the_canary_surfaces_nowhere(scope, owner, capsys, caplog):
     surfaced: list[str] = []
     async with scope(owner) as s:
-        info = await pk.set_key(s, owner, "anthropic", CANARY, secrets_key=SECRET)
+        info = await pk.set_key(
+            s,
+            owner,
+            "anthropic",
+            CANARY,
+            secrets_key=SECRET,
+            accepted_terms_version=BYOK_TERMS_VERSION,
+        )
         surfaced.append(repr(info))
         surfaced.append(repr(await pk.list_keys(s, owner)))
         assert await pk.load_for_adapter(s, owner, "anthropic", secrets_key=SECRET) == CANARY

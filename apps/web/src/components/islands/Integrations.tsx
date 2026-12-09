@@ -24,6 +24,7 @@ import {
 import { type ReactNode, useState } from 'react';
 import { keyProblem, managedVia } from '../../lib/aiKeys.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
+import { BYOK_GUIDE_HREF, BYOK_TERMS_VERSION } from '../../lib/byok.ts';
 import { type FormatLocale, formatClock } from '../../lib/format.ts';
 import { fmt, type Messages } from '../../lib/i18n/index.ts';
 import { logoOf } from '../../lib/integrationLogos.ts';
@@ -161,6 +162,8 @@ export default function Integrations({
   const [busy, setBusy] = useState<string | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<Record<string, Attempt>>({});
+  /** Cards whose BYOK notice is ticked: nothing is pasted, tested or stored without it. */
+  const [accepted, setAccepted] = useState<Record<string, boolean>>({});
   const [problem, setProblem] = useState<string | null>(null);
 
   const copyOf = (id: string): CardCopy =>
@@ -169,12 +172,17 @@ export default function Integrations({
   const via = managedVia(backend);
   const put = (next: IntegrationInfo) => setList((all) => replaceIntegration(all, next));
   const failed = (cause: unknown) => {
+    if (cause instanceof ApiError && cause.code === 'byok_terms_required') {
+      setProblem(t.byok.stale); // a tab from before the notice changed: not a rejected key
+      return;
+    }
     const kind = cause instanceof ApiError ? cause.kind : 'unknown';
     setProblem(copy.errors[kind] ?? copy.settings.saveFailed);
   };
   const forget = (id: string) => {
     setDrafts(({ [id]: _d, ...rest }) => rest);
     setAttempts(({ [id]: _a, ...rest }) => rest);
+    setAccepted(({ [id]: _t, ...rest }) => rest);
     setVisible(false);
   };
 
@@ -210,12 +218,20 @@ export default function Integrations({
     setTesting(id);
     setProblem(null);
     try {
-      const out = await browserApi().testIntegration(id, secret);
+      const out = await browserApi().testIntegration(
+        id,
+        secret,
+        secret === undefined ? undefined : BYOK_TERMS_VERSION,
+      );
       put(out.integration);
       if (secret === undefined || out.saved) forget(id);
       else setAttempts((all) => ({ ...all, [id]: { result: out.result, status: out.status } }));
     } catch (cause) {
-      if (cause instanceof ApiError && cause.kind === 'validation')
+      if (
+        cause instanceof ApiError &&
+        cause.kind === 'validation' &&
+        cause.code !== 'byok_terms_required'
+      )
         setAttempts((all) => ({ ...all, [id]: { result: 'invalid', status: null } }));
       else failed(cause);
     } finally {
@@ -229,7 +245,7 @@ export default function Integrations({
     setBusy(id);
     setProblem(null);
     try {
-      put(await browserApi().setIntegrationCredential(id, value));
+      put(await browserApi().setIntegrationCredential(id, value, BYOK_TERMS_VERSION));
       forget(id);
     } catch (cause) {
       failed(cause);
@@ -578,7 +594,8 @@ export default function Integrations({
         );
     }
 
-    const tooShort = keyProblem(value) !== null;
+    const ticked = accepted[id] === true;
+    const tooShort = keyProblem(value) !== null || !ticked;
     const rejected = attempt?.result === 'invalid';
     // Nothing can be tested with the instance network off: the key is stored as it is (E90c).
     const networkOff = !info.network_allowed || attempt?.result === 'network_off';
@@ -597,6 +614,41 @@ export default function Integrations({
           if (!tooShort && !isTesting) void test(id, value.trim());
         }}
       >
+        <div
+          role="note"
+          className="border-border bg-surface-2 flex flex-col gap-2 rounded-md border p-3.5 text-[0.8125rem] leading-snug"
+        >
+          <p className="font-medium">{t.byok.title}</p>
+          <p className="text-fg-muted">{t.byok.body}</p>
+          <p className="text-fg-muted">{t.byok.before}</p>
+          <ol className="text-fg-muted list-decimal space-y-1 pl-5">
+            {t.byok.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          <label htmlFor={`terms-${id}`} className="flex cursor-pointer items-start gap-2.5">
+            <input
+              id={`terms-${id}`}
+              type="checkbox"
+              checked={ticked}
+              disabled={isTesting}
+              onChange={(event) => {
+                const next = event.target.checked;
+                setAccepted((all) => ({ ...all, [id]: next }));
+              }}
+              className="accent-accent mt-0.5 size-4 shrink-0"
+            />
+            <span>{fmt(t.byok.accept, { version: BYOK_TERMS_VERSION })}</span>
+          </label>
+          <a
+            href={BYOK_GUIDE_HREF}
+            target="_blank"
+            rel="noopener"
+            className="text-fg focus-visible:ring-accent w-fit rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2"
+          >
+            {t.byok.guide}
+          </a>
+        </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`key-${id}`} className="text-[0.8125rem] font-medium">
             {t.fieldTitle}

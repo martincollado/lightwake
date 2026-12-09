@@ -20,9 +20,10 @@ from lightwake_api.providers import (
 )
 from lightwake_api.routes.projects import _proposal
 from lightwake_api.settings import Settings
-from lightwake_domain import criteria
+from lightwake_domain import byok, criteria
 from lightwake_domain.ai.assistant import ask_canvas
 from lightwake_domain.ai.endpoints import kinds_served
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ConflictError, VertexManagedError
 from lightwake_domain.persistence.models import Generation
@@ -193,6 +194,8 @@ async def spend(actor: CurrentActor, db: Db) -> dict:
 
 class KeyIn(BaseModel):
     api_key: str
+    # The BYOK notice the owner ticked (lightwake_domain.byok.BYOK_TERMS_VERSION); required.
+    accepted_terms_version: str | None = None
 
 
 def _key(k: provider_keys.ProviderKeyInfo) -> dict:
@@ -200,6 +203,9 @@ def _key(k: provider_keys.ProviderKeyInfo) -> dict:
         "provider": k.provider,
         "last4": k.last4,
         "updated_at": k.updated_at.isoformat() if k.updated_at else None,
+        "terms_version": k.terms_version,  # the notice accepted with this key (None: before it)
+        "terms_accepted_at": k.terms_accepted_at.isoformat() if k.terms_accepted_at else None,
+        "terms_current": BYOK_TERMS_VERSION,
     }
 
 
@@ -248,10 +254,18 @@ async def put_key(
     provider: str, data: KeyIn, actor: CurrentActor, db: Db, settings: AppSettings
 ) -> dict:
     actor.admin()  # before the limiter: somebody who may not do this cannot spend the budget
+    byok.require_accepted(data.accepted_terms_version)  # nor can a request without the notice
     ratelimit.hit("credential_write", str(actor.workspace_id))
     _refuse_managed(settings, provider)
     return _key(
-        await provider_keys.set_key(db, actor, provider, data.api_key, secrets_key=settings.keyring)
+        await provider_keys.set_key(
+            db,
+            actor,
+            provider,
+            data.api_key,
+            secrets_key=settings.keyring,
+            accepted_terms_version=data.accepted_terms_version,
+        )
     )
 
 

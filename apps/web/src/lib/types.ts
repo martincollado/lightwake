@@ -608,6 +608,10 @@ export interface ProviderKeyInfo {
   provider: string;
   last4: string;
   updated_at: string | null;
+  /** The BYOK notice accepted with this key (null on keys stored before it) and the current one. */
+  terms_version?: string | null;
+  terms_accepted_at?: string | null;
+  terms_current?: string;
 }
 
 /** ADR-047 · `GET /v1/integrations`: one entry per registry integration, with this workspace's state. */

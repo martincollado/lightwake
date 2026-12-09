@@ -3,6 +3,8 @@
 
 import pytest
 
+from .conftest import ACCEPT
+
 KEY = "xi-abcdefghijklmnopqrstuvw-9876"
 
 
@@ -34,7 +36,7 @@ async def test_catalogue_lists_every_integration_with_its_fields_and_capabilitie
 
 
 async def test_credential_roundtrip_never_returns_the_secret(client, editor):
-    r = await client.put("/v1/integrations/elevenlabs/credential", json={"secret": KEY})
+    r = await client.put("/v1/integrations/elevenlabs/credential", json={**ACCEPT, "secret": KEY})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["configured"] and body["enabled"] and body["active"] and body["last4"] == "9876"
@@ -46,7 +48,9 @@ async def test_credential_roundtrip_never_returns_the_secret(client, editor):
     assert (
         "elevenlabs" in (await client.get("/v1/settings/provider-keys")).text
     )  # the old route sees the same key
-    short = await client.put("/v1/integrations/elevenlabs/credential", json={"secret": "x"})
+    short = await client.put(
+        "/v1/integrations/elevenlabs/credential", json={**ACCEPT, "secret": "x"}
+    )
     assert short.status_code == 422
 
 
@@ -73,7 +77,9 @@ async def test_only_the_owner_writes(client, editor, viewer):
         ).status_code == 403
         assert (
             await client.put(
-                "/v1/integrations/pexels/credential", json={"secret": KEY}, headers=headers
+                "/v1/integrations/pexels/credential",
+                json={**ACCEPT, "secret": KEY},
+                headers=headers,
             )
         ).status_code == 403
         assert (
@@ -85,7 +91,7 @@ async def test_only_the_owner_writes(client, editor, viewer):
 
 
 async def test_capabilities_follow_switches_and_the_instance_network(client, viewer):
-    await client.put("/v1/integrations/pexels/credential", json={"secret": KEY})
+    await client.put("/v1/integrations/pexels/credential", json={**ACCEPT, "secret": KEY})
     # tests run with REFERENCES_NETWORK_ENABLED off: the integration is active, the network is not
     p = (await client.get("/v1/integrations/pexels", headers=viewer)).json()
     assert p["active"] and p["network_allowed"] is False
@@ -97,7 +103,9 @@ async def test_capabilities_follow_switches_and_the_instance_network(client, vie
 async def test_aerset_is_off_until_switched_on_and_the_instance_switch_silences_it(client):
     a = (await client.get("/v1/integrations/aerset")).json()
     assert not a["enabled"] and not a["active"]
-    r = await client.put("/v1/integrations/aerset/credential", json={"secret": "aek_" + "x" * 43})
+    r = await client.put(
+        "/v1/integrations/aerset/credential", json={**ACCEPT, "secret": "aek_" + "x" * 43}
+    )
     assert r.status_code == 200 and not r.json()["active"]  # a key alone does not switch it on
     r = await client.put("/v1/integrations/aerset/state", json={"enabled": True})
     assert r.status_code == 200 and r.json()["active"]
@@ -132,7 +140,7 @@ async def test_a_switched_off_integration_refuses_the_adapter_key(client):
     from lightwake_domain.errors import ConflictError
     from tests.conftest import APP, OWNER
 
-    await client.put("/v1/integrations/unsplash/credential", json={"secret": KEY})
+    await client.put("/v1/integrations/unsplash/credential", json={**ACCEPT, "secret": KEY})
     owner_engine, app_engine = create_async_engine(OWNER), create_async_engine(APP)
     try:
         async with owner_engine.connect() as c:
@@ -184,7 +192,9 @@ async def test_a_pasted_key_is_stored_only_when_the_provider_accepts_it(
     await client.delete("/v1/integrations/unsplash/credential")
     await client.put("/v1/integrations/unsplash/state", json={"enabled": True})
     answer["status"] = 401
-    bad = await client.post("/v1/integrations/unsplash/test", json={"secret": "uns-rejected-0001"})
+    bad = await client.post(
+        "/v1/integrations/unsplash/test", json={**ACCEPT, "secret": "uns-rejected-0001"}
+    )
     assert bad.status_code == 200, bad.text
     body = bad.json()
     assert body["result"] == "invalid" and body["status"] == 401 and body["saved"] is False
@@ -193,20 +203,20 @@ async def test_a_pasted_key_is_stored_only_when_the_provider_accepts_it(
     assert "uns-rejected" not in bad.text
     answer["status"] = 429
     busy = await client.post(
-        "/v1/integrations/unsplash/test", json={"secret": "uns-busy-0000000000002"}
+        "/v1/integrations/unsplash/test", json={**ACCEPT, "secret": "uns-busy-0000000000002"}
     )
     assert busy.json()["result"] == "unreachable" and busy.json()["status"] == 429
     assert not busy.json()["saved"]
     answer["status"] = 200
     ok = await client.post(
-        "/v1/integrations/unsplash/test", json={"secret": "uns-good-0000000000003"}
+        "/v1/integrations/unsplash/test", json={**ACCEPT, "secret": "uns-good-0000000000003"}
     )
     got = ok.json()
     assert got["result"] == "ok" and got["saved"] is True
     integ = got["integration"]
     assert integ["configured"] and integ["enabled"] and integ["last4"] == "0003"
     assert integ["last_test"]["result"] == "ok" and integ["last_test"]["at"]
-    short = await client.post("/v1/integrations/unsplash/test", json={"secret": "x"})
+    short = await client.post("/v1/integrations/unsplash/test", json={**ACCEPT, "secret": "x"})
     assert short.status_code == 422
     forbidden = await client.post("/v1/integrations/unsplash/test", headers=viewer)
     assert forbidden.status_code == 403
@@ -215,7 +225,7 @@ async def test_a_pasted_key_is_stored_only_when_the_provider_accepts_it(
 async def test_the_stored_key_test_is_kept_and_a_new_key_forgets_it(client, fake_provider):
     seen, answer = fake_provider
     await client.put(
-        "/v1/integrations/pexels/credential", json={"secret": "pexels-key-000000000001"}
+        "/v1/integrations/pexels/credential", json={**ACCEPT, "secret": "pexels-key-000000000001"}
     )
     first = (await client.get("/v1/integrations/pexels")).json()
     assert first["last_test"] is None  # never tested
@@ -225,7 +235,7 @@ async def test_the_stored_key_test_is_kept_and_a_new_key_forgets_it(client, fake
     kept = (await client.get("/v1/integrations/pexels")).json()["last_test"]
     assert kept["result"] == "unreachable" and kept["status"] == 503
     await client.put(
-        "/v1/integrations/pexels/credential", json={"secret": "pexels-key-000000000002"}
+        "/v1/integrations/pexels/credential", json={**ACCEPT, "secret": "pexels-key-000000000002"}
     )
     assert (await client.get("/v1/integrations/pexels")).json()["last_test"] is None
 
@@ -235,7 +245,7 @@ async def test_network_off_tries_nothing_and_keeps_the_last_outcome(client, fake
 
     seen, answer = fake_provider
     await client.put(
-        "/v1/integrations/pexels/credential", json={"secret": "pexels-key-000000000003"}
+        "/v1/integrations/pexels/credential", json={**ACCEPT, "secret": "pexels-key-000000000003"}
     )
     answer["status"] = 200
     assert (await client.post("/v1/integrations/pexels/test")).json()["result"] == "ok"
@@ -245,7 +255,7 @@ async def test_network_off_tries_nothing_and_keeps_the_last_outcome(client, fake
     assert off.json()["result"] == "network_off" and len(seen) == calls
     assert off.json()["integration"]["last_test"]["result"] == "ok"
     pasted = await client.post(
-        "/v1/integrations/pexels/test", json={"secret": "pexels-key-000000000004"}
+        "/v1/integrations/pexels/test", json={**ACCEPT, "secret": "pexels-key-000000000004"}
     )
     assert pasted.json()["result"] == "network_off" and not pasted.json()["saved"]
 
@@ -270,12 +280,12 @@ async def test_an_aerset_key_is_proven_without_spending_the_allowance(client):
         await client.delete("/v1/integrations/aerset/credential")
         settings.drones_network_enabled = False
         off = await client.post(
-            "/v1/integrations/aerset/test", json={"secret": "aek_off_0000000000001"}
+            "/v1/integrations/aerset/test", json={**ACCEPT, "secret": "aek_off_0000000000001"}
         )
         assert off.json()["result"] == "network_off" and not seen
         settings.drones_network_enabled = True
         bad = await client.post(
-            "/v1/integrations/aerset/test", json={"secret": "aek_bad_0000000000002"}
+            "/v1/integrations/aerset/test", json={**ACCEPT, "secret": "aek_bad_0000000000002"}
         )
         assert bad.json()["result"] == "invalid" and bad.json()["saved"] is False
         req = seen[-1]
@@ -284,7 +294,7 @@ async def test_an_aerset_key_is_proven_without_spending_the_allowance(client):
         assert req.headers["Authorization"] == "Bearer aek_bad_0000000000002"
         answer.update(status=422, body=b'{"code":"briefing.date_out_of_range"}')
         ok = await client.post(
-            "/v1/integrations/aerset/test", json={"secret": "aek_good_0000000000003"}
+            "/v1/integrations/aerset/test", json={**ACCEPT, "secret": "aek_good_0000000000003"}
         )
         assert ok.json()["result"] == "ok" and ok.json()["saved"] is True
         # any other 422 (or a 200, which would mean a briefing was spent) proves nothing
@@ -316,7 +326,7 @@ async def test_the_forecast_is_the_instances_and_only_one_provider_is_in_use(cli
     assert "weather.forecast" not in caps
     off = await client.put("/v1/integrations/metno/state", json={"enabled": False})
     assert off.status_code == 409  # not the workspace's to switch
-    put = await client.put("/v1/integrations/metno/credential", json={"secret": "x" * 12})
+    put = await client.put("/v1/integrations/metno/credential", json={**ACCEPT, "secret": "x" * 12})
     assert put.status_code >= 400
     try:
         settings.weather_network_enabled = True
@@ -384,7 +394,9 @@ async def test_the_forecast_test_asks_once_per_expiry_and_only_the_provider_in_u
         assert bad.json()["result"] == "invalid"
         assert seen[-1].url.startswith("https://customer-api.open-meteo.com/v1/forecast?")
         assert "apikey=om-bad-key" in seen[-1].url
-        refused = await client.post("/v1/integrations/openmeteo/test", json={"secret": "x" * 12})
+        refused = await client.post(
+            "/v1/integrations/openmeteo/test", json={**ACCEPT, "secret": "x" * 12}
+        )
         assert refused.status_code >= 400  # nothing to paste for an instance integration
     finally:
         settings.weather_network_enabled = False

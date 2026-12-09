@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from lightwake_domain import integrations as reg
 from lightwake_domain.auth import Actor
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import (
     ConflictError,
@@ -57,7 +58,14 @@ async def test_owner_switches_and_the_key_survives_switching_off(scope, owner):
     async with scope(owner) as s:
         before = _by_id(await svc.list_integrations(s, owner))["elevenlabs"]
         assert not before.enabled and not before.configured and not before.active
-        st = await svc.set_credential(s, owner, "elevenlabs", KEY, secrets_key=SECRET)
+        st = await svc.set_credential(
+            s,
+            owner,
+            "elevenlabs",
+            KEY,
+            secrets_key=SECRET,
+            accepted_terms_version=BYOK_TERMS_VERSION,
+        )
         assert st.configured and st.enabled and st.active and st.last4 == "1234"  # key = on
         assert KEY not in repr(st)
         off = await svc.set_enabled(s, owner, "elevenlabs", False)
@@ -83,7 +91,14 @@ async def test_capabilities_not_provider_names(scope, owner):
         assert await svc.active_capabilities(s, owner, networks=ai) == frozenset()
         with pytest.raises(ConflictError):
             await svc.require_capability(s, owner, "tts")
-        await svc.set_credential(s, owner, "elevenlabs", KEY, secrets_key=SECRET)
+        await svc.set_credential(
+            s,
+            owner,
+            "elevenlabs",
+            KEY,
+            secrets_key=SECRET,
+            accepted_terms_version=BYOK_TERMS_VERSION,
+        )
         assert await svc.active_capabilities(s, owner, networks=ai) == {"tts", "sfx", "music"}
         await svc.require_capability(s, owner, "tts")
         # the instance-wide network switch silences it
@@ -107,9 +122,17 @@ async def test_instance_served_gemini_needs_no_key_and_extends_capabilities(scop
             await svc.set_enabled(s, owner, "gemini", False, managed={"gemini"})
         with pytest.raises(VertexManagedError):
             await svc.set_credential(
-                s, owner, "gemini", KEY, secrets_key=SECRET, managed={"gemini"}
+                s,
+                owner,
+                "gemini",
+                KEY,
+                secrets_key=SECRET,
+                managed={"gemini"},
+                accepted_terms_version=BYOK_TERMS_VERSION,
             )
-        await svc.set_credential(s, owner, "gemini", KEY, secrets_key=SECRET)  # own key
+        await svc.set_credential(
+            s, owner, "gemini", KEY, secrets_key=SECRET, accepted_terms_version=BYOK_TERMS_VERSION
+        )  # own key
         own = _by_id(await svc.list_integrations(s, owner))["gemini"]
         assert own.origin == "workspace" and own.active
         assert "music" not in await svc.active_capabilities(s, owner)
@@ -117,7 +140,14 @@ async def test_instance_served_gemini_needs_no_key_and_extends_capabilities(scop
 
 async def test_aerset_stays_off_with_a_key_until_the_owner_switches_it_on(scope, owner):
     async with scope(owner) as s:
-        await svc.set_credential(s, owner, "aerset", "aek_abcdefghijklmnopqrs", secrets_key=SECRET)
+        await svc.set_credential(
+            s,
+            owner,
+            "aerset",
+            "aek_abcdefghijklmnopqrs",
+            secrets_key=SECRET,
+            accepted_terms_version=BYOK_TERMS_VERSION,
+        )
         a = _by_id(await svc.list_integrations(s, owner))["aerset"]
         assert a.configured and not a.enabled and not a.active and a.available
         assert "drones.briefing" not in await svc.active_capabilities(s, owner)
@@ -161,14 +191,23 @@ async def test_only_the_owner_changes_things_and_members_never_see_the_key_endin
     editor = await member_of(owner, Role.EDITOR, "e")
     viewer = Actor(workspace_id=owner.workspace_id, user_id="v", role=Role.VIEWER)
     async with scope(owner) as s:
-        await svc.set_credential(s, owner, "pexels", KEY, secrets_key=SECRET)
+        await svc.set_credential(
+            s, owner, "pexels", KEY, secrets_key=SECRET, accepted_terms_version=BYOK_TERMS_VERSION
+        )
     async with scope(editor) as s:
         got = _by_id(await svc.list_integrations(s, editor))["pexels"]
         assert got.active and got.last4 is None
         for call in (
             svc.set_enabled(s, editor, "pexels", False),
             svc.set_config(s, editor, "pexels", {}),
-            svc.set_credential(s, editor, "pexels", KEY, secrets_key=SECRET),
+            svc.set_credential(
+                s,
+                editor,
+                "pexels",
+                KEY,
+                secrets_key=SECRET,
+                accepted_terms_version=BYOK_TERMS_VERSION,
+            ),
             svc.delete_credential(s, editor, "pexels"),
         ):
             with pytest.raises(ForbiddenError):
@@ -214,14 +253,23 @@ async def test_non_secret_config_is_validated_and_never_flips_the_switch(scope, 
 
 async def test_touching_settings_of_a_working_key_keeps_it_on(scope, owner):
     async with scope(owner) as s:
-        await svc.set_credential(s, owner, "unsplash", KEY, secrets_key=SECRET)
+        await svc.set_credential(
+            s, owner, "unsplash", KEY, secrets_key=SECRET, accepted_terms_version=BYOK_TERMS_VERSION
+        )
         st = await svc.set_config(s, owner, "unsplash", {})
         assert st.enabled and st.active
 
 
 async def test_workspaces_are_isolated_by_rls(scope, owner, stranger):
     async with scope(owner) as s:
-        await svc.set_credential(s, owner, "elevenlabs", KEY, secrets_key=SECRET)
+        await svc.set_credential(
+            s,
+            owner,
+            "elevenlabs",
+            KEY,
+            secrets_key=SECRET,
+            accepted_terms_version=BYOK_TERMS_VERSION,
+        )
         await svc.set_enabled(s, owner, "pexels", True)
     async with scope(stranger) as s:
         states = _by_id(await svc.list_integrations(s, stranger))
@@ -254,7 +302,9 @@ async def test_a_key_stored_after_touching_the_settings_still_counts_as_on(scope
     """Touching settings before any key exists makes no choice: the old key route still works."""
     async with scope(owner) as s:
         await svc.set_config(s, owner, "pexels", {})
-        await pk.set_key(s, owner, "pexels", KEY, secrets_key=SECRET)  # the old route
+        await pk.set_key(
+            s, owner, "pexels", KEY, secrets_key=SECRET, accepted_terms_version=BYOK_TERMS_VERSION
+        )  # the old route
         st = _by_id(await svc.list_integrations(s, owner))["pexels"]
         assert st.enabled and st.active
         assert await pk.load_for_adapter(s, owner, "pexels", secrets_key=SECRET) == KEY
@@ -264,8 +314,17 @@ async def test_the_switch_is_enforced_where_keys_are_read_not_per_call_site(scop
     """Every adapter path goes through `configured_providers` / `load_for_adapter`."""
     editor = Actor(workspace_id=owner.workspace_id, user_id="e", role=Role.EDITOR)
     async with scope(owner) as s:
-        await svc.set_credential(s, owner, "anthropic", KEY, secrets_key=SECRET)
-        await svc.set_credential(s, owner, "pexels", KEY, secrets_key=SECRET)
+        await svc.set_credential(
+            s,
+            owner,
+            "anthropic",
+            KEY,
+            secrets_key=SECRET,
+            accepted_terms_version=BYOK_TERMS_VERSION,
+        )
+        await svc.set_credential(
+            s, owner, "pexels", KEY, secrets_key=SECRET, accepted_terms_version=BYOK_TERMS_VERSION
+        )
         assert await pk.configured_providers(s, owner) == ["anthropic", "pexels"]
         await svc.set_enabled(s, owner, "anthropic", False)
         assert await pk.configured_providers(s, editor) == ["pexels"]
@@ -287,7 +346,14 @@ async def test_recording_a_test_never_switches_a_key_off_and_a_new_key_forgets_i
     """A key stored before ADR-047 has no row; the row a test creates makes no choice, so the key
     keeps working everywhere (`is_switched_off` and the adapter's `switched_off` agree)."""
     async with scope(owner) as s:
-        await pk.set_key(s, owner, "elevenlabs", KEY, secrets_key=SECRET)
+        await pk.set_key(
+            s,
+            owner,
+            "elevenlabs",
+            KEY,
+            secrets_key=SECRET,
+            accepted_terms_version=BYOK_TERMS_VERSION,
+        )
         st = await svc.record_test(s, owner, "elevenlabs", "invalid", 401)
         assert st.enabled and st.active
         assert st.last_test_result == "invalid" and st.last_test_status == 401
@@ -295,7 +361,12 @@ async def test_recording_a_test_never_switches_a_key_off_and_a_new_key_forgets_i
         assert not await svc.is_switched_off(s, owner, "elevenlabs")
         assert "elevenlabs" not in await pk.switched_off(s, owner)
         st = await svc.set_credential(
-            s, owner, "elevenlabs", "xi-new-key-0123456789-5678", secrets_key=SECRET
+            s,
+            owner,
+            "elevenlabs",
+            "xi-new-key-0123456789-5678",
+            secrets_key=SECRET,
+            accepted_terms_version=BYOK_TERMS_VERSION,
         )
         assert st.last_test_result is None and st.last_tested_at is None
 
@@ -323,7 +394,14 @@ async def test_open_meteo_is_instance_only_keyless_and_cannot_be_switched(scope,
         with pytest.raises(ConflictError):
             await svc.set_enabled(s, owner, "openmeteo", False)
         with pytest.raises(ValidationError):  # it takes no credential at all
-            await svc.set_credential(s, owner, "openmeteo", KEY, secrets_key=SECRET)
+            await svc.set_credential(
+                s,
+                owner,
+                "openmeteo",
+                KEY,
+                secrets_key=SECRET,
+                accepted_terms_version=BYOK_TERMS_VERSION,
+            )
 
 
 @pytest.mark.parametrize(("used", "idle"), [("metno", "openmeteo"), ("openmeteo", "metno")])

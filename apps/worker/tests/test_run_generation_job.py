@@ -17,6 +17,7 @@ from lightwake_domain.ai.endpoints import ManagedAI
 from lightwake_domain.ai.generators import FakeGenerator
 from lightwake_domain.ai.transport import ProviderError
 from lightwake_domain.auth import Actor
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.errors import ConflictError, ForbiddenError
 from lightwake_domain.persistence.models import Frame, Generation, GenerationPacing, Job
 from lightwake_domain.schemas import ProjectIn, ShotIn
@@ -67,7 +68,12 @@ async def _approved_frames(scope, owner: Actor, n: int) -> tuple[str, list[uuid.
     """A project with n shots, a gemini key, and n budgeted then approved images (no run yet)."""
     async with scope(owner) as s:
         await provider_keys.set_key(
-            s, owner, "gemini", "gm-test-key-0123456789", secrets_key=SECRETS
+            s,
+            owner,
+            "gemini",
+            "gm-test-key-0123456789",
+            secrets_key=SECRETS,
+            accepted_terms_version=BYOK_TERMS_VERSION,
         )
         project = await projects.create_project(s, owner, ProjectIn(title="Queued run"))
         slug = project.slug
