@@ -125,6 +125,69 @@ function nameMatches(query: string, candidate: GeocodeCandidate): boolean {
   return n.length >= MIN_QUERY && q.includes(` ${n} `);
 }
 
+/** A site of the project, as far as ranking needs it (coordinates may be missing). */
+export interface SitePoint {
+  id?: string;
+  name: string;
+  lat: number | null;
+  lon: number | null;
+}
+
+/** The project's site closest to a point, with the distance; null when no site has coordinates. */
+export function nearestSite(
+  point: LatLon,
+  sites: readonly SitePoint[],
+): { name: string; km: number } | null {
+  let best: { name: string; km: number } | null = null;
+  for (const s of sites) {
+    if (s.lat === null || s.lon === null || !inRange(s.lat, s.lon)) continue;
+    const km = distanceKm(point, { lat: s.lat, lon: s.lon });
+    if (best === null || km < best.km) best = { name: s.name, km };
+  }
+  return best;
+}
+
+/** Distance bands (km): the same walk, the same town, the same region, the same country. */
+const PROXIMITY_BANDS_KM = [2, 15, 100, 600];
+const bandOf = (km: number) => {
+  const i = PROXIMITY_BANDS_KM.findIndex((limit) => km <= limit);
+  return i === -1 ? PROXIMITY_BANDS_KM.length : i;
+};
+
+/**
+ * Orders candidates so the building next to where the project already shoots comes first.
+ * Distance is to the NEAREST site (a project can span cities, so the centroid would mislead).
+ * Distance is bucketed into bands and the provider's order decides inside a band: 1.2 km against
+ * 1.4 km is noise, and the provider's text relevance is the better signal there. The sort is
+ * stable. Two safeguards keep a good textual hit from being buried: with no site that has
+ * coordinates the provider's order is returned untouched, and when only the provider's first
+ * candidate carries its whole name in the query (`Faro de Cabo Mayor, Santander`) it stays first
+ * however far it is. Nothing is invented: only the order changes.
+ */
+export function rankByProximity(
+  candidates: readonly GeocodeCandidate[],
+  sites: readonly SitePoint[],
+  query = '',
+): GeocodeCandidate[] {
+  const base = [...candidates];
+  if (base.length < 2) return base;
+  const bands = new Map<GeocodeCandidate, number>();
+  for (const c of base) {
+    const near = nearestSite(c, sites);
+    if (near === null) return base; // no site to measure from
+    bands.set(c, bandOf(near.km));
+  }
+  const [first, ...rest] = base;
+  const pinned =
+    first !== undefined &&
+    query !== '' &&
+    nameMatches(query, first) &&
+    !rest.some((c) => nameMatches(query, c));
+  const order = new Map(base.map((c, i) => [c, i]));
+  const key = (c: GeocodeCandidate) => (pinned && c === first ? -1 : (bands.get(c) ?? 0));
+  return base.sort((a, b) => key(a) - key(b) || (order.get(a) ?? 0) - (order.get(b) ?? 0));
+}
+
 export type GeocodeOutcome =
   | { kind: 'none' }
   /** One place to show on the map at once; `others` stay one tap away behind «No es este». */
@@ -147,6 +210,18 @@ export function chooseOutcome(
     if (rivals.length === 0) return { kind: 'one', candidate: first, others: rest };
   }
   return { kind: 'many', candidates: [...candidates] };
+}
+
+/**
+ * What to do with a search answer: rank by proximity first, then decide on the RANKED list, so
+ * the auto-filled proposal, the «No es este» alternatives and the shown list all agree.
+ */
+export function outcomeForSites(
+  query: string,
+  candidates: readonly GeocodeCandidate[],
+  sites: readonly SitePoint[],
+): GeocodeOutcome {
+  return chooseOutcome(query, rankByProximity(candidates, sites, query));
 }
 
 /**

@@ -80,7 +80,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
         transport = HttpxTransport()
         ai = AIConfig(
             network_enabled=settings.ai_network_enabled,
-            secrets_key=settings.secrets_key,
+            secrets_key=settings.keyring,
             researcher=lambda provider, key: default_researcher(
                 provider,
                 key,

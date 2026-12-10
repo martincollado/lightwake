@@ -75,7 +75,7 @@ test('every failed test explains itself in words, not colour alone', () => {
   assert.equal(testView('testing', false).tone, 'busy');
 });
 
-test('a key shorter than 8 characters is refused before any call', () => {
+test('a key shorter than 16 characters is refused before any call', () => {
   assert.equal(keyProblem('sk_...'), 'tooShort');
-  assert.equal(keyProblem('  sk_12345  '), null);
+  assert.equal(keyProblem('  sk_1234567890123  '), null);
 });

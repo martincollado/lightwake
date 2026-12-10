@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import JobStatus, Role
 from lightwake_domain.errors import ForbiddenError
+from lightwake_domain.logsafe import redact
 from lightwake_domain.persistence.models import Asset, Generation, Job
 from lightwake_domain.services import access
 from lightwake_domain.services.common import get_project
@@ -122,7 +123,12 @@ async def claim_next(
         await session.execute(
             select(Job)
             .where(*conditions)
-            .order_by(Job.priority, Job.created_at)
+            # jobs queued in one transaction share created_at: a run keeps the order it was given
+            .order_by(
+                Job.priority,
+                Job.created_at,
+                Job.payload["run_index"].as_integer().asc().nulls_last(),
+            )
             .limit(1)
             .with_for_update(skip_locked=True)
         )
@@ -155,7 +161,7 @@ async def mark_failed(
     job = (
         await session.execute(select(Job).where(Job.id == job_id).with_for_update())
     ).scalar_one()
-    job.error = error[:4000]
+    job.error = redact(error)[:4000]
     if job.attempts >= MAX_ATTEMPTS:
         job.status = JobStatus.FAILED
         job.run_after = None
@@ -177,7 +183,11 @@ async def reschedule(
     """Back to pending until `at`, outside the generic retry count: the handler decided when (a
     provider that asked to slow down, a pacing slot not free yet). `counted=False` gives the
     attempt back (waiting for a slot is not a try); `error` is what the person sees meanwhile."""
-    values: dict[str, Any] = {"status": JobStatus.PENDING, "run_after": at, "error": error}
+    values: dict[str, Any] = {
+        "status": JobStatus.PENDING,
+        "run_after": at,
+        "error": None if error is None else redact(error)[:4000],
+    }
     if not counted:
         values["attempts"] = Job.attempts - 1
     await session.execute(update(Job).where(Job.id == job_id).values(**values))
@@ -188,8 +198,12 @@ async def mark_stopped(session: AsyncSession, job_id: uuid.UUID, error: str) -> 
     await session.execute(
         update(Job)
         .where(Job.id == job_id)
-        .values(status=JobStatus.FAILED, error=error[:4000], run_after=None)
+        .values(status=JobStatus.FAILED, error=redact(error)[:4000], run_after=None)
     )
+
+
+#: what a job given back by `requeue_stale` says meanwhile (not a refusal by anyone)
+STALE_ERROR = "requeued after the worker stopped responding"
 
 
 async def requeue_stale(
@@ -200,6 +214,6 @@ async def requeue_stale(
     result = await session.execute(
         update(Job)
         .where(Job.status == JobStatus.RUNNING, Job.updated_at < cutoff)
-        .values(status=JobStatus.PENDING, error="requeued after the worker stopped responding")
+        .values(status=JobStatus.PENDING, error=STALE_ERROR)
     )
     return result.rowcount or 0  # ty: ignore[missing-attribute]

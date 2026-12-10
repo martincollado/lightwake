@@ -132,7 +132,7 @@ export function primaryAddId(missing: ProviderId[], isOwner: boolean): ProviderI
 }
 
 /** A key is at least this long (the API enforces the same). */
-export const MIN_KEY_LENGTH = 8;
+export const MIN_KEY_LENGTH = 16;
 
 export function keyProblem(value: string): 'tooShort' | null {
   return value.trim().length < MIN_KEY_LENGTH ? 'tooShort' : null;

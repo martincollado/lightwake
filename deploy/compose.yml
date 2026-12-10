@@ -33,7 +33,12 @@ x-app-env: &app-env
   STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
   STORAGE_LOCAL_PATH: /var/lib/lightwake/storage
   GCS_BUCKET: ${GCS_BUCKET:-}
-  SECRETS_KEY: ${SECRETS_KEY:?set SECRETS_KEY (openssl rand -base64 32)}
+  SECRETS_KEY: ${SECRETS_KEY:?set SECRETS_KEY}
+  # Only while rotating SECRETS_KEY (the value it replaces); see deploy/.env.example.
+  SECRETS_KEY_PREVIOUS: ${SECRETS_KEY_PREVIOUS:-}
+  # This deployment compose is production by definition, so the default is `pro`: a short or sample
+  # SECRETS_KEY stops the start-up instead of only logging a warning. Override only for stg.
+  ENVIRONMENT: ${ENVIRONMENT:-pro}
   WEB_ORIGIN: ${PUBLIC_URL:?set PUBLIC_URL}
   AI_NETWORK_ENABLED: ${AI_NETWORK_ENABLED:-false}
   # `keys` (default): each workspace pastes its own provider keys in the app. `vertex`: Gemini

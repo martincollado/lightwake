@@ -18,6 +18,7 @@ from lightwake_domain.ai.endpoints import VertexConfig
 from lightwake_domain.ai.transport import Transport, no_network
 from lightwake_domain.auth import Actor
 from lightwake_domain.references import http
+from lightwake_domain.services.provider_keys import SecretsKey
 from lightwake_domain.storage import Storage
 
 Scoped = Callable[[], AbstractAsyncContextManager[tuple[AsyncSession, Actor]]]
@@ -40,7 +41,7 @@ class Ctx:
     transport: Transport = no_network
     references_network_enabled: bool = False
     references_user_agent: str = http.USER_AGENT
-    secrets_key: str = ""
+    secrets_key: SecretsKey = ""
     gear_photo_network_enabled: bool = False  # the worker may fetch a pasted photo link
 
 

@@ -28,11 +28,13 @@ RUN uv sync --frozen --no-dev --package lightwake-worker
 
 # FFmpeg 9.0 (ADR-028): a pinned static GPL build (BtbN/FFmpeg-Builds, LGPL/GPL, compatible with
 # AGPL) with libopus, libx264, SVT-AV1 and libvmaf, verified by sha256. Debian's package lags a
-# major version behind. To update: pick a new autobuild tag and both digests from its release.
+# major version behind. BtbN prunes autobuilds after ~2 weeks, so the build downloads our own copy
+# (Release `vendor-ffmpeg-<tag>` of this repo). To update: `task ffmpeg-mirror TAG=... NAME=...`.
 FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS ffmpeg
 ARG TARGETARCH
 ARG FFMPEG_TAG=autobuild-2026-11-27-12-42
 ARG FFMPEG_NAME=ffmpeg-n9.0.2-982-g836df4e858
+ARG FFMPEG_SERIES=9.0
 ARG FFMPEG_SHA256_AMD64=a236601b679237dece06c8dbf1662cdb138f197c8109c9fa4ae5f0e884d61ffb
 ARG FFMPEG_SHA256_ARM64=c384a7a2bc6268a51b0a4d2d79ac647cd5e0360379f13db563646262dd3525da
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
@@ -43,8 +45,9 @@ RUN set -eu; \
       arm64) arch=linuxarm64; sum="$FFMPEG_SHA256_ARM64" ;; \
       *) echo "unsupported arch $TARGETARCH" >&2; exit 1 ;; \
     esac; \
-    file="$FFMPEG_NAME-$arch-gpl-9.0.tar.xz"; \
-    curl -fsSL -o /tmp/ffmpeg.tar.xz "https://github.com/BtbN/FFmpeg-Builds/releases/download/$FFMPEG_TAG/$file"; \
+    file="$FFMPEG_NAME-$arch-gpl-$FFMPEG_SERIES.tar.xz"; \
+    curl -fsSL --retry 3 -o /tmp/ffmpeg.tar.xz \
+      "https://github.com/martincollado/lightwake/releases/download/vendor-ffmpeg-$FFMPEG_TAG/$file"; \
     echo "$sum  /tmp/ffmpeg.tar.xz" | sha256sum -c -; \
     mkdir /opt/ffmpeg && tar -xJf /tmp/ffmpeg.tar.xz -C /opt/ffmpeg --strip-components=2 --wildcards '*/bin/ffmpeg' '*/bin/ffprobe'; \
     /opt/ffmpeg/ffmpeg -hide_banner -version | head -1

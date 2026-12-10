@@ -55,6 +55,7 @@ from lightwake_domain.errors import (
     NotFoundError,
     ValidationError,
 )
+from lightwake_domain.logsafe import redact
 from lightwake_domain.persistence.models import Asset, Generation, Project, Shot, Workspace
 from lightwake_domain.services import access, audio, entitlements, media, notifications, spend
 from lightwake_domain.services.common import audit, get_project, get_shot_by_code
@@ -261,7 +262,17 @@ async def approve(
 
 async def discard(session: AsyncSession, actor: Actor, generation_id: uuid.UUID) -> Generation:
     actor.write()
-    gen = await _get(session, actor, generation_id)
+    await _get(session, actor, generation_id)  # NotFoundError first, outside the lock
+    # read again FOR UPDATE: a worker's claim_run (a conditional update) waits for this, or this
+    # waits for it and sees `running`; never a refund for a call the provider is making
+    gen = (
+        await session.execute(
+            select(Generation)
+            .where(Generation.id == generation_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
     if gen.status not in (GenerationStatus.BUDGETED, GenerationStatus.APPROVED):
         raise ConflictError("generation can no longer be discarded", status=gen.status)
     if gen.status == GenerationStatus.APPROVED:  # it was charged when approved
@@ -321,7 +332,7 @@ async def finish_run(
     gen.trace_id = trace_id or None
     if result is None:
         gen.status = GenerationStatus.FAILED
-        gen.error = (error or "unknown error")[:500]
+        gen.error = redact(error or "unknown error")[:500]
         # nothing was delivered. Best effort: the failure below must be recorded whatever happens
         await entitlements.refund_generation(actor.workspace_id, gen.id, best_effort=True)
         audit(session, actor, "generation.failed", str(gen.id))
