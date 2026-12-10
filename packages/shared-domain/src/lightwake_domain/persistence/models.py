@@ -384,7 +384,14 @@ class AuditEntry(IdMixin, WorkspaceMixin, Base):
 
 class Project(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     __tablename__ = "projects"
-    __table_args__ = (UniqueConstraint("workspace_id", "slug"),)
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "slug"),
+        CheckConstraint(
+            "frame_style_preset IN "
+            "('cinematic', 'wireframe', 'comic', 'charcoal', 'watercolor', 'custom')",
+            name="frame_style_preset",
+        ),
+    )
     title: Mapped[str] = mapped_column(String(300))
     subtitle: Mapped[str | None] = mapped_column(String(300))
     slug: Mapped[str] = mapped_column(String(120))
@@ -395,6 +402,10 @@ class Project(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     fps: Mapped[int] = mapped_column(Integer, default=25)
     resolution: Mapped[str] = mapped_column(String(20), default="3840x2160")
     frame_style: Mapped[str] = mapped_column(Text, default="")
+    # How the frames look (E101): a preset key, or 'custom' to use `frame_style` as written.
+    frame_style_preset: Mapped[str] = mapped_column(
+        String(16), default="cinematic", server_default=text("'cinematic'")
+    )
     angle: Mapped[str | None] = mapped_column(Text)
     contrasts: Mapped[list] = mapped_column(JSONB, default=list)
     language: Mapped[str] = mapped_column(String(8), default="es")
