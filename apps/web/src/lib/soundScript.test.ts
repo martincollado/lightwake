@@ -84,3 +84,47 @@ describe('scriptPosition', () => {
     assert.equal(blockSaid(blocks[0] as (typeof blocks)[number], 25), true);
   });
 });
+
+describe('clips and holes', () => {
+  it('lights only the sounding clips and skips the silence between cues', () => {
+    const [b] = scriptBlocks([
+      {
+        ...block('V1', 'Uno dos. Tres cuatro.', [10, 40]),
+        clips: [
+          { start_s: 10, end_s: 20, asset_id: 'a' },
+          { start_s: 30, end_s: 40, asset_id: 'a' },
+          { start_s: 32, end_s: 34, asset_id: 'p' },
+          { start_s: 0, end_s: 5, asset_id: null },
+        ],
+      },
+    ]);
+    assert.ok(b);
+    assert.deepEqual(b.spans, [
+      { start_s: 10, end_s: 20 },
+      { start_s: 30, end_s: 40 },
+    ]);
+    assert.equal(scriptPosition([b], 25).active, null);
+    assert.deepEqual(scriptPosition([b], 15), { active: b.id, sentence: 0, focus: b.id });
+    assert.deepEqual(scriptPosition([b], 35), { active: b.id, sentence: 1, focus: b.id });
+  });
+  it('never lights an unplaced block between placed ones', () => {
+    const blocks = scriptBlocks([
+      { ...block('V1', 'Uno.', null), hole: { start_s: 12, end_s: 30 } },
+      block('V2', 'Dos.', [40, 50]),
+    ]);
+    const [v1, v2] = blocks;
+    assert.ok(v1 && v2);
+    assert.deepEqual(
+      [5, 20, 45, 60].map((t) => {
+        const p = scriptPosition(blocks, t);
+        return [p.active, p.focus];
+      }),
+      [
+        [null, v2.id],
+        [null, v2.id],
+        [v2.id, v2.id],
+        [null, v2.id],
+      ],
+    );
+  });
+});
