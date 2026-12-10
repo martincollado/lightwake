@@ -96,59 +96,59 @@ export default function NarratorsPanel({ initial, canEdit, startNew, locale, cop
             </p>
           ) : (
             <>
-              <table className="border-border hidden w-full border-separate border-spacing-0 overflow-hidden rounded-[var(--radius)] border text-sm @2xl:table">
-                <thead>
-                  <tr className="text-fg-muted text-left font-mono text-[0.6875rem] tracking-[0.12em] uppercase">
-                    <th className="px-3 py-2.5 font-normal whitespace-nowrap">{c.colName}</th>
-                    <th className="px-3 py-2.5 font-normal whitespace-nowrap">{c.colKind}</th>
-                    <th className="px-3 py-2.5 font-normal whitespace-nowrap">{c.colVoice}</th>
-                    <th className="px-3 py-2.5 font-normal whitespace-nowrap">{c.colUsed}</th>
-                    <th className="w-10" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((n) => (
-                    <tr
-                      key={n.id}
-                      className={cn(
-                        'border-border [&>td]:border-border [&>td]:border-t',
-                        n.archived && 'opacity-55',
-                        open === n.id && 'bg-surface',
-                      )}
-                    >
-                      <td className="px-3 py-3 whitespace-nowrap">
-                        <span className="flex items-center gap-2.5">
-                          <Avatar kind={n.kind} />
-                          <span className="font-semibold">{n.name}</span>
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 whitespace-nowrap">
-                        <Badge kind={n.kind} copy={c} />
-                      </td>
-                      <td className="text-fg-muted px-3 py-3 whitespace-nowrap">
-                        {voiceLine(n, words)}
-                      </td>
-                      <td className="text-fg-muted px-3 py-3 whitespace-nowrap">{used(n)}</td>
-                      <td className="px-2 py-3 text-right">
-                        {canEdit && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label={c.edit.replace('{name}', n.name)}
-                            onClick={() => {
-                              setOpen(n.id);
-                              setMessage(null);
-                            }}
-                          >
-                            <ChevronRight aria-hidden="true" />
-                          </Button>
-                        )}
-                      </td>
+              <div className="hidden overflow-x-auto @2xl:block">
+                <table className="border-border w-full border-separate border-spacing-0 overflow-hidden rounded-[var(--radius)] border text-sm">
+                  <thead>
+                    <tr className="text-fg-muted text-left font-mono text-[0.6875rem] tracking-[0.12em] uppercase">
+                      <th className="px-3 py-2.5 font-normal whitespace-nowrap">{c.colName}</th>
+                      <th className="px-3 py-2.5 font-normal whitespace-nowrap">{c.colKind}</th>
+                      <th className="px-3 py-2.5 font-normal">{c.colVoice}</th>
+                      <th className="px-3 py-2.5 font-normal whitespace-nowrap">{c.colUsed}</th>
+                      <th className="w-10" />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {rows.map((n) => (
+                      <tr
+                        key={n.id}
+                        className={cn(
+                          'border-border [&>td]:border-border [&>td]:border-t',
+                          n.archived && 'opacity-55',
+                          open === n.id && 'bg-surface',
+                        )}
+                      >
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <span className="flex items-center gap-2.5">
+                            <Avatar kind={n.kind} />
+                            <span className="font-semibold">{n.name}</span>
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <Badge kind={n.kind} copy={c} />
+                        </td>
+                        <td className="text-fg-muted px-3 py-3">{voiceLine(n, words)}</td>
+                        <td className="text-fg-muted px-3 py-3 whitespace-nowrap">{used(n)}</td>
+                        <td className="px-2 py-3 text-right">
+                          {canEdit && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={c.edit.replace('{name}', n.name)}
+                              onClick={() => {
+                                setOpen(n.id);
+                                setMessage(null);
+                              }}
+                            >
+                              <ChevronRight aria-hidden="true" />
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <ul className="border-border divide-border divide-y overflow-hidden rounded-[var(--radius)] border @2xl:hidden">
                 {rows.map((n) => {
                   const body = (
