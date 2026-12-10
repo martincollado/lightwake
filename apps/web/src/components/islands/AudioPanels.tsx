@@ -53,6 +53,8 @@ export type AudioCopy = Pick<Messages, 'audio' | 'common' | 'errors' | 'spend'> 
   access?: Pick<Messages['access'], 'blocked'>;
   /** The block's narrator picker (E110f); without it the panel shows no picker. */
   narrator?: Messages['narrator'];
+  /** The animatic monitor's strings (E110i); without them the page shows no monitor. */
+  stage?: Messages['studio']['stage'];
 };
 
 /** What the panels need from the player: listen to one item and know if it is playing. */

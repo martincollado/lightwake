@@ -2058,6 +2058,7 @@ export const es = {
     zoomOut: 'Alejar',
     zoomLevel: '{n} px/s',
     timelineLabel: 'Línea de tiempo de audio',
+    monitorLabel: 'Visor del animatic: la viñeta del plano bajo la cabeza de reproducción',
     keyboardHint:
       'Espacio reproduce y pausa. Tabulador recorre los clips, Intro elige uno y Escape cierra el detalle. Las flechas desplazan la línea de tiempo.',
     panelLabel: 'Detalle y listas',

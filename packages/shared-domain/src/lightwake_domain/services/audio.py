@@ -39,6 +39,7 @@ from lightwake_domain.persistence.models import (
     Asset,
     ChecklistItem,
     Export,
+    Frame,
     Generation,
     Marker,
     MixSettings,
@@ -457,6 +458,22 @@ async def timeline(session: AsyncSession, actor: Actor, ref: str) -> dict[str, A
         )
     )
     view["fps"] = project.fps
+    # The animatic monitor (E110i): each timed shot carries its place and its active frame.
+    frames: dict[uuid.UUID, uuid.UUID] = {}
+    if shot_rows:
+        for f in (
+            await session.execute(
+                select(Frame).where(
+                    Frame.shot_id.in_([s.id for s in shot_rows]), Frame.active.is_(True)
+                )
+            )
+        ).scalars():
+            frames[f.shot_id] = f.asset_id
+    by_code = {code_of[s.id]: s for s in shot_rows}
+    for entry in view["shots"]:
+        row = by_code.get(entry["code"])
+        entry["place"] = (row.site or row.group or None) if row else None
+        entry["frame_asset_id"] = str(frames[row.id]) if row and row.id in frames else None
     # narrators (E110f): every block's, and the live ones a picker offers
     linked: set[uuid.UUID] = {b.narrator_id for b in block_rows if b.narrator_id}
     if block_rows:

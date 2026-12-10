@@ -10,6 +10,7 @@ import {
   elapsedSince,
   initialsOf,
   invitationLink,
+  invitePayload,
   isCapped,
   isEmail,
   memberByEmail,
@@ -280,4 +281,43 @@ test('colorSlot is the same FNV-1a as the API picks live colours from (pinned ve
   assert.equal(colorSlot('00000000-0000-0000-0000-000000000000'), 2);
   assert.equal(colorSlot('3f2b8c1e-9d4a-4e7b-a1c5-0d6e8f9a2b34'), 8);
   assert.equal(colorSlot('member-1'), 2);
+});
+
+test('invitePayload sends the landing only when chosen, and the project role only with a project', () => {
+  assert.deepEqual(invitePayload({ email: ' a@example.com ', role: 'viewer' }), {
+    email: 'a@example.com',
+    role: 'viewer',
+  });
+  assert.deepEqual(
+    invitePayload({
+      email: 'a@example.com',
+      role: 'editor',
+      teamId: '',
+      projectId: '',
+      projectRole: 'client',
+    }),
+    { email: 'a@example.com', role: 'editor' },
+  );
+  assert.deepEqual(
+    invitePayload({
+      email: 'a@example.com',
+      role: 'editor',
+      teamId: 't1',
+      projectId: 'p1',
+      projectRole: 'client',
+    }),
+    {
+      email: 'a@example.com',
+      role: 'editor',
+      team_id: 't1',
+      project_id: 'p1',
+      project_role: 'client',
+    },
+  );
+  assert.deepEqual(invitePayload({ email: 'a@example.com', role: 'client', projectId: 'p1' }), {
+    email: 'a@example.com',
+    role: 'client',
+    project_id: 'p1',
+    project_role: 'editor',
+  });
 });

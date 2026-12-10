@@ -59,6 +59,7 @@ import { AudioTransport } from './AudioTransport.tsx';
 import { CueVersionsCard, MusicVersionsCard } from './AudioVersions.tsx';
 import { Waveform } from './AudioWaveform.tsx';
 import GenerateAudio, { type GeneratedOutcome } from './GenerateAudio.tsx';
+import { type ClockSubscribe, SoundMonitor } from './SoundMonitor.tsx';
 import { useAudioPlayer } from './useAudioPlayer.ts';
 
 type Selection =
@@ -169,6 +170,17 @@ export default function AudioTimeline({
   const labelRef = useRef(LABEL_FULL);
   const followRef = useRef(follow);
   followRef.current = follow;
+  // The animatic monitor (E110i) listens to the same clock as the playhead.
+  const clockListeners = useRef(new Set<(seconds: number) => void>());
+  // An audition of one take runs on the take's own clock, not the project's: the monitor holds still.
+  const headShown = useRef(true);
+  const subscribeClock = useCallback<ClockSubscribe>((listener) => {
+    clockListeners.current.add(listener);
+    listener(headAt.current.seconds);
+    return () => {
+      clockListeners.current.delete(listener);
+    };
+  }, []);
 
   // Playhead and clock move outside React: one DOM write per animation frame.
   const placeHead = useCallback((seconds: number, visible: boolean, running: boolean) => {
@@ -179,6 +191,7 @@ export default function AudioTimeline({
       head.style.transform = `translateX(${Math.round(seconds * pxRef.current)}px)`;
     }
     if (readoutRef.current) readoutRef.current.textContent = formatTransport(seconds);
+    if (headShown.current) for (const listener of clockListeners.current) listener(seconds);
     const box = timelineRef.current;
     if (running && visible && followRef.current && box) {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -194,6 +207,7 @@ export default function AudioTimeline({
     }
   }, []);
   const player = useAudioPlayer(view, placeHead);
+  headShown.current = player.headVisible;
 
   const compact = available > 0 && available < COMPACT_BELOW;
   const labelPx = compact ? LABEL_COMPACT : LABEL_FULL;
@@ -340,74 +354,96 @@ export default function AudioTimeline({
   const laneLabel = (lane: Lane) => t.lanes[lane];
   const cuesIn = (lane: Lane) => view.cues.filter((c) => c.lane === lane);
 
+  const monitor = copy.stage && view.shots.length > 0;
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="data-mono text-xs text-fg-muted">
-          {fmt(t.summary, {
-            duration: time(view.duration_s),
-            blocks: view.voice.length,
-            cues: view.cues.length,
-          })}
-          {view.content_end_s != null && view.content_end_s < view.duration_s
-            ? ` · ${fmt(t.contentEnd, { at: time(view.content_end_s) })}`
-            : null}
-        </p>
-        <fieldset className="ml-auto flex items-center gap-1 border-0 p-0">
-          <legend className="sr-only">{t.zoom}</legend>
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={t.zoomOut}
-            disabled={!fit && zoom === 0}
-            onClick={() => zoomBy(-1)}
-          >
-            <ZoomOut aria-hidden="true" />
-          </Button>
-          <span className="data-mono w-16 text-center text-xs text-fg-muted">
-            {fmt(t.zoomLevel, { n: formatNumber(locale, px, px < 10 ? 1 : 0) })}
-          </span>
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={t.zoomIn}
-            disabled={!fit && zoom === ZOOM_STEPS.length - 1}
-            onClick={() => zoomBy(1)}
-          >
-            <ZoomIn aria-hidden="true" />
-          </Button>
-          <Button variant="outline" size="sm" aria-pressed={fit} onClick={() => setFit(true)}>
-            <Maximize2 aria-hidden="true" />
-            {t.fit}
-          </Button>
-        </fieldset>
-        {canEdit && project ? (
-          <Button variant="outline" size="sm" onClick={() => setGenerating('music')}>
-            <Sparkles aria-hidden="true" />
-            {t.generate.music.open}
-          </Button>
-        ) : null}
-        {canEdit ? (
-          <NewSegmentButton
-            label={t.segment.add}
-            disabled={view.pieces.length === 0 || busy}
-            onClick={(event) => select({ kind: 'new-segment' }, event.currentTarget)}
-          />
-        ) : null}
-      </div>
-      {view.pieces.length === 0 && canEdit ? (
-        <p className="text-xs text-fg-muted">{t.segment.noPiece}</p>
-      ) : null}
+      <div className="@container">
+        <div
+          className={cn(
+            'grid gap-4',
+            monitor && '@2xl:grid-cols-[minmax(0,1fr)_minmax(15rem,36%)] @2xl:items-start',
+          )}
+        >
+          {monitor && copy.stage ? (
+            <SoundMonitor
+              shots={view.shots}
+              subscribe={subscribeClock}
+              stage={copy.stage}
+              label={t.monitorLabel}
+              locale={locale}
+              className="mx-auto w-full max-w-sm @2xl:order-2 @2xl:max-w-none"
+            />
+          ) : null}
+          <div className="grid min-w-0 content-start gap-4 @2xl:order-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="data-mono text-xs text-fg-muted">
+                {fmt(t.summary, {
+                  duration: time(view.duration_s),
+                  blocks: view.voice.length,
+                  cues: view.cues.length,
+                })}
+                {view.content_end_s != null && view.content_end_s < view.duration_s
+                  ? ` · ${fmt(t.contentEnd, { at: time(view.content_end_s) })}`
+                  : null}
+              </p>
+              <fieldset className="ml-auto flex items-center gap-1 border-0 p-0">
+                <legend className="sr-only">{t.zoom}</legend>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label={t.zoomOut}
+                  disabled={!fit && zoom === 0}
+                  onClick={() => zoomBy(-1)}
+                >
+                  <ZoomOut aria-hidden="true" />
+                </Button>
+                <span className="data-mono w-16 text-center text-xs text-fg-muted">
+                  {fmt(t.zoomLevel, { n: formatNumber(locale, px, px < 10 ? 1 : 0) })}
+                </span>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label={t.zoomIn}
+                  disabled={!fit && zoom === ZOOM_STEPS.length - 1}
+                  onClick={() => zoomBy(1)}
+                >
+                  <ZoomIn aria-hidden="true" />
+                </Button>
+                <Button variant="outline" size="sm" aria-pressed={fit} onClick={() => setFit(true)}>
+                  <Maximize2 aria-hidden="true" />
+                  {t.fit}
+                </Button>
+              </fieldset>
+              {canEdit && project ? (
+                <Button variant="outline" size="sm" onClick={() => setGenerating('music')}>
+                  <Sparkles aria-hidden="true" />
+                  {t.generate.music.open}
+                </Button>
+              ) : null}
+              {canEdit ? (
+                <NewSegmentButton
+                  label={t.segment.add}
+                  disabled={view.pieces.length === 0 || busy}
+                  onClick={(event) => select({ kind: 'new-segment' }, event.currentTarget)}
+                />
+              ) : null}
+            </div>
+            {view.pieces.length === 0 && canEdit ? (
+              <p className="text-xs text-fg-muted">{t.segment.noPiece}</p>
+            ) : null}
 
-      <AudioTransport
-        t={t}
-        player={player}
-        duration={view.duration_s}
-        readoutRef={readoutRef}
-        follow={follow}
-        onFollow={setFollow}
-        hasMix={Boolean(view.mix_file)}
-      />
+            <AudioTransport
+              t={t}
+              player={player}
+              duration={view.duration_s}
+              readoutRef={readoutRef}
+              follow={follow}
+              onFollow={setFollow}
+              hasMix={Boolean(view.mix_file)}
+            />
+          </div>
+        </div>
+      </div>
 
       <div className="min-w-0">
         <section

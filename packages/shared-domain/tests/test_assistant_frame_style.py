@@ -192,3 +192,10 @@ async def test_the_estimate_matches_the_price(scope, owner, slug):
         (t_in + t_out * 5) / 1e6, abs=1e-4
     )
     assert free["free"] and free["estimated_cost"] is None
+
+
+def test_the_estimate_covers_a_measured_call_with_reasoning():
+    """stg, 2026-12-10: a 99-character style used 464 input and 1,044 output tokens (the
+    reasoning is billed as output). The price on the button must not come out below that."""
+    t_in, t_out = style_ai.estimate_tokens("x" * 99)
+    assert t_in >= 464 and t_out >= 1044
