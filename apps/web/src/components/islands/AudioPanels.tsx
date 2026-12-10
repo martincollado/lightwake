@@ -408,6 +408,7 @@ export function VoicePanel({
         <div className="mb-3">
           <NarratorPicker
             current={block.narrator ?? null}
+            freeText={block.author}
             options={narrators}
             onPick={onNarrator}
             copy={p.copy.narrator}

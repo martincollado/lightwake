@@ -17,7 +17,6 @@ const n = (name: string, extra: Partial<NarratorBrief> = {}): NarratorBrief => (
 test('model labels read like the provider writes them', () => {
   assert.equal(modelLabel('eleven_v3'), 'eleven v3');
   assert.equal(modelLabel('eleven_multilingual_v2'), 'eleven multilingual v2');
-  assert.equal(modelLabel('eleven_flash_v2_5'), 'eleven flash v2.5');
   assert.equal(modelLabel(null), null);
 });
 

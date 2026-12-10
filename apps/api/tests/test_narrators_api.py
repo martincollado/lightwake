@@ -82,6 +82,8 @@ async def test_registry_names_kinds_and_archive(client):
     assert (await client.post("/v1/narrators", json={"name": "X", "kind": "ai"})).status_code == 422
     bad = {"name": "Y", "kind": "ai", "ai_voice_id": "no spaces"}
     assert (await client.post("/v1/narrators", json=bad)).status_code == 422
+    odd = {"name": "Z", "kind": "ai", "ai_voice_id": "abc", "ai_model": "eleven_nope"}
+    assert (await client.post("/v1/narrators", json=odd)).status_code == 422
     # names are unique among the live ones, case-insensitively
     assert (await client.post("/v1/narrators", json={"name": "marta ruiz"})).status_code == 409
     r = await client.patch(f"/v1/narrators/{ai['id']}", json={"name": "MARTA RUIZ"})
@@ -155,10 +157,10 @@ async def test_block_and_cue_links_follow_the_four_transitions(client, slug):
     r = await client.put(f"{audio}/blocks/V1/narrator", json={"narrator_id": None})
     voice = next(v for v in r.json()["voice"] if v["code"] == "V1")
     assert voice["narrator"] is None and voice["author"] is None
-    # a free-text author written by hand stays when nothing was linked
+    # a free-text author written by hand through the upsert stays (nothing was linked)
     await client.put(f"/v1/projects/{slug}/voice-blocks", json=[{"code": "V1", "author": "A mano"}])
-    r = await client.put(f"{audio}/blocks/V1/narrator", json={"narrator_id": None})
-    assert next(v for v in r.json()["voice"] if v["code"] == "V1")["author"] == "A mano"
+    view = (await client.get(f"/v1/projects/{slug}/studio")).json()
+    assert _block(view)["author"] == "A mano" and _block(view)["narrator"] is None
 
 
 async def test_voice_blocks_upsert_links_by_id(client, slug):
@@ -203,3 +205,75 @@ async def test_another_workspaces_narrator_is_refused(client, slug):
         f"/v1/projects/{slug}/voice-blocks", json=[{"code": "V1", "narrator_id": str(foreign)}]
     )
     assert r.status_code == 404
+
+
+async def _fresh(client) -> str:
+    r = await client.post("/v1/import/v0", json=EXAMPLE)
+    assert r.status_code == 201, r.text
+    slug = r.json()["slug"]
+    r = await client.put(f"/v1/projects/{slug}/voice-blocks", json=[{"code": "V1", "text": TEXT}])
+    assert r.status_code in (200, 201), r.text
+    return slug
+
+
+async def test_hand_written_names_unlink_and_the_picker_none_clears_them(client):
+    slug = await _fresh(client)
+    n = await _new(client, f"Deriva {uuid.uuid4().hex[:4]}")
+    base = f"/v1/projects/{slug}"
+    await client.put(f"{base}/audio/blocks/V1/narrator", json={"narrator_id": n["id"]})
+    # an author written by hand that is not the narrator's name unlinks it
+    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": "Otra voz"}])
+    view = (await client.get(f"{base}/studio")).json()
+    assert _block(view)["narrator"] is None and _block(view)["author"] == "Otra voz"
+    # the same name keeps the link
+    await client.put(f"{base}/audio/blocks/V1/narrator", json={"narrator_id": n["id"]})
+    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": n["name"]}])
+    assert _block((await client.get(f"{base}/studio")).json())["narrator"]["id"] == n["id"]
+    # the picker's «none» clears a hand-written author too
+    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": "A mano"}])
+    r = await client.put(f"{base}/audio/blocks/V1/narrator", json={"narrator_id": None})
+    assert next(v for v in r.json()["voice"] if v["code"] == "V1")["author"] is None
+    # a cue: a typed speaker unlinks; «none» (narrator and speaker null) clears both
+    await client.patch(f"{base}/studio/cues/V1.1", json={"narrator_id": n["id"]})
+    r = await client.patch(f"{base}/studio/cues/V1.1", json={"speaker": "Abuela"})
+    cue = _cue(r.json(), "V1.1")
+    assert cue["narrator"] is None and cue["speaker"] == "Abuela"
+    r = await client.patch(f"{base}/studio/cues/V1.1", json={"narrator_id": None, "speaker": None})
+    assert _cue(r.json(), "V1.1")["speaker"] is None
+
+
+async def test_split_merge_and_snapshots_carry_the_links(client):
+    slug = await _fresh(client)
+    block_n = await _new(client, f"Bloque {uuid.uuid4().hex[:4]}")
+    cue_n = await _new(client, f"Toma {uuid.uuid4().hex[:4]}")
+    base = f"/v1/projects/{slug}"
+    await client.put(f"{base}/audio/blocks/V1/narrator", json={"narrator_id": block_n["id"]})
+    await client.patch(f"{base}/studio/cues/V1.1", json={"narrator_id": cue_n["id"]})
+    # split: both halves keep the take's narrator
+    r = await client.post(f"{base}/studio/blocks/V1/split", json={"position": SPLIT})
+    assert r.status_code == 200, r.text
+    assert {_cue(r.json(), c)["narrator"]["id"] for c in ("V1.1", "V1.2")} == {cue_n["id"]}
+    # snapshot, then change everything, then restore
+    r = await client.post(f"{base}/snapshots", json={"label": "con narradores"})
+    assert r.status_code == 201, r.text
+    snap = r.json()["id"]
+    await client.put(f"{base}/audio/blocks/V1/narrator", json={"narrator_id": None})
+    await client.patch(f"{base}/studio/cues/V1.1", json={"narrator_id": None, "speaker": None})
+    await client.patch(f"/v1/narrators/{block_n['id']}", json={"archived": True})
+    r = await client.post(f"{base}/snapshots/{snap}/restore")
+    assert r.status_code in (200, 201), r.text
+    view = (await client.get(f"{base}/studio")).json()
+    assert _block(view)["narrator"]["id"] == block_n["id"]  # archived, still brought back
+    assert _cue(view, "V1.1")["narrator"]["id"] == cue_n["id"]
+    # merge: the first cue's narrator wins, a lone one on the second is kept
+    r = await client.post(f"{base}/studio/cues/V1.1/merge-next")
+    assert r.status_code == 200, r.text
+    assert _cue(r.json(), "V1.1")["narrator"]["id"] == cue_n["id"]
+
+
+async def test_only_editors_get_the_workspace_list_in_project_views(client, viewer):
+    slug = await _fresh(client)
+    await _new(client, f"Visible {uuid.uuid4().hex[:4]}")
+    assert (await client.get(f"/v1/projects/{slug}/audio")).json()["narrators"]
+    as_viewer = await client.get(f"/v1/projects/{slug}/audio", headers=viewer)
+    assert as_viewer.status_code == 200 and as_viewer.json()["narrators"] == []

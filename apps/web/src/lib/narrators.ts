@@ -28,8 +28,8 @@ export interface NarratorBody {
   notes?: string | null;
 }
 
-/** The AI models a narrator can name (ElevenLabs); free text in the API, a short list here. */
-export const AI_MODELS = ['eleven_v3', 'eleven_multilingual_v2', 'eleven_flash_v2_5'] as const;
+/** The ElevenLabs models a narrator can name: the ones the voice generator accepts (voice_models.py). */
+export const AI_MODELS = ['eleven_v4', 'eleven_v3', 'eleven_multilingual_v2'] as const;
 
 export const VOICE_ID = /^[A-Za-z0-9]{1,64}$/;
 

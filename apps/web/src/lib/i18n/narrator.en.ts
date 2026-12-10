@@ -20,6 +20,7 @@ export const narratorEn: typeof narratorEs = {
   ai: 'AI',
   booth: 'booth',
   provider: 'ElevenLabs',
+  freeText: 'Typed by hand, not a registered narrator',
   humanLine: 'Human voice · records in the booth',
   help: "Each take can have its own narrator; otherwise it uses the block's. Takes keep the name they were recorded with.",
   saved: 'Narrator saved.',

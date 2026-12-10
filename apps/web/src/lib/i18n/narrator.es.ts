@@ -20,6 +20,7 @@ export const narratorEs = {
   ai: 'IA',
   booth: 'cabina',
   provider: 'ElevenLabs',
+  freeText: 'Escrito a mano, sin narrador del registro',
   humanLine: 'Voz humana · graba en la cabina',
   help: 'Cada take puede tener su propio narrador; si no, usa el del bloque. Las tomas guardan el nombre con el que se grabaron.',
   saved: 'Narrador guardado.',

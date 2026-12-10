@@ -10,7 +10,6 @@ export const settingsEn: typeof settingsEs = {
   back: 'Back to Settings',
   groups: { shoot: 'Shoot', ai: 'AI and team' },
   hub: {
-    narrators: { one: '{n} narrator', other: '{n} narrators' },
     lists: { one: '{n} list', other: '{n} lists' },
     sunDefault: 'Default bands',
     sunCustom: 'Custom bands',

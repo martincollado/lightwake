@@ -16,7 +16,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import audio, live, voice_cues
-from lightwake_domain.auth import Actor
+from lightwake_domain.auth import Actor, rank
 from lightwake_domain.enums import (
     AssetKind,
     AssetOrigin,
@@ -53,7 +53,7 @@ from lightwake_domain.persistence.models import (
     VoiceCue,
     VoiceTake,
 )
-from lightwake_domain.services import jobs, narrators
+from lightwake_domain.services import access, jobs, narrators
 from lightwake_domain.services.common import (
     SUMMARY_IDS,
     audit,
@@ -476,7 +476,13 @@ async def timeline(session: AsyncSession, actor: Actor, ref: str) -> dict[str, A
         row = by_block.get(uuid.UUID(v["id"]))
         v["author"] = row.author if row else None
         v["narrator"] = known.get(str(row.narrator_id)) if row and row.narrator_id else None
-    view["narrators"] = await narrators.live_choices(session, actor.workspace_id)
+    role = await access.project_role(session, actor, pid)
+    # the workspace's list goes only to whoever can pick from it (editors of this project)
+    view["narrators"] = (
+        await narrators.live_choices(session, actor.workspace_id)
+        if role is not None and rank(role) >= rank(Role.EDITOR)
+        else []
+    )
     view["pieces"] = [{"id": str(p.id), "name": p.name} for p in pieces.values()]
     view["music_versions"] = await _music_versions(session, pid)
     view["cue_versions"] = await _cue_versions(session, pid, cue_rows)
@@ -601,7 +607,7 @@ async def set_block_narrator(
     project = await get_project(session, actor, ref, need=Role.EDITOR)
     _require_video(project)
     block = await get_voice_block(session, project, block_code)
-    await narrators.link_block(session, actor, block, narrator_id)
+    await narrators.link_block(session, actor, block, narrator_id, clear_text=True)
     await session.flush()
     audit(
         session,

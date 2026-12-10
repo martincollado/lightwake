@@ -25,6 +25,8 @@ type Copy = Messages['settings']['narrators'];
 type Props = {
   initial: Narrator[];
   canEdit: boolean;
+  /** Open the empty sheet straight away (`?nuevo=1`, from a picker's «Nuevo narrador…»). */
+  startNew?: boolean;
   locale: Locale;
   copy: { narrators: Copy; errors: Messages['errors'] };
 };
@@ -48,10 +50,10 @@ function Avatar({ kind }: { kind: NarratorKind }) {
   );
 }
 
-export default function NarratorsPanel({ initial, canEdit, locale, copy }: Props) {
+export default function NarratorsPanel({ initial, canEdit, startNew, locale, copy }: Props) {
   const c = copy.narrators;
   const [rows, setRows] = useState(initial);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(startNew && canEdit ? NEW : null);
   const [message, setMessage] = useState<Message>(null);
   const words = { human: c.human, ai: c.ai, booth: c.booth, provider: c.provider };
   const editing = open && open !== NEW ? (rows.find((r) => r.id === open) ?? null) : null;
@@ -72,8 +74,8 @@ export default function NarratorsPanel({ initial, canEdit, locale, copy }: Props
   const sheetOpen = open !== null;
   return (
     <div className="@container">
-      <div className={cn('flex flex-col gap-5 @4xl:flex-row @4xl:items-start')}>
-        <div className={cn('min-w-0 flex-1', sheetOpen && 'hidden @4xl:block')}>
+      <div className={cn('flex flex-col gap-5 @3xl:flex-row @3xl:items-start')}>
+        <div className={cn('min-w-0 flex-1', sheetOpen && 'hidden @3xl:block')}>
           {canEdit && (
             <Button
               type="button"
@@ -97,10 +99,10 @@ export default function NarratorsPanel({ initial, canEdit, locale, copy }: Props
               <table className="border-border hidden w-full border-separate border-spacing-0 overflow-hidden rounded-[var(--radius)] border text-sm @2xl:table">
                 <thead>
                   <tr className="text-fg-muted text-left font-mono text-[0.6875rem] tracking-[0.12em] uppercase">
-                    <th className="px-4 py-2.5 font-normal">{c.colName}</th>
-                    <th className="px-4 py-2.5 font-normal">{c.colKind}</th>
-                    <th className="px-4 py-2.5 font-normal">{c.colVoice}</th>
-                    <th className="px-4 py-2.5 font-normal">{c.colUsed}</th>
+                    <th className="px-3 py-2.5 font-normal whitespace-nowrap">{c.colName}</th>
+                    <th className="px-3 py-2.5 font-normal whitespace-nowrap">{c.colKind}</th>
+                    <th className="px-3 py-2.5 font-normal whitespace-nowrap">{c.colVoice}</th>
+                    <th className="px-3 py-2.5 font-normal whitespace-nowrap">{c.colUsed}</th>
                     <th className="w-10" />
                   </tr>
                 </thead>
@@ -114,17 +116,19 @@ export default function NarratorsPanel({ initial, canEdit, locale, copy }: Props
                         open === n.id && 'bg-surface',
                       )}
                     >
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <span className="flex items-center gap-2.5">
                           <Avatar kind={n.kind} />
                           <span className="font-semibold">{n.name}</span>
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <Badge kind={n.kind} copy={c} />
                       </td>
-                      <td className="text-fg-muted px-4 py-3">{voiceLine(n, words)}</td>
-                      <td className="text-fg-muted px-4 py-3">{used(n)}</td>
+                      <td className="text-fg-muted px-3 py-3 whitespace-nowrap">
+                        {voiceLine(n, words)}
+                      </td>
+                      <td className="text-fg-muted px-3 py-3 whitespace-nowrap">{used(n)}</td>
                       <td className="px-2 py-3 text-right">
                         {canEdit && (
                           <Button
@@ -281,12 +285,12 @@ function NarratorSheet({
   return (
     <section
       aria-labelledby="narrator-sheet-title"
-      className="bg-surface border-border w-full rounded-[var(--radius)] border p-5 @4xl:w-[400px] @4xl:shrink-0"
+      className="bg-surface border-border w-full rounded-[var(--radius)] border p-5 @3xl:w-[360px] @3xl:shrink-0"
     >
       <button
         type="button"
         onClick={onClose}
-        className="text-fg-muted hover:text-fg mb-3 -ml-1 inline-flex min-h-11 items-center gap-1 text-sm @4xl:hidden"
+        className="text-fg-muted hover:text-fg mb-3 -ml-1 inline-flex min-h-11 items-center gap-1 text-sm @3xl:hidden"
       >
         <ChevronLeft className="size-4" aria-hidden="true" />
         {c.title}

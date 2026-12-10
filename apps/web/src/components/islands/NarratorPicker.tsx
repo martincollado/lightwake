@@ -39,6 +39,7 @@ export default function NarratorPicker({
   copy,
   disabled = false,
   inherited,
+  freeText,
   label,
 }: {
   current: NarratorBrief | null | undefined;
@@ -49,6 +50,8 @@ export default function NarratorPicker({
   disabled?: boolean;
   /** On a take: the block's narrator it falls back to. Undefined on a block. */
   inherited?: NarratorBrief | null;
+  /** A name written by hand with no narrator linked (older data, the MCP): shown as it is. */
+  freeText?: string | null;
   label?: string;
 }) {
   const c = copy;
@@ -68,13 +71,14 @@ export default function NarratorPicker({
       ? fmt(c.fromBlock, { name: inherited.name })
       : c.fromBlockNone
     : c.none;
-  const shown = current ?? (forTake ? (inherited ?? null) : null);
+  const free = !current && freeText ? freeText : null;
+  const shown = current ?? (free ? null : forTake ? (inherited ?? null) : null);
 
   function pick(value: string | null) {
     setOpen(false);
     setQuery('');
     button.current?.focus();
-    if (value !== (current?.id ?? null)) void onPick(value);
+    if (value !== (current?.id ?? null) || (value === null && free)) void onPick(value);
   }
 
   const option = (key: string, active: boolean, body: React.ReactNode, onClick: () => void) => (
@@ -117,7 +121,7 @@ export default function NarratorPicker({
         <Avatar n={shown} />
         <span id={`${id}-value`} className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold">
-            {current ? current.name : noneName}
+            {current ? current.name : (free ?? noneName)}
             {current?.archived ? (
               <span className="text-fg-muted font-normal"> · {c.archived}</span>
             ) : null}
@@ -127,9 +131,11 @@ export default function NarratorPicker({
               ? current.kind === 'human'
                 ? c.humanLine
                 : line(current, c)
-              : forTake && inherited
-                ? line(inherited, c)
-                : c.noneLine}
+              : free
+                ? c.freeText
+                : forTake && inherited
+                  ? line(inherited, c)
+                  : c.noneLine}
           </span>
         </span>
         <ChevronsUpDown className="text-fg-muted size-3.5 shrink-0" aria-hidden="true" />
@@ -155,7 +161,7 @@ export default function NarratorPicker({
             {!query &&
               option(
                 'none',
-                !current,
+                !current && !free,
                 <>
                   <Avatar n={forTake ? (inherited ?? null) : null} size="sm" />
                   <span className="text-fg-muted truncate text-sm">{noneName}</span>
@@ -185,7 +191,7 @@ export default function NarratorPicker({
           ) : null}
           <div className="border-border mt-1 flex flex-wrap items-center justify-between gap-2 border-t px-2 pt-1.5 text-sm">
             <a
-              href="/ajustes/narradores"
+              href="/ajustes/narradores?nuevo=1"
               className="text-accent inline-flex min-h-11 items-center gap-1.5 hover:underline"
             >
               <Plus className="size-3.5" aria-hidden="true" />

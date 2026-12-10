@@ -345,6 +345,8 @@ async def update_cue(
     if "speaker" in sent:
         cue.speaker = (patch.speaker or "").strip() or None
         changes["speaker"] = cue.speaker
+        if "narrator_id" not in sent:
+            await narrators.unlink_if_renamed(session, cue, cue.speaker)
     if "narrator_id" in sent:
         await narrators.link_cue(session, actor, cue, patch.narrator_id)
         changes["narrator_id"] = str(cue.narrator_id) if cue.narrator_id else None

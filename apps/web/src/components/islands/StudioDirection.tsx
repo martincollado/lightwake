@@ -613,7 +613,15 @@ export default function StudioDirection({
                   options={view.narrators}
                   copy={copy.narrator}
                   disabled={!canEdit || busy}
-                  onPick={(narratorId) => patchCue(cue, { narrator_id: narratorId })}
+                  freeText={cue.speaker}
+                  onPick={(narratorId) =>
+                    patchCue(
+                      cue,
+                      narratorId
+                        ? { narrator_id: narratorId }
+                        : { narrator_id: null, speaker: null },
+                    )
+                  }
                 />
               </div>
             ) : null}

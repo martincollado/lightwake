@@ -18,8 +18,10 @@ import uuid
 
 from sqlalchemy import func, select, union_all
 from sqlalchemy import update as sql_update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lightwake_domain.ai import voice_models
 from lightwake_domain.auth import Actor
 from lightwake_domain.errors import ConflictError, NotFoundError, ValidationError
 from lightwake_domain.persistence.models import Narrator, VoiceBlock, VoiceCue
@@ -149,14 +151,28 @@ async def _name_free(
         raise ConflictError("a narrator with this name exists", name=name)
 
 
-def _check_voice(kind: str, ai_voice_id: str | None) -> None:
+async def _flush_named(session: AsyncSession, name: str) -> None:
+    """A concurrent narrator with the same live name loses at the unique index: a conflict,
+    like the check before it, never a 500."""
+    try:
+        async with session.begin_nested():
+            await session.flush()
+    except IntegrityError:
+        raise ConflictError("a narrator with this name exists", name=name) from None
+
+
+def _check_voice(kind: str, ai_voice_id: str | None, ai_model: str | None = None) -> None:
     if kind == "ai" and not ai_voice_id:
         raise ValidationError("an AI narrator needs its provider voice id", field="ai_voice_id")
+    if kind == "ai" and ai_model and ai_model not in voice_models.MODELS:
+        raise ValidationError(
+            "unknown voice model", field="ai_model", allowed=",".join(voice_models.MODELS)
+        )
 
 
 async def create(session: AsyncSession, actor: Actor, data: NarratorIn) -> dict[str, Any]:
     actor.write()
-    _check_voice(data.kind, data.ai_voice_id)
+    _check_voice(data.kind, data.ai_voice_id, data.ai_model)
     await _name_free(session, actor, data.name)
     row = Narrator(
         workspace_id=actor.workspace_id,
@@ -167,7 +183,7 @@ async def create(session: AsyncSession, actor: Actor, data: NarratorIn) -> dict[
         notes=data.notes or None,
     )
     session.add(row)
-    await session.flush()
+    await _flush_named(session, row.name)
     audit(session, actor, "narrator.created", str(row.id), name=row.name, kind=row.kind)
     return out(row)
 
@@ -187,7 +203,7 @@ async def update(
         await _name_free(session, actor, name, other_than=row.id)
     kind = patch.kind if "kind" in sent and patch.kind else row.kind
     voice = patch.ai_voice_id if "ai_voice_id" in sent else row.ai_voice_id
-    _check_voice(kind, voice)
+    _check_voice(kind, voice, patch.ai_model if "ai_model" in sent else row.ai_model)
     row.name = name
     row.kind = kind
     row.ai_voice_id = voice if kind == "ai" else None
@@ -212,19 +228,25 @@ async def update(
             .where(VoiceCue.workspace_id == actor.workspace_id, VoiceCue.narrator_id == row.id)
             .values(speaker=name)
         )
-    await session.flush()
+    await _flush_named(session, row.name)
     audit(session, actor, "narrator.updated", str(row.id), fields=sorted(sent))
     usage = await _usage(session, actor)
     return out(row, usage.get(row.id, 0))
 
 
 async def link_block(
-    session: AsyncSession, actor: Actor, block: VoiceBlock, narrator_id: uuid.UUID | None
+    session: AsyncSession,
+    actor: Actor,
+    block: VoiceBlock,
+    narrator_id: uuid.UUID | None,
+    *,
+    clear_text: bool = False,
 ) -> None:
-    """Sets (or clears) a block's narrator, keeping `author` in step."""
+    """Sets (or clears) a block's narrator, keeping `author` in step. Cleared, the author goes
+    when it still is that narrator's name, or always with `clear_text` (the picker's «none»)."""
     old = await session.get(Narrator, block.narrator_id) if block.narrator_id else None
     if narrator_id is None:
-        if old is not None and block.author == old.name:
+        if clear_text or (old is not None and block.author == old.name):
             block.author = None
         block.narrator_id = None
         return
@@ -246,3 +268,15 @@ async def link_cue(
     row = await pickable(session, actor, narrator_id)
     cue.narrator_id = row.id
     cue.speaker = row.name
+
+
+async def unlink_if_renamed(
+    session: AsyncSession, row: VoiceBlock | VoiceCue, text: str | None
+) -> None:
+    """A hand-written author/speaker that is not the linked narrator's name unlinks it: the view,
+    the readers and a later rename must never disagree about who narrates."""
+    if row.narrator_id is None:
+        return
+    n = await session.get(Narrator, row.narrator_id)
+    if n is None or (text or None) != n.name:
+        row.narrator_id = None

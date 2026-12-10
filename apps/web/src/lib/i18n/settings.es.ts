@@ -10,7 +10,6 @@ export const settingsEs = {
   back: 'Volver a Ajustes',
   groups: { shoot: 'Rodaje', ai: 'IA y colaboradores' },
   hub: {
-    narrators: { one: '{n} narrador', other: '{n} narradores' },
     lists: { one: '{n} lista', other: '{n} listas' },
     sunDefault: 'Franjas por defecto',
     sunCustom: 'Franjas propias',
