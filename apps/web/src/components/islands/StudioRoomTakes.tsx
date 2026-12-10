@@ -808,6 +808,12 @@ export default function StudioRoomTakes({
     : null;
   const total = isPlaying ? player.duration || playing.duration_s : (monitored?.duration_s ?? 0);
   const win = monitored ? speechWindow(monitored) : null;
+  // What a plain «play» hears is the take's window, never the pre-roll and beeps: the readout and
+  // «Queda» count inside it, while `player.position` stays file time for the line highlight.
+  const piece = monitored?.play ?? null;
+  const windowIn = piece?.src_in_s ?? 0;
+  const windowLength = piece?.length_s ?? total;
+  const heardS = isPlaying ? Math.min(windowLength, Math.max(0, player.position - windowIn)) : 0;
   const state: CounterState = isPlaying ? 'listening' : 'standby';
   const blockTakes = flat.block.block_takes;
   const blockTake =
@@ -898,7 +904,7 @@ export default function StudioRoomTakes({
               takeLength={null}
               takeClock={isPlaying ? Math.max(0, player.position - (win?.start ?? 0)) : 0}
               leftLabel={t.spaces.counter.left}
-              left={isPlaying ? Math.max(0, total - player.position) : total}
+              left={Math.max(0, windowLength - heardS)}
               copy={copy}
               locale={locale}
             />
@@ -993,8 +999,7 @@ export default function StudioRoomTakes({
                 />
               </div>
               <span className="data-mono text-fg-muted shrink-0 text-[0.75rem]">
-                {formatSeconds1(isPlaying ? player.position : 0, locale)} /{' '}
-                {formatSeconds1(total, locale)}
+                {formatSeconds1(heardS, locale)} / {formatSeconds1(windowLength, locale)}
               </span>
             </div>
           </div>

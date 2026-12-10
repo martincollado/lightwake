@@ -82,8 +82,11 @@ export default function StudioRoom({
       >
         {cabinLink}
       </StudioHeader>
-      <div className="border-border flex items-stretch justify-between gap-3 overflow-x-auto border-b px-4 sm:px-6">
-        <nav aria-label={s.sala.tabsLabel} className="flex min-w-max items-stretch">
+      <div className="border-border flex flex-wrap items-stretch justify-between gap-x-3 border-b px-4 sm:px-6">
+        <nav
+          aria-label={s.sala.tabsLabel}
+          className="-mx-1 flex min-w-0 items-stretch overflow-x-auto px-1"
+        >
           {TABS.map((id) => {
             const current = id === tab;
             return (
@@ -103,7 +106,7 @@ export default function StudioRoom({
             );
           })}
         </nav>
-        <div className="flex items-center py-1">{takeSelect}</div>
+        <div className="ml-auto flex shrink-0 items-center py-1">{takeSelect}</div>
       </div>
       {tab === 'tomas' ? (
         <StudioRoomTakes
