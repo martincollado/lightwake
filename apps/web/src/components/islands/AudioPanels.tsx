@@ -28,6 +28,7 @@ import type {
   AudioTimeline,
   AudioVoice,
   CuePatch,
+  NarratorBrief,
   SegmentBody,
   SegmentPatch,
 } from '../../lib/audio.ts';
@@ -46,9 +47,12 @@ import { formatClip } from '../../lib/studio-api.ts';
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
 import { Input, Label, Select, Textarea } from '../ui/input.tsx';
+import NarratorPicker from './NarratorPicker.tsx';
 
 export type AudioCopy = Pick<Messages, 'audio' | 'common' | 'errors' | 'spend'> & {
   access?: Pick<Messages['access'], 'blocked'>;
+  /** The block's narrator picker (E110f); without it the panel shows no picker. */
+  narrator?: Messages['narrator'];
 };
 
 /** What the panels need from the player: listen to one item and know if it is playing. */
@@ -370,11 +374,16 @@ export function VoicePanel({
   block,
   mixDuckDb,
   onActivate,
+  narrators,
+  onNarrator,
   ...p
 }: PanelProps & {
   block: AudioVoice;
   mixDuckDb: number;
   onActivate: (takeId: string) => Promise<boolean>;
+  /** The live narrators of the workspace (absent on an older API: no picker then). */
+  narrators?: NarratorBrief[];
+  onNarrator?: (narratorId: string | null) => Promise<boolean>;
 }) {
   const t = p.copy.audio;
   const duck = block.duck_db ?? mixDuckDb;
@@ -394,6 +403,18 @@ export function VoicePanel({
         <blockquote className="mb-3 border-l-2 border-border pl-3 font-display text-sm">
           {block.text}
         </blockquote>
+      ) : null}
+      {p.copy.narrator && onNarrator && narrators !== undefined ? (
+        <div className="mb-3">
+          <NarratorPicker
+            current={block.narrator ?? null}
+            options={narrators}
+            onPick={onNarrator}
+            copy={p.copy.narrator}
+            disabled={!p.canEdit || p.busy}
+          />
+          <p className="text-fg-muted mt-1.5 text-xs leading-snug">{p.copy.narrator.help}</p>
+        </div>
       ) : null}
       <dl className="data-mono mb-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-fg-muted">
         <dt>{t.voice.shots}</dt>

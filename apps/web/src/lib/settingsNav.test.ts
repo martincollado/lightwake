@@ -19,7 +19,7 @@ test('Ajustes has two groups, Rodaje and IA y colaboradores, in the design order
     groups.map((g) => g.id),
     ['shoot', 'ai'],
   );
-  assert.deepEqual(groups[0]?.entries, ['checklists', 'sun', 'tides']);
+  assert.deepEqual(groups[0]?.entries, ['checklists', 'sun', 'tides', 'narrators']);
   assert.deepEqual(groups[1]?.entries, ['assistant', 'keys', 'spend', 'team']);
 });
 
@@ -50,6 +50,7 @@ test('the sections that moved to Cuenta are found before sectionFrom hides them'
 test('entries map to their own page, to ?s= or to Cuenta', () => {
   assert.equal(entryHref('keys'), '/ajustes?s=keys');
   assert.equal(entryHref('team'), '/ajustes/equipo');
+  assert.equal(entryHref('narrators'), '/ajustes/narradores');
   assert.equal(entryHref('notifications'), '/cuenta/notificaciones');
   assert.equal(entryHref('mcp'), '/cuenta/mcp');
   assert.equal(entryHref('preferences'), '/cuenta/preferencias');

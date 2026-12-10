@@ -72,6 +72,7 @@ from lightwake_domain.schemas import (
 )
 from lightwake_domain.services import comments as comments_svc
 from lightwake_domain.services import gear as gear_svc
+from lightwake_domain.services import narrators
 from lightwake_domain.services import projects as svc
 from lightwake_domain.services.common import audit, get_project, quiet_audit
 
@@ -119,6 +120,7 @@ async def _export_cues(session: AsyncSession, project_id: uuid.UUID) -> list[dic
                 "tc_in_s": float(cue.tc_in_s) if cue.tc_in_s is not None else None,
                 "tc_out_s": float(cue.tc_out_s) if cue.tc_out_s is not None else None,
                 "speaker": cue.speaker,
+                "narrator_id": str(cue.narrator_id) if cue.narrator_id else None,
                 "direction": cue.direction,
                 "marks": cue.marks,
                 "retake_request": cue.retake_request,
@@ -327,6 +329,8 @@ async def _restore_cues(
             await session.execute(select(VoiceBlock).where(VoiceBlock.project_id == project_id))
         ).scalars()
     }
+    wanted = {uuid.UUID(c["narrator_id"]) for c in items if c.get("narrator_id")}
+    known = await narrators.by_ids(session, actor.workspace_id, wanted)  # a gone one just unlinks
     for code, cues in by_block.items():
         block = blocks.get(code)
         if block is None:
@@ -344,6 +348,9 @@ async def _restore_cues(
                     tc_in_s=c.get("tc_in_s"),
                     tc_out_s=c.get("tc_out_s"),
                     speaker=c.get("speaker"),
+                    narrator_id=uuid.UUID(c["narrator_id"])
+                    if c.get("narrator_id") and uuid.UUID(c["narrator_id"]) in known
+                    else None,
                     direction=c.get("direction"),
                     marks=c.get("marks"),
                     retake_request=c.get("retake_request"),

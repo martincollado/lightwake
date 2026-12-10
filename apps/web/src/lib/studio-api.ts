@@ -4,6 +4,7 @@
 // (absolute) unless a field says otherwise; the server computes cue codes, states and placement.
 
 import type { Api } from './api.ts';
+import type { NarratorBrief } from './audio.ts';
 
 export type CueState = 'retake' | 'chosen' | 'recorded' | 'block_take' | 'empty';
 export type TakeSource = 'generated' | 'uploaded' | 'recorded';
@@ -100,6 +101,11 @@ export interface StudioCue {
   direction: string | null;
   marks: CueMark[];
   retake_request: string | null;
+  /** This take's own narrator (overrides the block's). */
+  narrator_id?: string | null;
+  narrator?: NarratorBrief | null;
+  /** Who records it: its own narrator, else the block's. */
+  voice_narrator?: NarratorBrief | null;
   tc_in_s: number | null;
   tc_out_s: number | null;
   tc_estimated: boolean;
@@ -129,6 +135,8 @@ export interface StudioBlock {
   text: string;
   note: string | null;
   author: string | null;
+  narrator_id?: string | null;
+  narrator?: NarratorBrief | null;
   alternative_of: string | null;
   hole: { start_s: number; end_s: number } | null;
   cues: StudioCue[];
@@ -154,6 +162,8 @@ export interface StudioView {
   vision: { body_md: string; updated_at: string } | null;
   summary: StudioSummary;
   blocks: StudioBlock[];
+  /** The live narrators a picker offers; absent on an older API. */
+  narrators?: NarratorBrief[];
 }
 
 export interface HistoryEntry {
@@ -171,6 +181,8 @@ export interface CuePatch {
   tc_in_s?: number | null;
   tc_out_s?: number | null;
   speaker?: string | null;
+  /** Link the take to a narrator; null falls back to the block's. */
+  narrator_id?: string | null;
   direction?: string | null;
   marks?: CueMark[];
 }

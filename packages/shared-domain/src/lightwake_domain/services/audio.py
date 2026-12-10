@@ -53,7 +53,7 @@ from lightwake_domain.persistence.models import (
     VoiceCue,
     VoiceTake,
 )
-from lightwake_domain.services import jobs
+from lightwake_domain.services import jobs, narrators
 from lightwake_domain.services.common import (
     SUMMARY_IDS,
     audit,
@@ -221,6 +221,7 @@ def cue_facts(c: VoiceCue) -> voice_cues.CueP:
         direction=c.direction,
         marks=tuple(c.marks or ()),
         retake_request=c.retake_request,
+        narrator_id=c.narrator_id,
     )
 
 
@@ -456,6 +457,26 @@ async def timeline(session: AsyncSession, actor: Actor, ref: str) -> dict[str, A
         )
     )
     view["fps"] = project.fps
+    # narrators (E110f): every block's, and the live ones a picker offers
+    linked: set[uuid.UUID] = {b.narrator_id for b in block_rows if b.narrator_id}
+    if block_rows:
+        for nid in (
+            await session.execute(
+                select(VoiceCue.narrator_id).where(
+                    VoiceCue.block_id.in_(list(order_of)), VoiceCue.narrator_id.is_not(None)
+                )
+            )
+        ).scalars():
+            if nid is not None:
+                linked.add(nid)
+    rows_of = await narrators.by_ids(session, actor.workspace_id, linked)
+    known = {str(k): narrators.brief(v) for k, v in rows_of.items()}
+    by_block = {b.id: b for b in block_rows}
+    for v in view["voice"]:
+        row = by_block.get(uuid.UUID(v["id"]))
+        v["author"] = row.author if row else None
+        v["narrator"] = known.get(str(row.narrator_id)) if row and row.narrator_id else None
+    view["narrators"] = await narrators.live_choices(session, actor.workspace_id)
     view["pieces"] = [{"id": str(p.id), "name": p.name} for p in pieces.values()]
     view["music_versions"] = await _music_versions(session, pid)
     view["cue_versions"] = await _cue_versions(session, pid, cue_rows)
@@ -570,6 +591,27 @@ async def set_active_take(
     audit(session, actor, "audio.take_activated", f"{project.slug}/{block_code}", take=take_id)
     await live.emit(session, project.id, live.VOICE, [take.id, block.id], actor)
     return take
+
+
+async def set_block_narrator(
+    session: AsyncSession, actor: Actor, ref: str, block_code: str, narrator_id: uuid.UUID | None
+) -> VoiceBlock:
+    """The block's narrator (E110f): a live narrator of the workspace, or null to unlink."""
+    actor.write()
+    project = await get_project(session, actor, ref, need=Role.EDITOR)
+    _require_video(project)
+    block = await get_voice_block(session, project, block_code)
+    await narrators.link_block(session, actor, block, narrator_id)
+    await session.flush()
+    audit(
+        session,
+        actor,
+        "audio.block_narrator_set",
+        f"{project.slug}/{block_code}",
+        narrator=str(narrator_id) if narrator_id else None,
+    )
+    await live.emit(session, project.id, live.VOICE, [block.id], actor)
+    return block
 
 
 async def next_take_number(

@@ -1,0 +1,38 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E110g · Ajustes · Narradores: the people and AI voices the workspace narrates with. Everyone
+// reads them; editors and the owner add, rename and archive them.
+import SettingsShell from '../../components/layout/SettingsShell.astro';
+import StateBox from '../../components/layout/StateBox.astro';
+import NarratorsPanel from '../../components/settings/NarratorsPanel';
+import App from '../../layouts/App.astro';
+import { load } from '../../lib/server-api.ts';
+
+const { t, locale, api, me } = Astro.locals;
+const c = t.settings.narrators;
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const { data, error } = await load(() => api.narrators());
+---
+
+<App
+  title={c.title}
+  active="settings"
+  project={null}
+  crumbs={[{ label: t.settings.breadcrumb, href: '/ajustes' }, { label: c.title }]}
+>
+  <SettingsShell area="workspace" current="narrators" title={c.title} description={c.body}>
+    {
+      error || !data ? (
+        <StateBox error={error} />
+      ) : (
+        <NarratorsPanel
+          client:only="react"
+          initial={data}
+          canEdit={canEdit}
+          locale={locale}
+          copy={{ narrators: c, errors: t.errors }}
+        />
+      )
+    }
+  </SettingsShell>
+</App>
