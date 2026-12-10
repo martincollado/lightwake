@@ -31,6 +31,12 @@ export interface AudioVoiceClip {
   file_start_s: number;
   start_s: number;
   end_s: number;
+  /**
+   * The trimmed source window (later API): where in the FILE the sound starts and how long it
+   * lasts. Absent on older servers, then `start_s`..`end_s` is the window.
+   */
+  src_in_s?: number;
+  length_s?: number;
 }
 
 export interface AudioVoice {
@@ -154,8 +160,13 @@ export interface MixReport {
     voice_minus_bed_db: number;
   }[];
   measurements: Record<string, number>;
-  warnings: string[];
+  /** Plain strings, or coded ones such as `{ code: 'mix.head_silence', seconds: 2.3 }`. */
+  warnings: MixWarningRaw[];
 }
+
+export type MixWarningRaw =
+  | string
+  | { code: string; seconds?: number; at_s?: number; first?: string; [extra: string]: unknown };
 
 export interface ToRecord {
   text: string;

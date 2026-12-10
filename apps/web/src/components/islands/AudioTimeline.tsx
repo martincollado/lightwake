@@ -921,6 +921,16 @@ export default function AudioTimeline({
             locale={locale}
             listenMix={player.listenMix}
             mixPlaying={player.mixPlaying}
+            slug={slug}
+            canEdit={canEdit}
+            busy={busy}
+            fix={(kind) =>
+              run(() =>
+                kind === 'trim'
+                  ? browserApi().trimToContent(slug)
+                  : browserApi().coverWithMusic(slug, kind === 'cover-head' ? 'head' : 'tail'),
+              )
+            }
           />
         </div>
       </div>
