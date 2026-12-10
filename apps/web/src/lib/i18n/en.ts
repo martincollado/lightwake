@@ -2045,6 +2045,7 @@ export const en: Messages = {
     zoomOut: 'Zoom out',
     zoomLevel: '{n} px/s',
     timelineLabel: 'Audio timeline',
+    monitorLabel: 'Animatic monitor: the frame of the shot under the playhead',
     keyboardHint:
       'Space plays and pauses. Tab walks the clips, Enter picks one and Escape closes the detail. Arrow keys scroll the timeline.',
     panelLabel: 'Detail and lists',

@@ -206,7 +206,14 @@ export interface AudioTimeline {
   duration_s: number;
   content_end_s: number | null;
   lanes: Lane[];
-  shots: { code: string; start_s: number; end_s: number }[];
+  /** Timed shots; place and the active frame feed the animatic monitor (E110i). */
+  shots: {
+    code: string;
+    start_s: number;
+    end_s: number;
+    place?: string | null;
+    frame_asset_id?: string | null;
+  }[];
   voice: AudioVoice[];
   ducks: AudioDuck[];
   cues: AudioCue[];
