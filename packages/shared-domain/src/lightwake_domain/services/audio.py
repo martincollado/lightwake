@@ -26,8 +26,15 @@ from lightwake_domain.enums import (
     ProjectKind,
     Role,
     Storage,
+    VoicePlacement,
+    VoiceTakeSource,
 )
-from lightwake_domain.errors import NotFoundError, ValidationError
+from lightwake_domain.errors import (
+    NoMusicToCoverError,
+    NotFoundError,
+    NothingSoundsError,
+    ValidationError,
+)
 from lightwake_domain.persistence.models import (
     Asset,
     ChecklistItem,
@@ -239,6 +246,20 @@ def take_facts(t: VoiceTake, file_duration_s: Decimal | None = None) -> voice_cu
     )
 
 
+async def _file_durations(
+    session: AsyncSession, asset_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, Decimal]:
+    """Length of the whole file of each asset that has it measured (the trim clamps to it)."""
+    if not asset_ids:
+        return {}
+    rows = await session.execute(
+        select(Asset.id, Asset.duration_s).where(
+            Asset.id.in_(asset_ids), Asset.duration_s.isnot(None)
+        )
+    )
+    return {i: d for i, d in rows.all() if d is not None}
+
+
 async def timeline(session: AsyncSession, actor: Actor, ref: str) -> dict[str, Any]:
     project = await get_project(session, actor, ref)
     _require_video(project)
@@ -281,14 +302,20 @@ async def timeline(session: AsyncSession, actor: Actor, ref: str) -> dict[str, A
             )
         ).scalars():
             cue_of.setdefault(c.block_id, []).append(cue_facts(c))
-        for t in (
-            await session.execute(
-                select(VoiceTake)
-                .where(VoiceTake.block_id.in_(list(order_of)))
-                .order_by(VoiceTake.created_at)
+        take_rows = list(
+            (
+                await session.execute(
+                    select(VoiceTake)
+                    .where(VoiceTake.block_id.in_(list(order_of)))
+                    .order_by(VoiceTake.created_at)
+                )
+            ).scalars()
+        )
+        file_len = await _file_durations(session, [t.asset_id for t in take_rows if t.asset_id])
+        for t in take_rows:
+            takes.setdefault(t.block_id, []).append(
+                take_facts(t, file_len.get(t.asset_id) if t.asset_id else None)
             )
-        ).scalars():
-            takes.setdefault(t.block_id, []).append(take_facts(t))
     blocks = [
         audio.BlockT(
             id=b.id,
@@ -434,7 +461,19 @@ async def timeline(session: AsyncSession, actor: Actor, ref: str) -> dict[str, A
     view["cue_versions"] = await _cue_versions(session, pid, cue_rows)
     view["mix_report"] = await _mix_report(session, pid)
     view["mix_file"] = await _mix_file(session, pid)
+    view["mix_check"] = audio.edge_report(view, _guide_duration(project, view))
     return view
+
+
+def _guide_duration(project: Project, view: dict[str, Any]) -> Decimal:
+    """What `guide.guide_duration` reads: the content end, else the target, else the last shot."""
+    shot_end = max((Decimal(str(s["end_s"])) for s in view["shots"]), default=_ZERO)
+    return (
+        project.content_end_s
+        or project.target_duration_s
+        or shot_end
+        or Decimal(str(view["duration_s"]))
+    )
 
 
 async def _music_versions(session: AsyncSession, project_id: uuid.UUID) -> list[dict[str, Any]]:
@@ -721,6 +760,9 @@ async def delete_segment(
 # ── Music and mix (batch, idempotent) ───────────────────────────────────────────────────────
 
 _MS = Decimal("0.001")
+_ZERO = Decimal(0)
+COVER_FADE_IN_S = Decimal("1")
+COVER_FADE_OUT_S = Decimal("2")
 
 
 def _ms(value: Decimal) -> Decimal:
@@ -887,6 +929,142 @@ async def set_mix(
     return row
 
 
+def _fit_fades(seg: MusicSegment) -> None:
+    """Shrinks the fades of a segment, proportionally, when together they outlast it."""
+    length = seg.source_end_s - seg.source_start_s
+    total = seg.fade_in_s + seg.fade_out_s
+    if length <= 0 or total <= length:
+        return
+    seg.fade_in_s = _ms(seg.fade_in_s * length / total)
+    seg.fade_out_s = min(_ms(seg.fade_out_s * length / total), length - seg.fade_in_s)
+
+
+async def cover_with_music(
+    session: AsyncSession, actor: Actor, ref: str, *, head: bool = True, tail: bool = True
+) -> dict[str, Any]:
+    """One-click fix for a silent head or tail: the first segment of the active music starts at 0
+    and/or the last one ends at the guide's duration. Idempotent (what already reaches the edge is
+    left alone).
+
+    Head: the segment grows backwards over the source (same audio at the same time) when the file
+    has that much before `source_start_s`; otherwise it starts at 0 from the start of the file.
+    Tail: the segment grows forwards over the source, as far as the file lasts. Each grown edge
+    gets a fade (`COVER_FADE_IN_S` / `COVER_FADE_OUT_S`) when it has less. Raises
+    `NoMusicToCoverError` when no active piece has a segment with a file."""
+    actor.write()
+    project = await get_project(session, actor, ref, need=Role.EDITOR)
+    _require_video(project)
+    pieces = {
+        p.id: p
+        for p in (
+            await session.execute(
+                select(MusicPiece).where(
+                    MusicPiece.project_id == project.id,
+                    MusicPiece.active.is_(True),
+                    MusicPiece.asset_id.isnot(None),
+                )
+            )
+        ).scalars()
+    }
+    segs = (
+        list(
+            (
+                await session.execute(
+                    select(MusicSegment)
+                    .where(MusicSegment.piece_id.in_(list(pieces)))
+                    .order_by(MusicSegment.start_s)
+                )
+            ).scalars()
+        )
+        if pieces
+        else []
+    )
+    if not segs:
+        raise NoMusicToCoverError("the project has no music with a file to cover the ends with")
+    view = await timeline(session, actor, ref)
+    duration = _guide_duration(project, view)
+    file_len = await _file_durations(
+        session, [p.asset_id for p in pieces.values() if p.asset_id is not None]
+    )
+    changed: dict[str, Any] = {}
+    first, last = segs[0], max(segs, key=lambda g: g.start_s + g.source_end_s - g.source_start_s)
+    if head and first.start_s > 0:
+        grow = first.start_s
+        back = min(grow, first.source_start_s)
+        first.source_start_s = _ms(first.source_start_s - back)
+        first.start_s = _ms(first.start_s - back)
+        if first.start_s > 0:  # the file has no more before: it starts at 0 from its beginning
+            stretched = first.source_end_s + first.start_s
+            cap = (
+                file_len.get(pieces[first.piece_id].asset_id)
+                if pieces[first.piece_id].asset_id
+                else None
+            )
+            first.source_end_s = _ms(min(stretched, cap) if cap is not None else stretched)
+            first.start_s = _ms(_ZERO)
+        first.fade_in_s = max(first.fade_in_s, COVER_FADE_IN_S)
+        changed["head_segment"] = str(first.id)
+    end = last.start_s + (last.source_end_s - last.source_start_s)
+    if tail and end < duration:
+        limit = (
+            file_len.get(pieces[last.piece_id].asset_id) if pieces[last.piece_id].asset_id else None
+        )
+        want = last.source_end_s + (duration - end)
+        last.source_end_s = _ms(min(want, limit) if limit is not None else want)
+        last.fade_out_s = max(last.fade_out_s, COVER_FADE_OUT_S)
+        changed["tail_segment"] = str(last.id)
+    for g in {first, last}:
+        _fit_fades(g)  # a short edge segment or file must not turn the fix into an error
+        _check_segment(g.source_start_s, g.source_end_s, g.fade_in_s, g.fade_out_s)
+    await session.flush()
+    if changed:
+        audit(session, actor, "audio.music_covered", project.slug, **changed)
+        await live.emit(session, project.id, live.MUSIC, [first.id, last.id], actor)
+    return {"changed": changed, "mix_check": (await timeline(session, actor, ref))["mix_check"]}
+
+
+async def trim_to_content(session: AsyncSession, actor: Actor, ref: str) -> dict[str, Any]:
+    """One-click fix for a silent tail: the guide's duration becomes the last audible second.
+
+    Sets `content_end_s`, what `guide_duration` reads first (the target duration is left as
+    planned). Only the tail is trimmed; a silent
+    head is not shifted (`cover_with_music` fixes it) and is reported back. Idempotent. Raises
+    `NothingSoundsError` when nothing makes sound."""
+    actor.write()
+    project = await get_project(session, actor, ref, need=Role.EDITOR)
+    _require_video(project)
+    # a concurrent edit of the project (its duration) waits for this write instead of being
+    # overwritten with an end computed from an older read
+    await session.refresh(project, with_for_update=True)
+    view = await timeline(session, actor, ref)
+    check = view["mix_check"]
+    if check is None:
+        raise NothingSoundsError("nothing sounds in the mix: there is no last audible second")
+    last = _ms(Decimal(str(check["last_sound_s"])))
+    before = _guide_duration(project, view)
+    if last < before:
+        # `content_end_s` is what the guide reads first and what the timeline shows as the end;
+        # the target duration is a planning figure and stays as the owner set it.
+        field = "content_end_s"
+        project.content_end_s = last
+        await session.flush()
+        audit(
+            session,
+            actor,
+            "audio.trimmed_to_content",
+            project.slug,
+            field=field,
+            before=before,
+            after=last,
+        )
+        await live.emit(session, project.id, live.PROJECT, [project.id], actor)
+    return {
+        "duration_s": float(min(last, before)),
+        "previous_duration_s": float(before),
+        "head_silence_s": check["head_silence_s"],
+    }
+
+
 async def set_cue_asset(
     session: AsyncSession, actor: Actor, ref: str, cue_id: uuid.UUID, asset_id: uuid.UUID
 ) -> SoundCue:
@@ -933,6 +1111,104 @@ async def _target_cue(
     return cue if cue is not None and cue.project_id == project.id else None
 
 
+MEASURE_VOICE_JOB = "measure_voice_take"
+# set on the generation once it became a take, so deleting that take is not undone by a re-link
+VOICE_LINKED_KEY = "voice_take_linked"
+
+
+async def _link_voice(
+    session: AsyncSession, actor: Actor, project: Project, gen: Generation, asset: Asset
+) -> dict[str, Any]:
+    """A finished voice generation aimed at a cue (`target.cue_id`) or a block (`target.block_id`
+    or `target.block`, «V7») becomes a take, so it can be listed and played in the studio.
+
+    Idempotent per generation (a re-run adds nothing). Source `generated`, placed by the rule (it
+    lands on the cue's TC; the file has no pre-roll), numbered after the existing ones, and the
+    chosen one only when the cue (or the block, for a whole-block take) has none yet: it never
+    replaces the take you chose. The worker is asked to measure it. A voice generation without a
+    target stays what it was, an asset."""
+    if project.kind != ProjectKind.VIDEO:
+        return {}
+    existing = (
+        await session.execute(select(VoiceTake).where(VoiceTake.generation_id == gen.id))
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {"take_id": str(existing.id), "take_number": existing.take_number}
+    if (gen.external_ids or {}).get(VOICE_LINKED_KEY):
+        return {}  # linked once and the take deleted since: a redelivery does not bring it back
+    target = gen.target or {}
+    cue: VoiceCue | None = None
+    block: VoiceBlock | None = None
+    try:
+        cue = await session.get(VoiceCue, uuid.UUID(str(target.get("cue_id"))))
+    except ValueError:
+        cue = None
+    if cue is not None:
+        block = await session.get(VoiceBlock, cue.block_id)
+    else:
+        try:
+            block = await session.get(VoiceBlock, uuid.UUID(str(target.get("block_id"))))
+        except ValueError:
+            code = str(target.get("block") or "")
+            block = await get_voice_block(session, project, code) if code else None
+    if block is None or block.project_id != project.id:
+        return {}
+    # one link at a time per block: the take number, the chosen take and the one-take-per-generation
+    # check below read what the previous link committed
+    await session.refresh(block, with_for_update=True)
+    existing = (
+        await session.execute(select(VoiceTake).where(VoiceTake.generation_id == gen.id))
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {"take_id": str(existing.id), "take_number": existing.take_number}
+    cue_id = cue.id if cue is not None else None
+    scope = VoiceTake.cue_id == cue_id if cue_id else VoiceTake.cue_id.is_(None)
+    has_active = (
+        await session.execute(
+            select(VoiceTake.id).where(
+                VoiceTake.block_id == block.id, scope, VoiceTake.active.is_(True)
+            )
+        )
+    ).first() is not None
+    duration = (gen.external_ids or {}).get("duration_s") or asset.duration_s or 0
+    voice = (
+        str(target.get("voice") or "").strip()
+        or (cue.speaker if cue is not None else None)
+        or block.author
+        or str((gen.params or {}).get("voice_id") or "")
+        or "AI voice"
+    )
+    take = VoiceTake(
+        workspace_id=actor.workspace_id,
+        block_id=block.id,
+        cue_id=cue_id,
+        asset_id=asset.id,
+        generation_id=gen.id,
+        voice=voice[:200],
+        duration_s=_ms(Decimal(str(duration))),
+        active=not has_active,
+        source=VoiceTakeSource.GENERATED.value,
+        placement=VoicePlacement.RULE.value,
+        take_number=await next_take_number(session, block.id, cue_id),
+        capture={"preroll_s": 0},
+    )
+    session.add(take)
+    gen.external_ids = {**(gen.external_ids or {}), VOICE_LINKED_KEY: True}
+    await session.flush()
+    await jobs.enqueue(session, actor, MEASURE_VOICE_JOB, {"take_id": str(take.id)})
+    audit(
+        session,
+        actor,
+        "studio.take_added",
+        f"{project.slug}/V{block.order}",
+        take=take.take_number,
+        source=take.source,
+        active=take.active,
+    )
+    await live.emit(session, project.id, live.VOICE, [take.id], actor)
+    return {"take_id": str(take.id), "take_number": take.take_number, "active": take.active}
+
+
 async def link_generated(
     session: AsyncSession, actor: Actor, gen: Generation, asset: Asset
 ) -> dict[str, Any]:
@@ -950,6 +1226,8 @@ async def link_generated(
     if gen.kind in (GenerationKind.MUSIC, GenerationKind.SFX):
         # a generated file is measured like any other (duration and loudness: a cue's gain needs it)
         await jobs.enqueue(session, actor, "measure_audio", {"asset_id": str(asset.id)})
+    if gen.kind == GenerationKind.VOICE:
+        return await _link_voice(session, actor, project, gen, asset)
     if gen.kind != GenerationKind.MUSIC:
         return {}
     _require_video(project)

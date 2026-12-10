@@ -386,6 +386,48 @@ def place_take(
     return Placed(start - pre, start, start + voice, "rule")
 
 
+# --- What of the file plays (non-destructive trim) ----------------------------------------------------
+
+HANDLE_S = Decimal("0.08")  # kept around the voice window: breaths and consonant tails
+EDGE_FADE_S = Decimal("0.01")  # click-free edges of the trimmed piece
+
+
+@dataclass(frozen=True)
+class SourceWindow:
+    """The piece of a take's file that plays: seconds from the file start, with its edge fades."""
+
+    src_in_s: Decimal
+    length_s: Decimal
+    fade_in_s: Decimal
+    fade_out_s: Decimal
+
+    @property
+    def src_out_s(self) -> Decimal:
+        return self.src_in_s + self.length_s
+
+
+def voice_source_window(placed: Placed, take: TakeP) -> SourceWindow:
+    """The ONE rule for what every consumer (mix, export, app player) plays of a take's file.
+
+    A recorded file holds a pre-roll (room noise, the count-in beeps bleeding from the speakers)
+    and a tail; only the voice window plus `HANDLE_S` on each side plays. The window is where
+    `place_take` put the voice (`placed.start_s .. end_s`), so it is the measured speech window,
+    else pre-roll .. pre-roll + duration. A punch-in child plays exactly its range. The file is
+    never rewritten: this is just where to start and how long to play, clamped to the file.
+    """
+    voice_in = max(placed.start_s - placed.file_start_s, _ZERO)
+    voice_out = max(placed.end_s - placed.file_start_s, voice_in)
+    handle = _ZERO if take.parent_id is not None else HANDLE_S
+    src_in = max(voice_in - handle, _ZERO)
+    src_out = voice_out + handle
+    if take.file_duration_s is not None:
+        src_out = min(src_out, take.file_duration_s)
+        src_in = min(src_in, src_out)
+    length = max(src_out - src_in, _ZERO)
+    fade = min(EDGE_FADE_S, length / 2)
+    return SourceWindow(q(src_in), q(length), fade, fade)
+
+
 # --- Block resolution (spec §3.6) -------------------------------------------------------------------
 
 

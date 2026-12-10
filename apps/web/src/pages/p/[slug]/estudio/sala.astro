@@ -1,7 +1,7 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// E51 · Control room: devices, level, noise and latency.
-import StudioControlRoom from '../../../../components/islands/StudioControlRoom';
+// E110c · Control room: Tomas, Dirección and Equipo y niveles (`?tab=`).
+import StudioRoom from '../../../../components/islands/StudioRoom';
 import StateBox from '../../../../components/layout/StateBox.astro';
 import Studio from '../../../../layouts/Studio.astro';
 import { load } from '../../../../lib/server-api.ts';
@@ -13,6 +13,8 @@ const { data: doc, error } = await load(() => api.project(slug));
 const isPhoto = doc?.project.kind === 'photo';
 const { data: view, error: studioError } =
   doc && !isPhoto ? await load(() => createStudioApi(api).view(slug)) : { data: null, error: null };
+const tabParam = Astro.url.searchParams.get('tab');
+const tab = tabParam === 'direccion' || tabParam === 'equipo' ? tabParam : 'tomas';
 const canEdit = me?.role === 'owner' || me?.role === 'editor';
 ---
 
@@ -33,10 +35,11 @@ const canEdit = me?.role === 'owner' || me?.role === 'editor';
         <StateBox error={studioError} />
       </div>
     ) : view ? (
-      <StudioControlRoom
+      <StudioRoom
         client:only="react"
         slug={slug}
-        view={view}
+        initial={view}
+        tab={tab}
         locale={locale}
         canEdit={canEdit}
         copy={{ studio: t.studio, common: t.common, errors: t.errors, live: t.live }}

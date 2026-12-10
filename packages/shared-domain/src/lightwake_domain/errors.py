@@ -24,6 +24,18 @@ class ValidationError(DomainError):
     code = "validation_error"
 
 
+class NoMusicToCoverError(ValidationError):
+    """`cover_with_music` on a project whose active music has no segment with a file."""
+
+    code = "mix_no_music"
+
+
+class NothingSoundsError(ValidationError):
+    """`trim_to_content` on a mix where nothing makes sound: there is no last audible second."""
+
+    code = "mix_nothing_sounds"
+
+
 class ConflictError(DomainError):
     code = "conflict"
 

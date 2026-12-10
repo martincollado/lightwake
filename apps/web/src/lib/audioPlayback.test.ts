@@ -12,6 +12,7 @@ import {
   formatTransport,
   gainAt,
   laneAudible,
+  muteRanges,
   planEnd,
   planStart,
   seekTime,
@@ -284,4 +285,42 @@ test('follow scroll: smooth keeps 40%, reduced motion only pages', () => {
   assert.equal(followScroll(600, 0, 1000, { reduced: true }), null);
   assert.equal(followScroll(1200, 0, 1000, { reduced: true }), 1000);
   assert.equal(followScroll(50, 500, 1000, { reduced: true }), 0);
+});
+
+test('a punch-in silences its mother over its range', () => {
+  const block = view.voice[0] as (typeof view.voice)[number];
+  const punched = {
+    ...view,
+    voice: [
+      {
+        ...block,
+        clips: [
+          ...(block.clips ?? []),
+          {
+            take_id: 'p1',
+            punch_of: 't1',
+            asset_id: 'a-punch',
+            cue: null,
+            file_start_s: 24,
+            start_s: 24,
+            end_s: 26,
+          },
+        ],
+      },
+    ],
+  };
+  const plan = buildPlan(punched);
+  const mother = plan.find((c) => c.key === 'voice:b1:0');
+  const punch = plan.find((c) => c.key === 'voice:b1:1');
+  assert.ok(mother && punch);
+  assert.equal(gainAt(mother.gain, 25), 0);
+  assert.equal(gainAt(mother.gain, 22), 1);
+  assert.equal(gainAt(mother.gain, 27), 1);
+  assert.equal(gainAt(punch.gain, 25), 1); // the punch itself is never muted
+});
+
+test('muteRanges leaves points outside the clip alone', () => {
+  const pts = fadePoints(0, 10, 0, 0);
+  assert.deepEqual(muteRanges(pts, [[20, 30]]), pts);
+  assert.equal(gainAt(muteRanges(pts, [[-5, 3]]), 1), 0);
 });

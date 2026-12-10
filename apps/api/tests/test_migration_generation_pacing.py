@@ -62,13 +62,15 @@ def _cfg() -> Config:
     return cfg
 
 
-async def _exists(dsn: str) -> bool:
+async def _found(dsn: str) -> tuple[bool, bool]:
+    """(the table is there, the index is there): checked apart, so half a downgrade shows."""
     conn = await asyncpg.connect(dsn)
     try:
-        return await conn.fetchval(
-            "SELECT to_regclass('generation_pacing') IS NOT NULL"
-            " AND to_regclass('ix_jobs_run_generation') IS NOT NULL"
+        row = await conn.fetchrow(
+            "SELECT to_regclass('generation_pacing') IS NOT NULL AS t,"
+            " to_regclass('ix_jobs_run_generation') IS NOT NULL AS i"
         )
+        return bool(row["t"]), bool(row["i"])
     finally:
         await conn.close()
 
@@ -104,12 +106,12 @@ def test_upgrade_creates_closed_table_downgrade_removes_and_models_match(scratch
     owner_dsn, app_dsn = scratch
     cfg = _cfg()
     command.upgrade(cfg, "0059")
-    assert not _run(_exists(owner_dsn))
+    assert _run(_found(owner_dsn)) == (False, False)
     command.upgrade(cfg, "0060")
-    assert _run(_exists(owner_dsn))
+    assert _run(_found(owner_dsn)) == (True, True)
     _run(_check_closed(owner_dsn, app_dsn))
     command.downgrade(cfg, "0059")
-    assert not _run(_exists(owner_dsn))
+    assert _run(_found(owner_dsn)) == (False, False)
     command.upgrade(cfg, "head")
-    assert _run(_exists(owner_dsn))
+    assert _run(_found(owner_dsn)) == (True, True)
     command.check(cfg)  # the models and the migrations describe the same schema

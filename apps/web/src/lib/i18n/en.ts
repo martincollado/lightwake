@@ -2036,6 +2036,7 @@ export const en: Messages = {
     emptyBody:
       'Once there are shots with times, voice blocks, cues or music they will show here on the timeline.',
     summary: '{duration} · {blocks} voice blocks · {cues} cues',
+    contentEnd: 'the video ends at {at}',
     failed: 'The change could not be saved.',
     invalidNumbers: 'Check the numbers: some are empty or negative where they cannot be.',
     zoom: 'Timeline zoom',
@@ -2144,6 +2145,25 @@ export const en: Messages = {
       voice: 'Voice LUFS',
       bed: 'Bed LUFS',
       diff: 'Voice − bed',
+      listenInPase: 'Listen in the screening',
+      headTitle: 'The video starts with {s} s of silence',
+      headBody: 'The first thing heard is {first} at {at}. No video should open mute.',
+      headBodyNoFirst: 'The first sound comes in at {at}. No video should open mute.',
+      tailTitle: 'And ends with {s} s of silence',
+      tailBody:
+        'The last sound ends at {end} and the video runs {total}. Trimming shortens the video and can cut picture at the end.',
+      coverMusic: 'Stretch the music',
+      trimTo: 'Trim to {end}',
+      working: 'Applying…',
+      fixed: 'Fixed: the report was recalculated.',
+      allGood: 'All {n} takes play without pre-roll or beeps',
+      allGoodBody:
+        'Each take enters before the voice and leaves after it, with short fades. The recorded file is not touched.',
+      noMusic:
+        'With no music in the project, «Stretch the music» does not show: «Trim» is left for the tail and, for the head, move the first voice or add ambience in Sound.',
+      stripLabel: 'Mix summary: voice and music across the video',
+      stripVoice: 'Voice',
+      stripMusic: 'Music',
     },
     play: audioPlayEn,
     generate: audioGenEn,
