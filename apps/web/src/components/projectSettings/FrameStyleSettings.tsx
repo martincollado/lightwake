@@ -12,6 +12,7 @@ import {
   FRAME_STYLE_MAX,
   FRAME_STYLE_PRESETS,
   type FrameStylePreset,
+  improveReady,
   type StyleEstimate,
   type StyleProposal,
   sampleSrc,
@@ -117,6 +118,7 @@ export default function FrameStyleSettings({
   const [busy, setBusy] = useState<'save' | 'improve' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [estimate, setEstimate] = useState<StyleEstimate | null>(null);
+  const [estimatedBucket, setEstimatedBucket] = useState<number | null>(null);
   const [proposal, setProposal] = useState<StyleProposal | null>(null);
 
   const dirty = selected !== saved.preset || (selected === 'custom' && text !== saved.text);
@@ -126,8 +128,13 @@ export default function FrameStyleSettings({
   useEffect(() => {
     if (!canEdit || selected !== 'custom') return;
     let live = true;
+    setEstimatedBucket(null);
     api.frameStyleEstimate(slug, Math.min(bucket, FRAME_STYLE_MAX)).then(
-      (e) => live && setEstimate(e),
+      (e) => {
+        if (!live) return;
+        setEstimate(e);
+        setEstimatedBucket(bucket);
+      },
       () => live && setEstimate(null),
     );
     return () => {
@@ -169,8 +176,10 @@ export default function FrameStyleSettings({
     if (preset !== 'custom') void save(preset, text);
   }
 
+  const canImprove = improveReady(estimate, estimatedBucket, bucket);
+
   async function improve() {
-    if (!text.trim()) return;
+    if (!text.trim() || !canImprove) return;
     setBusy('improve');
     setError(null);
     try {
@@ -292,7 +301,7 @@ export default function FrameStyleSettings({
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={!text.trim() || busy !== null}
+                  disabled={!text.trim() || busy !== null || !canImprove}
                   onClick={improve}
                 >
                   {busy === 'improve' ? (
@@ -351,7 +360,12 @@ export default function FrameStyleSettings({
                   <X aria-hidden />
                   {t.discard}
                 </Button>
-                <Button variant="outline" size="sm" disabled={busy !== null} onClick={improve}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy !== null || !canImprove}
+                  onClick={improve}
+                >
                   <RefreshCw aria-hidden />
                   {cost ? fmt(t.againCost, { cost }) : t.again}
                 </Button>

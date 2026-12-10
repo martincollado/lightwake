@@ -49,3 +49,13 @@ export interface StyleProposal {
   cost: number | null;
   unit: string;
 }
+
+/** «Mejorar con IA» may be sent only once the shown price is the one for the text being sent:
+ * the estimate answered (not pending, not failed) for the current length bucket. */
+export function improveReady(
+  estimate: StyleEstimate | null,
+  estimatedBucket: number | null,
+  bucket: number,
+): boolean {
+  return estimate !== null && estimatedBucket === bucket;
+}
