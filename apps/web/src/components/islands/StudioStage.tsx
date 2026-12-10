@@ -35,7 +35,8 @@ export function Stage({
   time: number;
   /** Extra text after the shot chip, such as "Pre-roll". */
   suffix?: string;
-  copy: StudioCopy;
+  /** Only the stage strings: the sound page passes them without the rest of the studio copy. */
+  copy: { studio: Pick<StudioCopy['studio'], 'stage'> };
   locale: Locale;
   small?: boolean;
   children?: ReactNode;
