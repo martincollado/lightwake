@@ -51,6 +51,8 @@ export interface StudioTake {
   placement: Placement;
   voice: string;
   asset_id: string | null;
+  /** The generation behind an AI take (`source === 'generated'`); absent on older servers. */
+  generation_id?: string | null;
   duration_s: number;
   slot_offset_s: number | null;
   speech_start_s: number | null;
@@ -218,6 +220,12 @@ export function createStudioApi(api: StudioTransport) {
       json<StudioView>(`${base(ref)}/cues/${seg(cue)}/takes`, send('POST', body)),
     choose: (ref: string, cue: string, takeId: string) =>
       json<StudioView>(`${base(ref)}/cues/${seg(cue)}/chosen`, send('PUT', { take_id: takeId })),
+    /**
+     * CONTRACT (studio take delete): `DELETE /v1/projects/{ref}/studio/takes/{take_id}` answers with
+     * the fresh view; owner and editors only. Adjust the path here if it changes.
+     */
+    deleteTake: (ref: string, takeId: string) =>
+      json<StudioView>(`${base(ref)}/takes/${seg(takeId)}`, send('DELETE')),
     patchTake: (ref: string, takeId: string, patch: TakePatch) =>
       json<StudioView>(`${base(ref)}/takes/${seg(takeId)}`, send('PATCH', patch)),
     keepHere: (ref: string, takeId: string) =>

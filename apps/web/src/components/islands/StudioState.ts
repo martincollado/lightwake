@@ -327,6 +327,7 @@ const PUNCH_FADE = 0.01; // 10 ms crossfades at a punch-in's edges (spec §8.1)
  */
 export function useTakePlayer() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const frameRef = useRef<number | null>(null);
   const mixRef = useRef<{
     ctx: AudioContext;
     sources: AudioScheduledSourceNode[];
@@ -339,6 +340,8 @@ export function useTakePlayer() {
 
   const halt = useCallback(() => {
     token.current += 1;
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
     audioRef.current?.pause();
     audioRef.current = null;
     const mix = mixRef.current;
@@ -434,9 +437,17 @@ export function useTakePlayer() {
       }
       const audio = new Audio(assetUrl(take.asset_id));
       audio.currentTime = fromS;
-      audio.addEventListener('timeupdate', () => setPosition(audio.currentTime));
+      // `timeupdate` fires about four times a second: the highlighted line needs a frame clock.
+      const tick = () => {
+        if (audioRef.current !== audio) return;
+        setPosition(audio.currentTime);
+        frameRef.current = requestAnimationFrame(tick);
+      };
+      frameRef.current = requestAnimationFrame(tick);
       audio.addEventListener('loadedmetadata', () => setDuration(audio.duration));
       audio.addEventListener('ended', () => {
+        if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
         setPlayingId(null);
         setPosition(0);
       });
@@ -559,4 +570,39 @@ export function isInteractive(target: EventTarget | null): boolean {
 export function ignoreKey(event: KeyboardEvent): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target)) return true;
   return (event.key === ' ' || event.key === 'Enter') && isInteractive(event.target);
+}
+
+/** Input and output devices by name, without opening the microphone (labels need a past permission). */
+export function useDeviceLists() {
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
+  const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
+  useEffect(() => {
+    const list = async () => {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      try {
+        const all = await navigator.mediaDevices.enumerateDevices();
+        setInputs(all.filter((d) => d.kind === 'audioinput'));
+        setOutputs(all.filter((d) => d.kind === 'audiooutput'));
+      } catch {
+        // no devices to name: the summary reads «sin medir»
+      }
+    };
+    void list();
+    navigator.mediaDevices?.addEventListener?.('devicechange', list);
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', list);
+  }, []);
+  return { inputs, outputs };
+}
+
+/** `true` while the media query matches (false on the server and before the first paint). */
+export function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    setMatches(list.matches);
+    const on = () => setMatches(list.matches);
+    list.addEventListener('change', on);
+    return () => list.removeEventListener('change', on);
+  }, [query]);
+  return matches;
 }

@@ -4,7 +4,7 @@
 // (`audioEngine.ts`) schedules, plus the peaks maths for the waveforms and the transport clock.
 // The mix maths is the runner's: cosine ducking and no-music spans from `musicGain`, cue gain from
 // the measured level, linear fades. Nothing here touches the browser.
-import { type AudioTimeline, LANES, type Lane, musicGain } from './audio.ts';
+import { type AudioTimeline, type AudioVoiceClip, LANES, type Lane, musicGain } from './audio.ts';
 
 /** A point of gain automation in timeline seconds (linear gain, 1 = unity). */
 export interface GainPoint {
@@ -105,6 +105,25 @@ function musicPoints(
     .map((t) => ({ t, g: round(gainAt(base, t) * musicGain(view, t)) }));
 }
 
+/**
+ * Where a voice clip sounds: with the trimmed source window (`src_in_s`, `length_s`) the clip sits
+ * at `file_start_s + src_in_s` and plays that stretch of the file; without it (older servers) the
+ * placed `start_s`..`end_s` is the window. The recording's pre-roll and tail never sound.
+ */
+export function voiceWindow(
+  c: Pick<AudioVoiceClip, 'file_start_s' | 'start_s' | 'end_s' | 'src_in_s' | 'length_s'>,
+): { start_s: number; end_s: number; offset_s: number } {
+  if (c.src_in_s !== undefined && c.length_s !== undefined) {
+    const start = c.file_start_s + c.src_in_s;
+    return { start_s: start, end_s: start + c.length_s, offset_s: Math.max(0, c.src_in_s) };
+  }
+  return {
+    start_s: c.start_s,
+    end_s: c.end_s,
+    offset_s: Math.max(0, round(c.start_s - c.file_start_s)),
+  };
+}
+
 const num = (v: number | null | undefined, fallback = 0) => (v == null ? fallback : v);
 
 /** Every clip of the timeline that has a file, in timeline time. Clips without one are skipped. */
@@ -116,15 +135,17 @@ export function buildPlan(
   for (const block of view.voice) {
     if (block.placed === null) continue;
     for (const [i, c] of (block.clips ?? []).entries()) {
-      if (!c.asset_id || c.end_s <= c.start_s) continue;
+      if (!c.asset_id) continue;
+      const win = voiceWindow(c);
+      if (win.end_s <= win.start_s) continue;
       out.push({
         key: `voice:${block.id}:${i}`,
         lane: 'voice',
         assetId: c.asset_id,
-        start_s: c.start_s,
-        end_s: c.end_s,
-        offset_s: Math.max(0, c.start_s - c.file_start_s),
-        gain: fadePoints(c.start_s, c.end_s, EDGE_S, EDGE_S),
+        start_s: win.start_s,
+        end_s: win.end_s,
+        offset_s: win.offset_s,
+        gain: fadePoints(win.start_s, win.end_s, EDGE_S, EDGE_S),
         listening: false,
       });
     }

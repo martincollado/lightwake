@@ -5,13 +5,17 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  CircleCheck,
   CircleDashed,
   Clapperboard,
+  Info,
   ListPlus,
   Mic,
   MicOff,
+  Music,
   Play,
   Plus,
+  Scissors,
   Square,
   Trash2,
   TriangleAlert,
@@ -37,6 +41,8 @@ import {
 } from '../../lib/audioRecord.ts';
 import { formatDateTime, formatDuration, formatNumber } from '../../lib/format.ts';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
+import { mixWarnings } from '../../lib/mixWarnings.ts';
+import { formatClip } from '../../lib/studio-api.ts';
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
 import { Input, Label, Select, Textarea } from '../ui/input.tsx';
@@ -861,12 +867,21 @@ export function SideArea({
   locale,
   listenMix,
   mixPlaying,
+  slug,
+  canEdit,
+  busy,
+  fix,
 }: {
   view: AudioTimeline;
   copy: AudioCopy;
   locale: Locale;
   listenMix: () => void;
   mixPlaying: boolean;
+  slug: string;
+  canEdit: boolean;
+  busy: boolean;
+  /** One-click fixes for the silence warnings; each answers with the fresh timeline. */
+  fix: (kind: 'cover-head' | 'cover-tail' | 'trim') => Promise<boolean>;
 }) {
   const t = copy.audio;
   const base = useId();
@@ -928,6 +943,10 @@ export function SideArea({
             locale={locale}
             listenMix={listenMix}
             mixPlaying={mixPlaying}
+            slug={slug}
+            canEdit={canEdit}
+            busy={busy}
+            fix={fix}
           />
         )}
       </div>
@@ -941,12 +960,20 @@ export function MixReportCard({
   locale,
   listenMix,
   mixPlaying,
+  slug,
+  canEdit,
+  busy,
+  fix,
 }: {
   view: AudioTimeline;
   copy: AudioCopy;
   locale: Locale;
   listenMix: () => void;
   mixPlaying: boolean;
+  slug: string;
+  canEdit: boolean;
+  busy: boolean;
+  fix: (kind: 'cover-head' | 'cover-tail' | 'trim') => Promise<boolean>;
 }) {
   const t = copy.audio.report;
   const p = copy.audio.play.reportPlay;
@@ -1009,18 +1036,195 @@ export function MixReportCard({
               </table>
             </div>
           ) : null}
-          {report.warnings.length > 0 ? (
-            <ul className="grid gap-1">
-              {report.warnings.map((w) => (
-                <li key={w} className="flex items-start gap-2 text-warn">
-                  <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                  <span>{w}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <SilenceWarnings
+            view={view}
+            copy={copy}
+            locale={locale}
+            canEdit={canEdit}
+            busy={busy}
+            fix={fix}
+          />
+          <p>
+            <a
+              href={`/p/${encodeURIComponent(slug)}/estudio/pase`}
+              className="inline-flex h-8 items-center gap-2 rounded-md border border-control-border px-3 text-[0.8125rem] outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Clapperboard className="size-3.5" aria-hidden="true" />
+              {t.listenInPase}
+            </a>
+          </p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The mix in one strip: voice and music over the video, the silent head and tail tinted. */
+function MixStrip({ view, copy }: { view: AudioTimeline; copy: AudioCopy }) {
+  const t = copy.audio.report;
+  const total = Math.max(view.duration_s, 1e-6);
+  const pct = (v: number) => `${Math.min(100, Math.max(0, (v / total) * 100))}%`;
+  const clips = view.voice.flatMap((b) => b.clips ?? []).filter((c) => c.asset_id);
+  const w = mixWarnings(view);
+  return (
+    <div
+      role="img"
+      aria-label={t.stripLabel}
+      className="relative grid h-9 gap-px overflow-hidden rounded-sm bg-surface-2"
+    >
+      <div className="relative">
+        {clips.map((c) => (
+          <span
+            key={`${c.take_id}-${c.start_s}`}
+            className="absolute top-0 h-full bg-tl-voice"
+            style={{
+              left: pct(c.start_s),
+              width: `${Math.max(0.4, ((c.end_s - c.start_s) / total) * 100)}%`,
+            }}
+          />
+        ))}
+      </div>
+      <div className="relative">
+        {view.music.segments.map((g) => (
+          <span
+            key={g.id}
+            className="absolute top-0 h-full bg-tl-music"
+            style={{
+              left: pct(g.start_s),
+              width: `${Math.max(0.4, ((g.end_s - g.start_s) / total) * 100)}%`,
+            }}
+          />
+        ))}
+      </div>
+      {w.head && w.head.seconds > 0 ? (
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 border-r border-dashed border-warn bg-warn/20"
+          style={{ width: pct(w.head.seconds) }}
+        />
+      ) : null}
+      {w.tail && w.tail.seconds > 0 ? (
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-0 right-0 border-l border-dashed border-warn bg-warn/20"
+          style={{ width: pct(w.tail.seconds) }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** E110f · «El vídeo empieza con X s de silencio» / «acaba con Y s», each with its one-click fix. */
+function SilenceWarnings({
+  view,
+  copy,
+  locale,
+  canEdit,
+  busy,
+  fix,
+}: {
+  view: AudioTimeline;
+  copy: AudioCopy;
+  locale: Locale;
+  canEdit: boolean;
+  busy: boolean;
+  fix: (kind: 'cover-head' | 'cover-tail' | 'trim') => Promise<boolean>;
+}) {
+  const t = copy.audio.report;
+  const w = mixWarnings(view);
+  const hasMusic = view.music.segments.length > 0;
+  const takes = view.voice.reduce(
+    (n, b) => n + (b.clips ?? []).filter((c) => c.asset_id).length,
+    0,
+  );
+  const secs = (v: number) => num(locale, v, 1);
+  const clip = (v: number) => formatClip(v, locale);
+  const card = 'flex flex-wrap items-center gap-3 rounded-md border border-warn px-4 py-3';
+  const btn = 'shrink-0';
+  return (
+    <div className="grid gap-3">
+      <MixStrip view={view} copy={copy} />
+      {w.head ? (
+        <div className={card} role="status">
+          <TriangleAlert className="size-4 shrink-0 text-warn" aria-hidden="true" />
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="font-medium">{fmt(t.headTitle, { s: secs(w.head.seconds) })}</p>
+            <p className="text-[0.8125rem] text-fg-muted">
+              {w.head.first
+                ? fmt(t.headBody, { first: w.head.first, at: clip(w.head.at_s ?? w.head.seconds) })
+                : fmt(t.headBodyNoFirst, { at: clip(w.head.at_s ?? w.head.seconds) })}
+            </p>
+          </div>
+          {canEdit && hasMusic ? (
+            <Button
+              size="sm"
+              className={btn}
+              disabled={busy}
+              onClick={() => void fix('cover-head')}
+            >
+              <Music aria-hidden="true" />
+              {busy ? t.working : t.coverMusic}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {w.tail ? (
+        <div className={card} role="status">
+          <TriangleAlert className="size-4 shrink-0 text-warn" aria-hidden="true" />
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="font-medium">{fmt(t.tailTitle, { s: secs(w.tail.seconds) })}</p>
+            <p className="text-[0.8125rem] text-fg-muted">
+              {fmt(t.tailBody, {
+                end: clip(w.tail.at_s ?? view.duration_s - w.tail.seconds),
+                total: clip(view.duration_s),
+              })}
+            </p>
+          </div>
+          {canEdit ? (
+            <div className="flex flex-wrap gap-2">
+              {hasMusic ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className={btn}
+                  disabled={busy}
+                  onClick={() => void fix('cover-tail')}
+                >
+                  <Music aria-hidden="true" />
+                  {t.coverMusic}
+                </Button>
+              ) : null}
+              <Button size="sm" className={btn} disabled={busy} onClick={() => void fix('trim')}>
+                <Scissors aria-hidden="true" />
+                {fmt(t.trimTo, {
+                  end: clip(w.tail.at_s ?? view.duration_s - w.tail.seconds),
+                })}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {w.other.map((text) => (
+        <p key={text} className="flex items-start gap-2 text-warn">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>{text}</span>
+        </p>
+      ))}
+      {!w.head && !w.tail && takes > 0 ? (
+        <div className="flex items-start gap-3 rounded-md bg-surface-2 px-4 py-3">
+          <CircleCheck className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
+          <div>
+            <p className="font-medium">{fmt(t.allGood, { n: takes })}</p>
+            <p className="text-[0.8125rem] text-fg-muted">{t.allGoodBody}</p>
+          </div>
+        </div>
+      ) : null}
+      {!hasMusic && (w.head || w.tail) ? (
+        <p className="flex items-start gap-3 rounded-md border border-border px-4 py-3 text-[0.8125rem] text-fg-muted">
+          <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
+          {t.noMusic}
+        </p>
+      ) : null}
     </div>
   );
 }
