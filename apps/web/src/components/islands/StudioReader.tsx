@@ -244,18 +244,6 @@ export default function StudioReader({
     };
   }, [refreshUnsent]);
 
-  // ── Booth: dark theme while on ──
-  useEffect(() => {
-    if (!booth) return;
-    const root = document.documentElement;
-    const previous = root.dataset.theme;
-    root.dataset.theme = 'dark';
-    return () => {
-      if (previous === undefined) delete root.dataset.theme;
-      else root.dataset.theme = previous;
-    };
-  }, [booth]);
-
   /**
    * Why the API refused a punch-in, in the catalog's words: another browser may have recorded an
    * overlapping stretch (or removed the mother) since this page loaded. The fresh view also turns the
