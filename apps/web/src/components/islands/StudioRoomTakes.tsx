@@ -759,6 +759,7 @@ export default function StudioRoomTakes({
     player.play(take, from);
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `listen` only reads `player` and these setters
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (ignoreKey(event) || !cue) return;
@@ -785,8 +786,7 @@ export default function StudioRoomTakes({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: `listen` closes over the same state
-  }, [cue, selected, canEdit, player, monitored, run, api, slug, t.takes.chosenDone, listen]);
+  }, [cue, selected, canEdit, player, monitored, run, api, slug, t.takes.chosenDone]);
 
   if (!flat || !cue) return <p className="text-fg-muted p-8">{t.empty}</p>;
 
