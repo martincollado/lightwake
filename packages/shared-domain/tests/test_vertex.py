@@ -214,15 +214,47 @@ async def test_grounding_redirects_become_the_real_page_without_the_token():
 
 
 def test_a_vertex_image_is_estimated_at_its_measured_price_not_below():
-    """gemini-3.1-flash-image bills about USD 0.074 per image; the estimate (what the
-    cap and the Cloud credits are charged on) must not come out lower."""
+    """The estimate (what the cap and the Cloud credits are charged on) must not come out below
+    the bill: gemini-3.1-flash-image about USD 0.074 per image, Nano Banana 3 at most ~0.051 seen
+    (its reasoning tokens vary), so 0.06."""
     from decimal import Decimal
 
-    from lightwake_domain.ai.gemini_models import VERTEX_IMAGE_MODEL, image_price
+    from lightwake_domain.ai.gemini_models import IMAGE_PRICES, VERTEX_IMAGE_MODEL, image_price
     from lightwake_domain.ai.generators import GeminiImage
 
+    assert VERTEX_IMAGE_MODEL == "gemini-nano-banana-3"
     image = GeminiImage("", None, model=VERTEX_IMAGE_MODEL)  # type: ignore[arg-type]
-    assert image.estimate({"n": 2}).cost == Decimal("0.150")
-    assert image_price("gemini-9-unknown-image") == max(
-        image_price(VERTEX_IMAGE_MODEL), Decimal("0.04")
-    )
+    assert image.estimate({"n": 2}).cost == Decimal("0.120")
+    older = GeminiImage("", None, model="gemini-3.1-flash-image")  # type: ignore[arg-type]
+    assert older.estimate({"n": 2}).cost == Decimal("0.150")
+    # an unknown model costs as the dearest row, so an estimate never comes out low
+    assert image_price("gemini-9-unknown-image") == max(IMAGE_PRICES.values()) == Decimal("0.075")
+
+
+def test_a_reasoning_models_draft_image_is_skipped():
+    """A thinking image model may send draft images flagged `thought` before the answer."""
+    import base64
+    import json
+
+    from lightwake_domain.ai.generators import GeminiImage
+
+    def part(data: bytes, **extra) -> dict:
+        return {
+            "inlineData": {"mimeType": "image/png", "data": base64.b64encode(data).decode()}
+        } | extra
+
+    body = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"text": "planning", "thought": True},
+                        part(b"draft", thought=True),
+                        part(b"final"),
+                    ]
+                }
+            }
+        ]
+    }
+    image = GeminiImage("", None, model="gemini-nano-banana-3")  # type: ignore[arg-type]
+    assert image.parse(json.dumps(body).encode(), 200).content == b"final"
