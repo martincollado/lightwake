@@ -645,7 +645,7 @@ export const es = {
     invite: 'Invitar',
     inviteTitle: 'Invitar a una persona',
     inviteBody:
-      'Se crea un enlace para entrar con el rol que elijas. Lightwake no envía correos: lo copias y se lo mandas tú.',
+      'Se crea un enlace para entrar con el rol que elijas, válido 7 días. Si esta instancia envía correos, le llega; si no, copias el enlace y se lo mandas tú.',
     inviteEmail: 'Correo',
     inviteRole: 'Rol',
     inviteSend: 'Crear la invitación',
