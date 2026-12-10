@@ -14,7 +14,7 @@ import uuid
 from sqlalchemy import Table, delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lightwake_domain import exchange, live
+from lightwake_domain import exchange, frame_styles, live
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import (
     TAKES_MAX,
@@ -268,6 +268,9 @@ async def _load_document(
             title=p["title"],
             subtitle=p.get("subtitle"),
             frame_style=p.get("frame_style"),
+            # a snapshot from before E101 has no preset: the one its text implies
+            frame_style_preset=p.get("frame_style_preset")
+            or frame_styles.initial_preset(p.get("frame_style")),
             angle=p.get("angle"),
             contrasts=p.get("contrasts") or [],
             note=p.get("note"),
@@ -562,6 +565,9 @@ async def _restore_rows(
             title=p["title"],
             subtitle=p.get("subtitle"),
             frame_style=p.get("frame_style"),
+            # a snapshot from before E101 has no preset: the one its text implies
+            frame_style_preset=p.get("frame_style_preset")
+            or frame_styles.initial_preset(p.get("frame_style")),
             angle=p.get("angle"),
             contrasts=p.get("contrasts") or [],
             note=p.get("note"),

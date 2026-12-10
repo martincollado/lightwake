@@ -19,6 +19,7 @@ import { legalEn } from './legal.en.ts';
 import { liveEn } from './live.en.ts';
 import type { Messages } from './messages';
 import { onboardingEn } from './onboarding.en.ts';
+import { projectSettingsEn } from './projectSettings.en.ts';
 import { qualityEn } from './quality.en.ts';
 import { scoutingEn } from './scouting.en.ts';
 import { settingsEn } from './settings.en.ts';
@@ -74,6 +75,7 @@ export const en: Messages = {
     sound: 'Sound',
     texts: 'Texts',
     permits: 'Permits',
+    projectSettings: 'Project settings',
     export: 'Export',
     spend: 'Spend',
     settings: 'Settings',
@@ -2180,6 +2182,7 @@ export const en: Messages = {
   access: accessEn,
   accountDeletion: accountDeletionEn,
   brief: briefEn,
+  projectSettings: projectSettingsEn,
   quality: qualityEn,
   deletes: deletesEn,
   onboarding: onboardingEn,

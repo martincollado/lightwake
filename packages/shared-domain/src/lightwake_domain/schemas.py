@@ -15,6 +15,7 @@ from lightwake_domain.enums import (
     DocumentKind,
     DroneClass,
     EdgeKind,
+    FrameStylePreset,
     GearCategory,
     GearDocumentKind,
     GearStatus,
@@ -60,6 +61,10 @@ class Out(BaseModel):
 # ── Projects ────────────────────────────────────────────────────────────────
 
 
+#: The longest custom frame style (E101); the improver's answer fits well inside it.
+FRAME_STYLE_MAX = 2000
+
+
 class ProjectIn(In):
     title: str = Field(min_length=1, max_length=300)
     subtitle: str | None = None
@@ -68,7 +73,9 @@ class ProjectIn(In):
     target_duration_s: Decimal | None = None
     content_end_s: Decimal | None = None
     fps: int = 25
-    frame_style: str = ""
+    frame_style: str = Field(default="", max_length=FRAME_STYLE_MAX)
+    #: None: the house look, or `custom` when `frame_style` has text (`frame_styles.initial_preset`)
+    frame_style_preset: FrameStylePreset | None = None
     angle: str | None = None
     contrasts: list[str] = []
     language: str = "es"
@@ -84,7 +91,8 @@ class ProjectPatch(In):
     privacy: Privacy | None = None
     target_duration_s: Decimal | None = None
     content_end_s: Decimal | None = None
-    frame_style: str | None = None
+    frame_style: str | None = Field(default=None, max_length=FRAME_STYLE_MAX)
+    frame_style_preset: FrameStylePreset | None = None
     angle: str | None = None
     contrasts: list[str] | None = None
     language: str | None = None

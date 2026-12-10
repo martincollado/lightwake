@@ -448,35 +448,35 @@ async def organize(
         else:
             draft = read_labelled_lines(text)
     except Exception as exc:
-        await _record(
-            factory,
-            actor,
-            project_id,
-            slug,
-            model,
-            label,
-            price,
-            tally,
-            digest,
-            day,
-            now,
-            runtime.managed_providers,
+        await record_call(
+            factory=factory,
+            actor=actor,
+            project_id=project_id,
+            slug=slug,
+            model=model,
+            label=label,
+            price=price,
+            tally=tally,
+            digest=digest,
+            day=day,
+            now=now,
+            managed=runtime.managed_providers,
             failed=type(exc).__name__,
         )
         raise
-    cost = await _record(
-        factory,
-        actor,
-        project_id,
-        slug,
-        model,
-        label,
-        price,
-        tally,
-        digest,
-        day,
-        now,
-        runtime.managed_providers,
+    cost = await record_call(
+        factory=factory,
+        actor=actor,
+        project_id=project_id,
+        slug=slug,
+        model=model,
+        label=label,
+        price=price,
+        tally=tally,
+        digest=digest,
+        day=day,
+        now=now,
+        managed=runtime.managed_providers,
         failed=None,
     )
     return {
@@ -504,7 +504,8 @@ def _cost(price: service.TokenPrice | None, tally: Tally) -> Decimal | None:
     ).quantize(Decimal("0.0001"))
 
 
-async def _record(
+async def record_call(
+    *,
     factory: async_sessionmaker[AsyncSession],
     actor: Actor,
     project_id: Any,
@@ -517,11 +518,14 @@ async def _record(
     day: date,
     now: datetime,
     managed: frozenset[str],
-    *,
     failed: str | None,
+    task: str = TASK,
+    event: str = "brief.organized",
+    failed_event: str = "brief.organize_failed",
 ) -> Decimal | None:
-    """The completed `Generation` of the call (it counts in the month and in the approvals' cap).
-    A failure that spent nothing gives its message of the cap back; one that spent keeps it."""
+    """The completed `Generation` of a one-shot writer call (the brief, the frame style): it counts
+    in the month and in the approvals' cap. A failure that spent nothing gives its message of the
+    cap back; one that spent keeps it."""
     cost = _cost(price, tally)
     spec = get_specialist(SPECIALIST.value)
     async with workspace_scope(factory, actor.workspace_id) as session:
@@ -543,7 +547,7 @@ async def _record(
                 provider=getattr(model, "name", "fake"),
                 model=label,
                 kind=service.SPEND_KIND,
-                target={"specialist": spec.id.value, "task": TASK},
+                target={"specialist": spec.id.value, "task": task},
                 params={"prompt_sha256": digest},
                 trace_id=tally.trace_id or None,
                 estimated_cost=cost,
@@ -571,7 +575,7 @@ async def _record(
         audit(
             session,
             actor,
-            "brief.organized" if not failed else "brief.organize_failed",
+            event if not failed else failed_event,
             slug,
             model=label,
             prompt_sha256=digest,
