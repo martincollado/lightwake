@@ -300,3 +300,10 @@ def test_what_the_gateway_masked_is_reported_as_kinds_and_never_as_values():
     )
     assert sorted(redacted_kinds(draft)) == ["card", "dni", "email", "iban", "other", "phone"]
     assert redacted_kinds(BriefDraft(client="Acme")) == []
+
+
+def test_the_estimate_leaves_room_for_reasoning():
+    """A thinking model bills its reasoning as output: «Mejorar con IA» measured ~900 reasoning
+    tokens on top of its answer (stg, 2026-12-10). The brief's answer weighs up to 1,200."""
+    _, t_out = brief_ai.estimate_tokens("x" * 4000)
+    assert t_out >= 1200 + 900
