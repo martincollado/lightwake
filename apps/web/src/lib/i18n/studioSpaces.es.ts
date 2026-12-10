@@ -163,7 +163,9 @@ export const studioSpacesEs = {
   },
   paseUi: {
     mixFull: 'Mezcla completa',
+    mixShort: 'Mezcla',
     voiceOnly: 'Solo voz',
+    voiceShort: 'Voz',
     modeLabel: 'Qué suena en el pase',
     takesList: 'Takes · toma que suena',
     chip: '{code} · toma {n} · {source} · elegida',
