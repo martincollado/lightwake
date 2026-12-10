@@ -2,8 +2,10 @@
 // Voice studio (E50–E53): reader, booth, control room, takes and voice direction. The shape comes
 // from studio.es.ts, so a missing key fails the build.
 import type { studioEs } from './studio.es.ts';
+import { studioSpacesEn } from './studioSpaces.en.ts';
 
 export const studioEn: typeof studioEs = {
+  spaces: studioSpacesEn,
   title: 'Voice studio',
   takesTitle: 'Takes',
   directionTitle: 'Voice direction',

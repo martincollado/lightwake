@@ -29,7 +29,8 @@
  * The `system` preference is resolved to dark|light before paint (see Base.astro).
  */
 :root,
-:root[data-theme='dark'] {
+:root[data-theme='dark'],
+[data-theme='dark'] {
   color-scheme: dark;
   --bg: #0a0a0a;
   --surface: #141414;

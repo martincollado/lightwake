@@ -7,13 +7,11 @@
 import {
   Bell,
   ChevronsRight,
-  CircleCheck,
-  CircleDot,
+  Circle,
   HardDriveUpload,
   MessageSquareQuote,
+  Mic,
   Moon,
-  Pause,
-  Play,
   RotateCcw,
   Scissors,
   Square,
@@ -39,7 +37,6 @@ import {
   buildCapture,
   type FlatCue,
   formatClip,
-  formatTc,
   layoutTake,
   nextTakeNumber,
   type PunchRequest,
@@ -49,22 +46,29 @@ import {
   punchWindow,
   type RecordedTakeBody,
   recordingEndS,
-  type StudioTake,
   type StudioView,
   shotAt,
   siblingCue,
   slotOffsetS,
   takeFraction,
-  takesNewestFirst,
   timedShots,
 } from '../../lib/studio-api.ts';
 import { latencyFor } from '../../lib/studio-prefs.ts';
+import { type CounterState, formatProjectTc, lineTones } from '../../lib/studio-room.ts';
 import { cn } from '../../lib/utils.ts';
 import { useEditingPresence } from '../live/useLive.ts';
 import { Button } from '../ui/button.tsx';
 import { Select } from '../ui/input.tsx';
-import { CompactControl, LevelVerdict } from './StudioControlRoom.tsx';
-import { LevelBar, StudioHeader, StudioSidebar, StudioTabs, TakeHeader } from './StudioParts.tsx';
+import { Switch } from '../ui/switch.tsx';
+import {
+  LevelBar,
+  RoomCounter,
+  ScriptList,
+  SpaceSwitcher,
+  StudioHeader,
+  studioHref,
+  VerticalLevel,
+} from './StudioParts.tsx';
 import { BlockWarnings, Stage, TramoBar } from './StudioStage.tsx';
 import {
   ignoreKey,
@@ -73,7 +77,6 @@ import {
   usePrefs,
   useSelectedCue,
   useStudioView,
-  useTakePlayer,
 } from './StudioState.ts';
 
 type Phase = 'idle' | 'running' | 'saving';
@@ -166,11 +169,10 @@ export default function StudioReader({
   recordist?: string;
 }) {
   const t = copy.studio;
-  const { api, view, setView, notice, run } = useStudioView(slug, initial, copy);
+  const { api, view, setView, notice } = useStudioView(slug, initial, copy);
   const { flat, select } = useSelectedCue(view);
   const [prefs, update] = usePrefs();
   const mic = useMicrophone(prefs, update);
-  const player = useTakePlayer();
   const reduced = useReducedMotion();
 
   const [booth, setBooth] = useState(false);
@@ -178,7 +180,6 @@ export default function StudioReader({
   const [clock, setClock] = useState(0);
   const [pending, setPending] = useState<Pending | null>(null);
   const [recError, setRecError] = useState<string | null>(null);
-  const [selectedTake, setSelectedTake] = useState<string | null>(null);
   const [punch, setPunch] = useState<PunchRequest | null>(null);
   const [vault, setVault] = useState<Vault | null>(null);
   const [unsent, setUnsent] = useState<VaultEntry[]>([]);
@@ -437,7 +438,6 @@ export default function StudioReader({
     if (!flat || !canRecord || winIn === null || winOut === null) return;
     const { cue: c, block: b } = flat;
     setRecError(null);
-    player.stop();
     const opened = await mic.open();
     const { ctx, recorder } = mic.current();
     if (!opened || !recorder || !ctx) {
@@ -552,7 +552,6 @@ export default function StudioReader({
     recordist,
     mic,
     prefs,
-    player,
     finish,
     t.record.noMic,
   ]);
@@ -575,14 +574,9 @@ export default function StudioReader({
           void start();
         }
       } else if (key === ' ') {
-        event.preventDefault();
-        if (phase === 'running') void finish(false);
-        else if (cue && player.playingId) player.stop();
-        else {
-          const take =
-            cue?.takes.find((x) => x.id === (selectedTake ?? '')) ??
-            cue?.takes.find((x) => x.active);
-          if (take) player.play(take);
+        if (phase === 'running') {
+          event.preventDefault();
+          void finish(false);
         }
       } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
         if (phase !== 'idle' || !cue) return;
@@ -590,38 +584,11 @@ export default function StudioReader({
         if (next) select(next.cue.code);
       } else if (key === 'c' || key === 'C') {
         setBooth((value) => !value);
-      } else if (/^[1-9]$/.test(key) && cue) {
-        const take = cue.takes.find((x) => x.number === Number(key));
-        if (take) {
-          setSelectedTake(take.id);
-          player.play(take);
-        }
-      } else if (key === 'Enter' && canEdit && cue && selectedTake) {
-        const take = cue.takes.find((x) => x.id === selectedTake);
-        if (take && !take.active) {
-          event.preventDefault();
-          void run(() => api.choose(slug, cue.code, take.id), t.takes.chosenDone);
-        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [
-    canRecord,
-    phase,
-    cue,
-    view,
-    selectedTake,
-    canEdit,
-    player,
-    start,
-    finish,
-    select,
-    run,
-    api,
-    slug,
-    t.takes.chosenDone,
-  ]);
+  }, [canRecord, phase, cue, view, start, finish, select]);
 
   if (!flat || !cue || !block) {
     return (
@@ -636,12 +603,21 @@ export default function StudioReader({
   const tcOut = winOut ?? 0;
   const fraction = running ? takeFraction(clock, tcIn, tcOut) : 0;
   const lines = layoutTake(cue.text, cue.marks, cue.text_start, 40);
-  const activeLine = activeLineIndex(lines, fraction);
+  // «Ritmo propuesto» off: the text never advances by time and no line is highlighted.
+  const tones = lineTones({
+    lines: lines.length,
+    followPace: prefs.followPace,
+    paced: activeLineIndex(lines, fraction),
+    running,
+  });
   const beepsPassed = session.current?.beeps.filter((b) => b <= clock).length ?? 0;
   const beepCount = prefs.countdown === 'beeps' ? prefs.beepCount : 0;
   const untilEntry = Math.max(0, tcIn - clock);
   const inCountdown = running && clock < tcIn;
   const stageTime = running ? clock : tcIn;
+  const preStart = session.current?.pStart ?? Math.max(0, prerollStart(tcIn, prefs.prerollS));
+  const counterState: CounterState = running ? (inCountdown ? 'preroll' : 'recording') : 'standby';
+  const takeLength = Math.max(0, tcOut - tcIn);
 
   const recordLabel = running
     ? t.record.stop
@@ -652,14 +628,28 @@ export default function StudioReader({
         : fmt(t.record.button, { code: cue.code, n: takeNo });
 
   const recordButton = (
-    <Button
+    <button
+      type="button"
       onClick={() => (running ? void finish(false) : void start())}
       disabled={running ? false : !canRecord}
       aria-keyshortcuts={running ? 'Space' : 'R'}
+      className={cn(
+        'inline-flex h-12 w-full items-center justify-center gap-2 rounded-md px-5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 sm:w-auto',
+        running
+          ? 'border-destructive text-destructive border bg-transparent'
+          : 'bg-destructive text-accent-fg hover:opacity-90',
+      )}
     >
-      {running ? <Square aria-hidden="true" /> : <CircleDot aria-hidden="true" />}
+      {running ? (
+        <Square className="size-4" aria-hidden="true" />
+      ) : (
+        <Circle className="size-3.5 fill-current" aria-hidden="true" />
+      )}
       {recordLabel}
-    </Button>
+      <kbd className="label-mono rounded border border-current px-1.5 opacity-70">
+        {running ? '␣' : 'R'}
+      </kbd>
+    </button>
   );
 
   const countdownToggle = (
@@ -667,7 +657,7 @@ export default function StudioReader({
     <div
       role="group"
       aria-label={t.countdown.label}
-      className="border-border flex rounded-md border p-0.5"
+      className="border-border bg-surface-2/60 flex rounded-md border p-0.5"
     >
       {(['beeps', 'streamer'] as const).map((mode) => (
         <button
@@ -694,16 +684,24 @@ export default function StudioReader({
     </div>
   );
 
-  const boothToggle = (
-    <Button variant="outline" onClick={() => setBooth(true)} aria-keyshortcuts="C">
-      <Moon aria-hidden="true" />
-      {t.booth.enter}
-      <kbd className="label-mono border-border rounded border px-1">C</kbd>
-    </Button>
+  const paceSwitch = (
+    <div className="flex items-center gap-3">
+      <Switch
+        id="studio-pace"
+        checked={prefs.followPace}
+        onCheckedChange={(on) => update({ followPace: on })}
+      />
+      <label htmlFor="studio-pace" className="min-w-0">
+        <span className="block text-sm font-medium">{t.spaces.cabinUi.pace}</span>
+        <span className="text-fg-muted hidden text-[0.75rem] md:block">
+          {t.spaces.cabinUi.paceHelp}
+        </span>
+      </label>
+    </div>
   );
 
   const tramo = {
-    startS: session.current?.pStart ?? Math.max(0, prerollStart(tcIn, prefs.prerollS)),
+    startS: preStart,
     tcIn,
     tcOut,
     endS: punchWin ? tcOut + 1 : recordingEndS(tcOut),
@@ -729,25 +727,25 @@ export default function StudioReader({
       small={small}
     >
       {inCountdown && prefs.countdown === 'beeps' ? (
-        <div className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-[#0A0A0ACC] px-5 py-3 text-tl-fg">
-          <div className="flex gap-2" aria-hidden="true">
-            {Array.from({ length: beepCount + 1 }).map((_, i) => (
+        <div
+          data-theme="dark"
+          className="bg-bg/80 text-fg absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full px-4 py-2"
+        >
+          <div className="flex gap-1.5" aria-hidden="true">
+            {Array.from({ length: beepCount }).map((_, i) => (
               <span
                 // biome-ignore lint/suspicious/noArrayIndexKey: fixed set of dots
                 key={i}
                 className={cn(
-                  'size-5 rounded-full border-2 border-accent',
-                  i < beepsPassed && 'bg-accent',
+                  'size-3.5 rounded-full',
+                  i < beepsPassed ? 'bg-accent' : 'bg-fg-muted/40',
                 )}
               />
             ))}
           </div>
-          <div>
-            <p className="label-mono text-tl-fg/70">{fmt(t.countdown.caption, { n: beepCount })}</p>
-            <p className="text-lg" aria-live="polite">
-              {fmt(t.countdown.entersIn, { s: Math.ceil(untilEntry) })}
-            </p>
-          </div>
+          <p className="text-sm" aria-live="polite">
+            {fmt(t.countdown.entersIn, { s: Math.ceil(untilEntry) })}
+          </p>
         </div>
       ) : null}
       {inCountdown && prefs.countdown === 'streamer' ? (
@@ -771,7 +769,7 @@ export default function StudioReader({
       ) : null}
       {running && !inCountdown ? (
         <div className="bg-border absolute right-0 bottom-0 left-0 h-1">
-          <div className="bg-ok h-full" style={{ width: `${fraction * 100}%` }} />
+          <div className="bg-accent h-full" style={{ width: `${fraction * 100}%` }} />
         </div>
       ) : null}
     </Stage>
@@ -869,23 +867,22 @@ export default function StudioReader({
     </div>
   ) : null;
 
-  const takeText = (size: string) => (
-    <section className={cn('font-medium leading-[1.3]', size)} aria-label={t.take.textLabel}>
+  const takeText = (size: string, tall = false) => (
+    <section
+      className={cn('font-medium leading-[1.3]', tall ? 'space-y-3' : 'space-y-1', size)}
+      aria-label={t.take.textLabel}
+    >
       {lines.map((line, i) => (
         <p
           // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
           key={i}
+          aria-current={tones[i] === 'current' ? 'true' : undefined}
           className={cn(
             'border-l-4 pl-3',
-            running
-              ? i === activeLine
-                ? 'border-accent text-fg'
-                : i < activeLine
-                  ? 'text-fg-muted border-transparent'
-                  : 'text-fg-muted/60 border-transparent'
-              : i === 0
-                ? 'border-accent text-fg'
-                : 'text-fg-muted border-transparent',
+            tones[i] === 'current' && 'border-accent text-fg',
+            tones[i] === 'plain' && 'text-fg border-transparent',
+            tones[i] === 'done' && 'text-fg-muted border-transparent',
+            tones[i] === 'ahead' && 'text-fg-muted/55 border-transparent',
           )}
         >
           {line.parts.map((part, j) =>
@@ -909,125 +906,190 @@ export default function StudioReader({
     </section>
   );
 
-  // ── Booth (E50b) ──
+  // ── Booth (E110b): full screen black, always dark ──
   if (booth) {
+    const left = running ? Math.max(0, tcOut - clock) : takeLength;
+    const sep = locale === 'es' ? ',' : '.';
     return (
-      <div className="fixed inset-0 z-50 overflow-y-auto bg-black text-[#fafafa]">
-        <div className="mx-auto flex min-h-full max-w-[54rem] flex-col gap-4 px-4 pb-10">
-          {/* The text leads and the controls stay in a bar that does not scroll away:
-              record and exit are always in reach (QA 2026-11-23). */}
-          <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-black py-4">
-            <p className="label-mono flex items-center gap-3 text-[#fafafa]" aria-live="polite">
-              <span
-                className={cn('size-3 rounded-full', running ? 'bg-destructive' : 'bg-fg-muted')}
-                aria-hidden="true"
-              />
-              {running
-                ? fmt(t.booth.recording, {
-                    code: cue.code,
-                    n: takeNo,
-                    time: formatClip(Math.max(0, clock - tcIn), locale),
-                  })
-                : t.booth.standby}
+      <div
+        data-theme="dark"
+        className="bg-bg text-fg fixed inset-0 z-50 flex flex-col overflow-hidden"
+      >
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 px-4 pt-4 sm:px-8 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <p
+            role="status"
+            className={cn(
+              'label-mono flex w-fit items-center gap-3 rounded-md px-4 py-2',
+              running ? 'bg-destructive text-accent-fg' : 'border-control-border text-fg border',
+            )}
+          >
+            <span
+              className={cn('size-2.5 rounded-full', running ? 'bg-accent-fg' : 'bg-fg-muted')}
+              aria-hidden="true"
+            />
+            {running
+              ? fmt(t.spaces.boothUi.recording, { code: cue.code, n: takeNo })
+              : t.spaces.boothUi.standby}
+          </p>
+          <div className="order-last col-span-2 text-center lg:order-none lg:col-span-1">
+            <p className="label-mono">{fmt(t.spaces.counter.tc, { fps: view.project.fps })}</p>
+            <p className="data-mono text-[2.75rem] leading-tight font-medium sm:text-[4.5rem] xl:text-[5.25rem]">
+              {formatProjectTc(running ? clock : preStart, view.project.fps)}
             </p>
-            <p className="data-mono text-sm">{formatTc(stageTime, locale)}</p>
-            <div className="flex items-center gap-3">
+          </div>
+          <div className="text-right">
+            <p className="label-mono">{t.spaces.boothUi.left}</p>
+            <p className="data-mono text-accent text-[1.75rem] sm:text-[2.5rem]">
+              {(Math.round(left * 10) / 10).toFixed(1).replace('.', sep)} s
+            </p>
+          </div>
+        </div>
+        <div className="flex min-h-0 flex-1 gap-4 px-4 py-4 sm:px-8">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto lg:flex-row lg:items-center">
+            <div className="w-full shrink-0 lg:w-[38%]">{stage(true)}</div>
+            <div className="min-w-0 flex-1 space-y-3">
+              {cue.direction ? (
+                <p className="label-mono text-info normal-case tracking-wide">
+                  {fmt(t.spaces.boothUi.direction, { text: cue.direction })}
+                </p>
+              ) : null}
+              {takeText('text-[1.75rem] sm:text-[2.5rem] xl:text-[2.875rem]', true)}
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-col items-center gap-1" aria-hidden="true">
+            <VerticalLevel peakDb={mic.meter.peakDb} label={t.spaces.boothUi.levelLabel} />
+          </div>
+        </div>
+        <div className="border-border space-y-3 border-t px-4 pt-3 pb-4 sm:px-8">
+          {tramoBar}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {paceSwitch}
+            <div className="flex w-full items-center gap-3 sm:w-auto">
               {recordButton}
               <button
                 type="button"
                 onClick={() => setBooth(false)}
-                className="label-mono border-control-border hover:bg-surface-2 flex h-10 items-center gap-2 rounded-md border px-3 text-[#fafafa] outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                aria-keyshortcuts="C"
+                className="label-mono border-control-border hover:bg-surface-2 text-fg flex h-12 shrink-0 items-center gap-2 rounded-md border px-4 outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                {t.booth.exit}
-                <kbd className="border-border rounded border px-1.5 py-0.5">C</kbd>
+                {t.spaces.boothUi.leave}
+                <kbd className="border-border rounded border px-1.5">C</kbd>
               </button>
             </div>
-          </div>
-          <TakeHeader flat={flat} locale={locale} copy={copy} />
-          {cue.direction ? (
-            <p className="text-fg-muted flex items-start gap-2 text-[0.9375rem]">
-              <MessageSquareQuote className="text-info mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              {cue.direction}
-            </p>
-          ) : null}
-          {takeText('text-[2rem] sm:text-[2.5rem]')}
-          <div className="mt-4 w-full max-w-[22rem] space-y-3">
-            {stage(true)}
-            {tramoBar}
-            <LevelBar
-              peakDb={mic.meter.peakDb}
-              thin
-              label={t.room.levelTitle}
-              warn={mic.meter.clipped}
-            />
-            {mic.meter.clipped ? (
-              <p role="alert" className="text-destructive label-mono">
-                {t.level.clipShort}
-              </p>
-            ) : null}
           </div>
         </div>
       </div>
     );
   }
 
-  const takes = takesNewestFirst(cue);
+  // ── Cabina (E110a) ──
+  const deviceName = mic.state === 'ready' && mic.deviceLabel ? mic.deviceLabel : '';
+  const peakKnown =
+    mic.state === 'ready' && Number.isFinite(mic.meter.peakDb) && mic.meter.peakDb > -100;
+  const sinkLabel = prefs.sinkId
+    ? mic.outputs.find((d) => d.deviceId === prefs.sinkId)?.label ||
+      t.spaces.cabinUi.micOutHeadphones
+    : t.spaces.cabinUi.micOutSystem;
+  const chipText = deviceName
+    ? [deviceName, peakKnown ? `${Math.round(mic.meter.peakDb)} dB` : null, sinkLabel]
+        .filter(Boolean)
+        .join(' · ')
+    : t.spaces.cabinUi.micIdle;
+  const micChip = (
+    <a
+      href={studioHref(slug, 'room', cue.code)}
+      aria-label={fmt(t.spaces.cabinUi.micChipLabel, { text: chipText })}
+      className="border-control-border hover:bg-surface-2 flex h-9 max-w-[22rem] min-w-0 items-center gap-2 rounded-md border px-2.5 text-[0.75rem] outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-3"
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          'size-2 shrink-0 rounded-full',
+          mic.state === 'ready'
+            ? 'bg-ok'
+            : mic.state === 'error'
+              ? 'bg-destructive'
+              : 'bg-fg-muted',
+        )}
+      />
+      <span className="hidden min-w-0 truncate sm:inline">{chipText}</span>
+      <Mic className="size-4 shrink-0 sm:hidden" aria-hidden="true" />
+    </a>
+  );
+  const darkButton = (
+    <Button
+      variant="outline"
+      onClick={() => setBooth(true)}
+      aria-keyshortcuts="C"
+      aria-label={t.spaces.cabinUi.dark}
+    >
+      <Moon aria-hidden="true" />
+      <span className="hidden sm:inline">{t.spaces.cabinUi.dark}</span>
+      <kbd className="label-mono border-border hidden rounded border px-1 sm:inline">C</kbd>
+    </Button>
+  );
+
   return (
     <div className="flex min-h-[calc(100dvh-4rem)] flex-col">
       <StudioHeader
         slug={slug}
         view={view}
+        copy={copy}
         title={fmt(t.take.heading, { code: cue.code, index: cue.index, total: cue.total })}
         kicker={t.kicker}
+        switcher={<SpaceSwitcher slug={slug} active="cabin" take={cue.code} copy={copy} />}
       >
-        <div className="xl:hidden">
-          <Select
-            aria-label={t.pautado.label}
-            value={cue.code}
-            disabled={phase !== 'idle'}
-            onChange={(e) => select(e.target.value)}
-            className="w-auto"
-          >
-            {view.blocks
-              .flatMap((b) => b.cues)
-              .map((c) => (
-                <option key={c.id} value={c.code}>
-                  {c.code}
-                </option>
-              ))}
-          </Select>
-        </div>
-        <StudioTabs
-          slug={slug}
-          active="reader"
-          take={cue.code}
-          takeCount={cue.takes.length}
-          copy={copy}
-        />
-        {countdownToggle}
-        {boothToggle}
-        {recordButton}
+        {micChip}
+        {darkButton}
       </StudioHeader>
 
-      <div className="grid flex-1 xl:grid-cols-[15rem_minmax(0,1fr)_20rem]">
-        <StudioSidebar
+      <div className="grid flex-1 xl:grid-cols-[15rem_minmax(0,1fr)]">
+        <ScriptList
           locale={locale}
           view={view}
           current={cue.code}
+          recordingCode={running ? cue.code : null}
           onSelect={(code) => phase === 'idle' && select(code)}
           copy={copy}
-          className="border-border hidden border-r py-4 xl:flex"
+          className="border-border bg-surface/40 hidden border-r py-4 xl:flex"
         />
-        <section className="flex min-w-0 flex-col gap-4 p-6">
+        <section className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
+          <div className="xl:hidden">
+            <Select
+              aria-label={t.pautado.label}
+              value={cue.code}
+              disabled={phase !== 'idle'}
+              onChange={(e) => select(e.target.value)}
+              className="w-auto"
+            >
+              {view.blocks
+                .flatMap((b) => b.cues)
+                .map((c) => (
+                  <option key={c.id} value={c.code}>
+                    {c.code}
+                  </option>
+                ))}
+            </Select>
+          </div>
           {stage(false)}
-          {tramoBar}
-          <TakeHeader flat={flat} locale={locale} copy={copy} />
+          <RoomCounter
+            time={running ? clock : preStart}
+            fps={view.project.fps}
+            state={counterState}
+            enters={running ? untilEntry : Math.max(0, tcIn - preStart)}
+            takeCode={cue.code}
+            takeLength={takeLength}
+            takeClock={running ? Math.max(0, clock - tcIn) : 0}
+            copy={copy}
+            locale={locale}
+          />
+          <div className="hidden sm:block">{tramoBar}</div>
           <BlockWarnings warnings={block.warnings} copy={copy} />
           {unsentBanner}
           {punchBanner}
           {retakeBanner}
           {directionNote}
-          {takeText('text-[1.875rem] xl:text-[2.375rem]')}
+          {takeText('text-[1.375rem] sm:text-[1.625rem] xl:text-[1.75rem]')}
           {recError || pending ? (
             <div
               role="alert"
@@ -1078,113 +1140,48 @@ export default function StudioReader({
             <span>{t.keys.shortcuts}</span>
           </p>
         </section>
-        <aside className="border-border hidden space-y-6 border-l p-5 xl:block">
-          <CompactControl
-            slug={slug}
-            mic={mic}
-            prefs={prefs}
-            update={update}
-            copy={copy}
-            locale={locale}
-            take={cue.code}
-          />
-          <section aria-label={t.takes.title}>
-            <p className="label-mono mb-2">{fmt(t.takes.heading, { code: cue.code })}</p>
-            <ul className="space-y-2">
-              {takes.map((take) => (
-                <MiniTake
-                  key={take.id}
-                  take={take}
-                  playing={player.playingId === take.id}
-                  onToggle={() => {
-                    setSelectedTake(take.id);
-                    player.toggle(take);
-                  }}
-                  locale={locale}
-                  copy={copy}
-                />
-              ))}
-              {takes.length === 0 ? (
-                <li className="text-fg-muted text-sm">{t.takes.none}</li>
-              ) : null}
-            </ul>
-          </section>
-        </aside>
       </div>
 
-      <div className="border-border bg-surface flex flex-wrap items-center justify-between gap-4 border-t px-5 py-3 xl:hidden">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
-          <div className="w-56 max-w-full">
-            <LevelBar
-              peakDb={mic.meter.peakDb}
-              holdDb={mic.meter.holdDb}
-              label={t.room.levelTitle}
-            />
+      {/* The dock: pace, countdown, level and the record button. It clears the assistant badge. */}
+      <div className="border-border bg-surface sticky bottom-0 z-30 border-t px-4 py-3 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 lg:flex-nowrap">
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-4 lg:flex-none lg:justify-start">
+            {paceSwitch}
           </div>
-          <LevelVerdict mic={mic} copy={copy} locale={locale} />
+          <div className="hidden lg:block">{countdownToggle}</div>
+          <div className="order-last min-w-0 basis-full lg:order-none lg:basis-auto lg:flex-1">
+            <div className="flex items-center gap-3">
+              <p className="label-mono hidden shrink-0 xl:block">
+                {peakKnown
+                  ? fmt(t.spaces.cabinUi.levelPeak, { db: Math.round(mic.meter.peakDb) })
+                  : t.spaces.cabinUi.levelIdle}
+              </p>
+              <div className="min-w-16 flex-1">
+                <LevelBar
+                  peakDb={mic.meter.peakDb}
+                  holdDb={mic.meter.holdDb}
+                  thin
+                  label={t.room.levelTitle}
+                  warn={mic.meter.clipped}
+                />
+              </div>
+              {mic.state !== 'ready' ? (
+                <Button variant="ghost" size="sm" onClick={() => void mic.open()}>
+                  <Mic aria-hidden="true" />
+                  {t.spaces.cabinUi.activateMic}
+                </Button>
+              ) : null}
+            </div>
+            {mic.meter.clipped ? (
+              <p role="alert" className="text-destructive label-mono mt-1">
+                {t.level.clipShort}
+              </p>
+            ) : null}
+          </div>
+          <div className="w-full sm:w-auto lg:mr-20">{recordButton}</div>
         </div>
-        <a
-          href={`/p/${encodeURIComponent(slug)}/estudio/sala?take=${encodeURIComponent(cue.code)}`}
-          className="border-control-border inline-flex h-10 items-center rounded-md border px-4 text-sm hover:bg-surface-2"
-        >
-          {t.tabs.room}
-        </a>
       </div>
     </div>
-  );
-}
-
-function MiniTake({
-  take,
-  playing,
-  onToggle,
-  locale,
-  copy,
-}: {
-  take: StudioTake;
-  playing: boolean;
-  onToggle: () => void;
-  locale: Locale;
-  copy: StudioCopy;
-}) {
-  const t = copy.studio;
-  return (
-    <li
-      className={cn(
-        'flex items-center gap-3 rounded-md px-3 py-2',
-        take.active ? 'bg-accent-soft' : 'bg-surface-2/50',
-      )}
-    >
-      <button
-        type="button"
-        onClick={onToggle}
-        disabled={!take.asset_id}
-        aria-label={fmt(playing ? t.takes.pauseTake : t.takes.playTake, { n: take.number ?? 0 })}
-        className="text-fg-muted hover:text-fg rounded-full p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      >
-        {playing ? (
-          <Pause className="size-4" aria-hidden="true" />
-        ) : (
-          <Play className="size-4" aria-hidden="true" />
-        )}
-      </button>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm">
-          {fmt(t.takes.name, { n: take.number ?? 0 })} · {formatClip(take.duration_s, locale)}
-        </p>
-        {take.direction_given ? (
-          <p className="text-fg-muted truncate text-[0.75rem]">
-            {fmt(t.takes.asked, { text: take.direction_given })}
-          </p>
-        ) : null}
-      </div>
-      {take.active ? (
-        <span className="label-mono text-ok flex items-center gap-1">
-          <CircleCheck className="size-3" aria-hidden="true" />
-          {t.takes.chosen}
-        </span>
-      ) : null}
-    </li>
   );
 }
 
