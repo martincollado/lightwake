@@ -54,7 +54,10 @@ from lightwake_domain.services.common import audit, get_project
 
 MAX_TEXT_CHARS: Final = 20000
 #: What a structured answer weighs, for the estimate shown on the button (the real cost is exact).
-ESTIMATED_OUTPUT_TOKENS: Final = 1200
+#: A thinking model also bills its reasoning as output. No brief call has been measured yet; the
+#: one «Mejorar con IA» call measured in stg (2026-12-10, gemini-4-hydrogen) billed 1,044 output
+#: tokens for a short answer, so about 900 of reasoning go on top of the 1,200 the answer weighs.
+ESTIMATED_OUTPUT_TOKENS: Final = 2100
 #: The system prompt and the schema, for the same estimate.
 ESTIMATED_OVERHEAD_TOKENS: Final = 900
 SPECIALIST: Final = SpecialistId.WRITER
