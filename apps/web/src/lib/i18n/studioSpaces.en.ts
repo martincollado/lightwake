@@ -166,7 +166,9 @@ export const studioSpacesEn: typeof studioSpacesEs = {
   },
   paseUi: {
     mixFull: 'Full mix',
+    mixShort: 'Mix',
     voiceOnly: 'Voice only',
+    voiceShort: 'Voice',
     modeLabel: 'What the screening plays',
     takesList: 'Cues · take that plays',
     chip: '{code} · take {n} · {source} · chosen',

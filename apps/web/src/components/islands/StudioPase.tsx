@@ -261,17 +261,20 @@ export default function StudioPase({
     </div>
   );
 
-  const modeButton = (id: PaseMode, label: string) => (
+  const modeButton = (id: PaseMode, label: string, short: string) => (
     <button
       type="button"
       aria-pressed={mode === id}
+      aria-label={label}
       onClick={() => setMode(id)}
       className={cn(
-        'h-8 rounded px-3 text-[0.8125rem] outline-none focus-visible:ring-2 focus-visible:ring-accent',
+        'h-8 rounded px-2 text-[0.8125rem] sm:px-3 outline-none focus-visible:ring-2 focus-visible:ring-accent',
         mode === id ? 'bg-bg border-control-border border text-fg' : 'text-fg-muted hover:text-fg',
       )}
     >
-      {label}
+      {/* on a phone the short word keeps the heading readable beside the group */}
+      <span className="sm:hidden">{short}</span>
+      <span className="hidden sm:inline">{label}</span>
     </button>
   );
 
@@ -293,8 +296,8 @@ export default function StudioPase({
           aria-label={p.modeLabel}
           className="border-border bg-surface-2/60 flex rounded-md border p-0.5"
         >
-          {modeButton('mix', p.mixFull)}
-          {modeButton('voice', p.voiceOnly)}
+          {modeButton('mix', p.mixFull, p.mixShort)}
+          {modeButton('voice', p.voiceOnly, p.voiceShort)}
         </div>
       </StudioHeader>
 
