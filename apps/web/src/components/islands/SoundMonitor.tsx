@@ -53,20 +53,25 @@ export function SoundMonitor({
       ),
     [subscribe],
   );
-  // Fetch every frame once so a cut never waits for its image.
+  // Fetch every frame once so a cut never waits for its image. Keyed on the ids: an edit hands
+  // the monitor a new array with the same frames, and that must not fetch them again.
+  const frameIds = timed
+    .map((s) => s.frame_asset_id)
+    .filter(Boolean)
+    .join(',');
   useEffect(() => {
-    const images = timed
-      .filter((s) => s.frame_asset_id)
-      .map((s) => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.src = frameUrl(s.frame_asset_id as string, 960);
-        return img;
-      });
+    const images = frameIds
+      ? frameIds.split(',').map((id) => {
+          const img = new Image();
+          img.decoding = 'async';
+          img.src = frameUrl(id, 960);
+          return img;
+        })
+      : [];
     return () => {
       for (const img of images) img.src = '';
     };
-  }, [timed]);
+  }, [frameIds]);
   const copy = useMemo(() => ({ studio: { stage } }), [stage]);
   return (
     <section aria-label={label} className={cn('min-w-0', className)}>

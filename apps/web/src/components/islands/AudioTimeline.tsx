@@ -172,6 +172,8 @@ export default function AudioTimeline({
   followRef.current = follow;
   // The animatic monitor (E110i) listens to the same clock as the playhead.
   const clockListeners = useRef(new Set<(seconds: number) => void>());
+  // An audition of one take runs on the take's own clock, not the project's: the monitor holds still.
+  const headShown = useRef(true);
   const subscribeClock = useCallback<ClockSubscribe>((listener) => {
     clockListeners.current.add(listener);
     listener(headAt.current.seconds);
@@ -189,7 +191,7 @@ export default function AudioTimeline({
       head.style.transform = `translateX(${Math.round(seconds * pxRef.current)}px)`;
     }
     if (readoutRef.current) readoutRef.current.textContent = formatTransport(seconds);
-    for (const listener of clockListeners.current) listener(seconds);
+    if (headShown.current) for (const listener of clockListeners.current) listener(seconds);
     const box = timelineRef.current;
     if (running && visible && followRef.current && box) {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -205,6 +207,7 @@ export default function AudioTimeline({
     }
   }, []);
   const player = useAudioPlayer(view, placeHead);
+  headShown.current = player.headVisible;
 
   const compact = available > 0 && available < COMPACT_BELOW;
   const labelPx = compact ? LABEL_COMPACT : LABEL_FULL;
