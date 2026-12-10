@@ -34,6 +34,8 @@ export interface PaseRow {
   /** Number of the take that sounds, when there is one. */
   takeNumber: number | null;
   voice: string | null;
+  /** The sound is a take of the whole block shared by several cues: it has no window of its own. */
+  shared: boolean;
   /** Where its voice sits on the timeline, when known. */
   startS: number | null;
   endS: number | null;
@@ -45,8 +47,11 @@ export interface PaseRow {
 /** One row per cue: which take sounds (recorded, AI) or that silence does. */
 export function paseRows(view: StudioView): PaseRow[] {
   return flattenCues(view).map(({ cue, block }) => {
-    const take = activeTake(cue) ?? block.block_takes.find((x) => x.active) ?? null;
-    const placed = take?.placed ?? null;
+    const own = activeTake(cue);
+    const take = own ?? block.block_takes.find((x) => x.active) ?? null;
+    // a block take spans every cue of its block: its placement is the block's, not each cue's
+    const shared = own === null && take !== null && block.cues.length > 1;
+    const placed = shared ? null : (take?.placed ?? null);
     return {
       code: cue.code,
       cueId: cue.id,
@@ -58,6 +63,7 @@ export function paseRows(view: StudioView): PaseRow[] {
             : 'recorded',
       takeNumber: take?.number ?? null,
       voice: take?.voice ?? null,
+      shared,
       startS: placed?.start_s ?? null,
       endS: placed?.end_s ?? null,
       tcInS: cue.tc_in_s,
@@ -87,6 +93,15 @@ export function rowAt(rows: readonly PaseRow[], t: number): PaseRow | null {
     }
   }
   return before;
+}
+
+/** The row whose window the playhead left between `prev` and `now` (for looping it). */
+export function endedRow(rows: readonly PaseRow[], prev: number, now: number): PaseRow | null {
+  for (const row of rows) {
+    const w = rowWindow(row);
+    if (w && w.from <= prev && prev < w.to && now >= w.to) return row;
+  }
+  return null;
 }
 
 /** Where the previous or next take starts, from `t`; null at the edges. */

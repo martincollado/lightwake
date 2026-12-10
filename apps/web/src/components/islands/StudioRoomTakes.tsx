@@ -842,12 +842,21 @@ export default function StudioRoomTakes({
     });
   };
 
+  /** The same passage of the line in `to`: the playing take's place in its speech window, mapped. */
+  const matchedPosition = (from: StudioTake | null, to: StudioTake) => {
+    if (!from || from.id === to.id) return player.position;
+    const a = speechWindow(from);
+    const b = speechWindow(to);
+    const fraction = a.end > a.start ? (player.position - a.start) / (a.end - a.start) : 0;
+    return b.start + Math.min(Math.max(fraction, 0), 1) * (b.end - b.start);
+  };
+
   const abButton = (label: string, take: StudioTake | null, on: boolean) => (
     <button
       type="button"
       disabled={!take?.asset_id}
       aria-pressed={on}
-      onClick={() => take && listen(take, isPlaying ? player.position : 0)}
+      onClick={() => take && listen(take, isPlaying ? matchedPosition(playing, take) : 0)}
       className={cn(
         'h-8 rounded px-3 text-[0.8125rem] outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50',
         on ? 'bg-bg border-control-border border text-fg' : 'text-fg-muted hover:text-fg',
@@ -869,6 +878,7 @@ export default function StudioRoomTakes({
               {subtitle ? (
                 <p
                   aria-label={undefined}
+                  data-theme="dark"
                   className="bg-bg/80 text-fg absolute right-3 bottom-3 left-3 rounded px-3 py-1.5 text-center text-sm"
                 >
                   {subtitle}

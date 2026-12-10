@@ -1137,7 +1137,8 @@ function SilenceWarnings({
 }) {
   const t = copy.audio.report;
   const w = mixWarnings(view);
-  const hasMusic = view.music.segments.length > 0;
+  // the fix needs an active piece with a file, the same segments that can sound
+  const hasMusic = view.music.segments.some((g) => g.asset_id);
   const takes = view.voice.reduce(
     (n, b) => n + (b.clips ?? []).filter((c) => c.asset_id).length,
     0,

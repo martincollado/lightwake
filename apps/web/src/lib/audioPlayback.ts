@@ -124,6 +124,35 @@ export function voiceWindow(
   };
 }
 
+/** The click guard at the edges of a muted stretch (the domain mix's punch-in crossfade). */
+const PUNCH_FADE_S = 0.01;
+
+/** `points` silenced over the timeline ranges `mutes`, with a short ramp at each edge. */
+export function muteRanges(
+  points: readonly GainPoint[],
+  mutes: readonly (readonly [number, number])[],
+): GainPoint[] {
+  let out = [...points];
+  const lo = out[0]?.t ?? 0;
+  const hi = out[out.length - 1]?.t ?? 0;
+  for (const [from, to] of mutes) {
+    const a = Math.max(from, lo);
+    const b = Math.min(to, hi);
+    if (b <= a) continue;
+    const f = Math.min(PUNCH_FADE_S, (b - a) / 2);
+    const before = gainAt(out, a - f);
+    const after = gainAt(out, b + f);
+    out = [
+      ...out.filter((p) => p.t < a - f || p.t > b + f),
+      { t: a - f, g: before },
+      { t: a, g: 0 },
+      { t: b, g: 0 },
+      { t: b + f, g: after },
+    ].sort((x, y) => x.t - y.t);
+  }
+  return dedupe(out);
+}
+
 const num = (v: number | null | undefined, fallback = 0) => (v == null ? fallback : v);
 
 /** Every clip of the timeline that has a file, in timeline time. Clips without one are skipped. */
@@ -132,12 +161,21 @@ export function buildPlan(
   { ducking = true }: { ducking?: boolean } = {},
 ): ScheduledClip[] {
   const out: ScheduledClip[] = [];
+  // a punch-in plays over its mother, which is silent there (as `guide_mix.build_plan` does)
+  const punched = new Map<string, [number, number][]>();
+  for (const block of view.voice) {
+    for (const c of block.clips ?? []) {
+      if (!c.punch_of || !c.asset_id || c.end_s <= c.start_s) continue;
+      punched.set(c.punch_of, [...(punched.get(c.punch_of) ?? []), [c.start_s, c.end_s]]);
+    }
+  }
   for (const block of view.voice) {
     if (block.placed === null) continue;
     for (const [i, c] of (block.clips ?? []).entries()) {
       if (!c.asset_id) continue;
       const win = voiceWindow(c);
       if (win.end_s <= win.start_s) continue;
+      const mutes = c.punch_of ? [] : (punched.get(c.take_id) ?? []);
       out.push({
         key: `voice:${block.id}:${i}`,
         lane: 'voice',
@@ -145,7 +183,7 @@ export function buildPlan(
         start_s: win.start_s,
         end_s: win.end_s,
         offset_s: win.offset_s,
-        gain: fadePoints(win.start_s, win.end_s, EDGE_S, EDGE_S),
+        gain: muteRanges(fadePoints(win.start_s, win.end_s, EDGE_S, EDGE_S), mutes),
         listening: false,
       });
     }

@@ -11,6 +11,7 @@ import { formatTransport, seekTime } from '../../lib/audioPlayback.ts';
 import { fmt, type Locale } from '../../lib/i18n/index.ts';
 import { mixWarnings } from '../../lib/mixWarnings.ts';
 import {
+  endedRow,
   type PaseMode,
   type PaseRow,
   paseClips,
@@ -59,6 +60,8 @@ export default function StudioPase({
   const duration = Math.max(audio.duration_s, 0.1);
   const [mode, setMode] = useState<PaseMode>('mix');
   const [playing, setPlaying] = useState(false);
+  // a start is waiting for the files: Stop is offered and cancels it
+  const [starting, setStarting] = useState(false);
   const [loop, setLoop] = useState(false);
   const [t, setT] = useState(0);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -67,6 +70,11 @@ export default function StudioPase({
   const engine = useRef<AudioEngine | null>(null);
   const ready = useRef<Promise<void> | null>(null);
   const frame = useRef<number | null>(null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  // each start takes a number; a stop or a newer start makes the older ones give up
+  const startId = useRef(0);
+  const lastNow = useRef(0);
 
   const rows = useMemo(() => paseRows(studio), [studio]);
   const shots = useMemo(() => timedShots(studio), [studio]);
@@ -77,7 +85,10 @@ export default function StudioPase({
   const take = currentCue
     ? (activeTake(currentCue.cue) ?? currentCue.block.block_takes.find((x) => x.active) ?? null)
     : null;
-  const empty = rows.every((r) => r.kind === 'missing') && audio.music.segments.length === 0;
+  const empty =
+    rows.every((r) => r.kind === 'missing') &&
+    audio.music.segments.length === 0 &&
+    !audio.cues.some((c) => c.asset_id);
 
   const eng = useCallback(() => {
     engine.current ??= new AudioEngine();
@@ -104,28 +115,46 @@ export default function StudioPase({
   const start = useCallback(
     async (from: number) => {
       const e = eng();
+      const mine = ++startId.current;
       e.unlock();
-      await load();
-      e.setLanes(paseLanes(mode));
-      await e.play(paseClips(audio, mode), from);
+      setStarting(true);
+      try {
+        await load();
+        if (mine !== startId.current) return;
+        // the mode may have changed while the files were loading: read the current one
+        const m = modeRef.current;
+        e.setLanes(paseLanes(m));
+        await e.play(paseClips(audio, m), from);
+      } catch {
+        if (mine === startId.current) setStarting(false);
+        return;
+      }
+      if (mine !== startId.current) {
+        e.stop();
+        return;
+      }
+      lastNow.current = from;
+      setStarting(false);
       setT(from);
       setPlaying(true);
     },
-    [audio, eng, load, mode],
+    [audio, eng, load],
   );
 
   const stop = useCallback(() => {
+    startId.current += 1;
     engine.current?.stop();
+    setStarting(false);
     setPlaying(false);
   }, []);
 
   const seek = useCallback(
     (to: number) => {
       const at = Math.min(Math.max(0, to), duration);
-      if (playing) void start(at);
+      if (playing || starting) void start(at);
       else setT(at);
     },
-    [duration, playing, start],
+    [duration, playing, starting, start],
   );
 
   const toRow = useCallback(
@@ -148,10 +177,14 @@ export default function StudioPase({
       const e = engine.current;
       if (!e) return;
       const now = e.position();
-      const row = rowAt(rows, now);
-      const w = row ? rowWindow(row) : null;
-      if (loop && w && now >= w.to) {
-        void start(Math.max(0, w.from - 0.2));
+      // looping restarts the cue that just ended, not the one now under the playhead
+      const ended = loop ? endedRow(rows, lastNow.current, now) : null;
+      const w = ended ? rowWindow(ended) : null;
+      lastNow.current = now;
+      if (w) {
+        lastNow.current = Math.max(0, w.from - 0.2);
+        void start(lastNow.current);
+        frame.current = requestAnimationFrame(tick);
         return;
       }
       if (now >= duration) {
@@ -168,14 +201,20 @@ export default function StudioPase({
     };
   }, [playing, loop, rows, duration, start, stop]);
 
-  useEffect(() => () => engine.current?.dispose(), []);
+  useEffect(
+    () => () => {
+      startId.current += 1;
+      engine.current?.dispose();
+    },
+    [],
+  );
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (ignoreKey(event)) return;
       if (event.key === ' ') {
         event.preventDefault();
-        if (playing) stop();
+        if (playing || starting) stop();
         else void start(t >= duration - 0.05 ? 0 : t);
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
@@ -189,10 +228,10 @@ export default function StudioPase({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [playing, t, duration, rows, start, stop, toRow]);
+  }, [playing, starting, t, duration, rows, start, stop, toRow]);
 
   const sub =
-    currentCue && take
+    currentCue && take && !current?.shared
       ? subtitleParts(currentCue.cue, take, t)
       : currentCue
         ? { spoken: '', rest: currentCue.cue.text.trim() }
@@ -280,7 +319,7 @@ export default function StudioPase({
                 <p
                   role="status"
                   aria-label={p.subtitle}
-                  className="absolute right-4 bottom-4 left-4 rounded bg-black/70 px-4 py-2 text-center text-base text-balance sm:text-xl"
+                  className="absolute right-4 bottom-4 left-4 rounded bg-bg/80 px-4 py-2 text-center text-base text-balance sm:text-xl"
                   data-theme="dark"
                 >
                   <span className="text-fg">{sub.spoken}</span>
@@ -338,12 +377,14 @@ export default function StudioPase({
               </Button>
               <button
                 type="button"
-                aria-label={playing ? p.pause : p.play}
+                aria-label={playing || starting ? p.pause : p.play}
                 aria-keyshortcuts="Space"
-                onClick={() => (playing ? stop() : void start(t >= duration - 0.05 ? 0 : t))}
+                onClick={() =>
+                  playing || starting ? stop() : void start(t >= duration - 0.05 ? 0 : t)
+                }
                 className="bg-fg text-bg flex size-12 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                {playing ? (
+                {playing || starting ? (
                   <Pause className="size-5" aria-hidden="true" />
                 ) : (
                   <Play className="size-5" aria-hidden="true" />

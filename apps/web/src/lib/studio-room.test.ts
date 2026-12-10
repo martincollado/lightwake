@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { AudioTimeline, AudioVoice } from './audio.ts';
 import { voiceWindow } from './audioPlayback.ts';
 import { mixWarnings } from './mixWarnings.ts';
-import { paseClips, paseLanes, paseRows, rowAt, stepRow, subtitleParts } from './pase.ts';
+import { endedRow, paseClips, paseLanes, paseRows, rowAt, stepRow, subtitleParts } from './pase.ts';
 import { layoutTake, type StudioTake, type StudioView } from './studio-api.ts';
 import { DEFAULT_PREFS, loadPrefs, PREFS_KEY } from './studio-prefs.ts';
 import {
@@ -326,6 +326,18 @@ test('pase rows say which take sounds: recorded, AI or missing', () => {
   assert.equal(stepRow(rows, 6.5, -1)?.code, 'V1.2'); // played >1 s: restarts the one being heard
   assert.equal(stepRow(rows, 5.5, -1)?.code, 'V1.1'); // just entered: the one before
   assert.equal(stepRow(rows, 11, 1), null);
+});
+
+test('a block take is not placed on each cue, and a loop restarts the cue that ended', () => {
+  const view = studioView();
+  const block = view.blocks[0] as StudioView['blocks'][number];
+  for (const c of block.cues) c.takes = [];
+  block.block_takes = [take({ id: 'bt', active: true, placed: { start_s: 0, end_s: 12 } })];
+  const rows = paseRows(view);
+  assert.ok(rows.every((r) => r.shared && r.startS === null));
+  assert.equal(rowAt(rows, 6)?.code, 'V1.2'); // by each cue's TCR, not always the first
+  assert.equal(endedRow(rows, 3.9, 4.1)?.code, 'V1.1');
+  assert.equal(endedRow(rows, 4.2, 4.6), null); // a gap is not an ended cue
 });
 
 test('subtitle: spoken part bright, the rest dimmed', () => {

@@ -1136,7 +1136,7 @@ export default function StudioReader({
           <div className="flex min-w-0 flex-1 items-center justify-between gap-4 lg:flex-none lg:justify-start">
             {paceSwitch}
           </div>
-          <div className="hidden shrink-0 lg:block">{countdownToggle}</div>
+          <div className="max-w-full shrink-0 overflow-x-auto">{countdownToggle}</div>
           <div className="order-last min-w-0 basis-full lg:order-none lg:basis-auto lg:flex-1">
             <div className="flex items-center gap-3">
               {mic.state === 'ready' ? (

@@ -28,6 +28,8 @@ export interface AudioVoiceClip {
   take_id: string;
   asset_id: string | null;
   cue: string | null;
+  /** The mother take this clip punches into; the mother is silent over its range. */
+  punch_of?: string | null;
   file_start_s: number;
   start_s: number;
   end_s: number;
