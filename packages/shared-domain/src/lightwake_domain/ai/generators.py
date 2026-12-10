@@ -194,6 +194,8 @@ class GeminiImage(_HttpGenerator):
         body = json.loads(response_body)
         for cand in body.get("candidates", []):
             for part in cand.get("content", {}).get("parts", []):
+                if part.get("thought"):  # a reasoning model's draft, not the answer
+                    continue
                 inline = part.get("inlineData") or part.get("inline_data")
                 if inline:
                     return GenerationResult(

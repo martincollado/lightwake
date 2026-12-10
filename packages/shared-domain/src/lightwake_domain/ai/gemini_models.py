@@ -12,7 +12,11 @@ from typing import Final
 
 DEFAULT_MODEL: Final = "gemini-4-argon"  # chosen in the 2026-11-23 evaluation (ADR-033)
 #: Image generation on Vertex (the keys path keeps `GeminiImage.DEFAULT_MODEL`).
-VERTEX_IMAGE_MODEL: Final = "gemini-3.1-flash-image"
+#: Nano Banana 3 since 2026-12-10: Vertex serves it only on `global` (404 on `eu`), so the gateway
+#: routes it there with no regional fallback.
+VERTEX_IMAGE_MODEL: Final = "gemini-nano-banana-3"
+#: where a direct Vertex call sends it, whatever `VERTEX_LOCATION` says (a gateway maps its own)
+VERTEX_IMAGE_LOCATION: Final = "global"
 
 #: USD per generated image (1K, one image per request), for the estimate the budget, the monthly cap
 #: and the Cloud metering are charged on. Must never be below what Google bills.
@@ -20,7 +24,12 @@ VERTEX_IMAGE_MODEL: Final = "gemini-3.1-flash-image"
 #:   tokens each, USD 0.0739 per image), checked against the billing export (SKU "Gemini 3.1 Flash
 #:   Image Regional Image Output"). Rounded up to 0.075.
 #: - gemini-2.5-flash-image: 1,290 output tokens at USD 30 per 1M (list price), USD 0.039.
+#: - gemini-nano-banana-3: NOT yet checked against the billing export. Google's list price (pinned in
+#:   the gateway): image output USD 30 per 1M tokens (~1,120 tokens, ~0.034) plus its reasoning,
+#:   billed as text output at USD 7.50 per 1M. An A/B through the gateway on 2026-12-10 (two frame
+#:   prompts) cost 0.042-0.051 per image with 1,100-2,300 reasoning tokens; 0.06 covers ~3,500.
 IMAGE_PRICES: Final[dict[str, Decimal]] = {
+    "gemini-nano-banana-3": Decimal("0.06"),
     "gemini-3.1-flash-image": Decimal("0.075"),
     "gemini-2.5-flash-image": Decimal("0.04"),
 }
