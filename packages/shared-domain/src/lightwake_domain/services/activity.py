@@ -204,10 +204,13 @@ _RASTRO: dict[str, _Spec] = {
     "audio.segment_deleted": _Spec("proyecto", (live.MUSIC,)),
     "audio.music_upserted": _Spec("proyecto", (live.MUSIC,)),
     "audio.music_generated": _Spec("proyecto", (live.MUSIC,)),
+    "audio.music_covered": _Spec("proyecto", (live.MUSIC,), False),
+    "audio.trimmed_to_content": _Spec("proyecto", (live.PROJECT,), False),
     "studio.cue_split": _Spec("proyecto", (live.VOICE,), False),
     "studio.cue_merged": _Spec("proyecto", (live.VOICE,), False),
     "studio.retake_requested": _Spec("proyecto", (live.VOICE,), False),
     "studio.take_added": _Spec("proyecto", (live.VOICE,)),
+    "studio.takes_deleted": _Spec("proyecto", (live.VOICE,)),
     "studio.take_updated": _Spec("proyecto", (live.VOICE,), False),
     "studio.take_kept_here": _Spec("proyecto", (live.VOICE,), False),
     # takes, exports, the guide, scouting, sharing, comments, references

@@ -350,8 +350,8 @@ async def test_voice_music_and_cues_become_audio_tracks_with_gaps_and_overlaps(
     assert {t["kind"] for n, t in tracks.items() if n != "Animatic"} == {"Audio"}
     [(name, start, dur)] = timeline(tracks["Voice"])
     assert (
-        name.startswith("V1") and start > 0 and dur in (237, 238)
-    )  # 237.5 frames: each end rounds on its own
+        name.startswith("V1") and start > 0 and dur in (239, 240)
+    )  # 239.5 frames (voice window + handle): each end rounds on its own
     assert tracks["Voice"]["children"][0]["OTIO_SCHEMA"] == "Gap.1"  # the voice enters late
     assert timeline(tracks["Music"]) == [("theme.wav", 0, 1000)]
     assert timeline(tracks["Music 2"]) == [("theme.wav", 875, 500)]

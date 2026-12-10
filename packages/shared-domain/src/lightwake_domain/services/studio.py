@@ -14,7 +14,7 @@ from typing import Any
 import uuid
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import live, voice_cues
@@ -44,6 +44,8 @@ from lightwake_domain.persistence.models import (
 )
 from lightwake_domain.services import jobs
 from lightwake_domain.services.audio import (
+    MEASURE_VOICE_JOB,
+    _file_durations,
     _ms,
     _require_video,
     cue_facts,
@@ -56,7 +58,7 @@ from lightwake_domain.services.concurrency import require_fresh
 from lightwake_domain.services.media import require_audio_asset
 
 VISION_TITLE = "Voice direction"
-MEASURE_JOB = "measure_voice_take"
+MEASURE_JOB = MEASURE_VOICE_JOB
 MARK_SPLIT = "recorded_before_split"
 MARK_MERGE = "recorded_before_merge"
 
@@ -561,6 +563,103 @@ async def update_take(
     await live.emit(session, project.id, live.VOICE, None, actor)
 
 
+MAX_DELETE_TAKES = 500
+
+
+async def delete_voice_takes(
+    session: AsyncSession, actor: Actor, ref: str, take_ids: list[uuid.UUID]
+) -> dict[str, Any]:
+    """Deletes takes (any source), in a batch. Idempotent: an id that is not there (or not of this
+    project) comes back in `missing`, never an error.
+
+    - The punch-in children of a deleted take go with it (database cascade).
+    - Deleting the chosen (active) take of a cue, or of a block for whole-block takes, makes the
+      most recent remaining top-level take of that cue or block the active one; with none left the
+      cue is «not recorded» again (the state is derived, nothing to store).
+    - Only rows go: the asset and its stored bytes stay, and so does any `Generation` (the spend
+      record), which is just no longer linked from a take.
+    """
+    actor.write()
+    project = await get_project(session, actor, ref, need=Role.EDITOR)
+    _require_video(project)
+    ids = list(dict.fromkeys(take_ids))
+    if not ids:
+        raise ValidationError("nothing to delete")
+    if len(ids) > MAX_DELETE_TAKES:
+        raise ValidationError("too many takes", max=MAX_DELETE_TAKES)
+    rows = (
+        await session.execute(
+            select(VoiceTake, VoiceBlock)
+            .join(VoiceBlock, VoiceBlock.id == VoiceTake.block_id)
+            .where(VoiceTake.id.in_(ids), VoiceBlock.project_id == project.id)
+        )
+    ).all()
+    found = {t.id: (t, b) for t, b in rows}
+    result: dict[str, Any] = {
+        "deleted": [],
+        "missing": [str(i) for i in ids if i not in found],
+        "promoted": [],
+        "cascade": {},
+    }
+    if not found:
+        return result
+    doomed = set(found)
+    kids = set(
+        (
+            await session.execute(
+                select(VoiceTake.id).where(
+                    VoiceTake.punch_of_take_id.in_(doomed), VoiceTake.id.notin_(doomed)
+                )
+            )
+        ).scalars()
+    )
+    # the (block, cue) places that lose their chosen take
+    lost = {(t.block_id, t.cue_id): b for t, b in found.values() if t.active}
+    await session.execute(delete(VoiceTake).where(VoiceTake.id.in_(doomed | kids)))
+    await session.flush()
+    for (block_id, cue_id), block in lost.items():
+        stmt = select(VoiceTake).where(
+            VoiceTake.block_id == block_id,
+            VoiceTake.cue_id == cue_id if cue_id else VoiceTake.cue_id.is_(None),
+            VoiceTake.punch_of_take_id.is_(None),
+        )
+        heir = (
+            (
+                await session.execute(
+                    stmt.order_by(VoiceTake.created_at.desc(), VoiceTake.take_number.desc()).limit(
+                        1
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if heir is None:
+            continue
+        heir.active = True
+        await session.flush()
+        result["promoted"].append(
+            {
+                "block": f"V{block.order}",
+                "cue_id": str(cue_id) if cue_id else None,
+                "take_id": str(heir.id),
+            }
+        )
+    if kids:
+        result["cascade"] = {"punch_ins": len(kids)}
+    result["deleted"] = [str(i) for i in ids if i in found]
+    audit(
+        session,
+        actor,
+        "studio.takes_deleted",
+        f"{project.slug}/takes",
+        count=len(found),
+        punch_ins=len(kids),
+    )
+    await live.emit(session, project.id, live.VOICE, None, actor)
+    return result
+
+
 async def keep_here(session: AsyncSession, actor: Actor, ref: str, take_id: uuid.UUID) -> None:
     """«Mantenerla aquí»: the block's current hole becomes the one the take was recorded for, which
     clears its «para revisar» mark."""
@@ -657,6 +756,17 @@ async def history(
 # ── The view ──────────────────────────────────────────────────────────────────────────────────
 
 
+def _play_view(t: voice_cues.TakeP, placed: voice_cues.Placed) -> dict[str, Any]:
+    w = voice_cues.voice_source_window(placed, t)
+    return {
+        "src_in_s": _q(w.src_in_s),
+        "length_s": _q(w.length_s),
+        "start_s": _q(placed.file_start_s + w.src_in_s),
+        "fade_in_s": _q(w.fade_in_s),
+        "fade_out_s": _q(w.fade_out_s),
+    }
+
+
 def _take_view(
     t: voice_cues.TakeP,
     row: VoiceTake,
@@ -677,6 +787,9 @@ def _take_view(
         "speech_end_s": _q(t.speech_end_s) if t.speech_end_s is not None else None,
         "file_start_s": _q(placed.file_start_s) if placed else None,
         "placed": {"start_s": _q(placed.start_s), "end_s": _q(placed.end_s)} if placed else None,
+        # what of the file plays (voice window + handle): the web plays the same piece the mix does
+        "play": _play_view(t, placed) if placed else None,
+        "generation_id": str(row.generation_id) if row.generation_id else None,
         "active": t.active,
         "needs_review": review,
         "lossy": t.lossy,
@@ -757,6 +870,9 @@ async def studio_view(session: AsyncSession, actor: Actor, ref: str) -> dict[str
         )
     ).scalar_one_or_none()
 
+    file_len = await _file_durations(
+        session, [t.asset_id for rows in take_rows.values() for t in rows if t.asset_id]
+    )
     facts_of: dict[uuid.UUID, list[voice_cues.CueP]] = {}
     for b in blocks:
         facts_of[b.id] = [cue_facts(c) for c in cue_rows.get(b.id, [])] or [
@@ -789,7 +905,9 @@ async def studio_view(session: AsyncSession, actor: Actor, ref: str) -> dict[str
         h = voice_cues.hole(timed[b.id]) if b.id in timed else None
         trows = take_rows.get(b.id, [])
         facts = facts_of[b.id]
-        tfacts = {t.id: take_facts(t) for t in trows}
+        tfacts = {
+            t.id: take_facts(t, file_len.get(t.asset_id) if t.asset_id else None) for t in trows
+        }
         plan = voice_cues.plan_block(
             b.order, b.text, b.lead_s, h, facts, list(tfacts.values()), fps
         )
