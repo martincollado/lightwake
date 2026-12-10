@@ -208,6 +208,7 @@ class CueP:
     direction: str | None = None
     marks: tuple[Mapping[str, Any], ...] = ()
     retake_request: str | None = None
+    narrator_id: uuid.UUID | None = None
 
     @property
     def chars(self) -> int:

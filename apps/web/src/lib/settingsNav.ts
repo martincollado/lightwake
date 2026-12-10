@@ -10,6 +10,7 @@ export type WorkspaceEntry =
   | 'checklists'
   | 'sun'
   | 'tides'
+  | 'narrators'
   | 'assistant'
   | 'keys'
   | 'spend'
@@ -37,7 +38,7 @@ export const SETTINGS_AREAS: Record<SettingsAreaId, SettingsAreaDef> = {
     id: 'workspace',
     home: '/ajustes',
     groups: [
-      { id: 'shoot', entries: ['checklists', 'sun', 'tides'] },
+      { id: 'shoot', entries: ['checklists', 'sun', 'tides', 'narrators'] },
       { id: 'ai', entries: ['assistant', 'keys', 'spend', 'team'] },
     ],
   },
@@ -92,6 +93,8 @@ export function entryHref(entry: SettingsEntry): string {
   switch (entry) {
     case 'team':
       return '/ajustes/equipo';
+    case 'narrators':
+      return '/ajustes/narradores';
     case 'profile':
       return `/cuenta?s=${PROFILE_SECTION}`;
     case 'preferences':

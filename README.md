@@ -1239,6 +1239,7 @@ Es lo que hay que diseñar en `design/lightwake.pen` antes de escribir código (
 | E64 | Ficha del plano: equipo | Bloque de equipo en E8 con el selector por categoría (focal y apertura en el objetivo, régimen en el dron, piezas en reparación avisadas) y los kits | con equipo, selector abierto, tableta (T64) | 1 |
 | E65 | Material: ficha propuesta por IA | Revisión campo a campo con valor editable, fuente (oficial o no) y confianza; peso, MTOM y clase en rojo sin fuente oficial, con casilla explícita para aceptarlos. Fichas propuestas desde el MCP | presupuesto, buscando, propuesta, sin datos | 1 |
 | E53 | Estudio de voz: dirección de voz | La visión, el pautado con el estado de cada take, indicaciones, escuchar las tomas, pedir otra con una indicación y elegir la buena | sin grabar, pide otra, elegida | 4 |
+| E101 | Ajustes del proyecto: estilo de las viñetas | Cinco estilos con su muestra (cinematográfico, wireframe, cómic, carboncillo y acuarela) y «Estilo propio» con «Mejorar con IA» (precio en el botón, propuesta que se usa o se descarta); lo que se añade al prompt; la ficha del plano (E9) enseña el estilo en uso | propio, mejorando, vacío, sin precio, tope, la IA no responde, lector, claro (E101a–e) | 4 |
 
 **Móvil (390 px)**
 
@@ -1251,6 +1252,7 @@ Es lo que hay que diseñar en `design/lightwake.pen` antes de escribir código (
 | M5 | Guía de rodaje en foto | Sin animatic ni pistas: cuadrícula por parte | 1 |
 | M6 | Plan del día | Planos de una fecha ordenados por hora, con sol y marea | 6 |
 | M7 | La app en el móvil | Resumen del proyecto y ficha del plano en lectura. Sencillo y sin lienzo | 3 |
+| M101 | Ajustes del proyecto: estilo de las viñetas | Las tarjetas en una columna y el estilo propio debajo | 4 |
 
 **Tableta (1180 × 820, en horizontal)**: T50, T51, T52 y T53, el estudio de voz en tableta ([docs/estudio-de-voz.md](docs/estudio-de-voz.md) §13).
 
@@ -1273,6 +1275,7 @@ Es lo que hay que diseñar en `design/lightwake.pen` antes de escribir código (
 /p/:slug/sonido            [vídeo] Voz, música, cues y tramos sobre la línea de tiempo
 /p/:slug/exportar          Guía de rodaje y paquete para Resolve
 /p/:slug/gasto             Generaciones, coste estimado y real
+/p/:slug/ajustes           Ajustes del proyecto: estilo de las viñetas (E101); el estilo se añade a cada prompt de viñeta
 /ajustes                   Pestañas en dos grupos (E90): Rodaje (listas plantilla, sol, mareas) e IA y colaboradores (asistente, claves de IA, gasto) con ?s=; en el móvil, el índice
 /ajustes/equipo            Personas, equipos, invitaciones, acceso y SSO (E27)
 /cuenta                    Lo personal: perfil (?s=perfil; a secas es el índice en el móvil), con cómo pedir el borrado de la cuenta

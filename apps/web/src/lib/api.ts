@@ -18,6 +18,7 @@ import type {
   ThreadOut,
 } from './collab.ts';
 import type { DayPlan, ProgressResult } from './dayPlan.ts';
+import type { FrameStylePreset, StyleEstimate, StyleProposal } from './frameStyles.ts';
 import type { BudgetedGeneration, FrameVersion } from './frames.ts';
 import type {
   CatalogModel,
@@ -44,6 +45,7 @@ import type {
   GearModelSheet,
   ModelReviewBody,
 } from './gearEnrich.ts';
+import type { Narrator, NarratorBody } from './narrators.ts';
 import type { SetOut } from './spendBulk.ts';
 import type { SetQueuedOut } from './spendRun.ts';
 import type {
@@ -341,6 +343,12 @@ export function createApi(options: ApiOptions) {
         `/v1/projects/${seg(ref)}/audio/blocks/${seg(block)}/active-take`,
         send('PUT', { take_id: takeId }),
       ),
+    /** The block's narrator (E110f): a live narrator of the workspace, or null to unlink. */
+    setBlockNarrator: (ref: string, block: string, narratorId: string | null) =>
+      json<AudioTimeline>(
+        `/v1/projects/${seg(ref)}/audio/blocks/${seg(block)}/narrator`,
+        send('PUT', { narrator_id: narratorId }),
+      ),
     /** Use this sound file for the cue (a generated candidate): the explicit «use this one». */
     setCueAsset: (ref: string, cueId: string, assetId: string) =>
       json<AudioTimeline>(
@@ -474,6 +482,17 @@ export function createApi(options: ApiOptions) {
     organizeBrief: (ref: string, text: string, locale: string) =>
       json<OrganizeResult>(
         `/v1/projects/${seg(ref)}/brief/organize`,
+        send('POST', { text, locale }),
+      ),
+    /** What each frame style preset adds to the prompt (E101), from the server. */
+    frameStyles: () =>
+      json<{ presets: { key: FrameStylePreset; prompt: string }[] }>('/v1/frame-styles'),
+    /** «Mejorar con IA» of a custom frame style (E101b): its price first, then the proposal. */
+    frameStyleEstimate: (ref: string, chars: number) =>
+      json<StyleEstimate>(`/v1/projects/${seg(ref)}/frame-style/improve/estimate?chars=${chars}`),
+    improveFrameStyle: (ref: string, text: string, locale: string) =>
+      json<StyleProposal>(
+        `/v1/projects/${seg(ref)}/frame-style/improve`,
         send('POST', { text, locale }),
       ),
     briefStructurePrompt: (ref: string, locale: string) =>
@@ -770,6 +789,11 @@ export function createApi(options: ApiOptions) {
       json<GearItem[]>('/v1/gear/import', send('POST', { lines })),
     gearAlerts: (date?: string) =>
       json<GearAlert[]>(`/v1/gear/alerts${date ? `?date=${seg(date)}` : ''}`),
+    narrators: () => json<Narrator[]>('/v1/narrators'),
+    createNarrator: (body: NarratorBody) => json<Narrator>('/v1/narrators', send('POST', body)),
+    /** Only the fields sent change; `archived` archives (true) or brings it back (false). */
+    patchNarrator: (id: string, patch: Partial<NarratorBody> & { archived?: boolean }) =>
+      json<Narrator>(`/v1/narrators/${seg(id)}`, send('PATCH', patch)),
     gearKits: () => json<GearKit[]>('/v1/gear/kits'),
     createGearKit: (body: { name: string; description?: string | null; item_ids?: string[] }) =>
       json<GearKit>('/v1/gear/kits', send('POST', body)),

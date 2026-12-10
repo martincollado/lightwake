@@ -19,7 +19,9 @@ import { helpEs } from './help.es.ts';
 import { landingEs } from './landing.es.ts';
 import { legalEs } from './legal.es.ts';
 import { liveEs } from './live.es.ts';
+import { narratorEs } from './narrator.es.ts';
 import { onboardingEs } from './onboarding.es.ts';
+import { projectSettingsEs } from './projectSettings.es.ts';
 import { qualityEs } from './quality.es.ts';
 import { scoutingEs } from './scouting.es.ts';
 import { settingsEs } from './settings.es.ts';
@@ -75,6 +77,7 @@ export const es = {
     sound: 'Sonido',
     texts: 'Textos',
     permits: 'Permisos',
+    projectSettings: 'Ajustes del proyecto',
     export: 'Exportar',
     spend: 'Gasto',
     settings: 'Ajustes',
@@ -2181,6 +2184,7 @@ export const es = {
     generate: audioGenEs,
   },
   settings: settingsEs,
+  narrator: narratorEs,
   account: accountEs,
   support: supportEs,
   landing: landingEs,
@@ -2194,6 +2198,7 @@ export const es = {
   access: accessEs,
   accountDeletion: accountDeletionEs,
   brief: briefEs,
+  projectSettings: projectSettingsEs,
   quality: qualityEs,
   deletes: deletesEs,
   onboarding: onboardingEs,

@@ -356,7 +356,9 @@ def build_server(
 
     @mcp.tool(tags=WRITES)
     async def update_project(project: str, patch: ProjectPatch) -> dict[str, Any]:
-        """Update fields of a project (only the ones sent)."""
+        """Update fields of a project (only the ones sent). The frame style is
+        `frame_style_preset`: cinematic, wireframe, comic, charcoal, watercolor, or custom to use
+        `frame_style` as written; it is added to every frame prompt of the project."""
         async with scoped() as (s, a):
             return await dump(s, await svc.update_project(s, a, project, patch))
 

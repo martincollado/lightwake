@@ -23,7 +23,10 @@ import {
 import { DEFAULT_PREFS, loadPrefs, type StudioPrefs, savePrefs } from '../../lib/studio-prefs.ts';
 import { useLiveRefresher } from '../live/useLive.ts';
 
-export type StudioCopy = Pick<Messages, 'studio' | 'common' | 'errors' | 'live'>;
+export type StudioCopy = Pick<Messages, 'studio' | 'common' | 'errors' | 'live'> & {
+  /** The take's narrator picker (E110f); without it the free-text speaker field stays. */
+  narrator?: Messages['narrator'];
+};
 
 export interface Notice {
   tone: 'ok' | 'error';

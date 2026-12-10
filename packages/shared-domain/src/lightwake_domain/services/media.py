@@ -7,7 +7,7 @@ import uuid
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lightwake_domain import live
+from lightwake_domain import frame_styles, live
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import AssetKind, AssetOrigin, Privacy, Role, Storage
 from lightwake_domain.errors import NotFoundError, ValidationError
@@ -216,7 +216,7 @@ async def add_frame(
         version=last + 1,
         asset_id=asset.id,
         shot_prompt=shot.frame_prompt,
-        style_prompt=project.frame_style,
+        style_prompt=frame_styles.style_text(project.frame_style_preset, project.frame_style),
         active=make_active,
         generation_id=generation_id,
     )

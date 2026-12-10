@@ -79,6 +79,7 @@ export const PAGE_KINDS: Record<NavKey, readonly LiveKind[]> = {
   sound: [...BASE, 'voice', 'music', 'cues', 'mix', 'shots', 'takes', 'proposals'],
   texts: [...BASE, 'voice', 'documents', 'shots', 'proposals'],
   permits: [...BASE, 'permits', 'shots', 'documents', 'proposals'],
+  projectSettings: BASE,
   export: [...BASE, 'exports', 'shots', 'frames', 'share', 'proposals'],
   delivery: [...BASE, 'exports', 'shots', 'frames', 'share'],
   spend: [...BASE, 'generations'],

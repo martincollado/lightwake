@@ -16,6 +16,7 @@ export type NavKey =
   | 'sound'
   | 'texts'
   | 'permits'
+  | 'projectSettings'
   | 'export'
   | 'delivery'
   | 'spend'
@@ -72,6 +73,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       project('sound', '/sonido'),
       project('texts', '/textos'),
       project('permits', '/permisos'),
+      project('projectSettings', '/ajustes'),
     ],
   },
   {

@@ -184,6 +184,12 @@ export interface ProjectMeta {
   language?: string | null;
   target_duration_s?: number | null;
   cover_asset_id?: string | null;
+  /** The custom frame style's text (used when the preset is `custom`). */
+  frame_style?: string;
+  /** How the frames look (E101): a preset key or `custom`. */
+  frame_style_preset?: string;
+  /** What the style adds to every frame prompt, resolved by the server. */
+  frame_style_prompt?: string;
   [extra: string]: unknown;
 }
 

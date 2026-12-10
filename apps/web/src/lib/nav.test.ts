@@ -16,6 +16,7 @@ const ALL_KEYS: NavKey[] = [
   'sound',
   'texts',
   'permits',
+  'projectSettings',
   'export',
   'delivery',
   'spend',

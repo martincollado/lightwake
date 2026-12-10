@@ -320,6 +320,7 @@ export const collabEn: typeof collabEs = {
       'share.created': '{name} created a client link',
       'share.revoked': '{name} removed a client link',
       'audio.mix_set': '{name} changed the mix',
+      'audio.block_narrator_set': "{name} changed a block's narrator",
       'audio.take_activated': '{name} chose another take',
       'studio.vision_set': '{name} changed the vision',
       'studio.take_chosen': '{name} chose a take',

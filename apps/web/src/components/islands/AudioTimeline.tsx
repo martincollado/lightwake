@@ -882,6 +882,10 @@ export default function AudioTimeline({
               onActivate={(takeId) =>
                 run(() => browserApi().setActiveTake(slug, voice.code, takeId))
               }
+              narrators={view.narrators}
+              onNarrator={(narratorId) =>
+                run(() => browserApi().setBlockNarrator(slug, voice.code, narratorId))
+              }
             />
           ) : segment || selected?.kind === 'new-segment' ? (
             <SegmentPanel

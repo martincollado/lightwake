@@ -159,9 +159,14 @@ TOOLS: Final[list[dict[str, Any]]] = [
     ),
     _tool(
         "update_project",
-        "Change project-level fields (angle, frame_style, contrasts, note, ...).",
+        "Change project-level fields (angle, frame style, contrasts, note, ...). The frame "
+        "style is frame_style_preset; frame_style is its text only when the preset is custom.",
         {
             "angle": {"type": "string"},
+            "frame_style_preset": {
+                "type": "string",
+                "enum": ["cinematic", "wireframe", "comic", "charcoal", "watercolor", "custom"],
+            },
             "frame_style": {"type": "string"},
             "contrasts": {"type": "array", "items": {"type": "string"}},
             "note": {"type": "string"},

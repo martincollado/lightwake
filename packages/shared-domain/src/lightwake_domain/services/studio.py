@@ -42,7 +42,7 @@ from lightwake_domain.persistence.models import (
     VoiceCue,
     VoiceTake,
 )
-from lightwake_domain.services import jobs
+from lightwake_domain.services import jobs, narrators
 from lightwake_domain.services.audio import (
     MEASURE_VOICE_JOB,
     _file_durations,
@@ -79,6 +79,10 @@ class CuePatchIn(_In):
     tc_in_s: Decimal | None = None
     tc_out_s: Decimal | None = None
     speaker: str | None = Field(default=None, max_length=200)
+    narrator_id: uuid.UUID | None = Field(
+        default=None,
+        description="This take's own narrator (overrides the block's); null falls back to it.",
+    )
     direction: str | None = None
     marks: list[CueMarkIn] | None = None
     expected_updated_at: datetime | None = Field(
@@ -213,6 +217,7 @@ async def split_cue(
         tc_in_s=None,
         tc_out_s=tc_out,
         speaker=cue.speaker,
+        narrator_id=cue.narrator_id,
         marks=[m for m in old_marks if m["pos"] >= position] or None,
     )
     cue.text_end = position
@@ -291,7 +296,8 @@ async def merge_cue_with_next(session: AsyncSession, actor: Actor, ref: str, cue
 
     cue.text_end = nxt.text_end
     cue.tc_out_s = nxt.tc_out_s
-    cue.speaker = cue.speaker or nxt.speaker
+    if cue.speaker is None and cue.narrator_id is None:
+        cue.speaker, cue.narrator_id = nxt.speaker, nxt.narrator_id
     if nxt.direction and nxt.direction != cue.direction:
         cue.direction = f"{cue.direction}\n{nxt.direction}" if cue.direction else nxt.direction
     cue.retake_request = cue.retake_request or nxt.retake_request
@@ -338,6 +344,12 @@ async def update_cue(
         raise ValidationError("the out TC must be after the in TC", cue=cue_code)
     if "speaker" in sent:
         cue.speaker = (patch.speaker or "").strip() or None
+        changes["speaker"] = cue.speaker
+        if "narrator_id" not in sent:
+            await narrators.unlink_if_renamed(session, cue, cue.speaker)
+    if "narrator_id" in sent:
+        await narrators.link_cue(session, actor, cue, patch.narrator_id)
+        changes["narrator_id"] = str(cue.narrator_id) if cue.narrator_id else None
         changes["speaker"] = cue.speaker
     if "direction" in sent:
         cue.direction = (patch.direction or "").strip() or None
@@ -825,6 +837,18 @@ def _take_view(
     }
 
 
+def _attach_narrators(
+    blocks: list[dict[str, Any]], known: dict[str, dict[str, Any] | None]
+) -> None:
+    """Each block and cue shows its narrator (`narrator`, or null); a cue without its own also
+    names the block's as `voice_narrator`, the one its takes are recorded with."""
+    for b in blocks:
+        b["narrator"] = known.get(b["narrator_id"] or "")
+        for c in b["cues"]:
+            c["narrator"] = known.get(c["narrator_id"] or "")
+            c["voice_narrator"] = c["narrator"] or b["narrator"]
+
+
 async def studio_view(session: AsyncSession, actor: Actor, ref: str) -> dict[str, Any]:
     """Everything the studio screens show, computed on every read (nothing derived is stored)."""
     project = await get_project(session, actor, ref)
@@ -983,6 +1007,7 @@ async def studio_view(session: AsyncSession, actor: Actor, ref: str) -> dict[str
                         voice_cues.cue_text(b.text, c.text_start, c.text_end)
                     ),
                     "speaker": c.speaker,
+                    "narrator_id": str(c.narrator_id) if c.narrator_id else None,
                     "direction": c.direction,
                     "marks": [dict(m) for m in c.marks],
                     "retake_request": c.retake_request,
@@ -1004,6 +1029,7 @@ async def studio_view(session: AsyncSession, actor: Actor, ref: str) -> dict[str
                 "text": b.text,
                 "note": b.note,
                 "author": b.author,
+                "narrator_id": str(b.narrator_id) if b.narrator_id else None,
                 "alternative_of": f"V{order_of[b.alternative_of_id]}"
                 if b.alternative_of_id and b.alternative_of_id in order_of
                 else None,
@@ -1032,7 +1058,16 @@ async def studio_view(session: AsyncSession, actor: Actor, ref: str) -> dict[str
             }
         )
     tl = await audio_timeline(session, actor, ref)
+    linked = {
+        uuid.UUID(x)
+        for b in out_blocks
+        for x in [b["narrator_id"], *(c["narrator_id"] for c in b["cues"])]
+        if x
+    }
+    rows_of = await narrators.by_ids(session, actor.workspace_id, linked)
+    _attach_narrators(out_blocks, {str(k): narrators.brief(v) for k, v in rows_of.items()})
     return {
+        "narrators": tl["narrators"],
         "project": {
             "slug": project.slug,
             "title": project.title,
