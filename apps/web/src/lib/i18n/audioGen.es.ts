@@ -78,6 +78,7 @@ export const audioGenEs = {
     generated: 'Generada',
     noAudio: 'Sin archivo de audio',
     listen: 'Escuchar {name}',
+    stop: 'Parar {name}',
     activated: 'Pieza activada.',
   },
   cueVersions: {
