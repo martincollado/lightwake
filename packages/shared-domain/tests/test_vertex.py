@@ -258,3 +258,16 @@ def test_a_reasoning_models_draft_image_is_skipped():
     }
     image = GeminiImage("", None, model="gemini-nano-banana-3")  # type: ignore[arg-type]
     assert image.parse(json.dumps(body).encode(), 200).content == b"final"
+
+
+def test_a_direct_regional_vertex_still_sends_images_to_global():
+    """Nano Banana 3 exists only on `global`: a regional VERTEX_LOCATION must not 404 frames."""
+    from lightwake_domain.ai.endpoints import VertexConfig
+    from lightwake_domain.ai.factory import default_generator_factory
+
+    regional = VertexConfig("demo-project", "europe-west4")
+    image = default_generator_factory("gemini", "image", None, Recorder({}), vertex=regional)
+    url = image.build_request({"prompt": "quay"}).url
+    assert url.startswith(
+        "https://aiplatform.googleapis.com/v1/projects/demo-project/locations/global/"
+    )

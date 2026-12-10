@@ -5,7 +5,7 @@ and the worker (queued runs, E2E-08), so both build exactly the same adapter."""
 from collections.abc import Callable
 
 from lightwake_domain.ai.endpoints import GeminiEndpoint, VertexConfig, gemini_endpoint
-from lightwake_domain.ai.gemini_models import VERTEX_IMAGE_MODEL
+from lightwake_domain.ai.gemini_models import VERTEX_IMAGE_LOCATION, VERTEX_IMAGE_MODEL
 from lightwake_domain.ai.generators import (
     ElevenLabs,
     ElevenLabsMusic,
@@ -39,7 +39,9 @@ def default_generator_factory(
             api_key or "",
             transport,
             model=VERTEX_IMAGE_MODEL if vertex else GeminiImage.DEFAULT_MODEL,
-            endpoint=gemini_endpoint(api_key, vertex),
+            endpoint=gemini_endpoint(
+                api_key, vertex.in_location(VERTEX_IMAGE_LOCATION) if vertex else None
+            ),
         )
     if (provider, kind) == ("elevenlabs", "voice"):
         if api_key is None and voice_gateway and vertex is not None and vertex.gateway:

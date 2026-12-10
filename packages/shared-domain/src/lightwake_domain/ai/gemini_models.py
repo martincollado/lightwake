@@ -15,6 +15,8 @@ DEFAULT_MODEL: Final = "gemini-4-argon"  # chosen in the 2026-11-23 evaluation (
 #: Nano Banana 3 since 2026-12-10: Vertex serves it only on `global` (404 on `eu`), so the gateway
 #: routes it there with no regional fallback.
 VERTEX_IMAGE_MODEL: Final = "gemini-nano-banana-3"
+#: where a direct Vertex call sends it, whatever `VERTEX_LOCATION` says (a gateway maps its own)
+VERTEX_IMAGE_LOCATION: Final = "global"
 
 #: USD per generated image (1K, one image per request), for the estimate the budget, the monthly cap
 #: and the Cloud metering are charged on. Must never be below what Google bills.
