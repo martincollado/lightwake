@@ -713,6 +713,33 @@ class Generation(IdMixin, TimestampMixin, WorkspaceMixin, Base):
 # ── Sound (video only) ──────────────────────────────────────────────────────
 
 
+class Narrator(IdMixin, TimestampMixin, WorkspaceMixin, Base):
+    """A person or AI voice a workspace narrates with, reusable across projects.
+
+    An AI narrator carries the provider voice id (`ai_voice_id`). Archived, never deleted by the
+    app; the name is unique per workspace (case-insensitive) among the live ones."""
+
+    __tablename__ = "narrators"
+    __table_args__ = (
+        CheckConstraint("kind IN ('human', 'ai')", name="kind"),
+        CheckConstraint("kind <> 'ai' OR ai_voice_id IS NOT NULL", name="ai_needs_voice"),
+        Index(
+            "uq_narrators_live_name",
+            "workspace_id",
+            text("lower(name)"),
+            unique=True,
+            postgresql_where=text("archived_at IS NULL"),
+        ),
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(8), default="human", server_default=text("'human'"))
+    ai_voice_id: Mapped[str | None] = mapped_column(String(120))
+    ai_model: Mapped[str | None] = mapped_column(String(80))
+    notes: Mapped[str | None] = mapped_column(Text)
+    sample_asset_id: Mapped[uuid.UUID | None] = fk("assets", nullable=True, ondelete="SET NULL")
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class VoiceBlock(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     __tablename__ = "voice_blocks"
     __table_args__ = (
@@ -722,6 +749,7 @@ class VoiceBlock(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     order: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text, default="")
     author: Mapped[str | None] = mapped_column(String(200))
+    narrator_id: Mapped[uuid.UUID | None] = fk("narrators", nullable=True, ondelete="SET NULL")
     note: Mapped[str | None] = mapped_column(Text)
     lead_s: Mapped[Decimal | None] = mapped_column(S)
     duck_db: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
@@ -746,6 +774,7 @@ class VoiceCue(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     tc_in_s: Mapped[Decimal | None] = mapped_column(S)
     tc_out_s: Mapped[Decimal | None] = mapped_column(S)
     speaker: Mapped[str | None] = mapped_column(String(200))
+    narrator_id: Mapped[uuid.UUID | None] = fk("narrators", nullable=True, ondelete="SET NULL")
     direction: Mapped[str | None] = mapped_column(Text)
     marks: Mapped[list | None] = mapped_column(JSONB)
     retake_request: Mapped[str | None] = mapped_column(Text)
