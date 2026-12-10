@@ -23,6 +23,7 @@ import uuid
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    CheckConstraint,
     Computed,
     Date,
     DateTime,
@@ -33,18 +34,25 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, REGCONFIG, TSVECTOR, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lightwake_domain.cine.embedding import DIMENSIONS
 from lightwake_domain.persistence.base import Base, IdMixin, TimestampMixin, WorkspaceMixin
 
 #: Weighted: the section title counts more than the body. `ts_config` is per chunk (spanish or
-#: english stemming); to_tsvector(regconfig, text) is immutable, so the column can be generated.
-TSV_EXPRESSION = (
-    "setweight(to_tsvector(ts_config, coalesce(section, '')), 'A') || "
-    "setweight(to_tsvector(ts_config, body), 'B')"
+#: english stemming) and is TEXT, not regconfig: pg_upgrade refuses user columns of reg* types
+#: (0064). `ts_config::regconfig` is not immutable, so the generated column maps the text to a
+#: regconfig constant with a CASE (to_tsvector(regconfig, text) is immutable); the CHECK keeps the
+#: CASE's ELSE from stemming a wrong value as English.
+TS_CONFIG_EXPRESSION = (
+    "CASE ts_config WHEN 'spanish' THEN 'spanish'::regconfig ELSE 'english'::regconfig END"
 )
+TSV_EXPRESSION = (
+    f"setweight(to_tsvector({TS_CONFIG_EXPRESSION}, coalesce(section, '')), 'A') || "
+    f"setweight(to_tsvector({TS_CONFIG_EXPRESSION}, body), 'B')"
+)
+TS_CONFIG_CHECK = "ts_config IN ('spanish', 'english')"
 
 
 class CineSource(IdMixin, TimestampMixin, Base):
@@ -85,6 +93,7 @@ class CineChunk(IdMixin, Base):
             postgresql_with={"m": 16, "ef_construction": 64},
         ),
         Index("ix_cine_chunks_tsv", "tsv", postgresql_using="gin"),
+        CheckConstraint(TS_CONFIG_CHECK, name="ts_config"),
     )
     source_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("cine_sources.id", ondelete="CASCADE"), index=True
@@ -94,7 +103,7 @@ class CineChunk(IdMixin, Base):
     body: Mapped[str] = mapped_column(Text)
     token_count: Mapped[int] = mapped_column(Integer)
     language: Mapped[str] = mapped_column(String(8))
-    ts_config: Mapped[str] = mapped_column(REGCONFIG)
+    ts_config: Mapped[str] = mapped_column(Text)
     tsv: Mapped[str] = mapped_column(TSVECTOR, Computed(TSV_EXPRESSION, persisted=True))
     embedding: Mapped[list[float] | None] = mapped_column(Vector(DIMENSIONS))
 
@@ -127,6 +136,7 @@ class CineNoteChunk(IdMixin, WorkspaceMixin, Base):
             postgresql_with={"m": 16, "ef_construction": 64},
         ),
         Index("ix_cine_note_chunks_tsv", "tsv", postgresql_using="gin"),
+        CheckConstraint(TS_CONFIG_CHECK, name="ts_config"),
     )
     note_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("cine_notes.id", ondelete="CASCADE"), index=True
@@ -137,6 +147,6 @@ class CineNoteChunk(IdMixin, WorkspaceMixin, Base):
     body: Mapped[str] = mapped_column(Text)
     token_count: Mapped[int] = mapped_column(Integer)
     language: Mapped[str] = mapped_column(String(8))
-    ts_config: Mapped[str] = mapped_column(REGCONFIG)
+    ts_config: Mapped[str] = mapped_column(Text)
     tsv: Mapped[str] = mapped_column(TSVECTOR, Computed(TSV_EXPRESSION, persisted=True))
     embedding: Mapped[list[float] | None] = mapped_column(Vector(DIMENSIONS))
