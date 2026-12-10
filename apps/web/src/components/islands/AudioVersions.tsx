@@ -18,6 +18,7 @@ export function MusicVersionsCard({
   busy,
   onActivate,
   onGenerate,
+  bare = false,
 }: {
   versions: MusicVersion[];
   copy: Copy;
@@ -25,12 +26,14 @@ export function MusicVersionsCard({
   busy: boolean;
   onActivate: (name: string) => void;
   onGenerate: () => void;
+  /** Inside a tab: no card of its own. */
+  bare?: boolean;
 }) {
   const t = copy.audio.generate;
   return (
     <section
       aria-label={t.versions.title}
-      className="rounded-lg border border-border bg-surface p-4"
+      className={bare ? undefined : 'rounded-lg border border-border bg-surface p-4'}
     >
       <header className="mb-3 flex items-center justify-between gap-2">
         <h3 className="label-mono">{t.versions.title}</h3>

@@ -43,6 +43,16 @@ export const audioPlayEn: typeof audioPlayEs = {
   },
   side: {
     label: 'Lists and mix',
+    music: 'Music',
+  },
+  script: {
+    label: 'Voice script',
+    position: '{code} of {n}',
+    follow: 'Follow text',
+    followHint: 'The script scrolls on its own as it plays.',
+    jump: 'Go to {code} ({at})',
+    unplaced: 'Not placed',
+    empty: 'No voice text yet. Write it in Texts and it shows up here.',
   },
   record: {
     summary: '{sounds} sounds in {shots} shots',

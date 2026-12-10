@@ -895,6 +895,7 @@ export function SideArea({
   canEdit,
   busy,
   fix,
+  music,
 }: {
   view: AudioTimeline;
   copy: AudioCopy;
@@ -906,6 +907,8 @@ export function SideArea({
   busy: boolean;
   /** One-click fixes for the silence warnings; each answers with the fresh timeline. */
   fix: (kind: 'cover-head' | 'cover-tail' | 'trim') => Promise<boolean>;
+  /** The music versions, as the first tab (E110j): no loose player beside the lists. */
+  music?: React.ReactNode;
 }) {
   const t = copy.audio;
   const base = useId();
@@ -913,11 +916,14 @@ export function SideArea({
   // mix tab opens first and carries the count.
   const silent = mixWarnings(view);
   const silences = (silent.head ? 1 : 0) + (silent.tail ? 1 : 0);
-  const tabs = [
+  const tabs: { id: 'music' | 'record' | 'report'; label: string; count: number | null }[] = [
+    ...(music ? [{ id: 'music' as const, label: t.play.side.music, count: null }] : []),
     { id: 'record', label: t.toRecord.title, count: view.to_record.length },
     { id: 'report', label: t.report.title, count: silences > 0 ? silences : null },
-  ] as const;
-  const [tab, setTab] = useState<(typeof tabs)[number]['id']>(silences > 0 ? 'report' : 'record');
+  ];
+  const [tab, setTab] = useState<(typeof tabs)[number]['id']>(
+    silences > 0 ? 'report' : music ? 'music' : 'record',
+  );
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const move = (event: React.KeyboardEvent, index: number) => {
     const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
@@ -962,7 +968,9 @@ export function SideArea({
         aria-labelledby={`${base}-${tab}-tab`}
         className="p-4"
       >
-        {tab === 'record' ? (
+        {tab === 'music' && music ? (
+          music
+        ) : tab === 'record' ? (
           <ToRecordCard view={view} copy={copy} />
         ) : (
           <MixReportCard

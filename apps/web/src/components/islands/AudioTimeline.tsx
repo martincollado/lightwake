@@ -60,6 +60,7 @@ import { CueVersionsCard, MusicVersionsCard } from './AudioVersions.tsx';
 import { Waveform } from './AudioWaveform.tsx';
 import GenerateAudio, { type GeneratedOutcome } from './GenerateAudio.tsx';
 import { type ClockSubscribe, SoundMonitor } from './SoundMonitor.tsx';
+import { SoundScript } from './SoundScript.tsx';
 import { useAudioPlayer } from './useAudioPlayer.ts';
 
 type Selection =
@@ -118,6 +119,8 @@ const clipClass = (fill: string, selected: boolean) =>
     selected && 'ring-2 ring-accent',
   );
 
+const FOLLOW_TEXT_KEY = 'lightwake.sound.followText';
+
 export default function AudioTimeline({
   slug,
   initial,
@@ -161,6 +164,22 @@ export default function AudioTimeline({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [follow, setFollow] = useState(true);
+  // «Follow text» is a reading preference, kept per browser.
+  const [followText, setFollowTextState] = useState(() => {
+    try {
+      return localStorage.getItem(FOLLOW_TEXT_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const setFollowText = useCallback((on: boolean) => {
+    setFollowTextState(on);
+    try {
+      localStorage.setItem(FOLLOW_TEXT_KEY, on ? '1' : '0');
+    } catch {
+      // Private mode: the switch still works for this visit.
+    }
+  }, []);
   const [generating, setGenerating] = useState<'music' | 'sfx' | null>(null);
 
   const headRef = useRef<HTMLDivElement | null>(null);
@@ -355,524 +374,543 @@ export default function AudioTimeline({
   const cuesIn = (lane: Lane) => view.cues.filter((c) => c.lane === lane);
 
   const monitor = copy.stage && view.shots.length > 0;
+  const hasScript = view.voice.some((v) => !v.alternative_of && v.text.trim() !== '');
   return (
-    <div className="grid gap-4">
-      <div className="@container">
-        <div
-          className={cn(
-            'grid gap-4',
-            monitor && '@2xl:grid-cols-[minmax(0,1fr)_minmax(15rem,36%)] @2xl:items-start',
-          )}
-        >
-          {monitor && copy.stage ? (
-            <SoundMonitor
-              shots={view.shots}
-              subscribe={subscribeClock}
-              stage={copy.stage}
-              label={t.monitorLabel}
-              locale={locale}
-              className="mx-auto w-full max-w-sm @2xl:order-2 @2xl:max-w-none"
+    <div className="@container/sound grid gap-4">
+      <div className="@container flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
+        <div className="order-3 flex flex-wrap items-center gap-2 px-4 py-3 @3xl:order-1 @3xl:pb-0">
+          <p className="data-mono text-xs text-fg-muted">
+            {fmt(t.summary, {
+              duration: time(view.duration_s),
+              blocks: view.voice.length,
+              cues: view.cues.length,
+            })}
+            {view.content_end_s != null && view.content_end_s < view.duration_s
+              ? ` · ${fmt(t.contentEnd, { at: time(view.content_end_s) })}`
+              : null}
+          </p>
+          <fieldset className="ml-auto flex items-center gap-1 border-0 p-0">
+            <legend className="sr-only">{t.zoom}</legend>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={t.zoomOut}
+              disabled={!fit && zoom === 0}
+              onClick={() => zoomBy(-1)}
+            >
+              <ZoomOut aria-hidden="true" />
+            </Button>
+            <span className="data-mono w-16 text-center text-xs text-fg-muted">
+              {fmt(t.zoomLevel, { n: formatNumber(locale, px, px < 10 ? 1 : 0) })}
+            </span>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={t.zoomIn}
+              disabled={!fit && zoom === ZOOM_STEPS.length - 1}
+              onClick={() => zoomBy(1)}
+            >
+              <ZoomIn aria-hidden="true" />
+            </Button>
+            <Button variant="outline" size="sm" aria-pressed={fit} onClick={() => setFit(true)}>
+              <Maximize2 aria-hidden="true" />
+              {t.fit}
+            </Button>
+          </fieldset>
+          {canEdit && project ? (
+            <Button variant="outline" size="sm" onClick={() => setGenerating('music')}>
+              <Sparkles aria-hidden="true" />
+              {t.generate.music.open}
+            </Button>
+          ) : null}
+          {canEdit ? (
+            <NewSegmentButton
+              label={t.segment.add}
+              disabled={view.pieces.length === 0 || busy}
+              onClick={(event) => select({ kind: 'new-segment' }, event.currentTarget)}
             />
           ) : null}
-          <div className="grid min-w-0 content-start gap-4 @2xl:order-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="data-mono text-xs text-fg-muted">
-                {fmt(t.summary, {
-                  duration: time(view.duration_s),
-                  blocks: view.voice.length,
-                  cues: view.cues.length,
-                })}
-                {view.content_end_s != null && view.content_end_s < view.duration_s
-                  ? ` · ${fmt(t.contentEnd, { at: time(view.content_end_s) })}`
-                  : null}
-              </p>
-              <fieldset className="ml-auto flex items-center gap-1 border-0 p-0">
-                <legend className="sr-only">{t.zoom}</legend>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label={t.zoomOut}
-                  disabled={!fit && zoom === 0}
-                  onClick={() => zoomBy(-1)}
-                >
-                  <ZoomOut aria-hidden="true" />
-                </Button>
-                <span className="data-mono w-16 text-center text-xs text-fg-muted">
-                  {fmt(t.zoomLevel, { n: formatNumber(locale, px, px < 10 ? 1 : 0) })}
-                </span>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label={t.zoomIn}
-                  disabled={!fit && zoom === ZOOM_STEPS.length - 1}
-                  onClick={() => zoomBy(1)}
-                >
-                  <ZoomIn aria-hidden="true" />
-                </Button>
-                <Button variant="outline" size="sm" aria-pressed={fit} onClick={() => setFit(true)}>
-                  <Maximize2 aria-hidden="true" />
-                  {t.fit}
-                </Button>
-              </fieldset>
-              {canEdit && project ? (
-                <Button variant="outline" size="sm" onClick={() => setGenerating('music')}>
-                  <Sparkles aria-hidden="true" />
-                  {t.generate.music.open}
-                </Button>
-              ) : null}
-              {canEdit ? (
-                <NewSegmentButton
-                  label={t.segment.add}
-                  disabled={view.pieces.length === 0 || busy}
-                  onClick={(event) => select({ kind: 'new-segment' }, event.currentTarget)}
-                />
-              ) : null}
-            </div>
-            {view.pieces.length === 0 && canEdit ? (
-              <p className="text-xs text-fg-muted">{t.segment.noPiece}</p>
-            ) : null}
-
-            <AudioTransport
-              t={t}
-              player={player}
-              duration={view.duration_s}
-              readoutRef={readoutRef}
-              follow={follow}
-              onFollow={setFollow}
-              hasMix={Boolean(view.mix_file)}
-            />
-          </div>
         </div>
-      </div>
+        {view.pieces.length === 0 && canEdit ? (
+          <p className="order-3 px-4 pb-3 text-xs text-fg-muted @3xl:order-1 @3xl:pb-0">
+            {t.segment.noPiece}
+          </p>
+        ) : null}
 
-      <div className="min-w-0">
-        <section
-          ref={measure}
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard-scrollable region
-          tabIndex={0}
-          aria-label={t.timelineLabel}
-          className="isolate overflow-x-auto rounded-lg border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <div className="relative" style={{ width: labelPx + width }}>
-            {/* Marker lines through every row */}
-            <div
-              className="pointer-events-none absolute inset-y-0 z-10"
-              style={{ left: labelPx, width }}
-              aria-hidden="true"
-            >
-              {view.markers.map((m) => (
-                <span
-                  key={m.id}
+        {monitor || hasScript ? (
+          <div
+            className={cn(
+              'order-1 grid gap-4 px-4 pt-4 pb-4 @3xl:order-2 @3xl:pt-3',
+              monitor && '@3xl:grid-cols-[minmax(16rem,26rem)_minmax(0,1fr)]',
+            )}
+          >
+            {monitor && copy.stage ? (
+              <SoundMonitor
+                shots={view.shots}
+                subscribe={subscribeClock}
+                stage={copy.stage}
+                label={t.monitorLabel}
+                locale={locale}
+                className="mx-auto w-full max-w-md @3xl:max-w-none"
+              />
+            ) : null}
+            {hasScript ? (
+              <div className={cn('min-w-0', monitor && '@3xl:relative')}>
+                <SoundScript
+                  voice={view.voice}
+                  subscribe={subscribeClock}
+                  onSeek={player.seek}
+                  follow={followText}
+                  onFollow={setFollowText}
+                  t={t.play.script}
                   className={cn(
-                    'absolute inset-y-0 w-px opacity-60',
-                    TONE_LINE[markerTone(m.color)],
+                    'max-h-72',
+                    monitor && '@3xl:absolute @3xl:inset-0 @3xl:max-h-none',
                   )}
-                  style={{ left: Math.round(m.time_s * px) }}
                 />
-              ))}
-            </div>
-
-            {/* Playhead: the accent line across every row, moved by the player */}
-            <div
-              className="pointer-events-none absolute inset-y-0 z-20"
-              style={{ left: labelPx, width }}
-              aria-hidden="true"
-            >
-              <div ref={headRef} className="absolute inset-y-0 left-0 w-0 will-change-transform">
-                <span className="absolute inset-y-0 -left-px w-0.5 bg-accent" />
-                <span className="absolute -top-px -left-1.5 size-3 rounded-b-full bg-accent" />
               </div>
-            </div>
-
-            {/* Ruler: click or drag to seek, arrows to step */}
-            <Row labelPx={labelPx} compact={compact} label={t.ruler} height={30}>
-              <Ruler
-                label={t.play.transport.position}
-                hint={t.play.transport.positionHint}
-                duration={view.duration_s}
-                position={player.position}
-                px={px}
-                onMove={(seconds) => placeHead(seconds, true, false)}
-                onSeek={player.seek}
-              >
-                {ticks(view.duration_s, step).map((s) => (
-                  <span
-                    key={s}
-                    aria-hidden="true"
-                    className="data-mono pointer-events-none absolute top-0 bottom-0 border-l border-border pl-1 pt-2 text-[0.625rem] text-fg-muted"
-                    style={{ left: Math.round(s * px) }}
-                  >
-                    {time(s)}
-                  </span>
-                ))}
-              </Ruler>
-            </Row>
-
-            {/* Markers */}
-            <Row labelPx={labelPx} compact={compact} label={t.markersRow} height={28}>
-              {view.markers.length === 0 ? (
-                <span className="text-fg-muted sticky left-2 top-1.5 text-[0.6875rem]">
-                  {t.noMarkers}
-                </span>
-              ) : null}
-              {view.markers.map((m) => {
-                const Icon = MARKER_ICON[m.kind];
-                const tone = markerTone(m.color);
-                return (
-                  <span
-                    key={m.id}
-                    role="img"
-                    aria-label={fmt(t.markerLabel, {
-                      kind: t.markers[m.kind],
-                      name: m.name,
-                      time: time(m.time_s),
-                    })}
-                    title={`${m.name} · ${time(m.time_s)}`}
-                    className={cn(
-                      'absolute top-1 z-20 flex max-w-40 items-center gap-1 rounded-sm bg-surface px-1 text-[0.6875rem]',
-                      TONE_TEXT[tone],
-                    )}
-                    style={{ left: Math.round(m.time_s * px) + 2 }}
-                  >
-                    <Icon className="size-3 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{m.name}</span>
-                  </span>
-                );
-              })}
-            </Row>
-
-            {/* Shots */}
-            <Row labelPx={labelPx} compact={compact} label={t.shotsRow} height={32}>
-              {view.shots.map((s, i) => {
-                const b = box(s.start_s, s.end_s, px, 6);
-                return (
-                  <span
-                    key={s.code}
-                    title={`${s.code} · ${time(s.start_s)}–${time(s.end_s)}`}
-                    className={cn(
-                      'data-mono absolute top-1 bottom-1 overflow-hidden rounded-sm border border-border px-1 text-[0.6875rem] leading-6',
-                      i % 2 === 0 ? 'bg-surface-2' : 'bg-bg',
-                    )}
-                    style={{ left: b.left, width: b.width }}
-                  >
-                    {b.width >= 22 ? s.code : null}
-                  </span>
-                );
-              })}
-            </Row>
-
-            {/* Spans: label chips (icon + text), the bands themselves go behind the lanes */}
-            <Row labelPx={labelPx} compact={compact} label={t.spansRow} height={32}>
-              {view.spans.length === 0 ? (
-                <span className="text-fg-muted sticky left-2 top-2 text-[0.6875rem]">
-                  {t.noSpans}
-                </span>
-              ) : null}
-              {view.spans.map((s) => {
-                const Icon = SPAN_ICON[s.kind];
-                const b = box(s.start_s, s.end_s, px, 24);
-                return (
-                  <span
-                    key={s.id}
-                    title={`${t.spans[s.kind]}${s.name ? ` · ${s.name}` : ''} · ${time(s.start_s)}–${time(s.end_s)}`}
-                    className={cn(
-                      'absolute top-1 bottom-1 flex items-center gap-1 overflow-hidden rounded-sm border border-dashed px-1.5 text-[0.6875rem]',
-                      SPAN_STYLE[s.kind],
-                    )}
-                    style={{ left: b.left, width: b.width }}
-                  >
-                    <Icon className="size-3 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{s.name ?? t.spans[s.kind]}</span>
-                  </span>
-                );
-              })}
-            </Row>
-
-            {/* Lanes */}
-            <div className="relative">
+            ) : null}
+          </div>
+        ) : null}
+        <AudioTransport
+          t={t}
+          player={player}
+          duration={view.duration_s}
+          readoutRef={readoutRef}
+          follow={follow}
+          onFollow={setFollow}
+          hasMix={Boolean(view.mix_file)}
+          className="order-2 rounded-none border-x-0 bg-transparent px-4 @3xl:order-3"
+        />
+        <div className="order-4 min-w-0 border-t border-border @3xl:border-t-0">
+          <section
+            ref={measure}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard-scrollable region
+            tabIndex={0}
+            aria-label={t.timelineLabel}
+            className="isolate overflow-x-auto bg-surface outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+          >
+            <div className="relative" style={{ width: labelPx + width }}>
+              {/* Marker lines through every row */}
               <div
-                className="pointer-events-none absolute inset-y-0"
+                className="pointer-events-none absolute inset-y-0 z-10"
                 style={{ left: labelPx, width }}
                 aria-hidden="true"
               >
-                {view.spans
-                  .filter((s) => s.kind !== 'no_music')
-                  .map((s) => {
-                    const b = box(s.start_s, s.end_s, px, 2);
-                    return (
-                      <span
-                        key={s.id}
-                        className={cn(
-                          'absolute inset-y-0 border-x border-dashed opacity-60',
-                          SPAN_STYLE[s.kind],
-                        )}
-                        style={{ left: b.left, width: b.width }}
-                      />
-                    );
-                  })}
+                {view.markers.map((m) => (
+                  <span
+                    key={m.id}
+                    className={cn(
+                      'absolute inset-y-0 w-px opacity-60',
+                      TONE_LINE[markerTone(m.color)],
+                    )}
+                    style={{ left: Math.round(m.time_s * px) }}
+                  />
+                ))}
               </div>
-              {LANES.map((lane) => (
-                <Row
-                  key={lane}
-                  labelPx={labelPx}
-                  compact={compact}
-                  label={laneLabel(lane)}
-                  height={ROW_H}
-                  group
-                  controls={{
-                    muted: player.muted.has(lane),
-                    solo: player.solo.has(lane),
-                    muteLabel: fmt(t.play.track.mute, { lane: laneLabel(lane) }),
-                    soloLabel: fmt(t.play.track.solo, { lane: laneLabel(lane) }),
-                    muteShort: t.play.track.muteShort,
-                    soloShort: t.play.track.soloShort,
-                    disabled: player.mode === 'mix',
-                    onMute: () => player.toggleMute(lane),
-                    onSolo: () => player.toggleSolo(lane),
-                  }}
+
+              {/* Playhead: the accent line across every row, moved by the player */}
+              <div
+                className="pointer-events-none absolute inset-y-0 z-20"
+                style={{ left: labelPx, width }}
+                aria-hidden="true"
+              >
+                <div ref={headRef} className="absolute inset-y-0 left-0 w-0 will-change-transform">
+                  <span className="absolute inset-y-0 -left-px w-0.5 bg-accent" />
+                  <span className="absolute -top-px -left-1.5 size-3 rounded-b-full bg-accent" />
+                </div>
+              </div>
+
+              {/* Ruler: click or drag to seek, arrows to step */}
+              <Row labelPx={labelPx} compact={compact} label={t.ruler} height={30}>
+                <Ruler
+                  label={t.play.transport.position}
+                  hint={t.play.transport.positionHint}
+                  duration={view.duration_s}
+                  position={player.position}
+                  px={px}
+                  onMove={(seconds) => placeHead(seconds, true, false)}
+                  onSeek={player.seek}
                 >
-                  {lane === 'voice'
-                    ? view.voice
-                        .filter((v) => v.hole !== null)
-                        .map((v) => {
-                          const hole = v.hole as NonNullable<typeof v.hole>;
-                          const hb = box(hole.start_s, hole.end_s, px, 10);
-                          const pb = v.placed
-                            ? box(v.placed.start_s, v.placed.end_s, px, 20)
-                            : null;
-                          const active = v.takes.find((x) => x.active);
-                          const clips = (v.clips ?? []).filter((c) => c.asset_id);
-                          const silent = clips.length === 0;
-                          return (
-                            <span key={v.id}>
-                              <span
-                                aria-hidden="true"
-                                className="absolute top-0.5 bottom-0.5 rounded-sm border border-dashed border-control-border"
-                                style={{ left: hb.left, width: hb.width }}
-                              />
-                              <button
-                                type="button"
-                                data-clip=""
-                                aria-pressed={isSel('voice', v.id)}
-                                aria-label={fmt(t.voice.clipLabel, {
-                                  code: v.code,
-                                  take: active ? active.voice : t.voice.noTake,
-                                })}
-                                className={
-                                  pb
-                                    ? clipClass(LANE_FILL.voice, isSel('voice', v.id))
-                                    : cn(
-                                        'absolute top-1 bottom-1 flex items-center gap-1 overflow-hidden rounded-sm border border-warn px-1.5 text-left text-xs text-warn outline-none focus-visible:ring-2 focus-visible:ring-accent',
-                                        isSel('voice', v.id) && 'ring-2 ring-accent',
-                                      )
-                                }
-                                style={
-                                  pb
-                                    ? { left: pb.left, width: pb.width }
-                                    : { left: hb.left, width: hb.width }
-                                }
-                                onClick={(event) =>
-                                  select({ kind: 'voice', id: v.id }, event.currentTarget)
-                                }
-                              >
-                                {pb
-                                  ? clips.map((c) => {
-                                      const cb = box(c.start_s, c.end_s, px, 4);
-                                      return (
-                                        <Waveform
-                                          key={`${c.take_id}:${c.start_s}`}
-                                          engine={player.engine}
-                                          assetId={c.asset_id as string}
-                                          fromS={c.start_s - c.file_start_s}
-                                          toS={c.end_s - c.file_start_s}
-                                          width={cb.width}
-                                          height={ROW_H - 10}
-                                          version={player.decodedVersion}
-                                          className="pointer-events-none absolute top-0 text-tl-fg opacity-50"
-                                          style={{ left: cb.left - pb.left }}
-                                        />
-                                      );
-                                    })
-                                  : null}
-                                <ClipLabel>
-                                  {pb ? null : (
-                                    <MicOff className="size-3 shrink-0" aria-hidden="true" />
-                                  )}
-                                  <span className="data-mono shrink-0">{v.code}</span>
-                                  <span className="truncate">
-                                    {active ? active.voice : t.voice.noTake}
-                                  </span>
-                                  {silent && pb ? (
-                                    <span className="label-mono shrink-0 text-[0.5625rem]">
-                                      {t.cue.noAudioShort}
+                  {ticks(view.duration_s, step).map((s) => (
+                    <span
+                      key={s}
+                      aria-hidden="true"
+                      className="data-mono pointer-events-none absolute top-0 bottom-0 border-l border-border pl-1 pt-2 text-[0.625rem] text-fg-muted"
+                      style={{ left: Math.round(s * px) }}
+                    >
+                      {time(s)}
+                    </span>
+                  ))}
+                </Ruler>
+              </Row>
+
+              {/* Markers */}
+              <Row labelPx={labelPx} compact={compact} label={t.markersRow} height={28}>
+                {view.markers.length === 0 ? (
+                  <span className="text-fg-muted sticky left-2 top-1.5 text-[0.6875rem]">
+                    {t.noMarkers}
+                  </span>
+                ) : null}
+                {view.markers.map((m) => {
+                  const Icon = MARKER_ICON[m.kind];
+                  const tone = markerTone(m.color);
+                  return (
+                    <span
+                      key={m.id}
+                      role="img"
+                      aria-label={fmt(t.markerLabel, {
+                        kind: t.markers[m.kind],
+                        name: m.name,
+                        time: time(m.time_s),
+                      })}
+                      title={`${m.name} · ${time(m.time_s)}`}
+                      className={cn(
+                        'absolute top-1 z-20 flex max-w-40 items-center gap-1 rounded-sm bg-surface px-1 text-[0.6875rem]',
+                        TONE_TEXT[tone],
+                      )}
+                      style={{ left: Math.round(m.time_s * px) + 2 }}
+                    >
+                      <Icon className="size-3 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{m.name}</span>
+                    </span>
+                  );
+                })}
+              </Row>
+
+              {/* Shots */}
+              <Row labelPx={labelPx} compact={compact} label={t.shotsRow} height={32}>
+                {view.shots.map((s, i) => {
+                  const b = box(s.start_s, s.end_s, px, 6);
+                  return (
+                    <span
+                      key={s.code}
+                      title={`${s.code} · ${time(s.start_s)}–${time(s.end_s)}`}
+                      className={cn(
+                        'data-mono absolute top-1 bottom-1 overflow-hidden rounded-sm border border-border px-1 text-[0.6875rem] leading-6',
+                        i % 2 === 0 ? 'bg-surface-2' : 'bg-bg',
+                      )}
+                      style={{ left: b.left, width: b.width }}
+                    >
+                      {b.width >= 22 ? s.code : null}
+                    </span>
+                  );
+                })}
+              </Row>
+
+              {/* Spans: label chips (icon + text), the bands themselves go behind the lanes */}
+              <Row labelPx={labelPx} compact={compact} label={t.spansRow} height={32}>
+                {view.spans.length === 0 ? (
+                  <span className="text-fg-muted sticky left-2 top-2 text-[0.6875rem]">
+                    {t.noSpans}
+                  </span>
+                ) : null}
+                {view.spans.map((s) => {
+                  const Icon = SPAN_ICON[s.kind];
+                  const b = box(s.start_s, s.end_s, px, 24);
+                  return (
+                    <span
+                      key={s.id}
+                      title={`${t.spans[s.kind]}${s.name ? ` · ${s.name}` : ''} · ${time(s.start_s)}–${time(s.end_s)}`}
+                      className={cn(
+                        'absolute top-1 bottom-1 flex items-center gap-1 overflow-hidden rounded-sm border border-dashed px-1.5 text-[0.6875rem]',
+                        SPAN_STYLE[s.kind],
+                      )}
+                      style={{ left: b.left, width: b.width }}
+                    >
+                      <Icon className="size-3 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{s.name ?? t.spans[s.kind]}</span>
+                    </span>
+                  );
+                })}
+              </Row>
+
+              {/* Lanes */}
+              <div className="relative">
+                <div
+                  className="pointer-events-none absolute inset-y-0"
+                  style={{ left: labelPx, width }}
+                  aria-hidden="true"
+                >
+                  {view.spans
+                    .filter((s) => s.kind !== 'no_music')
+                    .map((s) => {
+                      const b = box(s.start_s, s.end_s, px, 2);
+                      return (
+                        <span
+                          key={s.id}
+                          className={cn(
+                            'absolute inset-y-0 border-x border-dashed opacity-60',
+                            SPAN_STYLE[s.kind],
+                          )}
+                          style={{ left: b.left, width: b.width }}
+                        />
+                      );
+                    })}
+                </div>
+                {LANES.map((lane) => (
+                  <Row
+                    key={lane}
+                    labelPx={labelPx}
+                    compact={compact}
+                    label={laneLabel(lane)}
+                    height={ROW_H}
+                    group
+                    controls={{
+                      muted: player.muted.has(lane),
+                      solo: player.solo.has(lane),
+                      muteLabel: fmt(t.play.track.mute, { lane: laneLabel(lane) }),
+                      soloLabel: fmt(t.play.track.solo, { lane: laneLabel(lane) }),
+                      muteShort: t.play.track.muteShort,
+                      soloShort: t.play.track.soloShort,
+                      disabled: player.mode === 'mix',
+                      onMute: () => player.toggleMute(lane),
+                      onSolo: () => player.toggleSolo(lane),
+                    }}
+                  >
+                    {lane === 'voice'
+                      ? view.voice
+                          .filter((v) => v.hole !== null)
+                          .map((v) => {
+                            const hole = v.hole as NonNullable<typeof v.hole>;
+                            const hb = box(hole.start_s, hole.end_s, px, 10);
+                            const pb = v.placed
+                              ? box(v.placed.start_s, v.placed.end_s, px, 20)
+                              : null;
+                            const active = v.takes.find((x) => x.active);
+                            const clips = (v.clips ?? []).filter((c) => c.asset_id);
+                            const silent = clips.length === 0;
+                            return (
+                              <span key={v.id}>
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute top-0.5 bottom-0.5 rounded-sm border border-dashed border-control-border"
+                                  style={{ left: hb.left, width: hb.width }}
+                                />
+                                <button
+                                  type="button"
+                                  data-clip=""
+                                  aria-pressed={isSel('voice', v.id)}
+                                  aria-label={fmt(t.voice.clipLabel, {
+                                    code: v.code,
+                                    take: active ? active.voice : t.voice.noTake,
+                                  })}
+                                  className={
+                                    pb
+                                      ? clipClass(LANE_FILL.voice, isSel('voice', v.id))
+                                      : cn(
+                                          'absolute top-1 bottom-1 flex items-center gap-1 overflow-hidden rounded-sm border border-warn px-1.5 text-left text-xs text-warn outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                                          isSel('voice', v.id) && 'ring-2 ring-accent',
+                                        )
+                                  }
+                                  style={
+                                    pb
+                                      ? { left: pb.left, width: pb.width }
+                                      : { left: hb.left, width: hb.width }
+                                  }
+                                  onClick={(event) =>
+                                    select({ kind: 'voice', id: v.id }, event.currentTarget)
+                                  }
+                                >
+                                  {pb
+                                    ? clips.map((c) => {
+                                        const cb = box(c.start_s, c.end_s, px, 4);
+                                        return (
+                                          <Waveform
+                                            key={`${c.take_id}:${c.start_s}`}
+                                            engine={player.engine}
+                                            assetId={c.asset_id as string}
+                                            fromS={c.start_s - c.file_start_s}
+                                            toS={c.end_s - c.file_start_s}
+                                            width={cb.width}
+                                            height={ROW_H - 10}
+                                            version={player.decodedVersion}
+                                            className="pointer-events-none absolute top-0 text-tl-fg opacity-50"
+                                            style={{ left: cb.left - pb.left }}
+                                          />
+                                        );
+                                      })
+                                    : null}
+                                  <ClipLabel>
+                                    {pb ? null : (
+                                      <MicOff className="size-3 shrink-0" aria-hidden="true" />
+                                    )}
+                                    <span className="data-mono shrink-0">{v.code}</span>
+                                    <span className="truncate">
+                                      {active ? active.voice : t.voice.noTake}
                                     </span>
-                                  ) : null}
-                                </ClipLabel>
-                              </button>
-                            </span>
-                          );
-                        })
-                    : null}
-                  {lane === 'music' ? (
-                    <>
-                      {view.spans
-                        .filter((s) => s.kind === 'no_music')
-                        .map((s) => {
-                          const b = box(s.start_s, s.end_s, px, 2);
+                                    {silent && pb ? (
+                                      <span className="label-mono shrink-0 text-[0.5625rem]">
+                                        {t.cue.noAudioShort}
+                                      </span>
+                                    ) : null}
+                                  </ClipLabel>
+                                </button>
+                              </span>
+                            );
+                          })
+                      : null}
+                    {lane === 'music' ? (
+                      <>
+                        {view.spans
+                          .filter((s) => s.kind === 'no_music')
+                          .map((s) => {
+                            const b = box(s.start_s, s.end_s, px, 2);
+                            return (
+                              <span
+                                key={s.id}
+                                aria-hidden="true"
+                                className={cn(
+                                  'pointer-events-none absolute inset-y-1 rounded-sm border border-dashed',
+                                  SPAN_STYLE.no_music,
+                                )}
+                                style={{ left: b.left, width: b.width }}
+                              />
+                            );
+                          })}
+                        {view.music.segments.map((g) => {
+                          const b = box(g.start_s, g.end_s, px, 20);
                           return (
-                            <span
-                              key={s.id}
-                              aria-hidden="true"
-                              className={cn(
-                                'pointer-events-none absolute inset-y-1 rounded-sm border border-dashed',
-                                SPAN_STYLE.no_music,
-                              )}
+                            <button
+                              key={g.id}
+                              type="button"
+                              data-clip=""
+                              aria-pressed={isSel('segment', g.id)}
+                              aria-label={fmt(t.segment.clipLabel, {
+                                piece: g.piece,
+                                start: time(g.start_s),
+                                end: time(g.end_s),
+                              })}
+                              className={clipClass(LANE_FILL.music, isSel('segment', g.id))}
                               style={{ left: b.left, width: b.width }}
-                            />
+                              onClick={(event) =>
+                                select({ kind: 'segment', id: g.id }, event.currentTarget)
+                              }
+                            >
+                              {g.asset_id ? (
+                                <Waveform
+                                  engine={player.engine}
+                                  assetId={g.asset_id}
+                                  fromS={g.source_start_s}
+                                  toS={g.source_end_s}
+                                  width={b.width}
+                                  height={ROW_H - 10}
+                                  version={player.decodedVersion}
+                                  className="pointer-events-none absolute top-0 left-0 text-tl-fg opacity-45"
+                                />
+                              ) : null}
+                              <ClipLabel>
+                                <Music className="size-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{g.piece}</span>
+                                <span className="data-mono ml-auto shrink-0 pl-1">
+                                  {formatNumber(locale, g.gain_db, 1)} dB
+                                </span>
+                                {g.asset_id ? null : (
+                                  <span className="label-mono shrink-0 text-[0.5625rem]">
+                                    {t.cue.noAudioShort}
+                                  </span>
+                                )}
+                              </ClipLabel>
+                            </button>
                           );
                         })}
-                      {view.music.segments.map((g) => {
-                        const b = box(g.start_s, g.end_s, px, 20);
-                        return (
-                          <button
-                            key={g.id}
-                            type="button"
-                            data-clip=""
-                            aria-pressed={isSel('segment', g.id)}
-                            aria-label={fmt(t.segment.clipLabel, {
-                              piece: g.piece,
-                              start: time(g.start_s),
-                              end: time(g.end_s),
-                            })}
-                            className={clipClass(LANE_FILL.music, isSel('segment', g.id))}
-                            style={{ left: b.left, width: b.width }}
-                            onClick={(event) =>
-                              select({ kind: 'segment', id: g.id }, event.currentTarget)
-                            }
-                          >
-                            {g.asset_id ? (
-                              <Waveform
-                                engine={player.engine}
-                                assetId={g.asset_id}
-                                fromS={g.source_start_s}
-                                toS={g.source_end_s}
-                                width={b.width}
-                                height={ROW_H - 10}
-                                version={player.decodedVersion}
-                                className="pointer-events-none absolute top-0 left-0 text-tl-fg opacity-45"
-                              />
-                            ) : null}
-                            <ClipLabel>
-                              <Music className="size-3 shrink-0" aria-hidden="true" />
-                              <span className="truncate">{g.piece}</span>
-                              <span className="data-mono ml-auto shrink-0 pl-1">
-                                {formatNumber(locale, g.gain_db, 1)} dB
-                              </span>
-                              {g.asset_id ? null : (
-                                <span className="label-mono shrink-0 text-[0.5625rem]">
-                                  {t.cue.noAudioShort}
-                                </span>
-                              )}
-                            </ClipLabel>
-                          </button>
-                        );
-                      })}
-                      {/* The ducking envelope, over the clips so it reads against the waveform */}
-                      <svg
-                        aria-hidden="true"
-                        className="pointer-events-none absolute top-1 left-0"
-                        width={width}
-                        height={ROW_H - 8}
-                      >
-                        <polyline
-                          points={envelopePoints(view, px, ROW_H - 8)}
-                          fill="none"
-                          className="stroke-tl-fg"
-                          strokeWidth="1.5"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </>
-                  ) : null}
-                  {lane !== 'voice' && lane !== 'music'
-                    ? cuesIn(lane).map((c) => {
-                        const b = box(c.start_s, c.end_s, px, 20);
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            data-clip=""
-                            aria-pressed={isSel('cue', c.id)}
-                            aria-label={fmt(t.cue.clipLabel, {
-                              code: c.code,
-                              name: c.name,
-                              start: time(c.start_s),
-                              end: time(c.end_s),
-                            })}
-                            className={clipClass(LANE_FILL[lane], isSel('cue', c.id))}
-                            style={{ left: b.left, width: b.width }}
-                            onClick={(event) =>
-                              select({ kind: 'cue', id: c.id }, event.currentTarget)
-                            }
-                          >
-                            {c.asset_id ? (
-                              <Waveform
-                                engine={player.engine}
-                                assetId={c.asset_id}
-                                fromS={0}
-                                toS={c.end_s - c.start_s}
-                                width={b.width}
-                                height={ROW_H - 10}
-                                version={player.decodedVersion}
-                                className="pointer-events-none absolute top-0 left-0 text-tl-fg opacity-45"
-                              />
-                            ) : null}
-                            <ClipLabel>
-                              <span className="data-mono shrink-0">{c.code}</span>
-                              <span className="truncate">{c.name}</span>
-                              {c.has_asset ? null : (
-                                <span className="label-mono shrink-0 text-[0.5625rem]">
-                                  {t.cue.noAudioShort}
-                                </span>
-                              )}
-                            </ClipLabel>
-                          </button>
-                        );
-                      })
-                    : null}
-                </Row>
-              ))}
+                        {/* The ducking envelope, over the clips so it reads against the waveform */}
+                        <svg
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-1 left-0"
+                          width={width}
+                          height={ROW_H - 8}
+                        >
+                          <polyline
+                            points={envelopePoints(view, px, ROW_H - 8)}
+                            fill="none"
+                            className="stroke-tl-fg"
+                            strokeWidth="1.5"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </>
+                    ) : null}
+                    {lane !== 'voice' && lane !== 'music'
+                      ? cuesIn(lane).map((c) => {
+                          const b = box(c.start_s, c.end_s, px, 20);
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              data-clip=""
+                              aria-pressed={isSel('cue', c.id)}
+                              aria-label={fmt(t.cue.clipLabel, {
+                                code: c.code,
+                                name: c.name,
+                                start: time(c.start_s),
+                                end: time(c.end_s),
+                              })}
+                              className={clipClass(LANE_FILL[lane], isSel('cue', c.id))}
+                              style={{ left: b.left, width: b.width }}
+                              onClick={(event) =>
+                                select({ kind: 'cue', id: c.id }, event.currentTarget)
+                              }
+                            >
+                              {c.asset_id ? (
+                                <Waveform
+                                  engine={player.engine}
+                                  assetId={c.asset_id}
+                                  fromS={0}
+                                  toS={c.end_s - c.start_s}
+                                  width={b.width}
+                                  height={ROW_H - 10}
+                                  version={player.decodedVersion}
+                                  className="pointer-events-none absolute top-0 left-0 text-tl-fg opacity-45"
+                                />
+                              ) : null}
+                              <ClipLabel>
+                                <span className="data-mono shrink-0">{c.code}</span>
+                                <span className="truncate">{c.name}</span>
+                                {c.has_asset ? null : (
+                                  <span className="label-mono shrink-0 text-[0.5625rem]">
+                                    {t.cue.noAudioShort}
+                                  </span>
+                                )}
+                              </ClipLabel>
+                            </button>
+                          );
+                        })
+                      : null}
+                  </Row>
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <p className="mt-2 text-xs text-fg-muted">{t.keyboardHint}</p>
-        {unplaced.length > 0 ? (
-          <div className="mt-3">
-            <p className="label-mono mb-1.5">{t.voice.unplaced}</p>
-            <ul className="flex flex-wrap gap-2">
-              {unplaced.map((v) => (
-                <li key={v.id}>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    data-clip=""
-                    aria-pressed={isSel('voice', v.id)}
-                    onClick={(event) => select({ kind: 'voice', id: v.id }, event.currentTarget)}
-                  >
-                    <span className="data-mono">{v.code}</span>
-                    {v.alternative_of
-                      ? fmt(t.voice.alternativeShort, { code: v.alternative_of })
-                      : t.voice.noHole}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+          <p className="mt-2 text-xs text-fg-muted">{t.keyboardHint}</p>
+          {unplaced.length > 0 ? (
+            <div className="mt-3">
+              <p className="label-mono mb-1.5">{t.voice.unplaced}</p>
+              <ul className="flex flex-wrap gap-2">
+                {unplaced.map((v) => (
+                  <li key={v.id}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-clip=""
+                      aria-pressed={isSel('voice', v.id)}
+                      onClick={(event) => select({ kind: 'voice', id: v.id }, event.currentTarget)}
+                    >
+                      <span className="data-mono">{v.code}</span>
+                      {v.alternative_of
+                        ? fmt(t.voice.alternativeShort, { code: v.alternative_of })
+                        : t.voice.noHole}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]">
+      <div className="grid items-start gap-4 @3xl/sound:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
         <section aria-label={t.play.inspector.title} className="grid min-w-0 gap-3">
           <p
             role="status"
@@ -943,22 +981,26 @@ export default function AudioTimeline({
           )}
         </section>
         <div className="grid min-w-0 gap-4">
-          {project ? (
-            <MusicVersionsCard
-              versions={view.music_versions ?? []}
-              copy={copy}
-              canEdit={canEdit}
-              busy={busy}
-              onGenerate={() => setGenerating('music')}
-              onActivate={(name) =>
-                run(() => browserApi().activateMusicPiece(slug, name)).then(
-                  (ok) =>
-                    ok && setMessage({ tone: 'ok', text: copy.audio.generate.versions.activated }),
-                )
-              }
-            />
-          ) : null}
           <SideArea
+            music={
+              project ? (
+                <MusicVersionsCard
+                  bare
+                  versions={view.music_versions ?? []}
+                  copy={copy}
+                  canEdit={canEdit}
+                  busy={busy}
+                  onGenerate={() => setGenerating('music')}
+                  onActivate={(name) =>
+                    run(() => browserApi().activateMusicPiece(slug, name)).then(
+                      (ok) =>
+                        ok &&
+                        setMessage({ tone: 'ok', text: copy.audio.generate.versions.activated }),
+                    )
+                  }
+                />
+              ) : undefined
+            }
             view={view}
             copy={copy}
             locale={locale}

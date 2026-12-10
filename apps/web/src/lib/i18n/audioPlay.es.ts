@@ -42,6 +42,16 @@ export const audioPlayEs = {
   },
   side: {
     label: 'Listas y mezcla',
+    music: 'Música',
+  },
+  script: {
+    label: 'Guion de voz',
+    position: '{code} de {n}',
+    follow: 'Seguir texto',
+    followHint: 'El guion se desplaza solo con la reproducción.',
+    jump: 'Ir a {code} ({at})',
+    unplaced: 'Sin colocar',
+    empty: 'Aún no hay texto de voz. Escríbelo en Textos y aparecerá aquí.',
   },
   record: {
     summary: '{sounds} sonidos en {shots} planos',
