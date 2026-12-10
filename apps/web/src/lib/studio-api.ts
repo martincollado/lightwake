@@ -53,6 +53,14 @@ export interface StudioTake {
   asset_id: string | null;
   /** The generation behind an AI take (`source === 'generated'`); absent on older servers. */
   generation_id?: string | null;
+  /** What of the file plays in the mix (voice window + handle); absent on older servers. */
+  play?: {
+    src_in_s: number;
+    length_s: number;
+    start_s: number;
+    fade_in_s: number;
+    fade_out_s: number;
+  } | null;
   duration_s: number;
   slot_offset_s: number | null;
   speech_start_s: number | null;

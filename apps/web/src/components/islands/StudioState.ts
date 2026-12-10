@@ -435,11 +435,21 @@ export function useTakePlayer() {
         void playMix(take, fromS, untilS).catch(() => setPlayingId(null));
         return;
       }
+      // A plain «play» hears what the mix plays: the voice window, never the pre-roll and beeps.
+      const piece = fromS === 0 && take.play ? take.play : null;
+      const from = piece ? piece.src_in_s : fromS;
+      const until = piece ? piece.src_in_s + piece.length_s : null;
+      setPosition(from);
       const audio = new Audio(assetUrl(take.asset_id));
-      audio.currentTime = fromS;
+      audio.currentTime = from;
       // `timeupdate` fires about four times a second: the highlighted line needs a frame clock.
       const tick = () => {
         if (audioRef.current !== audio) return;
+        if (until !== null && audio.currentTime >= until) {
+          audio.pause();
+          audio.dispatchEvent(new Event('ended'));
+          return;
+        }
         setPosition(audio.currentTime);
         frameRef.current = requestAnimationFrame(tick);
       };

@@ -326,6 +326,7 @@ export const studioEn: typeof studioEs = {
       'studio.retake_requested': 'asked for another take',
       'studio.take_added': 'recorded a take',
       'studio.take_chosen': 'chose the take',
+      'studio.takes_deleted': 'deleted takes',
       'studio.take_updated': 'noted a take',
       'studio.take_kept_here': 'kept the take in place',
       'studio.set_vision': 'wrote the vision of the voice',

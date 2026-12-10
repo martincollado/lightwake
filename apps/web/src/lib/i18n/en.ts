@@ -2147,7 +2147,8 @@ export const en: Messages = {
       headBody: 'The first thing heard is {first} at {at}. No video should open mute.',
       headBodyNoFirst: 'The first sound comes in at {at}. No video should open mute.',
       tailTitle: 'And ends with {s} s of silence',
-      tailBody: 'The last sound ends at {end} and the video runs {total}.',
+      tailBody:
+        'The last sound ends at {end} and the video runs {total}. Trimming shortens the video and can cut picture at the end.',
       coverMusic: 'Stretch the music',
       trimTo: 'Trim to {end}',
       working: 'Applying…',

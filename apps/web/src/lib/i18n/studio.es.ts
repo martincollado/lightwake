@@ -324,6 +324,7 @@ export const studioEs = {
       'studio.retake_requested': 'pidió otra toma',
       'studio.take_added': 'grabó una toma',
       'studio.take_chosen': 'eligió la toma',
+      'studio.takes_deleted': 'borró tomas',
       'studio.take_updated': 'anotó una toma',
       'studio.take_kept_here': 'mantuvo la toma en su sitio',
       'studio.set_vision': 'escribió la visión de la voz',

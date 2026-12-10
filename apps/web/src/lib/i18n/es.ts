@@ -2161,7 +2161,8 @@ export const es = {
       headBody: 'Lo primero que suena es {first} en {at}. Ningún vídeo debería empezar mudo.',
       headBodyNoFirst: 'Lo primero que suena llega en {at}. Ningún vídeo debería empezar mudo.',
       tailTitle: 'Y acaba con {s} s de silencio',
-      tailBody: 'Lo último que suena termina en {end} y el vídeo dura {total}.',
+      tailBody:
+        'Lo último que suena termina en {end} y el vídeo dura {total}. Recortar acorta el vídeo y puede quitar imagen del final.',
       coverMusic: 'Alargar la música',
       trimTo: 'Recortar a {end}',
       working: 'Aplicando…',
