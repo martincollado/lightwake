@@ -45,6 +45,15 @@ export interface AudioVoiceClip {
   fade_out_s?: number;
 }
 
+/** A narrator of the workspace as a block or cue shows it (E110f). */
+export interface NarratorBrief {
+  id: string;
+  name: string;
+  kind: 'human' | 'ai';
+  ai_model: string | null;
+  archived: boolean;
+}
+
 export interface AudioVoice {
   id: string;
   code: string;
@@ -58,6 +67,9 @@ export interface AudioVoice {
   active_take_id: string | null;
   takes: AudioTake[];
   clips?: AudioVoiceClip[];
+  /** Free-text author (the narrator's name when one is linked). Optional: an older API omits it. */
+  author?: string | null;
+  narrator?: NarratorBrief | null;
 }
 
 export interface AudioDuck {
@@ -215,6 +227,8 @@ export interface AudioTimeline {
   /** Keyed by cue id. */
   cue_versions?: Record<string, CueVersion[]>;
   to_record: ToRecord[];
+  /** The live narrators a picker offers; absent on an older API. */
+  narrators?: NarratorBrief[];
 }
 
 export interface CuePatch {

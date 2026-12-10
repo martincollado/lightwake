@@ -41,6 +41,7 @@ import StaleBanner from '../live/StaleBanner.tsx';
 import { useEditingPresence, useLive } from '../live/useLive.ts';
 import { Button } from '../ui/button.tsx';
 import { Input, Select, Textarea } from '../ui/input.tsx';
+import NarratorPicker from './NarratorPicker.tsx';
 import { StateLine, StudioSidebar, Waveform } from './StudioParts.tsx';
 import { Stage } from './StudioStage.tsx';
 import {
@@ -412,6 +413,8 @@ export default function StudioDirection({
     retry: (body: CuePatch, expected: string | null) => Promise<boolean>;
   } | null>(null);
   const { client, live } = useLive(slug);
+  /** The narrator picker replaces the free-text speaker once the API serves narrators. */
+  const picker = Boolean(copy.narrator) && view.narrators !== undefined;
   /** Saves a cue patch with the revision this screen read; on a lost race it keeps the patch. */
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -582,24 +585,46 @@ export default function StudioDirection({
                   disabled={!canEdit || busy}
                   onCommit={(v) => void patchCue(cue, { tc_out_s: v })}
                 />
-                {/* biome-ignore lint/a11y/noLabelWithoutControl: wraps the Input component */}
-                <label className="border-control-border flex items-center gap-2 rounded-md border px-3 py-1.5">
-                  <User className="text-fg-muted size-4" aria-hidden="true" />
-                  <Input
-                    defaultValue={cue.speaker ?? ''}
-                    key={`${cue.id}-${cue.speaker ?? ''}`}
-                    disabled={!canEdit || busy}
-                    placeholder={d.speaker}
-                    aria-label={d.speaker}
-                    onBlur={(e) => {
-                      const v = e.target.value.trim() || null;
-                      if (v !== (cue.speaker ?? null)) void patchCue(cue, { speaker: v });
-                    }}
-                    className="h-8 w-40 border-0 bg-transparent px-0"
-                  />
-                </label>
+                {!picker ? (
+                  // biome-ignore lint/a11y/noLabelWithoutControl: wraps the Input component
+                  <label className="border-control-border flex items-center gap-2 rounded-md border px-3 py-1.5">
+                    <User className="text-fg-muted size-4" aria-hidden="true" />
+                    <Input
+                      defaultValue={cue.speaker ?? ''}
+                      key={`${cue.id}-${cue.speaker ?? ''}`}
+                      disabled={!canEdit || busy}
+                      placeholder={d.speaker}
+                      aria-label={d.speaker}
+                      onBlur={(e) => {
+                        const v = e.target.value.trim() || null;
+                        if (v !== (cue.speaker ?? null)) void patchCue(cue, { speaker: v });
+                      }}
+                      className="h-8 w-40 border-0 bg-transparent px-0"
+                    />
+                  </label>
+                ) : null}
               </div>
             </header>
+            {picker && copy.narrator ? (
+              <div className="max-w-md">
+                <NarratorPicker
+                  current={cue.narrator ?? null}
+                  inherited={block.narrator ?? null}
+                  options={view.narrators}
+                  copy={copy.narrator}
+                  disabled={!canEdit || busy}
+                  freeText={cue.speaker}
+                  onPick={(narratorId) =>
+                    patchCue(
+                      cue,
+                      narratorId
+                        ? { narrator_id: narratorId }
+                        : { narrator_id: null, speaker: null },
+                    )
+                  }
+                />
+              </div>
+            ) : null}
             {cue.tc_estimated ? <p className="label-mono">{t.take.estimatedLong}</p> : null}
 
             <div>

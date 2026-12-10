@@ -29,6 +29,10 @@ class ActiveTake(BaseModel):
     take_id: uuid.UUID
 
 
+class BlockNarrator(BaseModel):
+    narrator_id: uuid.UUID | None
+
+
 @router.get("")
 async def view(ref: str, actor: CurrentActor, db: Db) -> dict:
     return await audio.timeline(db, actor, ref)
@@ -37,6 +41,15 @@ async def view(ref: str, actor: CurrentActor, db: Db) -> dict:
 @router.put("/blocks/{code}/active-take")
 async def active_take(ref: str, code: str, body: ActiveTake, actor: CurrentActor, db: Db) -> dict:
     await audio.set_active_take(db, actor, ref, code, body.take_id)
+    return await audio.timeline(db, actor, ref)
+
+
+@router.put("/blocks/{code}/narrator")
+async def block_narrator(
+    ref: str, code: str, body: BlockNarrator, actor: CurrentActor, db: Db
+) -> dict:
+    """The block's narrator (a live one of the workspace), or null to unlink."""
+    await audio.set_block_narrator(db, actor, ref, code, body.narrator_id)
     return await audio.timeline(db, actor, ref)
 
 

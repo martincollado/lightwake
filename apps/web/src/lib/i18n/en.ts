@@ -18,6 +18,7 @@ import { landingEn } from './landing.en.ts';
 import { legalEn } from './legal.en.ts';
 import { liveEn } from './live.en.ts';
 import type { Messages } from './messages';
+import { narratorEn } from './narrator.en.ts';
 import { onboardingEn } from './onboarding.en.ts';
 import { projectSettingsEn } from './projectSettings.en.ts';
 import { qualityEn } from './quality.en.ts';
@@ -2169,6 +2170,7 @@ export const en: Messages = {
     generate: audioGenEn,
   },
   settings: settingsEn,
+  narrator: narratorEn,
   account: accountEn,
   support: supportEn,
   landing: landingEn,

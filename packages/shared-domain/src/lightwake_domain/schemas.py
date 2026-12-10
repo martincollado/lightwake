@@ -274,6 +274,10 @@ class VoiceBlockIn(Guarded):
     code: str = Field(pattern=r"^V\d+$")
     text: str = ""
     author: str | None = None
+    narrator_id: uuid.UUID | None = Field(
+        default=None,
+        description="A live narrator of the workspace; its name becomes `author`. null unlinks.",
+    )
     note: str | None = None
     lead_s: Decimal | None = None
     duck_db: Decimal | None = None
@@ -481,6 +485,31 @@ class GearImportLineIn(In):
 
 class GearImportIn(In):
     lines: list[GearImportLineIn] = Field(min_length=1, max_length=200)
+
+
+NarratorKind = Literal["human", "ai"]
+
+
+class NarratorIn(In):
+    """A narrator of the workspace (E110g): a person who records in the booth, or an AI voice.
+    An AI narrator needs the provider voice id."""
+
+    name: str = Field(min_length=1, max_length=200)
+    kind: NarratorKind = "human"
+    ai_voice_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,64}$")
+    ai_model: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class NarratorPatch(In):
+    """Only the fields sent change. `archived` true archives, false brings it back."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    kind: NarratorKind | None = None
+    ai_voice_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,64}$")
+    ai_model: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=2000)
+    archived: bool | None = None
 
 
 class GearKitIn(In):

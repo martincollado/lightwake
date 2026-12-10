@@ -52,6 +52,7 @@ from lightwake_api.routes import (
 from lightwake_api.routes import (
     live as live_routes,
 )
+from lightwake_api.routes import narrators as narrator_routes
 from lightwake_api.routes import settings as settings_routes
 from lightwake_api.routes import space_keys as space_key_routes
 from lightwake_api.routes import support as support_routes
@@ -198,6 +199,7 @@ app.include_router(audio.router)
 app.include_router(studio.router)
 app.include_router(settings_routes.router)
 app.include_router(space_key_routes.router)
+app.include_router(narrator_routes.router)
 app.include_router(external.router)
 app.include_router(integrations.router)
 app.include_router(reference_search.router)

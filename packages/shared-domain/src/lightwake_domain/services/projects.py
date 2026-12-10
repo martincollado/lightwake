@@ -61,7 +61,7 @@ from lightwake_domain.schemas import (
     SoundCueIn,
     VoiceBlockIn,
 )
-from lightwake_domain.services import access, entitlements, studio
+from lightwake_domain.services import access, entitlements, narrators, studio
 from lightwake_domain.services.common import (
     audit,
     get_project,
@@ -778,8 +778,14 @@ async def upsert_voice_blocks(
     for item in items:
         block = await _ensure_voice_block(session, actor, project, item.code)
         await require_fresh(session, block, item.expected_updated_at)
-        for k, v in item.model_dump(exclude={"code", *GUARD_KEYS}, exclude_unset=True).items():
+        for k, v in item.model_dump(
+            exclude={"code", "narrator_id", *GUARD_KEYS}, exclude_unset=True
+        ).items():
             setattr(block, k, v)
+        if "narrator_id" in item.model_fields_set:
+            await narrators.link_block(session, actor, block, item.narrator_id)
+        elif "author" in item.model_fields_set:
+            await narrators.unlink_if_renamed(session, block, block.author)
         out.append(block)
     await session.flush()
     for block in out:

@@ -19,6 +19,7 @@ import { helpEs } from './help.es.ts';
 import { landingEs } from './landing.es.ts';
 import { legalEs } from './legal.es.ts';
 import { liveEs } from './live.es.ts';
+import { narratorEs } from './narrator.es.ts';
 import { onboardingEs } from './onboarding.es.ts';
 import { projectSettingsEs } from './projectSettings.es.ts';
 import { qualityEs } from './quality.es.ts';
@@ -2183,6 +2184,7 @@ export const es = {
     generate: audioGenEs,
   },
   settings: settingsEs,
+  narrator: narratorEs,
   account: accountEs,
   support: supportEs,
   landing: landingEs,
