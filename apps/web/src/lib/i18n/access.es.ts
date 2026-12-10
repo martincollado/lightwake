@@ -176,6 +176,7 @@ export const accessEs = {
     resendLabel: 'Reenviar la invitación a {email}',
     resent: 'Invitación renovada. Enlace copiado.',
     resentSent: 'Invitación renovada y enviada otra vez por correo.',
+    resentCopy: 'Invitación renovada. El navegador no dejó copiar el enlace: cópialo aquí.',
     revoked: 'Invitación revocada.',
     empty: 'No hay invitaciones pendientes.',
     note: 'Revocar cierra el enlace en el acto. Si la instancia no envía correos, «Reenviar» crea otro enlace y lo copia para que lo mandes tú; si los envía, también lo manda por correo. Las caducadas desaparecen de la lista.',

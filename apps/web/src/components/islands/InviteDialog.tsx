@@ -29,6 +29,7 @@ export default function InviteDialog({
   teams = [],
   projects = [],
   variant = 'default',
+  triggerClassName,
 }: {
   copy: InviteCopy;
   /** The teams the person can join with the invitation (the owner's list). */
@@ -36,6 +37,8 @@ export default function InviteDialog({
   /** The projects the person can land on, with a project role (E90u). */
   projects?: { id: string; title: string }[];
   variant?: 'default' | 'outline';
+  /** Extra classes for the trigger (the phone puts it full width in the content, M90d). */
+  triggerClassName?: string;
 }) {
   const t = copy.team;
   const [open, setOpen] = useState(false);
@@ -77,7 +80,10 @@ export default function InviteDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant={variant} className="h-11">
+        <Button
+          variant={variant}
+          className={triggerClassName ? `h-11 ${triggerClassName}` : 'h-11'}
+        >
           <UserPlus aria-hidden="true" />
           {copy.access.teams.inviteButton}
         </Button>

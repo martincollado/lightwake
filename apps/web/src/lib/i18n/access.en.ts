@@ -177,6 +177,7 @@ export const accessEn: Shape<typeof accessEs> = {
     resendLabel: 'Resend the invitation to {email}',
     resent: 'Invitation renewed. Link copied.',
     resentSent: 'Invitation renewed and sent again by email.',
+    resentCopy: 'Invitation renewed. The browser would not copy the link: copy it here.',
     revoked: 'Invitation revoked.',
     empty: 'No pending invitations.',
     note: 'Revoking closes the link right away. If the instance does not send email, «Resend» creates another link and copies it for you to send; if it does, it emails it too. Expired ones disappear from the list.',

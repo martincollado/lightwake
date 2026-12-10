@@ -25,6 +25,7 @@ const TABS = ['members', 'teams', 'invitations', 'access'];
 const tab = TABS.includes(tabParam ?? '') ? (tabParam as string) : 'members';
 const isOwner = me?.role === 'owner';
 const a = t.access;
+const canInvite = isOwner && tab !== 'access';
 
 // The owner reads everything the tabs need in one go; anyone else only sees the people list.
 const teamsData = isOwner ? await load(() => loadTeamsData(api, tab === 'teams')) : { data: null, error: null };
@@ -86,8 +87,9 @@ const chipBase =
 >
   <Fragment slot="actions">
     {
-      // E90u: «Invitar personas» on every tab but Access (the empty Invitations list has its own).
-      isOwner && tab !== 'access' && !(tab === 'invitations' && pending === 0) && !teamsData.error && (
+      // E90u: «Invitar personas» on every tab but Access. Below md the top bar folds into «…», so the
+      // phone gets the same button full width under the chips (M90d).
+      canInvite && (
         <InviteDialog client:only="react" teams={teamOptions} projects={projectOptions} copy={inviteCopy} />
       )
     }
@@ -108,6 +110,13 @@ const chipBase =
         ))
       }
     </nav>
+    {
+      canInvite && (
+        <div class="mb-5 md:hidden">
+          <InviteDialog client:only="react" teams={teamOptions} projects={projectOptions} copy={inviteCopy} triggerClassName="w-full" />
+        </div>
+      )
+    }
 
     {
       tab === 'members' &&
@@ -151,7 +160,6 @@ const chipBase =
             projects={teamsData.data.projects}
             locale={locale}
             copy={accessCopy}
-            inviteCopy={inviteCopy}
           />
         ))
     }
