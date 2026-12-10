@@ -50,9 +50,12 @@ from lightwake_domain.services import spend as spend_svc
 from lightwake_domain.services.common import get_project
 
 TASK: Final = "frame_style"
-#: What the answer weighs, for the estimate shown on the button (the real cost is exact).
-ESTIMATED_OUTPUT_TOKENS: Final = 400
-#: The system prompt and the schema, for the same estimate.
+#: What the answer weighs, for the estimate shown on the button (the real cost is exact). A
+#: thinking model bills its reasoning as output: one call measured in stg (2026-12-10, a 99-character
+#: style on gemini-4-hydrogen) used 464 input and 1,044 output tokens, so 1,500 leaves a margin and
+#: the shown price does not come out below the bill (it was half of it with 400).
+ESTIMATED_OUTPUT_TOKENS: Final = 1500
+#: The system prompt and the schema, for the same estimate (measured ~440; kept above it).
 ESTIMATED_OVERHEAD_TOKENS: Final = 700
 #: The improved style is kept well under the field's limit, so it always fits.
 PROMPT_MAX: Final = 900
