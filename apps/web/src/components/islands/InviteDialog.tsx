@@ -2,7 +2,7 @@
 // E27 · Invite a person with a role (POST /v1/invitations).
 import { Link as LinkIcon, UserPlus } from 'lucide-react';
 import { useState } from 'react';
-import { invitationLink } from '../../lib/access.ts';
+import { invitationLink, invitePayload } from '../../lib/access.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import type { Messages } from '../../lib/i18n/index.ts';
 import type { Role } from '../../lib/types.ts';
@@ -15,6 +15,7 @@ import {
   DialogTrigger,
 } from '../ui/dialog.tsx';
 import { Input, Label, Select } from '../ui/input.tsx';
+import InviteLandingFields, { type Landing, NO_LANDING } from './InviteLandingFields.tsx';
 
 export type InviteCopy = Pick<Messages, 'team' | 'common' | 'errors' | 'access'> & {
   roles: Messages['enums']['role'];
@@ -26,18 +27,24 @@ const INVITABLE: Role[] = ['editor', 'viewer', 'client'];
 export default function InviteDialog({
   copy,
   teams = [],
+  projects = [],
   variant = 'default',
+  triggerClassName,
 }: {
   copy: InviteCopy;
   /** The teams the person can join with the invitation (the owner's list). */
   teams?: { id: string; name: string }[];
+  /** The projects the person can land on, with a project role (E90u). */
+  projects?: { id: string; title: string }[];
   variant?: 'default' | 'outline';
+  /** Extra classes for the trigger (the phone puts it full width in the content, M90d). */
+  triggerClassName?: string;
 }) {
   const t = copy.team;
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('editor');
-  const [teamId, setTeamId] = useState('');
+  const [landing, setLanding] = useState<Landing>(NO_LANDING);
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -48,11 +55,7 @@ export default function InviteDialog({
     setBusy(true);
     setMessage(null);
     try {
-      const made = await browserApi().invite({
-        email: email.trim(),
-        role,
-        ...(teamId ? { team_id: teamId } : {}),
-      });
+      const made = await browserApi().invite(invitePayload({ email, role, ...landing }));
       setMessage({
         tone: 'ok',
         text: made.email_sent ? copy.access.invite.createdSent : copy.access.invite.created,
@@ -77,7 +80,10 @@ export default function InviteDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant={variant} className="h-11">
+        <Button
+          variant={variant}
+          className={triggerClassName ? `h-11 ${triggerClassName}` : 'h-11'}
+        >
           <UserPlus aria-hidden="true" />
           {copy.access.teams.inviteButton}
         </Button>
@@ -111,23 +117,14 @@ export default function InviteDialog({
               ))}
             </Select>
           </div>
-          {teams.length > 0 ? (
-            <div>
-              <Label htmlFor="inv-team">{copy.access.invite.team}</Label>
-              <Select
-                id="inv-team"
-                value={teamId}
-                onChange={(event) => setTeamId(event.target.value)}
-              >
-                <option value="">{copy.access.invite.noTeam}</option>
-                {teams.map((team) => (
-                  <option key={team.id} value={team.id}>
-                    {team.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          ) : null}
+          <InviteLandingFields
+            idPrefix="inv"
+            copy={copy}
+            teams={teams}
+            projects={projects}
+            value={landing}
+            onChange={setLanding}
+          />
           {message ? (
             <p
               role={message.tone === 'error' ? 'alert' : 'status'}

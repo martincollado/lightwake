@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E73c · Pending invitations: who, to what, with which role, when and until when. «Reenviar»
-// makes a new invitation (a new link) and copies it, because Lightwake does not send email;
-// «Revocar» closes the link at once.
-import { CircleAlert, Hourglass, Mail, RotateCw } from 'lucide-react';
+// makes a new invitation (a new link): the instance emails it when it has SMTP, and the link is
+// copied too (or offered to copy when the browser refuses). «Revocar» closes the link at once.
+// Inviting lives in the page's «Invitar personas» (top bar, or full width on the phone).
+import { CircleAlert, Hourglass, Link as LinkIcon, Mail, RotateCw } from 'lucide-react';
 import { useState } from 'react';
-import { elapsedSince, invitationLink } from '../../lib/access.ts';
+import { elapsedSince, invitationLink, invitePayload, type ProjectRole } from '../../lib/access.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import { fmt, plural } from '../../lib/i18n/index.ts';
 import { invitationExpiry, invitationTone } from '../../lib/invitationState.ts';
 import type { Invitation, ProjectSummary, Role, Team } from '../../lib/types.ts';
 import { cn } from '../../lib/utils.ts';
-import InviteDialog, { type InviteCopy } from '../islands/InviteDialog.tsx';
 import { Button } from '../ui/button.tsx';
 import { PersonAvatar } from './Avatar.tsx';
 import type { AccessCopy } from './TeamsPanel.tsx';
@@ -21,21 +21,21 @@ export default function InvitationsPanel({
   projects,
   locale,
   copy,
-  inviteCopy,
 }: {
   initial: Invitation[];
   teams: Team[];
   projects: ProjectSummary[];
   locale: 'es' | 'en';
   copy: AccessCopy;
-  /** The copy of the invite dialog the empty state opens. */
-  inviteCopy: InviteCopy;
 }) {
   const t = copy.access.invitations;
   const share = copy.access.share;
   const [items, setItems] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  /** A renewed link the browser would not copy and no email carried: offered as a button. */
+  const [pendingLink, setPendingLink] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const scope = (inv: Invitation): string => {
     if (inv.project_id) {
@@ -57,30 +57,54 @@ export default function InvitationsPanel({
   async function act(inv: Invitation, action: 'resend' | 'revoke') {
     setBusy(inv.id);
     setMessage(null);
+    setPendingLink(null);
+    setCopied(false);
     const api = browserApi();
     try {
       if (action === 'resend') {
-        const made = await api.invite({
-          email: inv.email,
-          role: inv.role,
-          ...(inv.team_id ? { team_id: inv.team_id } : {}),
-          ...(inv.project_id
-            ? { project_id: inv.project_id, project_role: inv.project_role ?? inv.role }
-            : {}),
-        });
+        const made = await api.invite(
+          invitePayload({
+            email: inv.email,
+            role: inv.role,
+            teamId: inv.team_id ?? undefined,
+            projectId: inv.project_id ?? undefined,
+            projectRole: (inv.project_role ?? undefined) as ProjectRole | undefined,
+          }),
+        );
         await api.revokeInvitation(inv.id);
-        if (made.token)
-          await navigator.clipboard.writeText(invitationLink(window.location.origin, made.token));
-        setMessage({ tone: 'ok', text: t.resent });
+        // The new link is copied as well. A browser may refuse the clipboard after the awaits (no
+        // user gesture left): then, unless the email carried it, the link stays on screen to copy.
+        let copiedNow = false;
+        const link = made.token ? invitationLink(window.location.origin, made.token) : null;
+        if (link) {
+          try {
+            await navigator.clipboard.writeText(link);
+            copiedNow = true;
+          } catch {
+            copiedNow = false;
+          }
+        }
+        if (made.email_sent) setMessage({ tone: 'ok', text: t.resentSent });
+        else if (copiedNow || !link) setMessage({ tone: 'ok', text: t.resent });
+        else {
+          setPendingLink(link);
+          setMessage({ tone: 'ok', text: t.resentCopy });
+        }
       } else {
         await api.revokeInvitation(inv.id);
         setMessage({ tone: 'ok', text: t.revoked });
       }
-      setItems(await api.invitations());
     } catch (error) {
       const kind = error instanceof ApiError ? error.kind : 'unknown';
       setMessage({ tone: 'error', text: copy.errors[kind] ?? t.failed });
     } finally {
+      // Read the list again either way: a resend whose revoke failed leaves two rows, and the owner
+      // must see both to revoke the extra one.
+      try {
+        setItems(await api.invitations());
+      } catch {
+        /* keep the list shown */
+      }
       setBusy(null);
     }
   }
@@ -94,6 +118,19 @@ export default function InvitationsPanel({
         >
           {message.text}
         </p>
+      ) : null}
+      {pendingLink ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="mb-3 h-11"
+          onClick={() => {
+            void navigator.clipboard.writeText(pendingLink).then(() => setCopied(true));
+          }}
+        >
+          <LinkIcon aria-hidden="true" />
+          {copied ? share.linkCopied : copy.access.invite.copy}
+        </Button>
       ) : null}
       {items.length > 0 ? (
         <ul className="border-border bg-surface divide-border divide-y overflow-hidden rounded-lg border">
@@ -172,10 +209,6 @@ export default function InvitationsPanel({
               <p className="text-fg-muted text-sm">{t.emptyBody}</p>
             </div>
           </div>
-          <InviteDialog
-            copy={inviteCopy}
-            teams={teams.map((team) => ({ id: team.id, name: team.name }))}
-          />
         </div>
       ) : null}
       <p className="text-fg-muted mt-4 max-w-3xl text-xs">{t.note}</p>
