@@ -646,7 +646,7 @@ export const en: Messages = {
     invite: 'Invite',
     inviteTitle: 'Invite a person',
     inviteBody:
-      'A link to sign in with the role you choose is created. Lightwake does not send email: copy it and send it yourself.',
+      'A link to sign in with the role you choose is created, valid for 7 days. If this instance sends email, it reaches them; if not, copy the link and send it yourself.',
     inviteEmail: 'Email',
     inviteRole: 'Role',
     inviteSend: 'Create the invitation',
