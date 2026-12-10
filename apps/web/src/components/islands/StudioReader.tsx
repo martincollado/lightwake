@@ -622,7 +622,7 @@ export default function StudioReader({
       disabled={running ? false : !canRecord}
       aria-keyshortcuts={running ? 'Space' : 'R'}
       className={cn(
-        'inline-flex h-12 w-full items-center justify-center gap-2 rounded-md px-5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 sm:w-auto',
+        'inline-flex h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md px-5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 sm:w-auto',
         running
           ? 'border-destructive text-destructive border bg-transparent'
           : 'bg-destructive text-accent-fg hover:opacity-90',
@@ -655,7 +655,7 @@ export default function StudioReader({
           disabled={phase !== 'idle'}
           onClick={() => update({ countdown: mode })}
           className={cn(
-            'flex h-8 items-center gap-2 rounded px-3 text-[0.8125rem] outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            'flex h-8 items-center gap-2 whitespace-nowrap rounded px-3 text-[0.8125rem] outline-none focus-visible:ring-2 focus-visible:ring-accent',
             prefs.countdown === mode
               ? 'bg-bg border-control-border border text-fg'
               : 'text-fg-muted',
@@ -681,7 +681,7 @@ export default function StudioReader({
       />
       <label htmlFor="studio-pace" className="min-w-0">
         <span className="block text-sm font-medium">{t.spaces.cabinUi.pace}</span>
-        <span className="text-fg-muted hidden text-[0.75rem] md:block">
+        <span className="text-fg-muted hidden max-w-[17rem] text-[0.75rem] leading-snug md:block">
           {t.spaces.cabinUi.paceHelp}
         </span>
       </label>
@@ -1136,14 +1136,16 @@ export default function StudioReader({
           <div className="flex min-w-0 flex-1 items-center justify-between gap-4 lg:flex-none lg:justify-start">
             {paceSwitch}
           </div>
-          <div className="hidden lg:block">{countdownToggle}</div>
+          <div className="hidden shrink-0 lg:block">{countdownToggle}</div>
           <div className="order-last min-w-0 basis-full lg:order-none lg:basis-auto lg:flex-1">
             <div className="flex items-center gap-3">
-              <p className="label-mono hidden shrink-0 xl:block">
-                {peakKnown
-                  ? fmt(t.spaces.cabinUi.levelPeak, { db: Math.round(mic.meter.peakDb) })
-                  : t.spaces.cabinUi.levelIdle}
-              </p>
+              {mic.state === 'ready' ? (
+                <p className="label-mono hidden shrink-0 xl:block">
+                  {peakKnown
+                    ? fmt(t.spaces.cabinUi.levelPeak, { db: Math.round(mic.meter.peakDb) })
+                    : t.spaces.cabinUi.levelIdle}
+                </p>
+              ) : null}
               <div className="min-w-16 flex-1">
                 <LevelBar
                   peakDb={mic.meter.peakDb}
@@ -1154,7 +1156,12 @@ export default function StudioReader({
                 />
               </div>
               {mic.state !== 'ready' ? (
-                <Button variant="ghost" size="sm" onClick={() => void mic.open()}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => void mic.open()}
+                >
                   <Mic aria-hidden="true" />
                   {t.spaces.cabinUi.activateMic}
                 </Button>
@@ -1166,7 +1173,7 @@ export default function StudioReader({
               </p>
             ) : null}
           </div>
-          <div className="w-full sm:w-auto lg:mr-20">{recordButton}</div>
+          <div className="w-full shrink-0 sm:w-auto">{recordButton}</div>
         </div>
       </div>
     </div>

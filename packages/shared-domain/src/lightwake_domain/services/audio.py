@@ -1015,8 +1015,8 @@ async def cover_with_music(
 async def trim_to_content(session: AsyncSession, actor: Actor, ref: str) -> dict[str, Any]:
     """One-click fix for a silent tail: the guide's duration becomes the last audible second.
 
-    Sets what `guide_duration` reads first: `content_end_s` when the project has it, else
-    `target_duration_s` when it has that, else `content_end_s`. Only the tail is trimmed; a silent
+    Sets `content_end_s`, what `guide_duration` reads first (the target duration is left as
+    planned). Only the tail is trimmed; a silent
     head is not shifted (`cover_with_music` fixes it) and is reported back. Idempotent. Raises
     `NothingSoundsError` when nothing makes sound."""
     actor.write()
@@ -1029,12 +1029,10 @@ async def trim_to_content(session: AsyncSession, actor: Actor, ref: str) -> dict
     last = _ms(Decimal(str(check["last_sound_s"])))
     before = _guide_duration(project, view)
     if last < before:
-        field = (
-            "target_duration_s"
-            if (project.content_end_s is None and project.target_duration_s is not None)
-            else "content_end_s"
-        )
-        setattr(project, field, last)
+        # `content_end_s` is what the guide reads first and what the timeline shows as the end;
+        # the target duration is a planning figure and stays as the owner set it.
+        field = "content_end_s"
+        project.content_end_s = last
         await session.flush()
         audit(
             session,

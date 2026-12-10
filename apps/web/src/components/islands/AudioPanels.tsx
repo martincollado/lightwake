@@ -885,11 +885,15 @@ export function SideArea({
 }) {
   const t = copy.audio;
   const base = useId();
+  // A silent head or tail is the first thing to fix (no video starts or ends mute): with one, the
+  // mix tab opens first and carries the count.
+  const silent = mixWarnings(view);
+  const silences = (silent.head ? 1 : 0) + (silent.tail ? 1 : 0);
   const tabs = [
     { id: 'record', label: t.toRecord.title, count: view.to_record.length },
-    { id: 'report', label: t.report.title, count: null },
+    { id: 'report', label: t.report.title, count: silences > 0 ? silences : null },
   ] as const;
-  const [tab, setTab] = useState<(typeof tabs)[number]['id']>('record');
+  const [tab, setTab] = useState<(typeof tabs)[number]['id']>(silences > 0 ? 'report' : 'record');
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const move = (event: React.KeyboardEvent, index: number) => {
     const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
@@ -989,6 +993,15 @@ export function MixReportCard({
       ) : (
         <p className="text-xs text-fg-muted">{p.none}</p>
       )}
+      {/* The planned mix's silences show before any render: they come from the timeline itself. */}
+      <SilenceWarnings
+        view={view}
+        copy={copy}
+        locale={locale}
+        canEdit={canEdit}
+        busy={busy}
+        fix={fix}
+      />
       {report === null ? (
         <p className="text-sm text-fg-muted">{t.empty}</p>
       ) : (
@@ -1036,14 +1049,6 @@ export function MixReportCard({
               </table>
             </div>
           ) : null}
-          <SilenceWarnings
-            view={view}
-            copy={copy}
-            locale={locale}
-            canEdit={canEdit}
-            busy={busy}
-            fix={fix}
-          />
           <p>
             <a
               href={`/p/${encodeURIComponent(slug)}/estudio/pase`}

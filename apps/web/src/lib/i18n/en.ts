@@ -2034,6 +2034,7 @@ export const en: Messages = {
     emptyBody:
       'Once there are shots with times, voice blocks, cues or music they will show here on the timeline.',
     summary: '{duration} · {blocks} voice blocks · {cues} cues',
+    contentEnd: 'the video ends at {at}',
     failed: 'The change could not be saved.',
     invalidNumbers: 'Check the numbers: some are empty or negative where they cannot be.',
     zoom: 'Timeline zoom',

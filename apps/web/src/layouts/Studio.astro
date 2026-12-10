@@ -39,7 +39,7 @@ const meta = doc?.project;
       )
     }
     <div
-      class:list={['fixed z-40', raiseBadge ? 'bottom-44 sm:bottom-28 lg:bottom-3' : 'bottom-3']}
+      class:list={['fixed z-40', raiseBadge ? 'hidden sm:block sm:bottom-28' : 'bottom-3']}
       style="right: calc(var(--assistant-width, 0px) + 0.75rem)">
       <AssistantBadge
         client:load

@@ -2047,6 +2047,7 @@ export const es = {
     emptyBody:
       'Cuando haya planos con tiempos, bloques de voz, cues o música, aparecerán aquí sobre la línea de tiempo.',
     summary: '{duration} · {blocks} bloques de voz · {cues} cues',
+    contentEnd: 'el vídeo termina en {at}',
     failed: 'No se pudo guardar el cambio.',
     invalidNumbers: 'Revisa los números: hay valores vacíos o negativos donde no caben.',
     zoom: 'Zoom de la línea de tiempo',

@@ -349,6 +349,9 @@ export default function AudioTimeline({
             blocks: view.voice.length,
             cues: view.cues.length,
           })}
+          {view.content_end_s != null && view.content_end_s < view.duration_s
+            ? ` · ${fmt(t.contentEnd, { at: time(view.content_end_s) })}`
+            : null}
         </p>
         <fieldset className="ml-auto flex items-center gap-1 border-0 p-0">
           <legend className="sr-only">{t.zoom}</legend>
