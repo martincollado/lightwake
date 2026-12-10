@@ -368,18 +368,17 @@ export function createApi(options: ApiOptions) {
     deleteSegment: (ref: string, id: string) =>
       json<AudioTimeline>(`/v1/projects/${seg(ref)}/audio/segments/${seg(id)}`, send('DELETE')),
     /**
-     * TODO(contract): one-click fixes for the mix warnings `mix.head_silence` and `mix.tail_silence`.
-     * The paths below are placeholders until the backend branch lands; adjust ONLY here.
-     * `cover_with_music` stretches the music over the silent head or tail; `trim_to_content`
-     * cuts the project to the end of the last sound. Both answer with the fresh timeline.
+     * One-click fixes for the mix warnings `mix.head_silence` and `mix.tail_silence`:
+     * `cover-with-music` stretches the music over the silent head and/or tail; `trim-to-content`
+     * ends the project at the last sound. Both answer with the fresh timeline.
      */
     coverWithMusic: (ref: string, edge: 'head' | 'tail') =>
       json<AudioTimeline>(
-        `/v1/projects/${seg(ref)}/audio/fixes/cover-with-music`,
-        send('POST', { edge }),
+        `/v1/projects/${seg(ref)}/audio/mix/cover-with-music`,
+        send('POST', { head: edge === 'head', tail: edge === 'tail' }),
       ),
     trimToContent: (ref: string) =>
-      json<AudioTimeline>(`/v1/projects/${seg(ref)}/audio/fixes/trim-to-content`, send('POST')),
+      json<AudioTimeline>(`/v1/projects/${seg(ref)}/audio/mix/trim-to-content`, send('POST')),
     locations: (ref: string) => json<SiteLocation[]>(`/v1/projects/${seg(ref)}/locations`),
     location: (ref: string, key: string) =>
       json<SiteLocation>(`/v1/projects/${seg(ref)}/locations/${seg(key)}`),

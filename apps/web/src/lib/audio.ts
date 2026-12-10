@@ -36,7 +36,11 @@ export interface AudioVoiceClip {
    * lasts. Absent on older servers, then `start_s`..`end_s` is the window.
    */
   src_in_s?: number;
-  length_s?: number;
+  src_length_s?: number;
+  /** Where that piece starts on the project clock (`file_start_s + src_in_s`). */
+  play_start_s?: number;
+  fade_in_s?: number;
+  fade_out_s?: number;
 }
 
 export interface AudioVoice {
@@ -174,6 +178,15 @@ export interface ToRecord {
   refs: string[];
 }
 
+export interface MixCheck {
+  duration_s: number;
+  first_sound_s: number;
+  last_sound_s: number;
+  head_silence_s: number;
+  tail_silence_s: number;
+  warnings: { code: string; seconds: number }[];
+}
+
 export interface AudioTimeline {
   fps: number;
   duration_s: number;
@@ -191,6 +204,8 @@ export interface AudioTimeline {
   markers: AudioMarker[];
   mix: AudioMix;
   mix_report: MixReport | null;
+  /** Head and tail silence of the planned mix; null when nothing sounds. */
+  mix_check?: MixCheck | null;
   /** The stored reference-mix audio, when the runner uploaded one. */
   mix_file?: { asset_id: string; duration_s: number | null } | null;
   pieces: { id: string; name: string }[];

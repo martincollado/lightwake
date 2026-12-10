@@ -43,15 +43,25 @@ function parse(raw: MixWarningRaw): { code: string; silence: MixSilence } | { te
 }
 
 export function mixWarnings(
-  view: Pick<AudioTimeline, 'mix_report' | 'duration_s' | 'content_end_s'>,
+  view: Pick<AudioTimeline, 'mix_report' | 'duration_s' | 'content_end_s'> &
+    Partial<Pick<AudioTimeline, 'mix_check'>>,
 ): MixWarnings {
   const out: MixWarnings = { head: null, tail: null, other: [] };
-  for (const raw of view.mix_report?.warnings ?? []) {
+  // The planned mix's own check (live, before any render) comes first; a rendered report adds the rest.
+  const planned = view.mix_check?.warnings ?? [];
+  const silenceCodes = new Set(planned.map((w) => w.code));
+  const reported = (view.mix_report?.warnings ?? []).filter(
+    (r) => !(typeof r === 'object' && silenceCodes.has(r.code)),
+  );
+  for (const raw of [...planned, ...reported]) {
     const parsed = parse(raw);
     if ('text' in parsed) out.other.push(parsed.text);
     else if (parsed.code === 'mix.head_silence') out.head = parsed.silence;
     else if (parsed.code === 'mix.tail_silence') out.tail = parsed.silence;
     else out.other.push(parsed.code);
+  }
+  if (out.tail && out.tail.at_s === null && view.mix_check) {
+    out.tail = { ...out.tail, at_s: view.mix_check.last_sound_s };
   }
   if (out.tail && out.tail.at_s === null && view.content_end_s != null) {
     out.tail = { ...out.tail, at_s: view.content_end_s };

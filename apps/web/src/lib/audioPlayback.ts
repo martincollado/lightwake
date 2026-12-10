@@ -106,16 +106,16 @@ function musicPoints(
 }
 
 /**
- * Where a voice clip sounds: with the trimmed source window (`src_in_s`, `length_s`) the clip sits
+ * Where a voice clip sounds: with the trimmed source window (`src_in_s`, `src_length_s`) the clip sits
  * at `file_start_s + src_in_s` and plays that stretch of the file; without it (older servers) the
  * placed `start_s`..`end_s` is the window. The recording's pre-roll and tail never sound.
  */
 export function voiceWindow(
-  c: Pick<AudioVoiceClip, 'file_start_s' | 'start_s' | 'end_s' | 'src_in_s' | 'length_s'>,
+  c: Pick<AudioVoiceClip, 'file_start_s' | 'start_s' | 'end_s' | 'src_in_s' | 'src_length_s'>,
 ): { start_s: number; end_s: number; offset_s: number } {
-  if (c.src_in_s !== undefined && c.length_s !== undefined) {
+  if (c.src_in_s != null && c.src_length_s != null) {
     const start = c.file_start_s + c.src_in_s;
-    return { start_s: start, end_s: start + c.length_s, offset_s: Math.max(0, c.src_in_s) };
+    return { start_s: start, end_s: start + c.src_length_s, offset_s: Math.max(0, c.src_in_s) };
   }
   return {
     start_s: c.start_s,

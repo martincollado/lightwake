@@ -156,7 +156,7 @@ test('source badge and delete preview', () => {
 test('a voice clip with a trimmed window sits at file start + src_in', () => {
   const plain = { file_start_s: 10, start_s: 12.2, end_s: 16.2 };
   assert.deepEqual(voiceWindow(plain), { start_s: 12.2, end_s: 16.2, offset_s: 2.2 });
-  const trimmed = { ...plain, src_in_s: 4.92, length_s: 4.1 };
+  const trimmed = { ...plain, src_in_s: 4.92, src_length_s: 4.1 };
   const w = voiceWindow(trimmed);
   assert.ok(Math.abs(w.start_s - 14.92) < 1e-9);
   assert.ok(Math.abs(w.end_s - 19.02) < 1e-9);
@@ -192,7 +192,7 @@ const audio = (): AudioTimeline =>
             start_s: 5,
             end_s: 9,
             src_in_s: 4.9,
-            length_s: 4.2,
+            src_length_s: 4.2,
           },
           { take_id: 'u', asset_id: null, cue: 'V1.2', file_start_s: 0, start_s: 10, end_s: 12 },
         ],
