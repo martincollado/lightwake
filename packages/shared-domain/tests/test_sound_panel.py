@@ -230,6 +230,13 @@ def test_edge_report_measures_head_and_tail_and_warns_from_half_a_second():
     assert quiet["warnings"] == []
 
 
+def test_edge_report_counts_the_voice_through_its_tail_handle():
+    view = _view(voice=[(2, 10)])
+    view["voice"][0]["clips"][0].update(play_start_s=1.92, src_length_s=8.16)
+    r = audio.edge_report(view, 25)
+    assert (r["first_sound_s"], r["last_sound_s"]) == (1.92, 10.08)
+
+
 def test_edge_report_ignores_what_has_no_file_and_what_lies_past_the_end():
     r = audio.edge_report(_view(voice=[(4, 6)], cues=[(0, 3, False), (7, 99, True)]), 10)
     assert (r["first_sound_s"], r["last_sound_s"]) == (4.0, 10.0)
@@ -297,6 +304,17 @@ async def test_cover_with_music_starts_at_zero_when_the_file_has_nothing_before(
         await audio_svc.cover_with_music(s, owner, project.slug, tail=False)
         seg = await _segment(s, project)
         assert (seg.start_s, seg.source_start_s, seg.source_end_s) == (D(0), D(0), D(25))  # capped
+
+
+async def test_cover_with_music_shrinks_the_fades_of_a_short_segment(scope, owner, example_v0):
+    async with scope(owner) as s:
+        project = await _project(s, owner, example_v0)
+        project.content_end_s = D(40)
+        await _music(s, owner, project, start=3, src=(0, 1), duration=Decimal("1.2"))
+        await audio_svc.cover_with_music(s, owner, project.slug)  # 3 s of fades on 1.2 s: no error
+        seg = await _segment(s, project)
+        assert seg.fade_in_s + seg.fade_out_s <= seg.source_end_s - seg.source_start_s
+        assert seg.fade_in_s > 0 and seg.fade_out_s > 0
 
 
 async def test_cover_with_music_refuses_without_music(scope, owner, example_v0):
@@ -513,6 +531,27 @@ async def test_a_finished_voice_generation_becomes_a_take_of_its_cue(
         assert (second.take_number, second.active) == (2, False)
         n = len((await s.execute(select(VoiceTake))).scalars().all())
         assert n == 2
+
+
+async def test_a_deleted_generated_take_is_not_linked_again(
+    scope, owner, engines, example_v0, tmp_path
+):
+    async with scope(owner) as s:
+        project = await _project(s, owner, example_v0)
+        view = await studio.studio_view(s, owner, project.slug)
+        cue = next(b for b in view["blocks"] if b["code"] == "V1")["cues"][0]
+        slug, cue_id = project.slug, cue["id"]
+    gen, asset = await _run_voice(engines, owner, scope, slug, {"cue_id": cue_id}, tmp_path)
+    async with scope(owner) as s:
+        take = (
+            await s.execute(select(VoiceTake).where(VoiceTake.generation_id == gen.id))
+        ).scalar_one()
+        await studio.delete_voice_takes(s, owner, slug, [take.id])
+        again = await audio_svc.link_generated(s, owner, await s.get(Generation, gen.id), asset)
+        assert again == {}
+        assert (
+            await s.scalar(select(VoiceTake).where(VoiceTake.generation_id == gen.id).limit(1))
+        ) is None
 
 
 async def test_a_voice_generation_aimed_at_a_block_makes_a_block_take(

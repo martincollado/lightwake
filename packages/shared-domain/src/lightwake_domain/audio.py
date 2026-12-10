@@ -472,11 +472,15 @@ def edge_report(view: dict[str, Any], duration_s: Decimal | float) -> dict[str, 
     for block in view["voice"]:
         if block["code"] in alternatives:
             continue
-        spans += [
-            (Decimal(str(c["start_s"])), Decimal(str(c["end_s"])))
-            for c in block["clips"]
-            if c["asset_id"]
-        ]
+        # a voice sounds through its played window, handle included (`voice_source_window`)
+        for c in block["clips"]:
+            if not c["asset_id"]:
+                continue
+            if c.get("play_start_s") is not None and c.get("src_length_s") is not None:
+                begin = Decimal(str(c["play_start_s"]))
+                spans.append((begin, begin + Decimal(str(c["src_length_s"]))))
+            else:
+                spans.append((Decimal(str(c["start_s"])), Decimal(str(c["end_s"]))))
     with_file = {g["id"] for g in view["music"]["segments"] if g["asset_id"]}
     spans += [
         (Decimal(str(a["start_s"])), Decimal(str(a["end_s"])))

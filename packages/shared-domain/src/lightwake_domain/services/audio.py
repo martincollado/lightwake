@@ -929,6 +929,16 @@ async def set_mix(
     return row
 
 
+def _fit_fades(seg: MusicSegment) -> None:
+    """Shrinks the fades of a segment, proportionally, when together they outlast it."""
+    length = seg.source_end_s - seg.source_start_s
+    total = seg.fade_in_s + seg.fade_out_s
+    if length <= 0 or total <= length:
+        return
+    seg.fade_in_s = _ms(seg.fade_in_s * length / total)
+    seg.fade_out_s = min(_ms(seg.fade_out_s * length / total), length - seg.fade_in_s)
+
+
 async def cover_with_music(
     session: AsyncSession, actor: Actor, ref: str, *, head: bool = True, tail: bool = True
 ) -> dict[str, Any]:
@@ -1004,6 +1014,7 @@ async def cover_with_music(
         last.fade_out_s = max(last.fade_out_s, COVER_FADE_OUT_S)
         changed["tail_segment"] = str(last.id)
     for g in {first, last}:
+        _fit_fades(g)  # a short edge segment or file must not turn the fix into an error
         _check_segment(g.source_start_s, g.source_end_s, g.fade_in_s, g.fade_out_s)
     await session.flush()
     if changed:
@@ -1022,6 +1033,9 @@ async def trim_to_content(session: AsyncSession, actor: Actor, ref: str) -> dict
     actor.write()
     project = await get_project(session, actor, ref, need=Role.EDITOR)
     _require_video(project)
+    # a concurrent edit of the project (its duration) waits for this write instead of being
+    # overwritten with an end computed from an older read
+    await session.refresh(project, with_for_update=True)
     view = await timeline(session, actor, ref)
     check = view["mix_check"]
     if check is None:
@@ -1098,6 +1112,8 @@ async def _target_cue(
 
 
 MEASURE_VOICE_JOB = "measure_voice_take"
+# set on the generation once it became a take, so deleting that take is not undone by a re-link
+VOICE_LINKED_KEY = "voice_take_linked"
 
 
 async def _link_voice(
@@ -1118,6 +1134,8 @@ async def _link_voice(
     ).scalar_one_or_none()
     if existing is not None:
         return {"take_id": str(existing.id), "take_number": existing.take_number}
+    if (gen.external_ids or {}).get(VOICE_LINKED_KEY):
+        return {}  # linked once and the take deleted since: a redelivery does not bring it back
     target = gen.target or {}
     cue: VoiceCue | None = None
     block: VoiceBlock | None = None
@@ -1135,6 +1153,14 @@ async def _link_voice(
             block = await get_voice_block(session, project, code) if code else None
     if block is None or block.project_id != project.id:
         return {}
+    # one link at a time per block: the take number, the chosen take and the one-take-per-generation
+    # check below read what the previous link committed
+    await session.refresh(block, with_for_update=True)
+    existing = (
+        await session.execute(select(VoiceTake).where(VoiceTake.generation_id == gen.id))
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {"take_id": str(existing.id), "take_number": existing.take_number}
     cue_id = cue.id if cue is not None else None
     scope = VoiceTake.cue_id == cue_id if cue_id else VoiceTake.cue_id.is_(None)
     has_active = (
@@ -1167,6 +1193,7 @@ async def _link_voice(
         capture={"preroll_s": 0},
     )
     session.add(take)
+    gen.external_ids = {**(gen.external_ids or {}), VOICE_LINKED_KEY: True}
     await session.flush()
     await jobs.enqueue(session, actor, MEASURE_VOICE_JOB, {"take_id": str(take.id)})
     audit(

@@ -515,10 +515,11 @@ async def choose_take(
     actor.write()
     project = await get_project(session, actor, ref, need=Role.EDITOR)
     _require_video(project)
-    _, cue = await _cue(session, project, cue_code)
+    block, cue = await _cue(session, project, cue_code)
     take = await session.get(VoiceTake, take_id)
     if take is None or take.cue_id != cue.id or take.punch_of_take_id is not None:
         raise NotFoundError("take not found in that cue", take=str(take_id), cue=cue_code)
+    await session.refresh(block, with_for_update=True)  # serialised with deletes and links
     await session.execute(
         update(VoiceTake)
         .where(VoiceTake.cue_id == cue.id, VoiceTake.active.is_(True))
@@ -604,6 +605,21 @@ async def delete_voice_takes(
     if not found:
         return result
     doomed = set(found)
+    # one writer at a time per block (choosing a take, linking a generation, this): the active
+    # flags read below are the committed ones
+    await session.execute(
+        select(VoiceBlock.id)
+        .where(VoiceBlock.id.in_({b.id for _, b in found.values()}))
+        .order_by(VoiceBlock.id)
+        .with_for_update()
+    )
+    now_active = set(
+        (
+            await session.execute(
+                select(VoiceTake.id).where(VoiceTake.id.in_(doomed), VoiceTake.active.is_(True))
+            )
+        ).scalars()
+    )
     kids = set(
         (
             await session.execute(
@@ -614,7 +630,7 @@ async def delete_voice_takes(
         ).scalars()
     )
     # the (block, cue) places that lose their chosen take
-    lost = {(t.block_id, t.cue_id): b for t, b in found.values() if t.active}
+    lost = {(t.block_id, t.cue_id): b for t, b in found.values() if t.id in now_active}
     await session.execute(delete(VoiceTake).where(VoiceTake.id.in_(doomed | kids)))
     await session.flush()
     for (block_id, cue_id), block in lost.items():
@@ -623,6 +639,8 @@ async def delete_voice_takes(
             VoiceTake.cue_id == cue_id if cue_id else VoiceTake.cue_id.is_(None),
             VoiceTake.punch_of_take_id.is_(None),
         )
+        if (await session.execute(stmt.where(VoiceTake.active.is_(True)).limit(1))).first():
+            continue  # a choice landed meanwhile: it stays
         heir = (
             (
                 await session.execute(
