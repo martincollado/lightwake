@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Estudio de voz (E50–E53): lector, cabina, sala de control, tomas y dirección de voz. El inglés
 // (studio.en.ts) se tipa desde esta forma, así que una clave que falte rompe la compilación.
+import { studioSpacesEs } from './studioSpaces.es.ts';
+
 export const studioEs = {
+  spaces: studioSpacesEs,
   title: 'Estudio de voz',
   takesTitle: 'Tomas',
   directionTitle: 'Dirección de voz',
@@ -321,6 +324,7 @@ export const studioEs = {
       'studio.retake_requested': 'pidió otra toma',
       'studio.take_added': 'grabó una toma',
       'studio.take_chosen': 'eligió la toma',
+      'studio.takes_deleted': 'borró tomas',
       'studio.take_updated': 'anotó una toma',
       'studio.take_kept_here': 'mantuvo la toma en su sitio',
       'studio.set_vision': 'escribió la visión de la voz',

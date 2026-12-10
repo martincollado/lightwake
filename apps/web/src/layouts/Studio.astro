@@ -17,8 +17,10 @@ interface Props {
   error?: ApiError | null;
   active: NavKey;
   title: string;
+  /** The Cabina has a sticky dock at the bottom: the assistant badge rides above it on small screens. */
+  raiseBadge?: boolean;
 }
-const { slug, doc, error = null, active, title } = Astro.props;
+const { slug, doc, error = null, active, title, raiseBadge = false } = Astro.props;
 const { t, locale } = Astro.locals;
 const meta = doc?.project;
 ---
@@ -36,7 +38,9 @@ const meta = doc?.project;
         </div>
       )
     }
-    <div class="fixed bottom-3 z-40" style="right: calc(var(--assistant-width, 0px) + 0.75rem)">
+    <div
+      class:list={['fixed z-40', raiseBadge ? 'hidden sm:block sm:bottom-28' : 'bottom-3']}
+      style="right: calc(var(--assistant-width, 0px) + 0.75rem)">
       <AssistantBadge
         client:load
         screen={screenFor(active, true)}

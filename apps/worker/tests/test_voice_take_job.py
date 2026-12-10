@@ -24,7 +24,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is no
 RATE = 48000
 
 
-def _wav(*, clip: bool = False) -> bytes:
+def _wav(*, clip: bool = False, beeps: bool = False) -> bytes:
     """4 s of noise at -70 dBFS RMS, 3 s of 440 Hz at -12 dBFS peak, 2 s of the same noise."""
     rnd = random.Random(7)
     sigma = 10 ** (-70 / 20)
@@ -35,6 +35,10 @@ def _wav(*, clip: bool = False) -> bytes:
 
     tone = [amp * math.sin(2 * math.pi * 440 * i / RATE) for i in range(3 * RATE)]
     x = noise(4) + tone + noise(2)
+    if beeps:  # the count-in bleeding from the speakers: 3 × 150 ms of 1 kHz at -6 dBFS
+        for at in (1, 2, 3):
+            for i in range(int(0.15 * RATE)):
+                x[at * RATE + i] += 0.5 * math.sin(2 * math.pi * 1000 * i / RATE)
     if clip:
         x[5 * RATE] = 1.0
     pcm = array.array("i", (min(int(v * 2**31), 2**31 - 1) for v in x))
@@ -140,3 +144,15 @@ async def test_missing_take_or_asset_ends_cleanly(
         statuses = [(j.status, j.result) for j in rows]
         assert all(st == "done" and "skipped" in r for st, r in statuses), statuses
         assert (await s.get(VoiceTake, take_id)).measurements is None
+
+
+async def test_the_count_in_beeps_are_not_the_voice(
+    scope, owner, example_v0, owner_factory, app_factory, storage, make_http
+):
+    """The beeps bleed into the pre-roll: the voice window starts at the voice, not at the first
+    beep, and the room's floor is the quiet between them (so the trim leaves the beeps out)."""
+    take_id, _, _ = await _setup(scope, owner, example_v0, storage, _wav(beeps=True))
+    await _drain(owner_factory, app_factory, storage, make_http)
+    start, end, _, m = await _read(scope, owner, take_id)
+    assert abs(float(start) - 4.0) < 0.03 and abs(float(end) - 7.0) < 0.03
+    assert abs(m["noise_floor_dbfs"] + 70) <= 4
