@@ -85,7 +85,7 @@ export default function StudioRoom({
       <div className="border-border flex flex-wrap items-stretch justify-between gap-x-3 border-b px-4 sm:px-6">
         <nav
           aria-label={s.sala.tabsLabel}
-          className="-mx-1 flex min-w-0 items-stretch overflow-x-auto px-1"
+          className="-mx-1 flex min-w-0 items-stretch overflow-x-auto overflow-y-hidden px-1 pb-px"
         >
           {TABS.map((id) => {
             const current = id === tab;
