@@ -192,23 +192,26 @@ def to_otio(manifest: Mapping[str, Any]) -> dict[str, Any]:
     voice: list[_Placed] = []
     for block in manifest.get("voice_blocks", []):
         for c in block.get("clips", []):
-            trimmed = c.get("trim_in_s") is not None and c.get("trim_out_s") is not None
-            begin = Decimal(str(c["file_start_s"])) + (
-                Decimal(str(c["trim_in_s"])) if trimmed else 0
-            )
-            length = (
-                Decimal(str(c["trim_out_s"])) - Decimal(str(c["trim_in_s"]))
-                if trimmed
-                else Decimal(str(c["duration_s"]))
-            )
+            # a punch-in plays its range; a whole take its voice window plus a handle
+            # (`voice_cues.voice_source_window`); an older manifest plays the whole file
+            if c.get("trim_in_s") is not None and c.get("trim_out_s") is not None:
+                src_in = Decimal(str(c["trim_in_s"]))
+                length = Decimal(str(c["trim_out_s"])) - src_in
+            elif c.get("src_in_s") is not None and c.get("src_length_s") is not None:
+                src_in = Decimal(str(c["src_in_s"]))
+                length = Decimal(str(c["src_length_s"]))
+            else:
+                src_in = Decimal(0)
+                length = Decimal(str(c["duration_s"]))
+            begin = Decimal(str(c["file_start_s"])) + src_in
             label = c.get("cue") or block["code"]
             voice.append(
                 _Placed(
                     f(begin),
                     f(begin + length),
-                    lambda d, c=c, trimmed=trimmed, label=label, block=block: _clip(
+                    lambda d, c=c, src_in=src_in, label=label, block=block: _clip(
                         f"{label} take {c['take_number']}",
-                        source_of(c["trim_in_s"] if trimmed else 0, d),
+                        source_of(src_in, d),
                         c.get("asset"),
                         {
                             "kind": "voice",

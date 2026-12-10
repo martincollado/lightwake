@@ -26,7 +26,6 @@ import {
   lagByCorrelation,
   noiseFloorDb,
 } from '../../lib/studio/index.ts';
-import type { StudioView } from '../../lib/studio-api.ts';
 import {
   detectOnsets,
   type LatencyMethod,
@@ -42,7 +41,7 @@ import {
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
 import { Select } from '../ui/input.tsx';
-import { LevelBar, StudioHeader, StudioTabs, studioHref } from './StudioParts.tsx';
+import { LevelBar } from './StudioParts.tsx';
 import {
   decodeMono,
   type Microphone,
@@ -573,14 +572,12 @@ function LatencyCard({
 }
 
 export default function StudioControlRoom({
-  slug,
-  view,
+  fps,
   copy,
   locale,
   canEdit,
 }: {
-  slug: string;
-  view: StudioView;
+  fps: number;
   copy: StudioCopy;
   locale: Locale;
   canEdit: boolean;
@@ -595,16 +592,7 @@ export default function StudioControlRoom({
   const fillNoise = noise ? meterFraction(noise.db, -90) : 0;
 
   return (
-    <div className="min-h-[calc(100dvh-4rem)]">
-      <StudioHeader slug={slug} view={view} title={t.room.title} kicker={t.kicker}>
-        <StudioTabs slug={slug} active="room" take={null} copy={copy} />
-        <a
-          href={studioHref(slug, 'reader')}
-          className="bg-primary text-primary-fg inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium hover:opacity-90"
-        >
-          {t.room.backToReader}
-        </a>
-      </StudioHeader>
+    <div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-4 sm:p-6 xl:grid-cols-2">
         <div className="space-y-6">
           <MicCard mic={mic} prefs={prefs} update={update} copy={copy} />
@@ -728,7 +716,7 @@ export default function StudioControlRoom({
           </Card>
           <LatencyCard
             prefs={prefs}
-            fps={view.project.fps}
+            fps={fps}
             copy={copy}
             locale={locale}
             calibration={calibration}
@@ -736,74 +724,6 @@ export default function StudioControlRoom({
         </div>
       </div>
     </div>
-  );
-}
-
-/** The reader's right column: devices and level, small (spec §4.1). */
-export function CompactControl({
-  slug,
-  mic,
-  prefs,
-  update,
-  copy,
-  locale,
-  take,
-}: {
-  slug: string;
-  mic: Microphone;
-  prefs: StudioPrefs;
-  update: (p: Partial<StudioPrefs>) => void;
-  copy: StudioCopy;
-  locale: Locale;
-  take: string | null;
-}) {
-  const t = copy.studio;
-  return (
-    <section aria-label={t.room.compact} className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="label-mono">{t.room.compact}</p>
-        <a href={studioHref(slug, 'room', take)} className="label-mono hover:text-fg">
-          {t.room.open} ↗
-        </a>
-      </div>
-      <DeviceSelect
-        id="studio-mic-compact"
-        label={t.room.micShort}
-        value={prefs.micId}
-        devices={mic.inputs}
-        fallback={t.room.systemDefault}
-        onChange={(id) => update({ micId: id })}
-        icon={Mic}
-      />
-      {mic.canChooseOutput ? (
-        <DeviceSelect
-          id="studio-sink-compact"
-          label={t.room.outputShort}
-          value={prefs.sinkId}
-          devices={mic.outputs}
-          fallback={t.room.systemDefault}
-          onChange={(id) => void mic.setSink(id)}
-          icon={Headphones}
-        />
-      ) : null}
-      <div>
-        <p className="label-mono mb-2">{t.room.levelShort}</p>
-        <LevelBar peakDb={mic.meter.peakDb} holdDb={mic.meter.holdDb} label={t.room.levelTitle} />
-        <div className="mt-2">
-          <LevelVerdict mic={mic} copy={copy} locale={locale} />
-        </div>
-      </div>
-      {mic.state !== 'ready' ? (
-        <Button variant="outline" size="sm" onClick={() => void mic.open()}>
-          <Mic aria-hidden="true" />
-          {t.room.activate}
-        </Button>
-      ) : null}
-      <div>
-        <p className="label-mono mb-2">{t.room.beforeShort}</p>
-        <Checklist mic={mic} prefs={prefs} copy={copy} locale={locale} />
-      </div>
-    </section>
   );
 }
 

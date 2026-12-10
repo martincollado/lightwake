@@ -32,6 +32,11 @@ class ChosenIn(BaseModel):
     take_id: uuid.UUID
 
 
+class DeleteTakesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    take_ids: list[uuid.UUID] = Field(min_length=1, max_length=studio.MAX_DELETE_TAKES)
+
+
 class VisionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     body_md: str
@@ -104,3 +109,18 @@ async def keep_here(ref: str, take_id: uuid.UUID, actor: CurrentActor, db: Db) -
 async def vision(ref: str, body: VisionIn, actor: CurrentActor, db: Db) -> dict:
     await studio.set_vision(db, actor, ref, body.body_md)
     return await studio.studio_view(db, actor, ref)
+
+
+@router.delete("/takes/{take_id}")
+async def delete_take(ref: str, take_id: uuid.UUID, actor: CurrentActor, db: Db) -> dict:
+    """Deletes one take (and its punch-ins). Idempotent. The fresh studio view comes back with
+    `delete_result` {deleted, missing, promoted, cascade}; the file and the spend record stay."""
+    result = await studio.delete_voice_takes(db, actor, ref, [take_id])
+    return {**await studio.studio_view(db, actor, ref), "delete_result": result}
+
+
+@router.post("/takes/delete")
+async def delete_takes(ref: str, body: DeleteTakesIn, actor: CurrentActor, db: Db) -> dict:
+    """The batch variant of the delete above (same answer)."""
+    result = await studio.delete_voice_takes(db, actor, ref, body.take_ids)
+    return {**await studio.studio_view(db, actor, ref), "delete_result": result}

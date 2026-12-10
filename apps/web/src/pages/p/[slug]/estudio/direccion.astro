@@ -1,46 +1,8 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// E53 · Voice direction.
-import StudioDirection from '../../../../components/islands/StudioDirection';
-import StateBox from '../../../../components/layout/StateBox.astro';
-import Studio from '../../../../layouts/Studio.astro';
-import { load } from '../../../../lib/server-api.ts';
-import { createStudioApi } from '../../../../lib/studio-api.ts';
-
+// This screen is now a tab of the control room: keep old links working.
 const { slug = '' } = Astro.params;
-const { t, locale, api, me } = Astro.locals;
-const { data: doc, error } = await load(() => api.project(slug));
-const isPhoto = doc?.project.kind === 'photo';
-const { data: view, error: studioError } =
-  doc && !isPhoto ? await load(() => createStudioApi(api).view(slug)) : { data: null, error: null };
-const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const query = new URLSearchParams(Astro.url.searchParams);
+query.set('tab', 'direccion');
+return Astro.redirect(`/p/${encodeURIComponent(slug)}/estudio/sala?${query.toString()}`, 301);
 ---
-
-<Studio
-  slug={slug}
-  doc={doc}
-  error={error}
-  active="sound"
-  title={t.studio.directionTitle}
->
-  {
-    isPhoto ? (
-      <div class="p-6">
-        <StateBox title={t.audio.photoTitle} body={t.audio.photoBody} />
-      </div>
-    ) : studioError ? (
-      <div class="p-6">
-        <StateBox error={studioError} />
-      </div>
-    ) : view ? (
-      <StudioDirection
-        client:only="react"
-        slug={slug}
-        initial={view}
-        locale={locale}
-        canEdit={canEdit}
-        copy={{ studio: t.studio, common: t.common, errors: t.errors, live: t.live }}
-      />
-    ) : null
-  }
-</Studio>

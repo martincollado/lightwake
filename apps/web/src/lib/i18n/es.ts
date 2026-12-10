@@ -2047,6 +2047,7 @@ export const es = {
     emptyBody:
       'Cuando haya planos con tiempos, bloques de voz, cues o música, aparecerán aquí sobre la línea de tiempo.',
     summary: '{duration} · {blocks} bloques de voz · {cues} cues',
+    contentEnd: 'el vídeo termina en {at}',
     failed: 'No se pudo guardar el cambio.',
     invalidNumbers: 'Revisa los números: hay valores vacíos o negativos donde no caben.',
     zoom: 'Zoom de la línea de tiempo',
@@ -2156,6 +2157,25 @@ export const es = {
       voice: 'Voz LUFS',
       bed: 'Cama LUFS',
       diff: 'Voz − cama',
+      listenInPase: 'Escuchar en el pase',
+      headTitle: 'El vídeo empieza con {s} s de silencio',
+      headBody: 'Lo primero que suena es {first} en {at}. Ningún vídeo debería empezar mudo.',
+      headBodyNoFirst: 'Lo primero que suena llega en {at}. Ningún vídeo debería empezar mudo.',
+      tailTitle: 'Y acaba con {s} s de silencio',
+      tailBody:
+        'Lo último que suena termina en {end} y el vídeo dura {total}. Recortar acorta el vídeo y puede quitar imagen del final.',
+      coverMusic: 'Alargar la música',
+      trimTo: 'Recortar a {end}',
+      working: 'Aplicando…',
+      fixed: 'Arreglado: el informe se ha recalculado.',
+      allGood: 'Las {n} tomas suenan sin pre-roll ni pitidos',
+      allGoodBody:
+        'Cada toma entra antes de la voz y sale después, con fundidos cortos. El fichero grabado no se toca.',
+      noMusic:
+        'Sin música en el proyecto, «Alargar la música» no aparece: queda «Recortar» para la cola y, para la cabeza, mover la primera voz o añadir ambiente en Sonido.',
+      stripLabel: 'Resumen de la mezcla: voz y música a lo largo del vídeo',
+      stripVoice: 'Voz',
+      stripMusic: 'Música',
     },
     play: audioPlayEs,
     generate: audioGenEs,

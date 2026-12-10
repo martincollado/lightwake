@@ -216,17 +216,30 @@ def build_plan(
                 )
             )
         else:
+            # only the voice window plus its handle plays, never the pre-roll or the tail of the
+            # file (`voice_cues.voice_source_window`); older views without the fields play it all
+            file_start = _f(c["file_start_s"])
+            src_in = _f(c.get("src_in_s"))
+            length = c.get("src_length_s")
+            # the punched ranges are file-relative; the event plays from `src_in`
+            mutes = tuple(
+                (max(a - src_in, 0.0), max(b - src_in, 0.0))
+                for a, b in sorted(punches.get(c["take_id"], ()))
+                if b > src_in
+            )
             add(
                 Event(
                     LANE_VOICE,
                     label,
                     src.read_id,
                     src.sha256,
-                    _f(c["file_start_s"]),
-                    0.0,
-                    None,
+                    file_start + src_in,
+                    src_in,
+                    None if length is None else _f(length),
                     gain,
-                    mute=tuple(sorted(punches.get(c["take_id"], ()))),
+                    _f(c.get("fade_in_s")),
+                    _f(c.get("fade_out_s")),
+                    mute=mutes,
                 )
             )
 
