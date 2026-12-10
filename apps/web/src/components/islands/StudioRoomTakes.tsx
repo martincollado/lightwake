@@ -807,7 +807,6 @@ export default function StudioRoomTakes({
     ? heardLine.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('')
     : null;
   const total = isPlaying ? player.duration || playing.duration_s : (monitored?.duration_s ?? 0);
-  const win = monitored ? speechWindow(monitored) : null;
   // What a plain «play» hears is the take's window, never the pre-roll and beeps: the readout and
   // «Queda» count inside it, while `player.position` stays file time for the line highlight.
   const piece = monitored?.play ?? null;
@@ -902,7 +901,7 @@ export default function StudioRoomTakes({
                 d: formatSeconds1(monitored?.duration_s ?? 0, locale),
               })}
               takeLength={null}
-              takeClock={isPlaying ? Math.max(0, player.position - (win?.start ?? 0)) : 0}
+              takeClock={heardS}
               leftLabel={t.spaces.counter.left}
               left={Math.max(0, windowLength - heardS)}
               copy={copy}
