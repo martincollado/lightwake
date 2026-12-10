@@ -114,7 +114,7 @@ async def test_vertex_factories_pick_gemini(vertex_mode):
     assert isinstance(specialist, AgentSpecialist)
     assert (specialist.choice.label, specialist.writer.label) == ("gemini-4-neon", "gemini-4-argon")
     image = providers.default_generator_factory("gemini", "image", None, vertex=vertex_mode.vertex)
-    assert isinstance(image, GeminiImage) and image.model == "gemini-3.1-flash-image"
+    assert isinstance(image, GeminiImage) and image.model == "gemini-nano-banana-3"
     researcher = providers.default_researcher(
         "gemini", None, transport, vertex=vertex_mode.vertex, gemini_model="gemini-4-carbon"
     )

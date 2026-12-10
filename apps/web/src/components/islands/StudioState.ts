@@ -73,16 +73,25 @@ export function useStudioView(slug: string, initial: StudioView, copy: StudioCop
 }
 
 /** The selected cue lives in `?take=V7.2`, so the three screens and a reload agree. */
+const SELECT_EVENT = 'lightwake:studio-select';
+
 export function useSelectedCue(view: StudioView) {
   const [code, setCode] = useState<string | null>(() =>
     typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('take'),
   );
   const flat: FlatCue | null = useMemo(() => pickCue(view, code), [view, code]);
+  // another island of the same page (Sala and its Direction tab) may move the selection
+  useEffect(() => {
+    const sync = () => setCode(new URLSearchParams(window.location.search).get('take'));
+    window.addEventListener(SELECT_EVENT, sync);
+    return () => window.removeEventListener(SELECT_EVENT, sync);
+  }, []);
   const select = useCallback((next: string) => {
     setCode(next);
     const url = new URL(window.location.href);
     url.searchParams.set('take', next);
     window.history.replaceState(null, '', url);
+    window.dispatchEvent(new Event(SELECT_EVENT));
   }, []);
   return { flat, select };
 }
@@ -327,6 +336,7 @@ const PUNCH_FADE = 0.01; // 10 ms crossfades at a punch-in's edges (spec §8.1)
  */
 export function useTakePlayer() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const frameRef = useRef<number | null>(null);
   const mixRef = useRef<{
     ctx: AudioContext;
     sources: AudioScheduledSourceNode[];
@@ -339,6 +349,8 @@ export function useTakePlayer() {
 
   const halt = useCallback(() => {
     token.current += 1;
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
     audioRef.current?.pause();
     audioRef.current = null;
     const mix = mixRef.current;
@@ -432,16 +444,44 @@ export function useTakePlayer() {
         void playMix(take, fromS, untilS).catch(() => setPlayingId(null));
         return;
       }
+      // A plain «play» hears what the mix plays: the voice window, never the pre-roll and beeps.
+      // A ranged one (from a line) starts where asked but never before the window.
+      const piece = take.play ?? null;
+      const from = piece ? Math.max(fromS, piece.src_in_s) : fromS;
+      const windowEnd = piece ? piece.src_in_s + piece.length_s : null;
+      const until = windowEnd !== null && from < windowEnd ? windowEnd : null;
+      setPosition(from);
       const audio = new Audio(assetUrl(take.asset_id));
-      audio.currentTime = fromS;
-      audio.addEventListener('timeupdate', () => setPosition(audio.currentTime));
+      audio.currentTime = from;
+      // `timeupdate` fires about four times a second: the highlighted line needs a frame clock.
+      const tick = () => {
+        if (audioRef.current !== audio) return;
+        if (until !== null && audio.currentTime >= until) {
+          audio.pause();
+          audio.dispatchEvent(new Event('ended'));
+          return;
+        }
+        setPosition(audio.currentTime);
+        frameRef.current = requestAnimationFrame(tick);
+      };
+      frameRef.current = requestAnimationFrame(tick);
       audio.addEventListener('loadedmetadata', () => setDuration(audio.duration));
       audio.addEventListener('ended', () => {
+        if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
         setPlayingId(null);
         setPosition(0);
       });
       audioRef.current = audio;
-      void audio.play().catch(() => setPlayingId(null));
+      void audio.play().catch(() => {
+        // the browser refused: stop the frame clock and let go of the element
+        if (audioRef.current !== audio) return;
+        if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+        audioRef.current = null;
+        setPlayingId(null);
+        setPosition(0);
+      });
     },
     [halt, playMix],
   );
@@ -559,4 +599,39 @@ export function isInteractive(target: EventTarget | null): boolean {
 export function ignoreKey(event: KeyboardEvent): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target)) return true;
   return (event.key === ' ' || event.key === 'Enter') && isInteractive(event.target);
+}
+
+/** Input and output devices by name, without opening the microphone (labels need a past permission). */
+export function useDeviceLists() {
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
+  const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
+  useEffect(() => {
+    const list = async () => {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      try {
+        const all = await navigator.mediaDevices.enumerateDevices();
+        setInputs(all.filter((d) => d.kind === 'audioinput'));
+        setOutputs(all.filter((d) => d.kind === 'audiooutput'));
+      } catch {
+        // no devices to name: the summary reads «sin medir»
+      }
+    };
+    void list();
+    navigator.mediaDevices?.addEventListener?.('devicechange', list);
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', list);
+  }, []);
+  return { inputs, outputs };
+}
+
+/** `true` while the media query matches (false on the server and before the first paint). */
+export function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    setMatches(list.matches);
+    const on = () => setMatches(list.matches);
+    list.addEventListener('change', on);
+    return () => list.removeEventListener('change', on);
+  }, [query]);
+  return matches;
 }

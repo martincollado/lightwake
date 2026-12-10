@@ -262,7 +262,17 @@ async def approve(
 
 async def discard(session: AsyncSession, actor: Actor, generation_id: uuid.UUID) -> Generation:
     actor.write()
-    gen = await _get(session, actor, generation_id)
+    await _get(session, actor, generation_id)  # NotFoundError first, outside the lock
+    # read again FOR UPDATE: a worker's claim_run (a conditional update) waits for this, or this
+    # waits for it and sees `running`; never a refund for a call the provider is making
+    gen = (
+        await session.execute(
+            select(Generation)
+            .where(Generation.id == generation_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
     if gen.status not in (GenerationStatus.BUDGETED, GenerationStatus.APPROVED):
         raise ConflictError("generation can no longer be discarded", status=gen.status)
     if gen.status == GenerationStatus.APPROVED:  # it was charged when approved

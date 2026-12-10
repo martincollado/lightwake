@@ -23,6 +23,8 @@ export interface StudioPrefs {
   micId: string | null;
   sinkId: string | null;
   countdown: 'beeps' | 'streamer';
+  /** «Ritmo propuesto»: the text advances at the take's pace. Off, the reader reads at their own. */
+  followPace: boolean;
   beepCount: number;
   beepSpacing: number;
   prerollS: number;
@@ -38,6 +40,7 @@ export const DEFAULT_PREFS: StudioPrefs = {
   micId: null,
   sinkId: null,
   countdown: 'beeps',
+  followPace: true,
   beepCount: 3,
   beepSpacing: 1,
   prerollS: 5,
