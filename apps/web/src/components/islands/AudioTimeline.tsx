@@ -210,6 +210,9 @@ export default function AudioTimeline({
       head.style.transform = `translateX(${Math.round(seconds * pxRef.current)}px)`;
     }
     if (readoutRef.current) readoutRef.current.textContent = formatTransport(seconds);
+    // A seek (not a running frame) says itself whether the head is shown: the render that copies
+    // `headVisible` into the ref comes after, and the first seek after an audition must not be lost.
+    if (!running) headShown.current = visible;
     if (headShown.current) for (const listener of clockListeners.current) listener(seconds);
     const box = timelineRef.current;
     if (running && visible && followRef.current && box) {
@@ -454,7 +457,7 @@ export default function AudioTimeline({
                 className="mx-auto w-full max-w-md @3xl:max-w-none"
               />
             ) : null}
-            {hasScript ? (
+            {monitor || hasScript ? (
               <div className={cn('min-w-0', monitor && '@3xl:relative')}>
                 <SoundScript
                   voice={view.voice}

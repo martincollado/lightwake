@@ -44,6 +44,19 @@ describe('scriptBlocks', () => {
       ['V1', 'V2', 'V3'],
     );
   });
+  it('orders an unplaced block by its hole and jumps there', () => {
+    const blocks = scriptBlocks([
+      { ...block('V2', 'Dos.', [40, 50]) },
+      { ...block('V1', 'Uno.', null), hole: { start_s: 12, end_s: 30 }, author: 'Narradora' },
+    ]);
+    assert.deepEqual(
+      blocks.map((b) => [b.code, b.at, b.who]),
+      [
+        ['V1', 12, 'Narradora'],
+        ['V2', 40, null],
+      ],
+    );
+  });
   it('spreads the sentences by their share of characters', () => {
     const [b] = scriptBlocks([block('V1', 'Abcd. Ef.', [0, 10])]);
     assert.ok(b);

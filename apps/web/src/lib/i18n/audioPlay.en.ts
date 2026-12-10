@@ -11,7 +11,7 @@ export const audioPlayEn: typeof audioPlayEs = {
     stop: 'Stop and go back to the start',
     position: 'Position on the timeline',
     positionHint: 'Click the ruler to jump to that point.',
-    follow: 'Follow',
+    follow: 'Follow playhead',
     followHint: 'The timeline scrolls with the playhead',
     modeLabel: 'What to listen to',
     modeLayers: 'Project layers',
@@ -44,6 +44,8 @@ export const audioPlayEn: typeof audioPlayEs = {
   side: {
     label: 'Lists and mix',
     music: 'Music',
+    record: 'Sounds',
+    report: 'Mix',
   },
   script: {
     label: 'Voice script',

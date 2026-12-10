@@ -104,14 +104,14 @@ export function SoundScript({
               <li key={b.id} data-block={b.id}>
                 <button
                   type="button"
-                  disabled={!b.placed}
+                  disabled={b.at === null}
                   aria-current={active ? 'true' : undefined}
-                  aria-label={
-                    b.placed
-                      ? fmt(t.jump, { code: b.code, at: formatDuration(b.placed.start_s) })
+                  title={
+                    b.at !== null
+                      ? fmt(t.jump, { code: b.code, at: formatDuration(b.at) })
                       : undefined
                   }
-                  onClick={() => b.placed && onSeek(b.placed.start_s)}
+                  onClick={() => b.at !== null && onSeek(b.at)}
                   className={cn(
                     'grid w-full gap-1 rounded-sm border-l-2 px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default',
                     active
@@ -126,6 +126,7 @@ export function SoundScript({
                         ? `${formatDuration(b.placed.start_s)}–${formatDuration(b.placed.end_s)}`
                         : t.unplaced}
                     </span>
+                    {b.who ? <span className="truncate uppercase">{b.who}</span> : null}
                   </span>
                   <span className="text-sm leading-relaxed">
                     {b.sentences.map((s, i) => (

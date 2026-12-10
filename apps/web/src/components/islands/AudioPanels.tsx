@@ -918,8 +918,8 @@ export function SideArea({
   const silences = (silent.head ? 1 : 0) + (silent.tail ? 1 : 0);
   const tabs: { id: 'music' | 'record' | 'report'; label: string; count: number | null }[] = [
     ...(music ? [{ id: 'music' as const, label: t.play.side.music, count: null }] : []),
-    { id: 'record', label: t.toRecord.title, count: view.to_record.length },
-    { id: 'report', label: t.report.title, count: silences > 0 ? silences : null },
+    { id: 'record', label: t.play.side.record, count: view.to_record.length },
+    { id: 'report', label: t.play.side.report, count: silences > 0 ? silences : null },
   ];
   const [tab, setTab] = useState<(typeof tabs)[number]['id']>(
     silences > 0 ? 'report' : music ? 'music' : 'record',

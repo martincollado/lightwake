@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // README phase 5 · What generation produced, to listen to and choose: the music pieces of the
 // project (one active) and the generated candidates of a cue. Listening plays the stored original
-// in a plain audio element, apart from the timeline player. Nothing is applied except by a click.
-import { Check, Sparkles } from 'lucide-react';
+// apart from the timeline player (music: one compact play button per piece, E110j). Nothing is applied except by a click.
+import { Check, Pause, Play, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { audioUrl } from '../../lib/api.ts';
 import type { CueVersion, MusicVersion } from '../../lib/audio.ts';
 import { formatDateTime } from '../../lib/format.ts';
@@ -30,13 +31,33 @@ export function MusicVersionsCard({
   bare?: boolean;
 }) {
   const t = copy.audio.generate;
+  // One element for the whole list: starting a piece stops the one before.
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
+  useEffect(() => () => audio.current?.pause(), []);
+  const toggle = (id: string, assetId: string) => {
+    const el = audio.current ?? new Audio();
+    audio.current = el;
+    if (playing === id) {
+      el.pause();
+      setPlaying(null);
+      return;
+    }
+    el.src = audioUrl(assetId, false);
+    el.onended = () => setPlaying(null);
+    el.onerror = () => setPlaying(null);
+    void el.play().then(
+      () => setPlaying(id),
+      () => setPlaying(null),
+    );
+  };
   return (
     <section
       aria-label={t.versions.title}
       className={bare ? undefined : 'rounded-lg border border-border bg-surface p-4'}
     >
       <header className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="label-mono">{t.versions.title}</h3>
+        <h3 className={bare ? 'sr-only' : 'label-mono'}>{t.versions.title}</h3>
         {canEdit ? (
           <Button size="sm" onClick={onGenerate}>
             <Sparkles aria-hidden="true" />
@@ -47,46 +68,53 @@ export function MusicVersionsCard({
       {versions.length === 0 ? (
         <p className="text-sm text-fg-muted">{t.versions.empty}</p>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="grid gap-2">
           {versions.map((v) => (
-            <li key={v.id} className="rounded-md border border-border p-2 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{v.name}</span>
-                {v.generation_id ? (
-                  <span className="label-mono text-[0.6875rem] text-fg-muted">
-                    {t.versions.generated}
-                  </span>
-                ) : null}
-                <span className="ml-auto">
-                  {v.active ? (
-                    <span className="label-mono inline-flex items-center gap-1 text-ok">
-                      <Check className="size-3.5" aria-hidden="true" />
-                      {t.versions.active}
-                    </span>
-                  ) : canEdit ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => onActivate(v.name)}
-                    >
-                      {busy ? t.versions.activating : t.versions.activate}
-                    </Button>
-                  ) : null}
-                </span>
-              </div>
+            <li
+              key={v.id}
+              className="flex items-center gap-2 rounded-md border border-border p-2 text-sm"
+            >
               {v.playable && v.asset_id ? (
-                // biome-ignore lint/a11y/useMediaCaption: music has no transcript
-                <audio
-                  controls
-                  preload="none"
-                  className="mt-2 h-9 w-full"
-                  aria-label={fmt(t.versions.listen, { name: v.name })}
-                  src={audioUrl(v.asset_id, false)}
-                />
-              ) : (
-                <p className="mt-1 text-xs text-fg-muted">{t.versions.noAudio}</p>
-              )}
+                <Button
+                  size="icon"
+                  variant="outline"
+                  className="size-8 shrink-0"
+                  aria-pressed={playing === v.id}
+                  aria-label={fmt(playing === v.id ? t.versions.stop : t.versions.listen, {
+                    name: v.name,
+                  })}
+                  onClick={() => toggle(v.id, v.asset_id as string)}
+                >
+                  {playing === v.id ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+                </Button>
+              ) : null}
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{v.name}</p>
+                <p className="label-mono text-[0.6875rem] text-fg-muted">
+                  {!v.playable || !v.asset_id
+                    ? t.versions.noAudio
+                    : v.generation_id
+                      ? t.versions.generated
+                      : null}
+                </p>
+              </div>
+              <span className="shrink-0">
+                {v.active ? (
+                  <span className="label-mono inline-flex items-center gap-1 text-ok">
+                    <Check className="size-3.5" aria-hidden="true" />
+                    {t.versions.active}
+                  </span>
+                ) : canEdit ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => onActivate(v.name)}
+                  >
+                    {busy ? t.versions.activating : t.versions.activate}
+                  </Button>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>

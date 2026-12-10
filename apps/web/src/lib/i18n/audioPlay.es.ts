@@ -9,7 +9,7 @@ export const audioPlayEs = {
     stop: 'Parar y volver al inicio',
     position: 'Posición en la línea de tiempo',
     positionHint: 'Pulsa en la regla para ir a ese punto.',
-    follow: 'Seguir',
+    follow: 'Seguir la cabeza',
     followHint: 'La línea de tiempo se desplaza con el cabezal',
     modeLabel: 'Qué escuchar',
     modeLayers: 'Capas del proyecto',
@@ -43,6 +43,8 @@ export const audioPlayEs = {
   side: {
     label: 'Listas y mezcla',
     music: 'Música',
+    record: 'Sonidos',
+    report: 'Mezcla',
   },
   script: {
     label: 'Guion de voz',

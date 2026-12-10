@@ -9,7 +9,11 @@ export interface ScriptBlockIn {
   code: string;
   text: string;
   placed: { start_s: number; end_s: number } | null;
+  /** Where the block goes on the timeline, with or without a take (orders and jumps). */
+  hole?: { start_s: number; end_s: number } | null;
   alternative_of: string | null;
+  author?: string | null;
+  narrator?: { name: string } | null;
 }
 
 export interface ScriptSentence {
@@ -23,6 +27,9 @@ export interface ScriptBlock {
   id: string;
   code: string;
   placed: { start_s: number; end_s: number } | null;
+  /** The spot to jump to: where it is placed, else its hole, else nowhere. */
+  at: number | null;
+  who: string | null;
   sentences: ScriptSentence[];
 }
 
@@ -36,7 +43,7 @@ export function splitSentences(text: string): string[] {
 
 /**
  * The script to show: alternatives are left out (they are another reading of a block already
- * listed), placed blocks first by start, then the unplaced ones by code.
+ * listed), blocks by where they go on the timeline (placed, else their hole), then the rest by code.
  */
 export function scriptBlocks(voice: readonly ScriptBlockIn[]): ScriptBlock[] {
   return voice
@@ -44,18 +51,20 @@ export function scriptBlocks(voice: readonly ScriptBlockIn[]): ScriptBlock[] {
     .map((v) => {
       const parts = splitSentences(v.text);
       const total = parts.reduce((n, p) => n + p.length, 0) || 1;
-      let at = 0;
+      let chars = 0;
       const sentences = parts.map((p) => {
-        const from = at / total;
-        at += p.length;
-        return { text: p, from, to: at / total };
+        const from = chars / total;
+        chars += p.length;
+        return { text: p, from, to: chars / total };
       });
-      return { id: v.id, code: v.code, placed: v.placed, sentences };
+      const at = v.placed?.start_s ?? v.hole?.start_s ?? null;
+      const who = v.narrator?.name ?? v.author ?? null;
+      return { id: v.id, code: v.code, placed: v.placed, at, who, sentences };
     })
     .sort((a, b) => {
-      if (a.placed && b.placed) return a.placed.start_s - b.placed.start_s;
-      if (a.placed) return -1;
-      if (b.placed) return 1;
+      if (a.at !== null && b.at !== null) return a.at - b.at;
+      if (a.at !== null) return -1;
+      if (b.at !== null) return 1;
       return a.code.localeCompare(b.code, undefined, { numeric: true });
     });
 }
