@@ -70,6 +70,8 @@ const intro: Record<string, string> = {
   access: a.teams.introAccess,
 };
 const teamOptions = (teamsData.data?.teams ?? []).map((team) => ({ id: team.id, name: team.name }));
+// E90u: an invitation can also land the person on one project, with a project role.
+const projectOptions = (teamsData.data?.projects ?? []).map((project) => ({ id: project.id, title: project.title }));
 const accessCopy = { access: a, common: t.common, errors: t.errors, roles: t.enums.role };
 const inviteCopy = { team: t.team, common: t.common, errors: t.errors, roles: t.enums.role, access: a };
 const chipBase =
@@ -83,7 +85,12 @@ const chipBase =
   crumbs={[{ label: t.team.breadcrumbSettings, href: '/ajustes' }, { label: t.team.title }]}
 >
   <Fragment slot="actions">
-    {isOwner && tab === 'teams' && <InviteDialog client:only="react" variant="outline" teams={teamOptions} copy={inviteCopy} />}
+    {
+      // E90u: «Invitar personas» on every tab but Access (the empty Invitations list has its own).
+      isOwner && tab !== 'access' && !(tab === 'invitations' && pending === 0) && !teamsData.error && (
+        <InviteDialog client:only="react" teams={teamOptions} projects={projectOptions} copy={inviteCopy} />
+      )
+    }
   </Fragment>
 
   <SettingsShell area="workspace" current="team" title={t.team.title} description={intro[tab]} aside={tab === "members" && !error}>
@@ -160,7 +167,7 @@ const chipBase =
       {
         tab === 'members' && !error && (
           <>
-            {isOwner && <InviteCard client:only="react" teams={teamOptions} copy={inviteCopy} />}
+            {isOwner && <InviteCard client:only="react" teams={teamOptions} projects={projectOptions} copy={inviteCopy} />}
             <SignInMethods />
           </>
         )

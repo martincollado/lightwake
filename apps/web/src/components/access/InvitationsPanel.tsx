@@ -4,7 +4,7 @@
 // «Revocar» closes the link at once.
 import { CircleAlert, Hourglass, Mail, RotateCw } from 'lucide-react';
 import { useState } from 'react';
-import { elapsedSince, invitationLink } from '../../lib/access.ts';
+import { elapsedSince, invitationLink, invitePayload, type ProjectRole } from '../../lib/access.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import { fmt, plural } from '../../lib/i18n/index.ts';
 import { invitationExpiry, invitationTone } from '../../lib/invitationState.ts';
@@ -60,18 +60,26 @@ export default function InvitationsPanel({
     const api = browserApi();
     try {
       if (action === 'resend') {
-        const made = await api.invite({
-          email: inv.email,
-          role: inv.role,
-          ...(inv.team_id ? { team_id: inv.team_id } : {}),
-          ...(inv.project_id
-            ? { project_id: inv.project_id, project_role: inv.project_role ?? inv.role }
-            : {}),
-        });
+        const made = await api.invite(
+          invitePayload({
+            email: inv.email,
+            role: inv.role,
+            teamId: inv.team_id ?? undefined,
+            projectId: inv.project_id ?? undefined,
+            projectRole: (inv.project_role ?? undefined) as ProjectRole | undefined,
+          }),
+        );
         await api.revokeInvitation(inv.id);
-        if (made.token)
-          await navigator.clipboard.writeText(invitationLink(window.location.origin, made.token));
-        setMessage({ tone: 'ok', text: t.resent });
+        // The new link is copied for an instance without email. A browser may refuse the clipboard
+        // after the awaits (no user gesture left): the resend itself already happened, so say so.
+        if (made.token) {
+          try {
+            await navigator.clipboard.writeText(invitationLink(window.location.origin, made.token));
+          } catch {
+            /* the link is in the email, or the owner resends again to copy it */
+          }
+        }
+        setMessage({ tone: 'ok', text: made.email_sent ? t.resentSent : t.resent });
       } else {
         await api.revokeInvitation(inv.id);
         setMessage({ tone: 'ok', text: t.revoked });
@@ -175,6 +183,7 @@ export default function InvitationsPanel({
           <InviteDialog
             copy={inviteCopy}
             teams={teams.map((team) => ({ id: team.id, name: team.name }))}
+            projects={projects.map((project) => ({ id: project.id, title: project.title }))}
           />
         </div>
       ) : null}
