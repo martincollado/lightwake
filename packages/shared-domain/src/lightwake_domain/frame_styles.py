@@ -35,7 +35,7 @@ FRAGMENTS: Final[dict[FrameStylePreset, str]] = {
     ),
     FrameStylePreset.CHARCOAL: (
         "Charcoal storyboard sketch on textured paper: loose expressive strokes, smudged tonal "
-        "values, strong light and shadow, monochrome, visible paper grain."
+        "values, strong light and shadow, monochrome, visible paper grain, no text."
     ),
     FrameStylePreset.WATERCOLOR: (
         "Watercolour illustration: soft washes and bleeding edges, light pencil underdrawing, "
