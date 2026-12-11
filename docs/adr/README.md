@@ -90,3 +90,4 @@ dependencias va por PR directo.
 | [052](ADR-052-agentes-en-vivo-en-el-lienzo.md) | Agentes en vivo en el lienzo | aceptado |
 | [053](ADR-053-voz-de-elevenlabs-por-la-pasarela-litellm.md) | La voz de ElevenLabs por la pasarela LiteLLM; música y efectos, con la clave del espacio | propuesto |
 | [054](ADR-054-suspension-de-cuentas-y-espacios.md) | Suspensión de cuentas y espacios | propuesto |
+| [055](ADR-055-entradas-de-operador-aprobacion-borrado-y-exportacion.md) | Entradas de operador: aprobación, borrado y exportación | propuesto |

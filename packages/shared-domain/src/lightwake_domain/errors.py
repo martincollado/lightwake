@@ -103,6 +103,27 @@ class WorkspaceLimitError(ConflictError):
     code = "workspace_limit"
 
 
+class GenerationNotBudgetedError(ConflictError):
+    """The generation is not waiting for approval (ADR-055): it was already approved, discarded or
+    run, or it has no estimate."""
+
+    code = "generation_not_budgeted"
+
+
+class CostMismatchError(ConflictError):
+    """The cost the operator saw is not the generation's estimate any more (ADR-055); approving
+    would commit a figure nobody agreed to. `context` carries both."""
+
+    code = "cost_mismatch"
+
+
+class GenerationNotRunnableError(ValidationError):
+    """An operator can approve only what the app runs: an image, voice or music generation of a
+    project (ADR-055). A gear sheet has its own runner."""
+
+    code = "generation_not_runnable"
+
+
 class ConfirmationMismatchError(ValidationError):
     """What the person typed to confirm an irreversible action is not what was asked."""
 

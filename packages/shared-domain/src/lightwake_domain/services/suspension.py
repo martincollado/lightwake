@@ -102,7 +102,7 @@ def _reason(reason: str) -> str:
     return text
 
 
-def _operator(operator: str) -> tuple[str, str]:
+def parse_operator(operator: str) -> tuple[str, str]:
     """`<via>:<id>` cut to the 64 characters of `audit_log.actor` (as Cloud does with the email of
     `operator:<email>`: a long address must not fail an incident action): `(via, id)`."""
     label = (operator or "").strip()[:MAX_ACTOR]
@@ -112,8 +112,8 @@ def _operator(operator: str) -> tuple[str, str]:
     return found.group(1), found.group(2)
 
 
-def _actor_in(workspace_id: uuid.UUID, operator: str) -> Actor:
-    via, who = _operator(operator)
+def operator_actor(workspace_id: uuid.UUID, operator: str) -> Actor:
+    via, who = parse_operator(operator)
     return Actor(workspace_id=workspace_id, user_id=who, role=Role.OWNER, via=via)
 
 
@@ -154,7 +154,7 @@ async def _audit_user(
     for workspace_id, member_id in members:
         audit(
             session,
-            _actor_in(workspace_id, operator),
+            operator_actor(workspace_id, operator),
             action,
             user.email[:MAX_TARGET],
             **detail,
@@ -169,7 +169,7 @@ async def suspend_user(
     """Suspends the login: from now on every way in is refused and every session is deleted, so
     the person is signed out at once. Nothing else is deleted. Already suspended: no change."""
     reason = _reason(reason)
-    _operator(operator)
+    parse_operator(operator)
     user = await _user(session, user_id)
     if user.suspended_at is not None:
         return {"changed": False, "sessions_deleted": 0, "workspaces_audited": 0}
@@ -186,7 +186,7 @@ async def reactivate_user(
 ) -> dict[str, object]:
     """Lifts the suspension. Sessions that were deleted stay deleted: the person signs in again."""
     reason = _reason(reason)
-    _operator(operator)
+    parse_operator(operator)
     user = await _user(session, user_id)
     if user.suspended_at is None:
         return {"changed": False, "workspaces_audited": 0}
@@ -202,7 +202,7 @@ async def suspend_workspace(
     """Suspends the workspace: nobody acts in it (API, MCP, keys, tokens), its share links answer
     404 and its queued jobs wait. The data stays. Already suspended: no change."""
     reason = _reason(reason)
-    _operator(operator)
+    parse_operator(operator)
     ws = await _workspace(session, workspace_id)
     if ws.suspended_at is not None:
         return {"changed": False}
@@ -210,7 +210,7 @@ async def suspend_workspace(
     ws.suspended_reason = reason
     audit(
         session,
-        _actor_in(workspace_id, operator),
+        operator_actor(workspace_id, operator),
         "workspace.suspend",
         ws.name[:MAX_TARGET],
     )
@@ -222,7 +222,7 @@ async def reactivate_workspace(
     session: AsyncSession, workspace_id: uuid.UUID, *, reason: str, operator: str
 ) -> dict[str, object]:
     reason = _reason(reason)
-    _operator(operator)
+    parse_operator(operator)
     ws = await _workspace(session, workspace_id)
     if ws.suspended_at is None:
         return {"changed": False}
@@ -230,7 +230,7 @@ async def reactivate_workspace(
     ws.suspended_reason = None
     audit(
         session,
-        _actor_in(workspace_id, operator),
+        operator_actor(workspace_id, operator),
         "workspace.reactivate",
         ws.name[:MAX_TARGET],
     )
@@ -283,7 +283,7 @@ async def revoke_access(
     `access.revoke` audit row per affected workspace (a user: each workspace they belong to; a
     workspace: itself), each carrying the same totals."""
     reason = _reason(reason)
-    _operator(operator)
+    parse_operator(operator)
     if (workspace_id is None) == (user_id is None):
         raise ValidationError("exactly one of workspace_id or user_id is required")
     wanted = frozenset(what)
@@ -333,7 +333,7 @@ async def revoke_access(
     for ws_id, member_id in affected:
         audit(
             session,
-            _actor_in(ws_id, operator),
+            operator_actor(ws_id, operator),
             "access.revoke",
             target,
             what=",".join(sorted(wanted)),
