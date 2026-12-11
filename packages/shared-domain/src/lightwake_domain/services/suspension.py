@@ -11,8 +11,8 @@ Two halves:
   `WorkspaceSuspendedError`.
 - **The operations**, for the operator console of an edition (Cloud) and nobody else: the base
   exposes no HTTP route for them. Every one takes a session that BYPASSES RLS (the owner role) and
-  an `operator` label `<via>:<id>` (`operator:ana@example.com`), kept whole in `audit_log.actor`
-  (64 characters at most). A reason of at least 3 characters is mandatory. Suspending and
+  an `operator` label `<via>:<id>` (`operator:ana@example.com`) for `audit_log.actor` (cut to its 64
+  characters). A reason of at least 3 characters is mandatory. Suspending and
   reactivating are idempotent: asking for the state it already is in changes nothing and returns
   `changed: False`. The caller commits.
 
@@ -103,13 +103,12 @@ def _reason(reason: str) -> str:
 
 
 def _operator(operator: str) -> tuple[str, str]:
-    """`<via>:<id>` within the 64 characters of `audit_log.actor`: `(via, id)`."""
-    label = (operator or "").strip()
+    """`<via>:<id>` cut to the 64 characters of `audit_log.actor` (as Cloud does with the email of
+    `operator:<email>`: a long address must not fail an incident action): `(via, id)`."""
+    label = (operator or "").strip()[:MAX_ACTOR]
     found = _OPERATOR.match(label)
-    if found is None or len(label) > MAX_ACTOR:
-        raise ValidationError(
-            f"operator must look like 'operator:<id>' and fit {MAX_ACTOR} characters"
-        )
+    if found is None:
+        raise ValidationError("operator must look like 'operator:<id>'")
     return found.group(1), found.group(2)
 
 

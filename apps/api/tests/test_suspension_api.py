@@ -134,3 +134,35 @@ async def test_a_suspended_workspace_is_refused_but_the_persons_other_workspace_
     await _suspend(suspension.reactivate_workspace, uuid.UUID(first), reason="paid", operator=OP)
     auth._cache.clear()
     assert (await client.get("/v1/me", headers=solo)).status_code == 200
+
+
+async def test_keys_tokens_and_links_of_a_suspended_workspace_are_refused(client):
+    """The dev user owns the instance workspace: it makes a space key, a personal token and a public
+    share link, then the workspace is suspended (and reactivated, so the module's other tests run)."""
+    workspace = uuid.UUID(await _workspace_of(client, {}))
+    key = (
+        await client.post("/v1/settings/space-keys", json={"name": "Aerset", "monthly_quota": 5})
+    ).json()["key"]
+    personal = (await client.post("/v1/settings/mcp-tokens", json={"name": "runner"})).json()
+    slug = (
+        await client.post("/v1/projects", json={"title": "Susp film", "privacy": "public"})
+    ).json()["slug"]
+    link = (await client.post(f"/v1/projects/{slug}/shares", json={})).json()["token"]
+    bearer = {"Authorization": f"Bearer {key}"}
+    runner = {"Authorization": f"Bearer {personal['token']}"}
+    assert (await client.get("/v1/external/whoami", headers=bearer)).status_code == 200
+    assert (await client.get("/v1/runner/whoami", headers=runner)).status_code == 200
+    assert (await client.get(f"/v1/share/{link}")).status_code == 200
+    await _suspend(suspension.suspend_workspace, workspace, reason="unpaid", operator=OP)
+    try:
+        res = await client.get("/v1/external/whoami", headers=bearer)
+        assert res.status_code == 403 and res.json()["code"] == "workspace_suspended"
+        res = await client.get("/v1/runner/whoami", headers=runner)
+        assert res.status_code == 403 and res.json()["code"] == "workspace_suspended"
+        # a client link does not reveal the space: 404, never «expired»
+        assert (await client.get(f"/v1/share/{link}")).status_code == 404
+    finally:
+        await _suspend(suspension.reactivate_workspace, workspace, reason="paid", operator=OP)
+        auth._cache.clear()
+    assert (await client.get(f"/v1/share/{link}")).status_code == 200
+    assert (await client.get("/v1/external/whoami", headers=bearer)).status_code == 200

@@ -15,7 +15,7 @@ Hasta ahora lo único que se podía hacer con una persona o un espacio problemá
 
 ### 2. Servicios (`lightwake_domain.services.suspension`)
 
-Reciben una sesión que se salta el RLS (rol dueño), una etiqueta de operador `operator:<id>` (hasta 64 caracteres, tal cual en `audit_log.actor`) y un motivo obligatorio (3 caracteres como mínimo). El llamador confirma la transacción. En la base **no hay ninguna ruta HTTP** que los exponga: la superficie del operador es de Cloud.
+Reciben una sesión que se salta el RLS (rol dueño), una etiqueta de operador `operator:<id>` (se recorta a los 64 caracteres de `audit_log.actor`, como hace Cloud con el correo) y un motivo obligatorio (3 caracteres como mínimo). El llamador confirma la transacción. En la base **no hay ninguna ruta HTTP** que los exponga: la superficie del operador es de Cloud.
 
 - `suspend_user` / `reactivate_user`: marcan o limpian las columnas. Al suspender **borran todas las sesiones** de Better Auth de la persona (queda fuera al instante) y escriben una fila `user.suspend` / `user.reactivate` en **cada espacio del que es miembro** (destino: su correo, recortado a 120). Idempotentes: si ya estaba así devuelven `{"changed": false}` y no tocan nada. Una persona sin ningún espacio se suspende sin fila de auditoría (el registro es por espacio), y el resultado lo dice (`workspaces_audited: 0`).
 - `suspend_workspace` / `reactivate_workspace`: igual, con filas `workspace.suspend` / `workspace.reactivate` en ese espacio.
@@ -49,6 +49,13 @@ Pone `revoked_at` en los tokens personales (`mcp_tokens`), en las concesiones OA
 | espacio | `mcp_tokens`, `space_keys`, `shares` | tokens y concesiones atados a ese espacio; sus claves; sus enlaces de cliente |
 
 Lo que no encaja con el destino se rechaza (un espacio no tiene sesiones propias; una persona no tiene enlaces). Las concesiones OAuth van dentro de `mcp_tokens`. El resultado trae los recuentos de filas vivas que se revocaron y escribe una fila `access.revoke` por espacio afectado.
+
+## Consecuencias a tener presentes
+
+- Una persona con varios espacios nunca ve «Espacio suspendido» mientras le quede otro activo: cae en él. Una pestaña abierta en el espacio suspendido que cree algo a nivel de espacio lo creará en el otro.
+- Una persona suspendida solo ve «Cuenta suspendida» tras entrar de nuevo con un proveedor social; con el enlace mágico no se le envía nada y la sesión borrada la lleva a la pantalla de entrada. Tampoco puede borrar su propia cuenta mientras esté suspendida.
+- Volver a suspender a quien ya lo está no repite el borrado de sesiones (para eso, `revoke_access`). El resultado de `revoke_access` trae las concesiones OAuth bajo la clave `oauth_grants`, aparte de `mcp_tokens`.
+- Los sockets en directo se cierran con 4403 (la sesión caída, con 4401).
 
 ## Alternativas descartadas
 

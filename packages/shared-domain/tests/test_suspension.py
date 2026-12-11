@@ -159,7 +159,7 @@ async def test_a_reason_and_a_well_formed_operator_are_mandatory(engines, world)
     for bad in ("", "  ", "ab"):
         with pytest.raises(ValidationError):
             await _owner_run(engines, suspension.suspend_user, "ana", reason=bad, operator=OP)
-    for bad_op in ("", "ops@example.org", "operator:" + "x" * 60):  # no prefix / over 64
+    for bad_op in ("", "ops@example.org", "operator:"):  # no prefix / no id
         with pytest.raises(ValidationError):
             await _owner_run(
                 engines, suspension.suspend_user, "ana", reason="abuse", operator=bad_op
@@ -171,6 +171,14 @@ async def test_a_reason_and_a_well_formed_operator_are_mandatory(engines, world)
             engines, suspension.suspend_workspace, uuid.uuid4(), reason="abuse", operator=OP
         )
     assert await _audits(engines, "user.suspend") == []
+
+
+async def test_a_long_operator_label_is_cut_to_the_actor_column(engines, world):
+    await _owner_run(
+        engines, suspension.suspend_user, "bob", reason="abuse", operator="operator:" + "x" * 80
+    )
+    rows = await _audits(engines, "user.suspend")
+    assert rows and all(len(r.actor) == 64 and r.actor.startswith("operator:") for r in rows)
 
 
 async def test_a_long_email_is_cut_to_the_audit_target(engines, owner):

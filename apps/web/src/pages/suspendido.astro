@@ -24,11 +24,7 @@ const [before = '', after = ''] = t.suspended.contact.split('{email}');
         {
           contact ? (
             <>
-              {before}
-              <a class="underline" href={`mailto:${contact}`}>
-                {contact}
-              </a>
-              {after}
+              {before}<a class="underline" href={`mailto:${contact}`}>{contact}</a>{after}
             </>
           ) : (
             t.suspended.noContact
