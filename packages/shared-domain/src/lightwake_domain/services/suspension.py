@@ -176,9 +176,7 @@ async def suspend_user(
     user.suspended_at = datetime.now(UTC)
     user.suspended_reason = reason
     sessions = await _delete_sessions(session, user_id)
-    audited = await _audit_user(
-        session, user, "user.suspend", operator, reason=reason, sessions_deleted=sessions
-    )
+    audited = await _audit_user(session, user, "user.suspend", operator, sessions_deleted=sessions)
     # a person with no membership leaves no audit row (the log is per workspace): say so
     return {"changed": True, "sessions_deleted": sessions, "workspaces_audited": audited}
 
@@ -194,7 +192,7 @@ async def reactivate_user(
         return {"changed": False, "workspaces_audited": 0}
     user.suspended_at = None
     user.suspended_reason = None
-    audited = await _audit_user(session, user, "user.reactivate", operator, reason=reason)
+    audited = await _audit_user(session, user, "user.reactivate", operator)
     return {"changed": True, "workspaces_audited": audited}
 
 
@@ -215,7 +213,6 @@ async def suspend_workspace(
         _actor_in(workspace_id, operator),
         "workspace.suspend",
         ws.name[:MAX_TARGET],
-        reason=reason,
     )
     await access.access_changed(session, workspace_id, None, None)
     return {"changed": True}
@@ -236,7 +233,6 @@ async def reactivate_workspace(
         _actor_in(workspace_id, operator),
         "workspace.reactivate",
         ws.name[:MAX_TARGET],
-        reason=reason,
     )
     await access.access_changed(session, workspace_id, None, None)
     return {"changed": True}
@@ -342,7 +338,6 @@ async def revoke_access(
             target,
             what=",".join(sorted(wanted)),
             counts=",".join(f"{k}={v}" for k, v in sorted(counts.items())),
-            reason=reason,
         )
         await access.access_changed(session, ws_id, member_id, None)
     return {"revoked": counts, "workspaces_audited": len(affected)}

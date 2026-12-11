@@ -13,4 +13,7 @@ export const suspendedEs = {
   noContact: 'Si crees que es un error, ponte en contacto con quien administra esta instancia.',
   retry: 'Volver a intentar',
   signIn: 'Entrar con otra cuenta',
+  switchTitle: 'Cambiar a otro espacio',
+  suspendedTag: 'Suspendido',
+  switchFailed: 'No se ha podido cambiar de espacio. Inténtalo de nuevo.',
 };

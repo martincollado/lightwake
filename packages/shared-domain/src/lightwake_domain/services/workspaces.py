@@ -231,13 +231,21 @@ async def member_in(session: AsyncSession, user_id: str, workspace_id: uuid.UUID
 
 
 async def _current_membership(
-    session: AsyncSession, user_id: str, preferred: uuid.UUID | None
+    session: AsyncSession,
+    user_id: str,
+    preferred: uuid.UUID | None,
+    *,
+    allow_suspended: bool = False,
 ) -> Member | None:
     """The membership a person acts through: the preferred workspace if they still belong to it,
     else the one they used last, else the first they joined. The preference is only a hint.
 
-    A suspended workspace is never chosen (ADR-054): a person pinned to one lands in their next
-    workspace instead. When EVERY workspace they belong to is suspended, `WorkspaceSuspendedError`."""
+    A suspended workspace is never silently swapped for another (ADR-054): a session pinned to one
+    gets `WorkspaceSuspendedError`, because a stale tab would otherwise create things somewhere
+    the person did not choose. A person with no pin (or whose pin is no longer a membership: they
+    were removed) lands in their first ACTIVE workspace, and when every one is suspended gets the
+    same error. `allow_suspended` is for the few calls that list and switch workspaces: they act
+    through the suspended one so the person can move to another."""
     found = (
         await session.execute(
             select(Member, Workspace.suspended_at)
@@ -246,14 +254,20 @@ async def _current_membership(
             .order_by(Member.last_used_at.desc().nulls_last(), Member.created_at, Member.id)
         )
     ).all()
-    if found and all(at is not None for _, at in found):
-        raise WorkspaceSuspendedError("this workspace is suspended")
-    rows = [member for member, at in found if at is None]
     if preferred is not None:
-        for member in rows:
+        for member, at in found:
             if member.workspace_id == preferred:
+                if at is not None and not allow_suspended:
+                    raise WorkspaceSuspendedError("this workspace is suspended")
                 return member
-    return rows[0] if rows else None
+    active = [member for member, at in found if at is None]
+    if active:
+        return active[0]
+    if found:
+        if not allow_suspended:
+            raise WorkspaceSuspendedError("this workspace is suspended")
+        return found[0][0]
+    return None
 
 
 async def _invited_workspace(session: AsyncSession, email: str, token: str) -> Workspace | None:
@@ -282,6 +296,7 @@ async def resolve_member(
     owner_email: str | None = None,
     email_verified: bool = True,
     workspace_id: uuid.UUID | None = None,
+    allow_suspended_workspace: bool = False,
 ) -> Actor:
     """Turns an authenticated identity into an Actor, applying the entry rules.
 
@@ -299,7 +314,9 @@ async def resolve_member(
     made owner in the same transaction (`create_workspace`).
     """
     await suspension.ensure_active(session, user_id=user_id)
-    member = await _current_membership(session, user_id, workspace_id)
+    member = await _current_membership(
+        session, user_id, workspace_id, allow_suspended=allow_suspended_workspace
+    )
     if member is not None:
         return _actor(member)
     if not email_verified:

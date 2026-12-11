@@ -173,7 +173,11 @@ async def actor_for(
     owner_factory: async_sessionmaker[AsyncSession],
     dev_bypass: bool,
     owner_email: str | None = None,
+    allow_suspended_workspace: bool = False,
 ) -> Actor:
+    """`allow_suspended_workspace` (ADR-054) is for the calls that list and switch workspaces: a
+    session pinned to a suspended one still resolves, bypassing the actor cache so the actor it
+    returns is never served to an ordinary route."""
     token = token_from(request)
     if dev_bypass and token in (None, "dev-bypass-token"):
         token = "dev-bypass-token"
@@ -188,7 +192,7 @@ async def actor_for(
         return await _actor_for_user_token(owner_factory, token)
     refuse_mobile_token(request, token)
 
-    cached = _cache.get(token)
+    cached = None if allow_suspended_workspace else _cache.get(token)
     if cached and cached[1] > time.monotonic():
         return cached[0]
 
@@ -221,6 +225,7 @@ async def actor_for(
                 owner_email=owner_email,
                 email_verified=verified,
                 workspace_id=chosen,
+                allow_suspended_workspace=allow_suspended_workspace,
             )
         except SuspendedError:
             raise  # ADR-054: 403 with its own code (`account_suspended`, `workspace_suspended`)
@@ -230,6 +235,8 @@ async def actor_for(
             # the session had no valid choice: it keeps what it resolved to (ADR-002 phase B)
             await workspaces.pin_session(session, token, actor.user_id, actor.workspace_id)
 
+    if allow_suspended_workspace:
+        return actor
     if len(_cache) > 500:
         _cache.clear()
     _cache[token] = (actor, time.monotonic() + _TTL)

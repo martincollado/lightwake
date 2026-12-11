@@ -111,7 +111,8 @@ async def test_suspend_user_signs_out_audits_every_workspace_and_is_idempotent(e
     rows = await _audits(engines, "user.suspend")
     assert {r.workspace_id for r in rows} == {a.workspace_id, b.workspace_id}
     assert all(r.actor == OP and r.target == "ana@example.org" for r in rows)
-    assert all(r.detail["reason"] == "abuse" for r in rows)
+    # the reason stays out of the audit rows (ADR-054): workspace people and the audit sink read them
+    assert all("reason" not in r.detail and "abuse" not in str(r.detail) for r in rows)
     again = await _owner_run(engines, suspension.suspend_user, "ana", reason="again", operator=OP)
     assert again["changed"] is False
     assert len(await _audits(engines, "user.suspend")) == 2  # nothing new
@@ -145,6 +146,7 @@ async def test_suspend_workspace_round_trip_audits_in_that_workspace(engines, wo
     assert again == {"changed": False}
     rows = await _audits(engines, "workspace.suspend")
     assert [r.workspace_id for r in rows] == [a.workspace_id]
+    assert "reason" not in rows[0].detail and "unpaid" not in str(rows[0].detail)
     out = await _owner_run(
         engines, suspension.reactivate_workspace, a.workspace_id, reason="paid", operator=OP
     )
@@ -221,7 +223,7 @@ async def test_a_suspended_person_resolves_nowhere(engines, world):
     ).user_id == "ana"
 
 
-async def test_a_suspended_workspace_is_refused_and_the_other_one_still_works(engines, world):
+async def test_a_suspended_workspace_is_refused_and_never_swapped_for_another(engines, world):
     a, b = world
     await _owner_run(
         engines, suspension.suspend_workspace, a.workspace_id, reason="unpaid", operator=OP
@@ -230,13 +232,28 @@ async def test_a_suspended_workspace_is_refused_and_the_other_one_still_works(en
     with pytest.raises(WorkspaceSuspendedError) as caught:
         await _owner_run(engines, workspaces.member_in, "ana", a.workspace_id)
     assert caught.value.code == "workspace_suspended"
-    # a person pinned to it lands in their other workspace (isolation)
-    landed = await _owner_run(
+    # NO FALLBACK: a person pinned to it is refused, not moved to their other workspace
+    with pytest.raises(WorkspaceSuspendedError):
+        await _owner_run(
+            engines,
+            workspaces.resolve_member,
+            user_id="ana",
+            email="ana@example.org",
+            workspace_id=a.workspace_id,
+        )
+    # ... except for the calls that list and switch workspaces
+    lenient = await _owner_run(
         engines,
         workspaces.resolve_member,
         user_id="ana",
         email="ana@example.org",
         workspace_id=a.workspace_id,
+        allow_suspended_workspace=True,
+    )
+    assert lenient.workspace_id == a.workspace_id
+    # with no pin (or a pin that is no longer theirs) they land in an ACTIVE workspace
+    landed = await _owner_run(
+        engines, workspaces.resolve_member, user_id="ana", email="ana@example.org"
     )
     assert landed.workspace_id == b.workspace_id
     assert (await _owner_run(engines, workspaces.member_in, "ana", b.workspace_id)).role == "owner"
@@ -383,7 +400,7 @@ async def test_revoke_access_for_a_user_cuts_sessions_tokens_grants_and_keys(eng
         assert (await s.execute(select(AuthSession))).scalars().all() == []
     rows = await _audits(engines, "access.revoke")
     assert {r.workspace_id for r in rows} == {a.workspace_id, b.workspace_id}
-    assert rows[0].detail["reason"] == "incident 7"
+    assert all("reason" not in r.detail and "incident 7" not in str(r.detail) for r in rows)
     # second run revokes nothing more (counts are of LIVE rows)
     again = await _owner_run(
         engines,

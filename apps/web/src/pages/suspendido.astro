@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Cuenta suspendida / Espacio suspendido (ADR-054). Public: a suspended account has no session left
 // (the middleware signs it out), and the text names no person or workspace. `?motivo=espacio` for a
-// suspended workspace, anything else for the account. The contact line reuses CONTACT_EMAIL.
+// suspended workspace, anything else for the account. The contact line reuses CONTACT_EMAIL. For a
+// suspended workspace the person's other workspaces are listed to switch to (ADR-054).
 import Logo from '../components/brand/Logo.astro';
+import SuspendedSwitcher from '../components/layout/SuspendedSwitcher.tsx';
 import Base from '../layouts/Base.astro';
 import { contactEmail } from '../lib/config.ts';
 
@@ -12,6 +14,9 @@ const space = Astro.url.searchParams.get('motivo') === 'espacio';
 const copy = space ? t.suspended.workspace : t.suspended.account;
 const contact = contactEmail();
 const [before = '', after = ''] = t.suspended.contact.split('{email}');
+// The suspended workspace: the person may still hold a session, and the other workspaces they belong
+// to are offered here. No session (or the API down) = no list; the page still stands.
+const others = space ? ((await Astro.locals.workspaceList()) ?? []).filter((w) => !w.active) : [];
 ---
 
 <Base title={`${copy.title} · ${t.common.appName}`}>
@@ -32,6 +37,11 @@ const [before = '', after = ''] = t.suspended.contact.split('{email}');
         }
       </p>
     </div>
+    {
+      others.length > 0 && (
+        <SuspendedSwitcher client:load items={others} copy={t.suspended} />
+      )
+    }
     <p class="flex gap-4 text-sm">
       {
         space ? (

@@ -16,7 +16,7 @@ from lightwake_api.auth import (
     expire_session_cookies,
     token_from,
 )
-from lightwake_api.deps import CurrentActor, Db, SessionUser
+from lightwake_api.deps import CurrentActor, Db, LenientActor, LenientDb, SessionUser
 from lightwake_domain import derivatives, mail, sun
 from lightwake_domain.db import owner_scope
 from lightwake_domain.enums import Role
@@ -36,7 +36,7 @@ class MePatch(BaseModel):
 
 
 @router.get("/me")
-async def me(request: Request, actor: CurrentActor, db: Db) -> dict:
+async def me(request: Request, actor: LenientActor, db: LenientDb) -> dict:
     ws = await db.get(Workspace, actor.workspace_id)
     member = (
         await db.execute(select(Member).where(Member.user_id == actor.user_id))
@@ -54,6 +54,8 @@ async def me(request: Request, actor: CurrentActor, db: Db) -> dict:
         "name": member.name if member else None,
         "role": actor.role,
         "workspace": {"id": str(actor.workspace_id), "name": ws.name if ws else ""},
+        # ADR-054: an operator suspended it; only the list and the switch still answer
+        "workspace_suspended": bool(ws and ws.suspended_at),
         "language": (member.language if member else None) or (ws.default_language if ws else "es"),
         "theme": member.theme if member else "system",
         # whether this instance can send email at all (SMTP configured): the notification switches
@@ -134,7 +136,7 @@ def _workspace_out(w: workspaces.WorkspaceSummary) -> dict:
 
 
 @router.get("/workspaces")
-async def my_workspaces(request: Request, actor: CurrentActor) -> list[dict]:
+async def my_workspaces(request: Request, actor: LenientActor) -> list[dict]:
     """The workspaces the caller belongs to; `active` marks the one this request acts in."""
     async with owner_scope(request.app.state.owner_factory) as session:
         found = await workspaces.list_for_user(session, actor.user_id, actor.workspace_id)
@@ -152,7 +154,7 @@ async def create_workspace(data: WorkspaceIn, request: Request, actor: CurrentAc
 
 
 @router.post("/workspaces/active")
-async def activate_workspace(data: ActiveIn, request: Request, actor: CurrentActor) -> dict:
+async def activate_workspace(data: ActiveIn, request: Request, actor: LenientActor) -> dict:
     """The caller chooses the workspace this web session acts in (403 unless they are a member)."""
     token = token_from(request)
     async with owner_scope(request.app.state.owner_factory) as session:

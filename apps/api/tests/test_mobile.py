@@ -257,7 +257,7 @@ def _calls(dependant):
 APP_DEPS = {capture_auth.mobile_actor, capture_auth.capture_actor}
 #: a space key (F5b) is its own caller: `tests/test_space_keys.py` pins which routes depend on it
 KEY_DEPS = {space_key_auth.space_key_auth}
-SESSION_DEPS = {deps.current_actor, deps.current_session_user}
+SESSION_DEPS = {deps.current_actor, deps.current_session_user, deps.lenient_actor}
 #: routes with no caller resolution at all: probes, the web's internal call (shared secret) and the
 #: public client links (the link is the credential). A NEW route lands here or fails the walker.
 PUBLIC = {

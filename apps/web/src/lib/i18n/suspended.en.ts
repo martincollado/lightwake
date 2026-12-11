@@ -15,4 +15,7 @@ export const suspendedEn: typeof suspendedEs = {
   noContact: 'If you think this is a mistake, contact whoever runs this instance.',
   retry: 'Try again',
   signIn: 'Sign in with another account',
+  switchTitle: 'Switch to another workspace',
+  suspendedTag: 'Suspended',
+  switchFailed: 'Could not switch workspace. Try again.',
 };

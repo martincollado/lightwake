@@ -25,6 +25,23 @@ async def current_actor(request: Request) -> Actor:
 CurrentActor = Annotated[Actor, Depends(current_actor)]
 
 
+async def lenient_actor(request: Request) -> Actor:
+    """Like `current_actor`, but a session pinned to a SUSPENDED workspace still resolves (ADR-054).
+    Only for `/v1/me`, the workspace list and the switch: what the web needs to show the person
+    where they are and move them to another workspace. Everything else gets 403 `workspace_suspended`."""
+    state = request.app.state
+    return await actor_for(
+        request,
+        state.owner_factory,
+        state.settings.dev_auth_bypass,
+        owner_email=state.settings.owner_email,
+        allow_suspended_workspace=True,
+    )
+
+
+LenientActor = Annotated[Actor, Depends(lenient_actor)]
+
+
 async def current_session_user(request: Request) -> tuple[str, str]:
     state = request.app.state
     return await session_user(request, state.owner_factory, state.settings.dev_auth_bypass)
@@ -41,3 +58,14 @@ async def scoped_session(request: Request, actor: CurrentActor) -> AsyncGenerato
 
 
 Db = Annotated[AsyncSession, Depends(scoped_session)]
+
+
+async def lenient_scoped_session(
+    request: Request, actor: LenientActor
+) -> AsyncGenerator[AsyncSession]:
+    async with request.app.state.app_factory() as session, session.begin():
+        await bind_workspace(session, actor.workspace_id)
+        yield session
+
+
+LenientDb = Annotated[AsyncSession, Depends(lenient_scoped_session)]

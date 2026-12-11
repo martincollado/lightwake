@@ -317,6 +317,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
     locals.me = null;
   }
 
+  // The session is pinned to a SUSPENDED workspace (ADR-054): `/v1/me` still answers so the person
+  // can pick another one, but every other call is refused. The page offers the switcher; the API
+  // proxy is left alone (its calls get the 403 with its code).
+  if (locals.me?.workspace_suspended && !path.startsWith('/api/')) {
+    const headers = new Headers({ location: '/suspendido?motivo=espacio' });
+    headers.set('cache-control', 'no-store');
+    return new Response(null, { status: 302, headers });
+  }
+
   // Joined (or already a member): the invitation token has done its job.
   if (locals.me && !fromPath && cookies.get(INVITE_COOKIE))
     cookies.delete(INVITE_COOKIE, { path: '/' });

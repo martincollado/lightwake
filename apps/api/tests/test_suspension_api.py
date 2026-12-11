@@ -120,17 +120,37 @@ async def test_a_suspended_workspace_is_refused_but_the_persons_other_workspace_
     assert (await client.get("/v1/me", headers=solo)).status_code == 200
     await _suspend(suspension.suspend_workspace, uuid.UUID(first), reason="unpaid", operator=OP)
     auth._cache.clear()
-    # pinned to the suspended workspace, the person lands in the other one
+    # NO FALLBACK (ADR-054): pinned to the suspended workspace, a workspace route is refused with its
+    # code (a stale tab must not create things in the other workspace)
+    res = await client.get("/v1/projects", headers=headers)
+    assert res.status_code == 403 and res.json()["code"] == "workspace_suspended"
+    res = await client.post("/v1/projects", json={"title": "Stale tab"}, headers=headers)
+    assert res.status_code == 403 and res.json()["code"] == "workspace_suspended"
+    # what the web needs to show the way out stays open: who am I, the list, the switch
     me = await client.get("/v1/me", headers=headers)
-    assert me.status_code == 200 and me.json()["workspace"]["id"] == other
+    assert me.status_code == 200
+    assert me.json()["workspace"]["id"] == first and me.json()["workspace_suspended"] is True
     listing = {w["id"]: w for w in (await client.get("/v1/workspaces", headers=headers)).json()}
     assert listing[first]["suspended"] is True and listing[other]["suspended"] is False
+    assert listing[first]["active"] is True
+    # the lenient actor never leaks into the cache the other routes read
+    assert (await client.get("/v1/projects", headers=headers)).status_code == 403
     # choosing the suspended one on purpose is refused with its code
     res = await client.post("/v1/workspaces/active", json={"workspace_id": first}, headers=headers)
     assert res.status_code == 403 and res.json()["code"] == "workspace_suspended"
-    # a person with ONLY the suspended workspace is refused everywhere
-    assert (await client.get("/v1/me", headers=solo)).json()["code"] == "workspace_suspended"
-    assert (await client.get("/v1/projects", headers=solo)).status_code == 403
+    # switching to the other workspace works, and then that one works
+    res = await client.post("/v1/workspaces/active", json={"workspace_id": other}, headers=headers)
+    assert res.status_code == 200 and res.json()["workspace_id"] == other
+    auth._cache.clear()
+    me = await client.get("/v1/me", headers=headers)
+    assert me.status_code == 200 and me.json()["workspace"]["id"] == other
+    assert me.json()["workspace_suspended"] is False
+    assert (await client.get("/v1/projects", headers=headers)).status_code == 200
+    # a person with ONLY the suspended workspace is refused on every workspace route; the list still
+    # answers (it shows them that there is nowhere else to go)
+    assert (await client.get("/v1/projects", headers=solo)).json()["code"] == "workspace_suspended"
+    assert (await client.get("/v1/me", headers=solo)).json()["workspace_suspended"] is True
+    assert (await client.get("/v1/workspaces", headers=solo)).status_code == 200
     await _suspend(suspension.reactivate_workspace, uuid.UUID(first), reason="paid", operator=OP)
     auth._cache.clear()
     assert (await client.get("/v1/me", headers=solo)).status_code == 200
