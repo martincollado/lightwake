@@ -20,7 +20,7 @@ from lightwake_domain.auth import Actor
 from lightwake_domain.enums import JobStatus, Role
 from lightwake_domain.errors import ForbiddenError
 from lightwake_domain.logsafe import redact
-from lightwake_domain.persistence.models import Asset, Generation, Job
+from lightwake_domain.persistence.models import Asset, Generation, Job, Workspace
 from lightwake_domain.services import access
 from lightwake_domain.services.common import get_project
 
@@ -114,6 +114,9 @@ async def claim_next(
     conditions = [
         Job.status == JobStatus.PENDING,
         or_(Job.run_after.is_(None), Job.run_after <= now),
+        # a suspended workspace's jobs wait, pending, until it is reactivated (ADR-054). A subquery,
+        # not a join, so FOR UPDATE SKIP LOCKED locks job rows only
+        Job.workspace_id.in_(select(Workspace.id).where(Workspace.suspended_at.is_(None))),
     ]
     if kinds is not None:
         conditions.append(Job.kind.in_(list(kinds)))

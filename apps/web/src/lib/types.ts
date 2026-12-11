@@ -17,6 +17,8 @@ export interface Me {
   name: string;
   role: Role;
   workspace: { id: string; name: string };
+  /** An operator suspended the workspace (ADR-054): only the workspace list and switch work. */
+  workspace_suspended?: boolean;
   language: string | null;
   theme: ThemePref | null;
   /** Whether the instance can send email (SMTP configured); the «Por correo» switches need it. */

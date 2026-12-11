@@ -53,7 +53,7 @@ async def client(tmp_path_factory):
                 )
         await engine.dispose()
 
-        from lightwake_api.deps import current_actor
+        from lightwake_api.deps import current_actor, lenient_actor
         from lightwake_api.main import app
 
         async def by_header(request: Request) -> Actor:
@@ -61,8 +61,10 @@ async def client(tmp_path_factory):
             return Actor(workspace_id=ws, user_id="u-A" if ws == A else "u-B", role=Role.OWNER)
 
         app.dependency_overrides[current_actor] = by_header
+        app.dependency_overrides[lenient_actor] = by_header
         yield c
         app.dependency_overrides.pop(current_actor, None)
+        app.dependency_overrides.pop(lenient_actor, None)
 
 
 def _as(ws: uuid.UUID) -> dict[str, str]:

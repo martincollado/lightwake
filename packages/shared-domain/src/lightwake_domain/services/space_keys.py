@@ -37,7 +37,7 @@ from lightwake_domain.errors import (
 )
 from lightwake_domain.persistence.models import Member, Project, SpaceKey, SpaceKeyProject
 from lightwake_domain.schemas import LocationIn, ProjectIn
-from lightwake_domain.services import entitlements, projects
+from lightwake_domain.services import entitlements, projects, suspension
 from lightwake_domain.services import settings as workspace_settings
 from lightwake_domain.services.common import audit
 
@@ -212,6 +212,8 @@ async def verify(session: AsyncSession, key: str) -> KeyAuth | None:
     ).scalar_one_or_none()
     if member is None or Role(member.role) != Role.OWNER:
         return None
+    # `AccountSuspendedError` / `WorkspaceSuspendedError` (ADR-054): the key is not reported invalid
+    await suspension.ensure_active(session, user_id=row.user_id, workspace_id=row.workspace_id)
     now = datetime.now(UTC)
     if row.last_used_at is None or now - row.last_used_at > _TOUCH_EVERY:
         row.last_used_at = now

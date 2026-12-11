@@ -480,3 +480,48 @@ def test_the_provider_call_names_who_queued_it(owner):
     assert named.user_id == "user-7" and named.workspace_id == owner.workspace_id
     assert generation_runs._requester(owner, None) is owner
     assert generation_runs._requester(owner, "garbage") is owner
+
+
+async def test_a_run_the_operator_approved_goes_through_the_worker_and_completes(
+    scope, owner, owner_factory, app_factory, storage, make_http
+):
+    """ADR-055: the job carries `requested_by: operator:<id>`, a label that is nobody's member row;
+    the worker still runs it with the fake provider, once, and the row ends up completed."""
+    from lightwake_domain.services import operator_entry
+
+    async with scope(owner) as s:
+        await provider_keys.set_key(
+            s, owner, "gemini", "gm-test-key-0123456789", secrets_key=SECRETS
+        )
+        project = await projects.create_project(s, owner, ProjectIn(title="Operator run"))
+        slug = project.slug
+    async with scope(owner) as s:
+        await projects.upsert_shots(s, owner, slug, [ShotIn(code="1.1", what="Shot 1")])
+    async with scope(owner) as s:
+        gen = await generations.budget(
+            s,
+            owner,
+            "image",
+            {"shot": "1.1"},
+            {"prompt": "Frame 1"},
+            Provider([], []),
+            project_ref=slug,
+        )
+        gid = gen.id
+    async with owner_factory() as s, s.begin():
+        out = await operator_entry.approve_generation_as_operator(
+            s,
+            workspace_id=owner.workspace_id,
+            generation_id=gid,
+            operator="operator:ops@example.org",
+            expected_cost="0.05",
+            ai_backend="keys",
+            gateway_voice=False,
+        )
+    assert out["job_queued"] is True
+    calls: list[dict[str, Any]] = []
+    await _work(owner_factory, app_factory, storage, make_http, _ai([], calls))
+    assert len(calls) == 1
+    (row,) = await _rows(scope, owner, [gid])
+    assert row.status == "completed" and row.approved_by == "operator:ops@example.org"
+    assert {j.status for j in await _jobs(owner_factory)} == {"done"}

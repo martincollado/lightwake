@@ -74,6 +74,9 @@ class AuthUser(Base):
     updatedAt: Mapped[datetime] = mapped_column(  # noqa: N815
         DateTime(timezone=True), server_default=text("now()")
     )
+    #: an operator suspended this person (ADR-054): NULL while active. Better Auth never reads it.
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    suspended_reason: Mapped[str | None] = mapped_column(Text)
 
 
 class AuthSession(Base):
@@ -143,6 +146,9 @@ class Workspace(IdMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(200))
     default_language: Mapped[str] = mapped_column(String(8), default="es")
     settings: Mapped[dict] = mapped_column(JSONB, default=dict)
+    #: an operator suspended this workspace (ADR-054): NULL while active; the data stays
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    suspended_reason: Mapped[str | None] = mapped_column(Text)
 
 
 class Member(IdMixin, TimestampMixin, WorkspaceMixin, Base):

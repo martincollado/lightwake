@@ -53,7 +53,7 @@ from lightwake_domain.persistence.models import (
     StoragePurge,
     Workspace,
 )
-from lightwake_domain.services import access, comments, entitlements, mail_outbox
+from lightwake_domain.services import access, comments, entitlements, mail_outbox, support
 from lightwake_domain.services.workspaces import lock_memberships
 
 _log = structlog.get_logger("lightwake.accounts")
@@ -302,6 +302,15 @@ async def delete_account(session: AsyncSession, user_id: str, confirm_email: str
         workspaces_left=len(plan.leaves),
     )
     return plan
+
+
+async def forget_after_deletion(user_id: str, deleted_workspace_ids: Collection[uuid.UUID]) -> None:
+    """What follows a COMMITTED `delete_account` (never inside its transaction): the deleted
+    workspaces' gateway keys are revoked and the support desk forgets the person. Best effort, it
+    never raises. The route of `DELETE /v1/me` and the operator's entry point both call it; the
+    caller still drops its own cached actors."""
+    await entitlements.revoke_gateway_keys(deleted_workspace_ids)
+    await support.forget_person(user_id)
 
 
 async def _delete_private_rows(session: AsyncSession, user_id: str) -> None:

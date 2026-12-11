@@ -55,6 +55,7 @@ export interface WorkspaceSwitcherCopy {
   close: string;
   failed: string;
   createFailed: string;
+  suspended: string;
   limitReached: string;
   editions: Record<string, string>;
 }
@@ -158,7 +159,9 @@ export default function WorkspaceSwitcher({
         <span className="truncate font-medium">{w.name}</span>
         <span className="text-fg-muted flex min-w-0 items-center gap-2 text-xs">
           <RoleBadge label={roleLabels[w.role] ?? w.role} />
-          <span className="truncate">{projectCountLabel(w.project_count, copy)}</span>
+          <span className="truncate">
+            {w.suspended ? copy.suspended : projectCountLabel(w.project_count, copy)}
+          </span>
         </span>
       </span>
       {w.active ? <Check aria-hidden="true" className="text-accent size-4 shrink-0" /> : null}

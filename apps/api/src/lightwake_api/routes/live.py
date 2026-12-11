@@ -51,7 +51,7 @@ from lightwake_api.live.hub import (
 )
 from lightwake_api.settings import Settings
 from lightwake_domain.db import workspace_scope
-from lightwake_domain.errors import ForbiddenError, NotFoundError
+from lightwake_domain.errors import ForbiddenError, NotFoundError, SuspendedError
 from lightwake_domain.persistence.models import AuthUser, Member
 from lightwake_domain.services.common import get_project
 
@@ -132,6 +132,9 @@ async def project_live(ws: WebSocket, ref: str) -> None:
         )
     except HTTPException as exc:
         await ws.close(code=CLOSE_UNAUTHENTICATED if exc.status_code == 401 else CLOSE_FORBIDDEN)
+        return
+    except SuspendedError:  # ADR-054: a suspended person or workspace is a plain refusal
+        await ws.close(code=CLOSE_FORBIDDEN)
         return
     try:
         async with workspace_scope(state.app_factory, actor.workspace_id) as db:
