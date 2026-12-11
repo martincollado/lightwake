@@ -30,6 +30,7 @@ import { siteTidesEn } from './siteTides.en.ts';
 import { spaceKeysEn } from './spaceKeys.en.ts';
 import { studioEn } from './studio.en.ts';
 import { supportEn } from './support.en.ts';
+import { suspendedEn } from './suspended.en.ts';
 
 export const en: Messages = {
   common: {
@@ -2172,6 +2173,7 @@ export const en: Messages = {
   },
   settings: settingsEn,
   narrator: narratorEn,
+  suspended: suspendedEn,
   account: accountEn,
   support: supportEn,
   landing: landingEn,

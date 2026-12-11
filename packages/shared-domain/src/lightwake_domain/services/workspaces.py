@@ -28,7 +28,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import ProjectStatus, Role
-from lightwake_domain.errors import ForbiddenError, NotFoundError, SeatLimitError, ValidationError
+from lightwake_domain.errors import (
+    ForbiddenError,
+    NotFoundError,
+    SeatLimitError,
+    ValidationError,
+    WorkspaceSuspendedError,
+)
 from lightwake_domain.extensions import get_extensions
 from lightwake_domain.persistence.models import (
     AuthSession,
@@ -41,7 +47,7 @@ from lightwake_domain.persistence.models import (
     TeamMember,
     Workspace,
 )
-from lightwake_domain.services import access, mail_outbox, notifications
+from lightwake_domain.services import access, mail_outbox, notifications, suspension
 from lightwake_domain.services.common import audit
 
 _BOOTSTRAP_LOCK = "lightwake:instance-bootstrap"
@@ -173,6 +179,13 @@ async def may_create_user(session: AsyncSession, email: str, owner_email: str | 
     email = email.strip().lower()
     if not email or "@" not in email:
         return False
+    suspended = (
+        await session.execute(
+            select(AuthUser.suspended_at).where(func.lower(AuthUser.email) == email)
+        )
+    ).scalar_one_or_none()
+    if suspended is not None:  # a suspended person gets no new login, link or session (ADR-054)
+        return False
     ws = await _first_workspace(session)
     members = 0
     if ws is not None:
@@ -213,6 +226,7 @@ async def member_in(session: AsyncSession, user_id: str, workspace_id: uuid.UUID
     member = await _membership(session, workspace_id, user_id)
     if member is None:
         raise ForbiddenError("not a member of this workspace")
+    await suspension.ensure_active(session, user_id=user_id, workspace_id=workspace_id)
     return _actor(member)
 
 
@@ -220,16 +234,21 @@ async def _current_membership(
     session: AsyncSession, user_id: str, preferred: uuid.UUID | None
 ) -> Member | None:
     """The membership a person acts through: the preferred workspace if they still belong to it,
-    else the one they used last, else the first they joined. The preference is only a hint."""
-    rows = list(
-        (
-            await session.execute(
-                select(Member)
-                .where(Member.user_id == user_id)
-                .order_by(Member.last_used_at.desc().nulls_last(), Member.created_at, Member.id)
-            )
-        ).scalars()
-    )
+    else the one they used last, else the first they joined. The preference is only a hint.
+
+    A suspended workspace is never chosen (ADR-054): a person pinned to one lands in their next
+    workspace instead. When EVERY workspace they belong to is suspended, `WorkspaceSuspendedError`."""
+    found = (
+        await session.execute(
+            select(Member, Workspace.suspended_at)
+            .join(Workspace, Workspace.id == Member.workspace_id)
+            .where(Member.user_id == user_id)
+            .order_by(Member.last_used_at.desc().nulls_last(), Member.created_at, Member.id)
+        )
+    ).all()
+    if found and all(at is not None for _, at in found):
+        raise WorkspaceSuspendedError("this workspace is suspended")
+    rows = [member for member, at in found if at is None]
     if preferred is not None:
         for member in rows:
             if member.workspace_id == preferred:
@@ -279,6 +298,7 @@ async def resolve_member(
     cannot both win. A workspace created later never has an unclaimed owner seat: its creator is
     made owner in the same transaction (`create_workspace`).
     """
+    await suspension.ensure_active(session, user_id=user_id)
     member = await _current_membership(session, user_id, workspace_id)
     if member is not None:
         return _actor(member)
@@ -304,6 +324,7 @@ async def _join(
     owner_email: str | None,
 ) -> Actor:
     """Adds the person to `ws` under the entry rules (first owner, invitation, allowed domain)."""
+    await suspension.ensure_active(session, user_id=user_id, workspace_id=ws.id)
     await lock_memberships(session)
     # another transaction may have created this member while we waited for the lock
     member = (
@@ -643,6 +664,8 @@ class WorkspaceSummary:
     active: bool
     #: Projects (not archived) this person sees in the workspace: what the switcher shows under the name.
     project_count: int = 0
+    #: an operator suspended it (ADR-054): the switcher shows it and cannot enter it
+    suspended: bool = False
 
 
 async def list_for_user(
@@ -672,7 +695,16 @@ async def list_for_user(
                 )
             )
         ).scalar_one()
-        out.append(WorkspaceSummary(w.id, w.name, Role(member.role), w.id == active, count))
+        out.append(
+            WorkspaceSummary(
+                w.id,
+                w.name,
+                Role(member.role),
+                w.id == active,
+                count,
+                suspended=w.suspended_at is not None,
+            )
+        )
     return out
 
 

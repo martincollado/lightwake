@@ -24,9 +24,9 @@ from starlette.requests import HTTPConnection
 from lightwake_api import app_tokens
 from lightwake_domain.auth import Actor
 from lightwake_domain.db import owner_scope
-from lightwake_domain.errors import ForbiddenError
+from lightwake_domain.errors import ForbiddenError, SuspendedError
 from lightwake_domain.persistence.models import AuthSession, AuthUser
-from lightwake_domain.services import mcp_tokens, space_keys, workspaces
+from lightwake_domain.services import mcp_tokens, space_keys, suspension, workspaces
 from lightwake_domain.services.workspaces import resolve_member
 
 COOKIE = "better-auth.session_token"
@@ -141,6 +141,7 @@ async def session_user(
         ).scalar_one_or_none()
         if row is None or row.expiresAt <= datetime.now(UTC):
             raise HTTPException(status_code=401, detail="invalid or expired session")
+        await suspension.ensure_active(session, user_id=row.userId)  # 403 account_suspended
         return row.userId, token
 
 
@@ -156,6 +157,12 @@ async def session_still_valid(
         row = (
             await session.execute(select(AuthSession).where(AuthSession.token == token))
         ).scalar_one_or_none()
+        try:  # a suspended person or workspace drops the socket too (ADR-054)
+            await suspension.ensure_active(
+                session, user_id=expected.user_id, workspace_id=expected.workspace_id
+            )
+        except SuspendedError:
+            return False
     if row is None or row.expiresAt <= datetime.now(UTC) or row.userId != expected.user_id:
         return False
     return row.active_workspace_id in (None, expected.workspace_id)
@@ -215,6 +222,8 @@ async def actor_for(
                 email_verified=verified,
                 workspace_id=chosen,
             )
+        except SuspendedError:
+            raise  # ADR-054: 403 with its own code (`account_suspended`, `workspace_suspended`)
         except ForbiddenError as exc:
             raise HTTPException(status_code=403, detail="not a member of this instance") from exc
         if not (dev_bypass and token == "dev-bypass-token") and chosen != actor.workspace_id:

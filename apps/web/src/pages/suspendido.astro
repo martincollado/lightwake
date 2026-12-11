@@ -1,0 +1,53 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Cuenta suspendida / Espacio suspendido (ADR-054). Public: a suspended account has no session left
+// (the middleware signs it out), and the text names no person or workspace. `?motivo=espacio` for a
+// suspended workspace, anything else for the account. The contact line reuses CONTACT_EMAIL.
+import Logo from '../components/brand/Logo.astro';
+import Base from '../layouts/Base.astro';
+import { contactEmail } from '../lib/config.ts';
+
+const { t } = Astro.locals;
+const space = Astro.url.searchParams.get('motivo') === 'espacio';
+const copy = space ? t.suspended.workspace : t.suspended.account;
+const contact = contactEmail();
+const [before = '', after = ''] = t.suspended.contact.split('{email}');
+---
+
+<Base title={`${copy.title} · ${t.common.appName}`}>
+  <main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-6 py-12">
+    <h1 class="leading-none"><Logo class="h-auto w-full max-w-44" /></h1>
+    <div role="alert" class="border-border rounded-md border p-5">
+      <h2 class="text-xl font-semibold">{copy.title}</h2>
+      <p class="text-fg-muted mt-2 leading-normal">{copy.body}</p>
+      <p class="mt-4 text-sm leading-normal">
+        {
+          contact ? (
+            <>
+              {before}
+              <a class="underline" href={`mailto:${contact}`}>
+                {contact}
+              </a>
+              {after}
+            </>
+          ) : (
+            t.suspended.noContact
+          )
+        }
+      </p>
+    </div>
+    <p class="flex gap-4 text-sm">
+      {
+        space ? (
+          <a class="underline" href="/">
+            {t.suspended.retry}
+          </a>
+        ) : (
+          <a class="underline" href="/entrar">
+            {t.suspended.signIn}
+          </a>
+        )
+      }
+    </p>
+  </main>
+</Base>

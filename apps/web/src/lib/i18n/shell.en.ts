@@ -40,6 +40,7 @@ export const shellEn: typeof shellEs = {
     close: 'Close',
     failed: 'Could not switch workspace. Try again.',
     createFailed: 'Could not create the workspace. Try again.',
+    suspended: 'Suspended',
     limitReached: 'Your edition no longer allows creating more workspaces.',
     editions: { community: 'Community', enterprise: 'Enterprise', cloud: 'Cloud' },
   },

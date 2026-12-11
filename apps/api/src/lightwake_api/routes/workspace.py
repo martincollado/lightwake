@@ -20,7 +20,7 @@ from lightwake_api.deps import CurrentActor, Db, SessionUser
 from lightwake_domain import derivatives, mail, sun
 from lightwake_domain.db import owner_scope
 from lightwake_domain.enums import Role
-from lightwake_domain.errors import ForbiddenError
+from lightwake_domain.errors import ForbiddenError, SuspendedError
 from lightwake_domain.extensions import get_extensions
 from lightwake_domain.persistence.models import Asset, Member, Workspace
 from lightwake_domain.services import accounts, entitlements, media, support, workspaces
@@ -129,6 +129,7 @@ def _workspace_out(w: workspaces.WorkspaceSummary) -> dict:
         "role": w.role,
         "active": w.active,
         "project_count": w.project_count,
+        "suspended": w.suspended,
     }
 
 
@@ -157,6 +158,8 @@ async def activate_workspace(data: ActiveIn, request: Request, actor: CurrentAct
     async with owner_scope(request.app.state.owner_factory) as session:
         try:
             chosen = await workspaces.switch_workspace(session, actor, data.workspace_id, token)
+        except SuspendedError:
+            raise  # ADR-054: the switcher shows it as suspended; entering it is refused with its code
         except ForbiddenError as exc:
             raise HTTPException(status_code=403, detail="not a member of that workspace") from exc
         found = await workspaces.list_for_user(session, actor.user_id, chosen.workspace_id)

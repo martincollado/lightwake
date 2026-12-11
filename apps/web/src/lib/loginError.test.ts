@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getMessages } from './i18n/index.ts';
-import { loginErrorKey, loginRedirectFor } from './loginError.ts';
+import { loginErrorKey, loginRedirectFor, suspendedPage } from './loginError.ts';
 
 test('no error param means no error state', () => {
   assert.equal(loginErrorKey(null), null);
@@ -33,5 +33,26 @@ test('the not-allowed state is worded in both catalogs, apart from the generic o
     assert.ok(errors.not_allowed.title && errors.not_allowed.body);
     assert.notEqual(errors.not_allowed.body, errors.failed.body);
     assert.notEqual(errors.not_allowed.title, errors.failed.title);
+  }
+});
+
+test('a suspension has its own page; any other refusal does not', () => {
+  assert.equal(
+    suspendedPage({ status: 403, code: 'account_suspended' }),
+    '/suspendido?motivo=cuenta',
+  );
+  assert.equal(
+    suspendedPage({ status: 403, code: 'workspace_suspended' }),
+    '/suspendido?motivo=espacio',
+  );
+  assert.equal(suspendedPage({ status: 403, code: 'forbidden' }), null);
+  assert.equal(suspendedPage({ status: 401, code: 'account_suspended' }), null);
+});
+
+test('the suspended page is worded in both catalogs', () => {
+  for (const locale of ['es', 'en'] as const) {
+    const { suspended } = getMessages(locale);
+    assert.ok(suspended.account.title && suspended.workspace.title);
+    assert.ok(suspended.contact.includes('{email}'));
   }
 });
