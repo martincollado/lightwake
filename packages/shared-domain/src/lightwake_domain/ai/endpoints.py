@@ -300,6 +300,15 @@ def managed_providers(backend: str, gateway_kinds: Iterable[tuple[str, str]] = (
     return ManagedAI(VERTEX_MANAGED, kinds)
 
 
+def instance_managed(ai_backend: str, gateway_voice: bool = False) -> ManagedAI:
+    """What an instance serves without a workspace key, from the two settings that decide it: the
+    AI backend (`AI_BACKEND`) and whether the gateway also serves ElevenLabs voice
+    (`LITELLM_ELEVENLABS_VOICE`). The ONE place that computes it: the API and the worker read it
+    through their `Settings`, and the operator entry points (ADR-055) through their arguments, so
+    the metering sees the same origin whoever approves."""
+    return managed_providers(ai_backend, GATEWAY_KINDS if gateway_voice else frozenset())
+
+
 def refused_providers(backend: str) -> frozenset[str]:
     """Providers whose workspace key is refused (409 `vertex_managed`): served or switched off."""
     return VERTEX_MANAGED | VERTEX_UNUSED if backend in ("vertex", "litellm") else frozenset()
