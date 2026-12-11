@@ -20,6 +20,25 @@ class ForbiddenError(DomainError):
     code = "forbidden"
 
 
+class SuspendedError(ForbiddenError):
+    """An operator suspended the person or the workspace (ADR-054). Subclasses are what travels:
+    the web shows a page for each code, and nothing else maps a suspension to «not a member»."""
+
+    code = "suspended"
+
+
+class AccountSuspendedError(SuspendedError):
+    """The person is suspended: every way in (session, token, grant, key) is refused."""
+
+    code = "account_suspended"
+
+
+class WorkspaceSuspendedError(SuspendedError):
+    """The workspace is suspended: nobody acts in it, whoever they are."""
+
+    code = "workspace_suspended"
+
+
 class ValidationError(DomainError):
     code = "validation_error"
 

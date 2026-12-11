@@ -165,6 +165,30 @@ async def test_register_mounts_the_router_only_with_the_feature(
     reset_extensions()
 
 
+async def test_a_suspended_workspace_is_refused_to_the_identity_provider(
+    world: ScimWorld, auth
+) -> None:
+    """ADR-054: no provisioning into a suspended workspace; reactivated, the same token works."""
+    assert (
+        await world.client.get(f"{BASE}/ServiceProviderConfig", headers=auth)
+    ).status_code == 200
+    async with world.owner_factory() as s, s.begin():
+        await s.execute(
+            text("UPDATE workspaces SET suspended_at = now() WHERE id = :i"),
+            {"i": world.workspace_id},
+        )
+    try:
+        r = await world.client.get(f"{BASE}/Users", headers=auth)
+        assert r.status_code == 403
+    finally:
+        async with world.owner_factory() as s, s.begin():
+            await s.execute(
+                text("UPDATE workspaces SET suspended_at = NULL WHERE id = :i"),
+                {"i": world.workspace_id},
+            )
+    assert (await world.client.get(f"{BASE}/Users", headers=auth)).status_code == 200
+
+
 # ── discovery ────────────────────────────────────────────────────────────────
 
 

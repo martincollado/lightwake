@@ -87,6 +87,35 @@ def test_a_client_role_cannot_see_the_project_4403(client):
     assert _closes_with(client, project["slug"], headers) == 4403
 
 
+def test_a_suspended_workspace_closes_the_handshake_4403_not_an_error(client):
+    """ADR-054: `actor_for` raises a domain error for a suspension, not an HTTPException."""
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    from lightwake_api.auth import drop_cached_actors
+    from lightwake_domain.services import suspension
+
+    project = _project(client, "Suspended")
+    headers = make_member(client, OWNER, "editor", n=9, join=True)
+    workspace = uuid.UUID(client.get("/v1/me", headers=headers).json()["workspace"]["id"])
+
+    async def flip(on: bool) -> None:
+        engine = create_async_engine(OWNER)
+        try:
+            async with AsyncSession(engine) as s, s.begin():
+                run = suspension.suspend_workspace if on else suspension.reactivate_workspace
+                await run(s, workspace, reason="test", operator="operator:ops@example.org")
+        finally:
+            await engine.dispose()
+
+    asyncio.run(flip(True))
+    drop_cached_actors()
+    try:
+        assert _closes_with(client, project["slug"], headers) == 4403
+    finally:
+        asyncio.run(flip(False))
+        drop_cached_actors()
+
+
 def test_events_reach_the_room_with_kind_and_ids_only(client):
     project = _project(client, "Eventos")
     with connect(client, project["slug"]) as ws:

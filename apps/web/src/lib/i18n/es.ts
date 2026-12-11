@@ -31,6 +31,7 @@ import { siteTidesEs } from './siteTides.es.ts';
 import { spaceKeysEs } from './spaceKeys.es.ts';
 import { studioEs } from './studio.es.ts';
 import { supportEs } from './support.es.ts';
+import { suspendedEs } from './suspended.es.ts';
 
 export const es = {
   common: {
@@ -2186,6 +2187,7 @@ export const es = {
   },
   settings: settingsEs,
   narrator: narratorEs,
+  suspended: suspendedEs,
   account: accountEs,
   support: supportEs,
   landing: landingEs,

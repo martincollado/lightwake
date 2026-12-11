@@ -108,12 +108,17 @@ function createAuth() {
   });
 }
 
-/** An existing login, or an email the API would let create one. */
+/**
+ * An existing login that is not suspended, or an email the API would let create one. A suspended
+ * login gets no sign-in mail (ADR-054); the API refuses any session it already holds.
+ */
 async function knownOrAdmissible(pool: Pool, email: string): Promise<boolean> {
-  const known = await pool.query('SELECT 1 FROM "user" WHERE lower(email) = lower($1) LIMIT 1', [
-    email,
-  ]);
-  return (known.rowCount ?? 0) > 0 || (await mayCreateUser(email));
+  const known = await pool.query<{ suspended_at: Date | null }>(
+    'SELECT suspended_at FROM "user" WHERE lower(email) = lower($1) LIMIT 1',
+    [email],
+  );
+  if ((known.rowCount ?? 0) > 0) return known.rows[0]?.suspended_at == null;
+  return mayCreateUser(email);
 }
 
 type Auth = ReturnType<typeof createAuth>;
