@@ -32,6 +32,11 @@ from lightwake_worker.transport import HttpxTransport
 
 log = structlog.get_logger()
 
+#: how often the main loop looks for jobs left `running` by a dead worker. A job only counts as
+#: stale after `stale_after_s` (15 min), so a minute's granularity changes nothing; doing it on
+#: every 5 s poll was one UPDATE per pass for an event that almost never happens
+REQUEUE_EVERY_S = 60.0
+
 
 async def _listen(dsn: str, wakes: list[asyncio.Event], stop: asyncio.Event) -> None:
     """Best effort: if LISTEN is unavailable the poll still finds the jobs."""
@@ -118,6 +123,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
         lanes = [asyncio.create_task(lane(w)) for w in lane_wakes]
         last_cleanup: float | None = None  # first pass runs at start-up, then once a day
         next_purge = time.monotonic()  # the same, unless a pass stops at its cap
+        next_requeue = time.monotonic()  # stale jobs are looked for at start-up, then each minute
         try:
             while not stop.is_set():
                 if (
@@ -139,12 +145,14 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
                     next_purge = time.monotonic() + (
                         maintenance.PURGE_RESUME_S if more else maintenance.INTERVAL_S
                     )
-                async with owner_scope(owner) as s:
-                    requeued = await jobs.requeue_stale(
-                        s, timedelta(seconds=settings.stale_after_s)
-                    )
-                if requeued:
-                    log.warning("worker.requeued_stale", count=requeued)
+                if time.monotonic() >= next_requeue:
+                    async with owner_scope(owner) as s:
+                        requeued = await jobs.requeue_stale(
+                            s, timedelta(seconds=settings.stale_after_s)
+                        )
+                    if requeued:
+                        log.warning("worker.requeued_stale", count=requeued)
+                    next_requeue = time.monotonic() + REQUEUE_EVERY_S
                 while not stop.is_set() and await process_one(
                     owner,
                     app,
