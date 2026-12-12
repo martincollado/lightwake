@@ -161,6 +161,7 @@ export const en: Messages = {
     emailPlaceholder: 'you@example.com',
     sendLink: 'Send the link',
     linkSent: 'Check your email: we sent you the sign-in link.',
+    captchaFailed: 'We could not check that you are a person. Try again.',
     reviewCodeLabel: 'Review code',
     reviewCodeHint: 'The code in the store review instructions.',
     reviewSignIn: 'Sign in',

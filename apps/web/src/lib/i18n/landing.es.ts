@@ -170,6 +170,7 @@ export const landingEs = {
     invalid: 'Ese correo no parece válido. Revísalo.',
     rateLimited: 'Demasiados intentos. Prueba dentro de un rato.',
     unavailable: 'Ahora no podemos apuntarte. Prueba más tarde.',
+    unverified: 'No hemos podido comprobar que eres una persona. Prueba otra vez.',
     confirmedKicker: 'Lista de espera · Confirmada',
     confirmedTitle: 'Ya estás en la lista.',
     confirmedBody: 'Te escribiremos cuando haya sitio. No hace falta que hagas nada más.',

@@ -14,7 +14,8 @@
 //
 // CSP, for when the app ships one: `worker-src 'self'`, `connect-src 'self'
 // https://tiles.openfreemap.org`, `img-src 'self' data: blob: https://tiles.openfreemap.org
-// https://www.ign.es`. The worker is a same-origin file, so no `blob:` worker is needed.
+// https://www.ign.es`. The worker is a same-origin file, so no `blob:` worker is needed. With Turnstile on
+// (lib/turnstile.ts), `script-src` and `frame-src` also need https://challenges.cloudflare.com.
 import {
   Map as LibreMap,
   Marker,

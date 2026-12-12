@@ -162,6 +162,7 @@ export const es = {
     emailPlaceholder: 'tu@example.com',
     sendLink: 'Enviar el enlace',
     linkSent: 'Revisa tu correo: te hemos enviado el enlace para entrar.',
+    captchaFailed: 'No hemos podido comprobar que eres una persona. Prueba otra vez.',
     reviewCodeLabel: 'Código de revisión',
     reviewCodeHint: 'El código que viene en las instrucciones de revisión de la tienda.',
     reviewSignIn: 'Entrar',

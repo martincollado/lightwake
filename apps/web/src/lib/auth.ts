@@ -21,6 +21,7 @@ import { authBaseUrl, env } from './config.ts';
 import { MAGIC_LINK_SECONDS, magicLinkMail, mailLocale } from './magicLinkMail.ts';
 import { githubCredentials, googleCredentials, oidcCredentials, smtpConfig } from './providers.ts';
 import { isReservedTestEmail, reviewLogin, reviewLoginConfig } from './reviewLogin.ts';
+import { turnstileConfig, turnstileGate } from './turnstile.ts';
 
 function createAuth() {
   const connectionString = env('WEB_DATABASE_URL');
@@ -34,6 +35,7 @@ function createAuth() {
   const smtp = smtpConfig();
   const transport = smtp ? nodemailer.createTransport(smtp.url) : null;
   const review = reviewLoginConfig();
+  const turnstile = turnstileConfig();
   const pool = new Pool({ connectionString, connectionTimeoutMillis: 5000 });
   // PostgreSQL may close idle connections (a CNPG switchover sends 57P01 to every client). Without a
   // listener `pg` re-emits that as an unhandled 'error' event and Node kills the web process (seen in
@@ -83,6 +85,8 @@ function createAuth() {
             }),
           ]
         : []),
+      // Human check before a sign-in link is mailed; absent unless both Turnstile keys are set.
+      ...(turnstile ? [turnstileGate(turnstile.secretKey)] : []),
       ...(smtp && transport
         ? [
             magicLink({

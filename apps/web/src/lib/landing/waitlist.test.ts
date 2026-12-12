@@ -5,6 +5,7 @@ import { confirmWaitlist, fetchCatalogue, forgetCatalogue, joinWaitlist } from '
 import {
   cleanEmail,
   cleanToken,
+  cleanTurnstileToken,
   confirmOutcome,
   isJoinOutcome,
   JOIN_STATUS,
@@ -53,7 +54,13 @@ test('the answer of the service becomes what the page says', () => {
 });
 
 test('every outcome has an HTTP status, and only outcomes are outcomes', () => {
-  assert.deepEqual(JOIN_STATUS, { sent: 202, invalid: 422, rate_limited: 429, unavailable: 503 });
+  assert.deepEqual(JOIN_STATUS, {
+    sent: 202,
+    invalid: 422,
+    unverified: 403,
+    rate_limited: 429,
+    unavailable: 503,
+  });
   assert.equal(isJoinOutcome('sent'), true);
   assert.equal(isJoinOutcome('toString'), false);
   assert.equal(isJoinOutcome(undefined), false);
@@ -89,6 +96,32 @@ test('joining posts the address, the language and the visitor address to the ser
     (calls[0]?.init?.headers as Record<string, string> | undefined)?.['x-forwarded-for'],
     '203.0.113.9',
   );
+});
+
+test('a Turnstile token and the visitor address go to the service, which verifies them', async () => {
+  const { calls, fetchFn } = recorder(403);
+  const outcome = await joinWaitlist(
+    'http://cloud:8000',
+    {
+      email: 'ana@example.com',
+      locale: 'es',
+      turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX',
+      connectingIp: '203.0.113.9',
+    },
+    fetchFn,
+  );
+  assert.equal(outcome, 'unverified');
+  assert.equal(
+    (JSON.parse(String(calls[0]?.init?.body)) as { turnstile_token?: string }).turnstile_token,
+    'XXXX.DUMMY.TOKEN.XXXX',
+  );
+  assert.equal(
+    (calls[0]?.init?.headers as Record<string, string> | undefined)?.['cf-connecting-ip'],
+    '203.0.113.9',
+  );
+  assert.equal(cleanTurnstileToken('x'.repeat(2048))?.length, 2048);
+  assert.equal(cleanTurnstileToken('x'.repeat(2049)), null);
+  assert.equal(cleanTurnstileToken(undefined), null);
 });
 
 test('without a service nothing is called and nobody is told they joined', async () => {

@@ -4,6 +4,7 @@ import { Building2, LogIn, Mail } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { authClient } from '../../lib/auth-client.ts';
 import { hasGoogleClientId, prefersRedirectSignIn } from '../../lib/one-tap.ts';
+import { mountTurnstile, type TurnstileHandle } from '../../lib/turnstileWidget.ts';
 import { Button } from '../ui/button.tsx';
 import { Input, Label } from '../ui/input.tsx';
 
@@ -26,6 +27,8 @@ export interface LoginLabels {
   reviewCodeHint: string;
   reviewSignIn: string;
   reviewCodeWrong: string;
+  /** Turnstile (optional): the human check could not be completed or was refused. */
+  captchaFailed: string;
 }
 
 /** POST to a Better Auth endpoint of this origin; null when it does not exist or fails. */
@@ -73,6 +76,7 @@ export default function LoginPanel({
   labels,
   callbackURL = '/',
   googleClientId = null,
+  turnstileSiteKey = null,
   locale = 'es',
   note,
 }: {
@@ -82,6 +86,8 @@ export default function LoginPanel({
   callbackURL?: string;
   /** Public Google client ID: with it the official Google button (One Tap) replaces ours. */
   googleClientId?: string | null;
+  /** Public Turnstile site key: with it the sign-in link form asks for a human check. */
+  turnstileSiteKey?: string | null;
   locale?: string;
   /** Line shown right after the primary button (E1): the invitation note. */
   note?: string;
@@ -109,6 +115,52 @@ export default function LoginPanel({
     } catch {
       setMessage({ tone: 'error', text: labels.failed, label: labels.failedLabel });
       setBusy(null);
+    }
+  }
+
+  // The check of the sign-in link form: mounted with the form, so nothing is loaded before that.
+  const turnstileRef = useRef<HTMLDivElement>(null);
+  const turnstile = useRef<TurnstileHandle | null>(null);
+  useEffect(() => {
+    const holder = turnstileRef.current;
+    if (!showEmail || !turnstileSiteKey || !holder) return;
+    const theme = document.documentElement.getAttribute('data-theme');
+    const widget = mountTurnstile(holder, {
+      siteKey: turnstileSiteKey,
+      language: locale,
+      theme: theme === 'light' || theme === 'dark' ? theme : 'auto',
+    });
+    turnstile.current = widget;
+    return () => {
+      widget.remove();
+      turnstile.current = null;
+    };
+  }, [showEmail, turnstileSiteKey, locale]);
+
+  /** Sends the link, with the human check when the instance has one. */
+  async function sendLink() {
+    if (!turnstileSiteKey) return authClient.signIn.magicLink({ email, callbackURL });
+    const widget = turnstile.current;
+    const token = await widget?.token();
+    if (!token) {
+      setMessage({ tone: 'error', text: labels.captchaFailed, label: labels.failedLabel });
+      setBusy(null);
+      return undefined;
+    }
+    try {
+      const result = await authClient.signIn.magicLink({
+        email,
+        callbackURL,
+        fetchOptions: { headers: { 'x-captcha-response': token } },
+      });
+      if (result.error?.code === 'CAPTCHA_FAILED') {
+        setMessage({ tone: 'error', text: labels.captchaFailed, label: labels.failedLabel });
+        setBusy(null);
+        return undefined;
+      }
+      return result;
+    } finally {
+      widget?.reset();
     }
   }
 
@@ -213,8 +265,8 @@ export default function LoginPanel({
                     setBusy(null);
                     return undefined;
                   }
-                  const result = await authClient.signIn.magicLink({ email, callbackURL });
-                  if (!result.error) {
+                  const result = await sendLink();
+                  if (result && !result.error) {
                     setMessage({ tone: 'ok', text: labels.linkSent });
                     setBusy(null);
                   }
@@ -235,6 +287,12 @@ export default function LoginPanel({
                   readOnly={reviewStep}
                   onChange={(event) => setEmail(event.target.value)}
                 />
+                {turnstileSiteKey && (
+                  <div
+                    ref={turnstileRef}
+                    className="data-[challenge=on]:mt-[calc(12*var(--k,1px))]"
+                  />
+                )}
               </div>
               {reviewStep && (
                 <div>

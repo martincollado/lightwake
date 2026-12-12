@@ -7,6 +7,8 @@ import { type ConfirmOutcome, confirmOutcome, type JoinOutcome, joinOutcome } fr
 type FetchFn = typeof fetch;
 
 const TIMEOUT_MS = 2500;
+// A join with a Turnstile token waits for the service to ask Cloudflare first.
+const CHECKED_TIMEOUT_MS = 6000;
 const FRESH_MS = 5 * 60_000;
 const RETRY_MS = 30_000;
 
@@ -67,13 +69,14 @@ async function post(
   body: unknown,
   headers: Record<string, string>,
   fetchFn: FetchFn,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<number> {
   try {
     const response = await fetchFn(`${base}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json', ...headers },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.status >= 500 || response.status === 404) warn(path, response.status);
     return response.status;
@@ -83,23 +86,40 @@ async function post(
   }
 }
 
-/** Asks the service to add an address. `forwardedFor` is the proxy chain, for its per-visitor limit. */
+/**
+ * Asks the service to add an address. `forwardedFor` is the proxy chain, for its per-visitor limit;
+ * `turnstileToken` and `connectingIp` are what the service needs to verify the human check.
+ */
 export async function joinWaitlist(
   base: string | null,
-  input: { email: string; locale: string; forwardedFor?: string | null },
+  input: {
+    email: string;
+    locale: string;
+    forwardedFor?: string | null;
+    turnstileToken?: string | null;
+    connectingIp?: string | null;
+  },
   fetchFn: FetchFn = fetch,
 ): Promise<JoinOutcome> {
   if (!base) return 'unavailable';
-  const headers: Record<string, string> = input.forwardedFor
-    ? { 'x-forwarded-for': input.forwardedFor }
-    : {};
+  const headers: Record<string, string> = {
+    ...(input.forwardedFor ? { 'x-forwarded-for': input.forwardedFor } : {}),
+    ...(input.connectingIp ? { 'cf-connecting-ip': input.connectingIp } : {}),
+  };
+  const token = input.turnstileToken;
   return joinOutcome(
     await post(
       base,
       '/cloud/waitlist',
-      { email: input.email, locale: input.locale, source: 'landing' },
+      {
+        email: input.email,
+        locale: input.locale,
+        source: 'landing',
+        ...(token ? { turnstile_token: token } : {}),
+      },
       headers,
       fetchFn,
+      token ? CHECKED_TIMEOUT_MS : TIMEOUT_MS,
     ),
   );
 }

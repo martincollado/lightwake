@@ -885,6 +885,9 @@
 .lw-wait .lw-btn {
   padding: 0.8125rem 1.25rem;
 }
+.lw-turnstile[data-challenge='on'] {
+  margin-top: 0.75rem;
+}
 .lw-status {
   margin: 0;
   font-size: 0.85rem;
@@ -897,6 +900,7 @@
   color: var(--destructive);
 }
 .lw-status[data-state='rate_limited'],
+.lw-status[data-state='unverified'],
 .lw-status[data-state='unavailable'] {
   color: var(--warn);
 }
