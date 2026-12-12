@@ -1060,6 +1060,12 @@ class Job(IdMixin, TimestampMixin, WorkspaceMixin, Base):
             text("(payload ->> 'generation_id')"),
             postgresql_where=text("kind = 'run_generation'"),
         ),
+        # the stale-job requeue (`jobs.requeue_stale`) finds the running ones by age (0066)
+        Index(
+            "ix_jobs_running_updated",
+            "updated_at",
+            postgresql_where=text("status = 'running'"),
+        ),
     )
     kind: Mapped[str] = mapped_column(String(60))
     payload: Mapped[dict] = mapped_column(JSONB, default=dict)
