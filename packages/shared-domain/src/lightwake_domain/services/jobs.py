@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 import uuid
 
-from sqlalchemy import or_, select, text, update
+from sqlalchemy import literal, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.auth import Actor
@@ -216,7 +216,12 @@ async def requeue_stale(
     cutoff = (now or _now()) - older_than
     result = await session.execute(
         update(Job)
-        .where(Job.status == JobStatus.RUNNING, Job.updated_at < cutoff)
+        # `status` rendered as a literal so the partial index `ix_jobs_running_updated` matches
+        # whatever plan asyncpg caches (a bound status would not match a partial predicate)
+        .where(
+            Job.status == literal(JobStatus.RUNNING.value, literal_execute=True),
+            Job.updated_at < cutoff,
+        )
         .values(status=JobStatus.PENDING, error=STALE_ERROR)
     )
     return result.rowcount or 0  # ty: ignore[missing-attribute]
