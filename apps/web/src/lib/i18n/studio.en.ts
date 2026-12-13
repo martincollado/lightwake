@@ -10,7 +10,6 @@ export const studioEn: typeof studioEs = {
   takesTitle: 'Takes',
   directionTitle: 'Voice direction',
   roomTitle: 'Control room',
-  kicker: 'Voice studio',
   dubbing: 'Dubbing',
   failed: 'The action could not be completed.',
   empty: 'This project has no takes to record yet. Add voice blocks in Sound.',

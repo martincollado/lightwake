@@ -236,7 +236,7 @@ export function StudioHeader({
 }) {
   const crumbs = studioCrumbs(slug);
   return (
-    <header className="border-border grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 border-b px-4 py-3 sm:px-5 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+    <header className="border-border grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 border-b px-4 py-3 sm:px-5 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <a
           href={`/p/${encodeURIComponent(slug)}/sonido`}
@@ -272,10 +272,10 @@ export function StudioHeader({
           <h1 className="truncate text-base">{title}</h1>
         </div>
       </div>
-      <div className="col-span-2 row-start-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">
+      <div className="col-span-2 row-start-2 xl:col-span-1 xl:col-start-2 xl:row-start-1">
         {switcher}
       </div>
-      <div className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-center justify-end gap-2 lg:col-start-3">
+      <div className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-center justify-end gap-2 xl:col-start-3">
         {children}
       </div>
     </header>
