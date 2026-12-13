@@ -216,14 +216,13 @@ export function SpaceSwitcher({
 }
 
 /**
- * The top bar of the three spaces: back, kicker and title on the left, the switcher in the centre
+ * The top bar of the three spaces: back, breadcrumb (project › Sonido) and title on the left, the switcher in the centre
  * (full width under the title on a phone) and the space's own actions on the right.
  */
 export function StudioHeader({
   slug,
   view,
   title,
-  kicker,
   switcher,
   copy,
   children,
@@ -231,7 +230,6 @@ export function StudioHeader({
   slug: string;
   view: StudioView;
   title: string;
-  kicker: string;
   switcher: React.ReactNode;
   copy: StudioCopy;
   children?: React.ReactNode;
@@ -249,8 +247,8 @@ export function StudioHeader({
         </a>
         <div className="min-w-0">
           <nav aria-label={copy.common.breadcrumb} className="hidden min-w-0 sm:block">
-            <ol className="label-mono flex min-w-0 items-center gap-1.5 overflow-hidden">
-              <li className="max-w-[60%] min-w-[5ch] shrink truncate">
+            <ol className="label-mono flex min-w-0 items-center gap-1.5">
+              <li className="min-w-0 truncate">
                 <a
                   href={crumbs.project}
                   className="hover:text-fg rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -258,7 +256,9 @@ export function StudioHeader({
                   {view.project.title}
                 </a>
               </li>
-              <li aria-hidden="true">›</li>
+              <li aria-hidden="true" className="shrink-0">
+                ›
+              </li>
               <li className="shrink-0">
                 <a
                   href={crumbs.sound}
@@ -266,10 +266,6 @@ export function StudioHeader({
                 >
                   {copy.studio.spaces.soundCrumb}
                 </a>
-              </li>
-              <li aria-hidden="true">›</li>
-              <li className="min-w-0 shrink-[4] truncate" aria-current="page">
-                {kicker}
               </li>
             </ol>
           </nav>
