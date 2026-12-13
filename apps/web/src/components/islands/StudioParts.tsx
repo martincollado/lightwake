@@ -22,32 +22,13 @@ import {
 } from '../../lib/studio-api.ts';
 import { meterFraction } from '../../lib/studio-prefs.ts';
 import { type CounterState, formatProjectTc, formatTakeClock } from '../../lib/studio-room.ts';
+import { type Screen, type Space, studioCrumbs, studioHref } from '../../lib/studioPaths.ts';
 import { cn } from '../../lib/utils.ts';
 import type { StudioCopy } from './StudioState.ts';
 import { useWaveform } from './StudioState.ts';
 
-/** The pages of the studio. `takes`, `direction` and `room` are the tabs of the control room. */
-export type Screen = 'reader' | 'takes' | 'direction' | 'room' | 'pase';
-export type Space = 'cabin' | 'room' | 'pase';
-export type RoomTab = 'tomas' | 'direccion' | 'equipo';
-
-export const PATHS: Record<Screen, { path: string; tab?: RoomTab }> = {
-  reader: { path: 'estudio' },
-  takes: { path: 'estudio/sala', tab: 'tomas' },
-  direction: { path: 'estudio/sala', tab: 'direccion' },
-  room: { path: 'estudio/sala', tab: 'equipo' },
-  pase: { path: 'estudio/pase' },
-};
-
-/** `?take=` travels with every link so the three spaces agree on the cue; `tab` picks a section. */
-export const studioHref = (slug: string, screen: Screen, take?: string | null) => {
-  const { path, tab } = PATHS[screen];
-  const query = new URLSearchParams();
-  if (take) query.set('take', take);
-  if (tab) query.set('tab', tab);
-  const text = query.toString();
-  return `/p/${encodeURIComponent(slug)}/${path}${text ? `?${text}` : ''}`;
-};
+export type { RoomTab, Screen, Space } from '../../lib/studioPaths.ts';
+export { PATHS, studioHref } from '../../lib/studioPaths.ts';
 
 export function StateLine({ cue, copy }: { cue: StudioCue; copy: StudioCopy }) {
   const t = copy.studio.state;
@@ -171,7 +152,8 @@ export function StudioSidebar({
 
 /**
  * The three spaces as a segmented switcher (E110): plain links, so each space is its own page and
- * the cue travels in the URL. At 390 px it takes the full width under the title.
+ * the cue travels in the URL. At 390 px it takes the full width under the title. Sonido draws it
+ * too, with no space current, so each space is one click from there.
  */
 export function SpaceSwitcher({
   slug,
@@ -181,9 +163,9 @@ export function SpaceSwitcher({
   className,
 }: {
   slug: string;
-  active: Space;
+  active: Space | null;
   take: string | null;
-  copy: StudioCopy;
+  copy: Pick<StudioCopy, 'studio'>;
   className?: string;
 }) {
   const t = copy.studio.spaces;
@@ -254,6 +236,7 @@ export function StudioHeader({
   copy: StudioCopy;
   children?: React.ReactNode;
 }) {
+  const crumbs = studioCrumbs(slug);
   return (
     <header className="border-border grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 border-b px-4 py-3 sm:px-5 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -265,7 +248,31 @@ export function StudioHeader({
           <ArrowLeft className="size-4" aria-hidden="true" />
         </a>
         <div className="min-w-0">
-          <p className="label-mono hidden truncate sm:block">{`${view.project.title} · ${kicker}`}</p>
+          <nav aria-label={copy.common.breadcrumb} className="hidden min-w-0 sm:block">
+            <ol className="label-mono flex min-w-0 items-center gap-1.5 overflow-hidden">
+              <li className="max-w-[60%] min-w-[5ch] shrink truncate">
+                <a
+                  href={crumbs.project}
+                  className="hover:text-fg rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {view.project.title}
+                </a>
+              </li>
+              <li aria-hidden="true">›</li>
+              <li className="shrink-0">
+                <a
+                  href={crumbs.sound}
+                  className="hover:text-fg rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {copy.studio.spaces.soundCrumb}
+                </a>
+              </li>
+              <li aria-hidden="true">›</li>
+              <li className="min-w-0 shrink-[4] truncate" aria-current="page">
+                {kicker}
+              </li>
+            </ol>
+          </nav>
           <h1 className="truncate text-base">{title}</h1>
         </div>
       </div>

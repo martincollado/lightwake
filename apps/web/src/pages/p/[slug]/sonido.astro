@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E15 · Audio timeline (video projects only).
 import AudioTimeline from '../../../components/islands/AudioTimeline';
+import { SpaceSwitcher } from '../../../components/islands/StudioParts';
 import StateBox from '../../../components/layout/StateBox.astro';
 import EmptyState from '../../../components/ui/EmptyState';
 import Project from '../../../layouts/Project.astro';
@@ -33,13 +34,18 @@ const hasContent =
 >
   {
     !isPhoto && (
-      <a
-        slot="actions"
-        href={`/p/${slug}/estudio`}
-        class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center rounded-md border px-4 text-sm"
+      // E15 + E110: the voice studio's three spaces, one click each from Sonido. In the page body,
+      // not in the header actions, which fold into «…» on a phone.
+      <section
+        aria-labelledby="studio-spaces"
+        class="border-border mb-6 flex flex-col gap-3 border-b pb-5 @xl:flex-row @xl:items-center @xl:justify-between"
       >
-        {t.studio.openFromSound}
-      </a>
+        <div class="min-w-0">
+          <h2 id="studio-spaces" class="text-base font-medium">{t.studio.openFromSound}</h2>
+          <p class="text-fg-muted mt-1 text-sm">{t.studio.spaces.fromSoundHint}</p>
+        </div>
+        <SpaceSwitcher slug={slug} active={null} take={null} copy={{ studio: t.studio }} className="@xl:w-auto" />
+      </section>
     )
   }
   {

@@ -9,6 +9,9 @@ export const studioSpacesEn: typeof studioSpacesEs = {
   room: 'Control room',
   pase: 'Screening',
   roomShort: 'Room',
+  fromSoundHint:
+    'Record in the booth, pick takes in the control room and hear the whole cut in the screening.',
+  soundCrumb: 'Sound',
   backToSound: 'Back to Sound',
   takeHeading: '{code} · take {index} of {total}',
   roomHeading: {
