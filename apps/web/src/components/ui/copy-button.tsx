@@ -83,7 +83,8 @@ export function CopyButton({
           className={cn(
             MOTION,
             iconClassName,
-            'text-ok',
+            // Green on a plain button; on a filled one it keeps the label's colour to stay legible.
+            variant !== 'default' && 'text-ok',
             state !== 'copied' && 'scale-50 rotate-90 opacity-0',
           )}
         />

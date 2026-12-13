@@ -5,11 +5,9 @@
 // A slug that is not published is a real 404; Sanity unreadable is a 503.
 import '../../styles/landing.css';
 import '../../styles/blog.css';
-import { Link as LinkIcon } from 'lucide-react';
 import BlogChrome from '../../components/blog/BlogChrome.astro';
 import BlogState from '../../components/blog/BlogState.astro';
 import PostCard from '../../components/blog/PostCard.astro';
-import { CopyButton } from '../../components/ui/copy-button.tsx';
 import Base from '../../layouts/Base.astro';
 import { avatarSrc, coverSet, coverSrc } from '../../lib/blog/image.ts';
 import { toHtml, toText } from '../../lib/blog/portableText.ts';
@@ -130,17 +128,9 @@ const title = post ? `${post.title} · ${t.common.appName}` : !read.ok ? b.downT
                       ))}
                     </ul>
                   )}
-                  <CopyButton
-                    client:visible
-                    unstyled
-                    icon={LinkIcon}
-                    className="lw-btn lw-btn-ghost"
-                    value={canonical}
-                    label={b.copyLink}
-                    copiedLabel={b.copied}
-                    failedLabel={b.copyByHand}
-                    revealOnError
-                  />
+                  <button class="lw-btn lw-btn-ghost" type="button" data-copy-link={canonical} data-copied={b.copied} data-failed={b.copyByHand} aria-live="polite">
+                    {b.copyLink}
+                  </button>
                 </footer>
               </article>
               {more.length > 0 && (
@@ -158,4 +148,25 @@ const title = post ? `${post.title} · ${t.common.appName}` : !read.ok ? b.downT
       </main>
     </BlogChrome>
   </div>
+  <script>
+    // «Copiar enlace»: plain DOM, so a public article ships no framework for one button. This app has
+    // no client router, so the buttons on screen at load are all there will ever be.
+    import { copyText } from '../../lib/clipboard.ts';
+
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-link]')) {
+      const label = button.textContent?.trim() ?? '';
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      button.addEventListener('click', async () => {
+        const link = button.dataset.copyLink ?? location.href;
+        const ok = await copyText(link, button);
+        button.dataset.state = ok ? 'copied' : 'error';
+        button.textContent = (ok ? button.dataset.copied : button.dataset.failed) ?? label;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          button.textContent = label;
+          delete button.dataset.state;
+        }, ok ? 2000 : 4000);
+      });
+    }
+  </script>
 </Base>

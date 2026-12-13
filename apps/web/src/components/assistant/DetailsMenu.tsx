@@ -106,7 +106,7 @@ export function DetailsMenu({
             {d.traceId ? (
               <div className="contents">
                 <dt className="text-fg-muted">{copy.trace}</dt>
-                <dd className="data-mono m-0 flex items-center justify-end gap-1.5 text-right">
+                <dd className="data-mono m-0 flex flex-wrap items-center justify-end gap-1.5 text-right">
                   <span title={d.traceId}>{shortTrace(d.traceId)}</span>
                   <CopyButton
                     unstyled

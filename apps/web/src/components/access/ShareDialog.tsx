@@ -521,7 +521,7 @@ export default function ShareDialog({ slug, projectId, title, isOwner, locale, c
           </div>
         </div>
 
-        <div className="border-border flex items-center gap-3 border-t px-6 py-3.5 max-md:justify-between max-md:px-4">
+        <div className="border-border flex flex-wrap items-center gap-3 border-t px-6 py-3.5 max-md:justify-between max-md:px-4">
           {isOwner ? (
             <>
               <CopyButton
