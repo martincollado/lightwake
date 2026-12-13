@@ -34,6 +34,7 @@ import { suspendedEn } from './suspended.en.ts';
 
 export const en: Messages = {
   common: {
+    copyByHand: 'Copy it by hand',
     appName: 'Lightwake',
     breadcrumb: 'Breadcrumb',
     save: 'Save',
@@ -743,6 +744,7 @@ export const en: Messages = {
     attribution: 'Attribution',
     copy: 'Copy',
     copied: 'Copied',
+    copyByHand: 'Copy it by hand',
     unknownAuthor: 'Unknown author',
     viewSource: 'View at the source',
     pexelsCredit: 'Photos provided by Pexels',
@@ -1866,6 +1868,7 @@ export const en: Messages = {
         copied: 'Copied',
         copyCode: 'Copy the code',
         copyCodeDone: 'Code copied',
+        copyByHand: 'Copy it by hand',
         retry: 'Retry',
         edit: 'Edit and resend',
         editLabel: 'Edit your message',

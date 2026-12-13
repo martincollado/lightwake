@@ -52,6 +52,7 @@ export const deliveryEs = {
     newNote: 'Cópialo ahora: por seguridad no se vuelve a mostrar.',
     copy: 'Copiar enlace',
     copied: 'Copiado',
+    copyByHand: 'Cópialo a mano',
     listTitle: 'Enlaces',
     listEmpty: 'Todavía no has creado ningún enlace.',
     unnamed: 'Sin nombre',

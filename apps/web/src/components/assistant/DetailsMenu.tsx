@@ -3,10 +3,11 @@
 // sees the specialist, the model, the tokens, the cost and the time; the trace id and the Lens link
 // show only when the API sent them, which it does for the workspace owner alone. A model without a
 // price says so in words and never shows a zero. On a phone the dialog is a sheet from the bottom.
-import { Check, Copy as CopyIcon, ExternalLink, MoreHorizontal } from 'lucide-react';
+import { ExternalLink, MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
 import { cn } from '../../lib/utils.ts';
+import { CopyButton } from '../ui/copy-button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog.tsx';
 import {
   DropdownMenu,
@@ -15,7 +16,6 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu.tsx';
 import type { Message, Specialist } from './assistantModel.ts';
-import { useCopied } from './CodeBlock.tsx';
 import { formatCost } from './chatFormat.ts';
 import { detailsOf, safeUrl, shortTrace } from './details.ts';
 
@@ -35,7 +35,6 @@ export function DetailsMenu({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [copied, doCopy] = useCopied();
   const d = detailsOf(message);
   const lens = safeUrl(d.lensUrl);
   const time = d.createdAt ? new Date(d.createdAt) : null;
@@ -107,20 +106,19 @@ export function DetailsMenu({
             {d.traceId ? (
               <div className="contents">
                 <dt className="text-fg-muted">{copy.trace}</dt>
-                <dd className="data-mono m-0 flex items-center justify-end gap-1.5 text-right">
+                <dd className="data-mono m-0 flex flex-wrap items-center justify-end gap-1.5 text-right">
                   <span title={d.traceId}>{shortTrace(d.traceId)}</span>
-                  <button
-                    type="button"
-                    aria-label={copied ? copy.copiedTrace : copy.copyTrace}
-                    onClick={() => void doCopy(d.traceId ?? '')}
+                  <CopyButton
+                    unstyled
+                    iconOnly
+                    iconClassName="size-3.5"
+                    value={d.traceId}
+                    label={copy.copyTrace}
+                    copiedLabel={copy.copiedTrace}
+                    failedLabel={copy.copyByHand}
+                    revealOnError
                     className="text-fg-muted hover:text-fg focus-visible:ring-accent rounded-sm focus-visible:ring-2 focus-visible:outline-none"
-                  >
-                    {copied ? (
-                      <Check aria-hidden="true" className="size-3.5" />
-                    ) : (
-                      <CopyIcon aria-hidden="true" className="size-3.5" />
-                    )}
-                  </button>
+                  />
                 </dd>
               </div>
             ) : null}

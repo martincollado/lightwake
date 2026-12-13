@@ -3,7 +3,7 @@
 // "¿Primera vez?", how to get there: install uv, connect with a token, find the card folder.
 // The host is the page's own origin: the same instance serves the runner (docs/runner.md).
 import { Clipboard, ExternalLink, Info } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   actionCommand,
   FFMPEG_INSTALL_BREW,
@@ -16,7 +16,7 @@ import {
   UV_INSTALL_BREW,
   UV_INSTALL_SCRIPT,
 } from '../../lib/runner.ts';
-import { Button } from '../ui/button.tsx';
+import { CopyButton } from '../ui/copy-button.tsx';
 import { Input, Label } from '../ui/input.tsx';
 
 type Copy = ReturnType<typeof runnerCopy>;
@@ -40,36 +40,28 @@ function CommandBox({
   copy: Copy;
   label?: string;
 }) {
-  const [state, setState] = useState<'ok' | 'error' | null>(null);
-  async function onCopy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setState('ok');
-    } catch {
-      setState('error');
-    }
-  }
+  const commandRef = useRef<HTMLElement>(null);
   return (
     <div>
       <div className="border-control-border bg-surface-2 flex items-start gap-2 rounded-md border p-2">
-        <code className="min-w-0 flex-1 font-mono text-[0.8125rem] break-all whitespace-pre-wrap">
+        <code
+          ref={commandRef}
+          className="min-w-0 flex-1 font-mono text-[0.8125rem] break-all whitespace-pre-wrap"
+        >
           {text}
           {hint ? <span className="text-fg-muted">{hint}</span> : null}
         </code>
-        <Button
-          variant="outline"
+        <CopyButton
           size="sm"
-          onClick={onCopy}
+          icon={Clipboard}
+          value={text}
+          label={copy.copy}
+          copiedLabel={copy.copied}
+          failedLabel={copy.copyByHand}
           aria-label={label ? `${copy.copy}: ${label}` : undefined}
-        >
-          <Clipboard aria-hidden="true" />
-          {copy.copy}
-        </Button>
+          source={() => commandRef.current}
+        />
       </div>
-      <p aria-live="polite" className="mt-1 min-h-4 text-xs">
-        {state === 'ok' ? <span className="text-ok">{copy.copied}</span> : null}
-        {state === 'error' ? <span className="text-destructive">{copy.copyFailed}</span> : null}
-      </p>
     </div>
   );
 }

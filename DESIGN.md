@@ -508,6 +508,7 @@ Sale de la fase 7 (README §11): que un proyecto vacío no intimide. Capturas en
 | Tarjeta de plano | — | Lienzo, tablero, búsquedas |
 | Mini sol | — | Barra del día con sus tramos y las horas de salida, mediodía y puesta |
 | Etapa | `estado`: lista, actual y pendiente | Cadena guiada, resumen, proyectos |
+| Botón copiar (marco «00c») | `estado`: reposo, copiado y error | Claves, tokens, enlaces, comandos y código. En código, `ui/copy-button.tsx`; nunca un `writeText` suelto |
 
 Hay patrones repetidos que no son componentes del `.pen` pero tienen que serlo en código: la barra lateral del proyecto, la barra superior con miga, la fila de dato (clave en mono y valor), la tarjeta de cifra, la fila de tabla y el diálogo de presupuesto.
 

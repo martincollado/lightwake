@@ -28,10 +28,12 @@ import {
   type ProjectRole,
 } from '../../lib/access.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
+import { copyText } from '../../lib/clipboard.ts';
 import { fmt, type Messages, plural } from '../../lib/i18n/index.ts';
 import type { Invitation, Member, ProjectAccess, Role, Team } from '../../lib/types.ts';
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
+import { CopyButton } from '../ui/copy-button.tsx';
 import {
   Dialog,
   DialogContent,
@@ -74,6 +76,7 @@ export default function ShareDialog({ slug, projectId, title, isOwner, locale, c
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [pendingLink, setPendingLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<ProjectRole>('client');
@@ -114,6 +117,7 @@ export default function ShareDialog({ slug, projectId, title, isOwner, locale, c
       setMessage(null);
       setConfirming(null);
       setCreated(null);
+      setPendingLink(null);
     }
   }, [open, load]);
 
@@ -127,6 +131,7 @@ export default function ShareDialog({ slug, projectId, title, isOwner, locale, c
   async function run(action: () => Promise<void>, failed = t.saveFailed) {
     setBusy(true);
     setMessage(null);
+    setPendingLink(null);
     try {
       await action();
       await load();
@@ -188,15 +193,6 @@ export default function ShareDialog({ slug, projectId, title, isOwner, locale, c
     });
   }
 
-  async function copyText(text: string, done: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setMessage({ tone: 'ok', text: done });
-    } catch {
-      setMessage({ tone: 'error', text: text });
-    }
-  }
-
   async function resend(row: AccessRow) {
     const old = data?.invitations.find((inv) => inv.id === row.refId);
     if (!old) return;
@@ -212,7 +208,14 @@ export default function ShareDialog({ slug, projectId, title, isOwner, locale, c
       });
       await api.revokeInvitation(old.id);
       if (made.token) {
-        await copyText(invitationLink(window.location.origin, made.token), t.resent);
+        const link = invitationLink(window.location.origin, made.token);
+        // After two requests the browser may no longer count this as a click: then the link is
+        // offered with its own button, which is one.
+        if (await copyText(link)) setMessage({ tone: 'ok', text: t.resent });
+        else {
+          setPendingLink(link);
+          setMessage({ tone: 'ok', text: copy.access.invitations.resentCopy });
+        }
       }
     });
   }
@@ -316,16 +319,17 @@ export default function ShareDialog({ slug, projectId, title, isOwner, locale, c
                       email: created.email,
                     })}
                   </p>
-                  <Button
-                    type="button"
-                    variant="outline"
+                  <CopyButton
+                    key={created.link}
                     size="sm"
                     className="mt-2.5"
-                    onClick={() => void copyText(created.link, t.linkCopied)}
-                  >
-                    <LinkIcon aria-hidden="true" />
-                    {t.invitedCopy}
-                  </Button>
+                    icon={LinkIcon}
+                    value={created.link}
+                    label={t.invitedCopy}
+                    copiedLabel={t.linkCopied}
+                    failedLabel={copy.common.copyByHand}
+                    revealOnError
+                  />
                 </div>
               ) : null}
 
@@ -375,12 +379,26 @@ export default function ShareDialog({ slug, projectId, title, isOwner, locale, c
               <p
                 role={message.tone === 'error' ? 'alert' : 'status'}
                 className={cn(
-                  'mb-3 text-sm break-all',
+                  'mb-3 text-sm',
                   message.tone === 'error' ? 'text-destructive' : 'text-ok',
                 )}
               >
                 {message.text}
               </p>
+            ) : null}
+            {pendingLink ? (
+              <div className="mb-3">
+                <CopyButton
+                  key={pendingLink}
+                  size="sm"
+                  icon={LinkIcon}
+                  value={pendingLink}
+                  label={t.invitedCopy}
+                  copiedLabel={t.linkCopied}
+                  failedLabel={copy.common.copyByHand}
+                  revealOnError
+                />
+              </div>
             ) : null}
             {loadError ? (
               <p role="alert" className="text-destructive text-sm">
@@ -503,22 +521,17 @@ export default function ShareDialog({ slug, projectId, title, isOwner, locale, c
           </div>
         </div>
 
-        <div className="border-border flex items-center gap-3 border-t px-6 py-3.5 max-md:justify-between max-md:px-4">
+        <div className="border-border flex flex-wrap items-center gap-3 border-t px-6 py-3.5 max-md:justify-between max-md:px-4">
           {isOwner ? (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() =>
-                  void copyText(
-                    `${window.location.origin}/p/${encodeURIComponent(slug)}`,
-                    t.linkCopied,
-                  )
-                }
-              >
-                <LinkIcon aria-hidden="true" />
-                {t.copyLink}
-              </Button>
+              <CopyButton
+                icon={LinkIcon}
+                value={() => `${window.location.origin}/p/${encodeURIComponent(slug)}`}
+                label={t.copyLink}
+                copiedLabel={t.linkCopied}
+                failedLabel={copy.common.copyByHand}
+                revealOnError
+              />
               <span className="text-fg-muted min-w-0 flex-1 text-xs max-md:hidden">
                 {t.copyLinkNote}
               </span>

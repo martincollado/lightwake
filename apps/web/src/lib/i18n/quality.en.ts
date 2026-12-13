@@ -44,6 +44,7 @@ export const qualityEn: typeof qualityEs = {
     lensNote: 'Opens in a new tab. Only you see it, as the owner.',
     copyTrace: 'Copy the trace id',
     copiedTrace: 'Trace id copied',
+    copyByHand: 'Copy it by hand',
   },
   guardrail: {
     notSent: 'Not sent',

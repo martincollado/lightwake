@@ -2,21 +2,14 @@
 // E91b · Detail of a selected search result: image, who and under which licence, the attribution to
 // copy and the saves (to the shot in context, to the library). A column on wide pages and the body
 // of a bottom sheet on narrow ones; the API calls are the ones the old drawer made.
-import {
-  Bookmark,
-  CircleCheck,
-  Clapperboard,
-  Copy,
-  ExternalLink,
-  TriangleAlert,
-  X,
-} from 'lucide-react';
-import { useState } from 'react';
+import { Bookmark, CircleCheck, Clapperboard, ExternalLink, TriangleAlert, X } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { ApiError, assetUrl, browserApi } from '../../lib/api.ts';
 import { fmt, type Messages } from '../../lib/i18n/index.ts';
 import { isRestricted, type RefResult, referencesClient } from '../../lib/references.ts';
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
+import { CopyButton } from '../ui/copy-button.tsx';
 import FrameImage from '../ui/FrameImage.tsx';
 import { Input } from '../ui/input.tsx';
 import { SourcePill } from './ReferenceCard.tsx';
@@ -51,7 +44,7 @@ export function DetailPanel({
   const [asking, setAsking] = useState(false);
   const [code, setCode] = useState('');
   const [working, setWorking] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const attributionRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const preview = previewOf(result);
   const isLibrary = result.provider === 'library';
@@ -90,16 +83,6 @@ export function DetailPanel({
       setStatus({ tone: 'error', text: `${t.saveFailed} ${text}` });
     } finally {
       setWorking(false);
-    }
-  }
-
-  async function copyText() {
-    try {
-      await navigator.clipboard.writeText(result.attribution);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard blocked: the text is selectable in the field.
     }
   }
 
@@ -154,14 +137,19 @@ export function DetailPanel({
               <Input
                 readOnly
                 aria-label={t.attributionField}
+                ref={attributionRef}
                 value={result.attribution}
                 onFocus={(e) => e.currentTarget.select()}
                 className="min-w-0 flex-1 truncate"
               />
-              <Button type="button" variant="outline" onClick={() => void copyText()}>
-                <Copy aria-hidden="true" />
-                {copied ? t.copied : t.copy}
-              </Button>
+              <CopyButton
+                key={result.attribution}
+                value={result.attribution}
+                label={t.copy}
+                copiedLabel={t.copied}
+                failedLabel={t.copyByHand}
+                source={() => attributionRef.current}
+              />
             </div>
           </div>
         ) : null}
