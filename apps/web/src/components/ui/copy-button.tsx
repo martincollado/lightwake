@@ -16,7 +16,8 @@ const RESET_MS = { copied: 2000, error: 4000 } as const;
 const MOTION = 'transition-[opacity,scale,rotate] duration-200 motion-reduce:transition-none';
 
 export type CopyButtonProps = Omit<ComponentProps<typeof Button>, 'value' | 'asChild'> & {
-  value: string;
+  /** A function when the text only exists in the browser (`window.location`). */
+  value: string | (() => string);
   label: string;
   copiedLabel: string;
   failedLabel: string;
@@ -56,9 +57,10 @@ export function CopyButton({
   useEffect(() => () => clearTimeout(timer.current), []);
 
   async function copy(button: HTMLElement) {
-    const next = (await copyText(value, button)) ? 'copied' : 'error';
+    const text = typeof value === 'function' ? value() : value;
+    const next = (await copyText(text, button)) ? 'copied' : 'error';
     if (next === 'error') selectForManualCopy(source?.());
-    setRevealed(next === 'error' && revealOnError ? value : null);
+    setRevealed(next === 'error' && revealOnError ? text : null);
     setState(next);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setState('idle'), RESET_MS[next]);
@@ -133,12 +135,12 @@ export function CopyButton({
       <span role="status" className="sr-only">
         {state === 'idle' ? '' : current}
       </span>
-      {revealed === value ? (
+      {revealed !== null && (typeof value === 'function' || revealed === value) ? (
         <Input
           readOnly
           autoFocus
           aria-label={failedLabel}
-          value={value}
+          value={revealed}
           onFocus={(event) => event.currentTarget.select()}
           className="data-mono w-full min-w-0 basis-full"
         />

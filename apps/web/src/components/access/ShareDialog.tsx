@@ -526,7 +526,7 @@ export default function ShareDialog({ slug, projectId, title, isOwner, locale, c
             <>
               <CopyButton
                 icon={LinkIcon}
-                value={`${window.location.origin}/p/${encodeURIComponent(slug)}`}
+                value={() => `${window.location.origin}/p/${encodeURIComponent(slug)}`}
                 label={t.copyLink}
                 copiedLabel={t.linkCopied}
                 failedLabel={copy.common.copyByHand}
