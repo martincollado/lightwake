@@ -23,7 +23,8 @@ export type NavKey =
   | 'settings'
   | 'references'
   | 'craft'
-  | 'gear';
+  | 'gear'
+  | 'help';
 
 export interface NavItem {
   key: NavKey;
@@ -79,24 +80,34 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     key: 'after',
     labelled: true,
-    items: [
-      project('montage', '/montaje'),
-      project('delivery', '/exportar/cliente'),
-      project('export', '/exportar'),
-    ],
+    items: [project('montage', '/montaje'), project('export', '/exportar')],
   },
   {
     key: 'bottom',
     labelled: false,
     items: [
-      project('spend', '/gasto'),
       { key: 'references', path: '/referencias', icon: 'references', scope: 'global' },
       { key: 'craft', path: '/saber-de-cine', icon: 'craft', scope: 'global' },
       { key: 'gear', path: '/material', icon: 'gear', scope: 'global' },
       { key: 'settings', path: '/ajustes', icon: 'settings', scope: 'global' },
+      { key: 'help', path: '/ayuda', icon: 'help', scope: 'global' },
     ],
   },
 ];
+
+/**
+ * Pages that have a NavKey (the assistant, live updates and presence read it) but no row of their
+ * own in the rail: they open from another screen, and the rail lights that screen's row. Entrega is
+ * a tab of Exportar; the project's Gasto opens from the Resumen card (and from Ajustes › Gasto).
+ */
+export const RAIL_PARENT: Partial<Record<NavKey, NavKey>> = {
+  delivery: 'export',
+  spend: 'summary',
+};
+
+/** The rail row to light for the current page. */
+export const railKey = (active: NavKey | undefined): NavKey | undefined =>
+  active === undefined ? undefined : (RAIL_PARENT[active] ?? active);
 
 export function navHref(item: NavItem, slug: string | null): string {
   if (item.scope === 'global') return item.path;

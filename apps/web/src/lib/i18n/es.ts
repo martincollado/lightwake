@@ -89,6 +89,7 @@ export const es = {
     snapshots: 'Instantáneas',
     activity: 'Actividad',
     projects: 'Proyectos',
+    help: 'Ayuda',
   },
   enums: {
     kind: { video: 'Vídeo', photo: 'Foto' },

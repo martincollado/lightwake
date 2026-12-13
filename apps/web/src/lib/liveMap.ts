@@ -87,6 +87,7 @@ export const PAGE_KINDS: Record<NavKey, readonly LiveKind[]> = {
   references: ['references'],
   craft: [],
   gear: ['gear'],
+  help: [],
 };
 
 export interface LiveEventLike {

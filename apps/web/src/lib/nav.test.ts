@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boardNavGroups, NAV_GROUPS, type NavKey, navHref, projectEntryHref } from './nav.ts';
+import {
+  boardNavGroups,
+  NAV_GROUPS,
+  type NavKey,
+  navHref,
+  projectEntryHref,
+  RAIL_PARENT,
+  railKey,
+} from './nav.ts';
 
 const ALL_KEYS: NavKey[] = [
   'summary',
@@ -24,12 +32,27 @@ const ALL_KEYS: NavKey[] = [
   'references',
   'craft',
   'gear',
+  'help',
 ];
 
 const items = NAV_GROUPS.flatMap((g) => g.items);
 
-test('every NavKey is routed exactly once', () => {
-  assert.deepEqual(items.map((i) => i.key).sort(), [...ALL_KEYS].sort());
+test('every NavKey has one rail row, except the pages that open from another screen', () => {
+  const withoutRow = Object.keys(RAIL_PARENT);
+  assert.deepEqual(withoutRow.sort(), ['delivery', 'spend']);
+  assert.deepEqual(
+    items.map((i) => i.key).sort(),
+    ALL_KEYS.filter((k) => !withoutRow.includes(k)).sort(),
+  );
+  // the parent of a page without a row is itself a row
+  for (const parent of Object.values(RAIL_PARENT)) assert.ok(items.some((i) => i.key === parent));
+});
+
+test('Entrega lights Exportar and the project Gasto lights Resumen; the rest light themselves', () => {
+  assert.equal(railKey('delivery'), 'export');
+  assert.equal(railKey('spend'), 'summary');
+  assert.equal(railKey('sound'), 'sound');
+  assert.equal(railKey(undefined), undefined);
 });
 
 test('paths are unique within their scope', () => {
@@ -47,9 +70,13 @@ test('groups are ordered board, project, after, bottom', () => {
   assert.equal(NAV_GROUPS[3]?.labelled, false);
 });
 
-test('gear is a global item in the bottom group, before settings, as in the approved design', () => {
+test('the bottom group is the workspace: gear before settings, help last', () => {
   const bottom = NAV_GROUPS[3]?.items.map((i) => i.key);
-  assert.deepEqual(bottom, ['spend', 'references', 'craft', 'gear', 'settings']);
+  assert.deepEqual(bottom, ['references', 'craft', 'gear', 'settings', 'help']);
+  const help = items.find((i) => i.key === 'help');
+  assert.ok(help);
+  assert.equal(help.scope, 'global');
+  assert.equal(navHref(help, 'faro'), '/ayuda');
   const gear = items.find((i) => i.key === 'gear');
   assert.ok(gear);
   assert.equal(gear.scope, 'global');
@@ -80,4 +107,9 @@ test('Activity sits in the board group right after the summary, as in the approv
   assert.deepEqual(board, ['canvas', 'chain', 'summary', 'activity']);
   const activity = items.find((i) => i.key === 'activity');
   assert.equal(activity && navHref(activity, 'faro'), '/p/faro/actividad');
+});
+
+test('Después del rodaje is Montaje and Exportar: Entrega is a tab of Exportar', () => {
+  const after = NAV_GROUPS.find((g) => g.key === 'after')?.items.map((i) => i.key);
+  assert.deepEqual(after, ['montage', 'export']);
 });

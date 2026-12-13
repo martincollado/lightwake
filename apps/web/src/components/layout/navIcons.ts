@@ -6,6 +6,7 @@ import {
   Backpack,
   BookOpen,
   CalendarDays,
+  CircleHelp,
   Clapperboard,
   Coins,
   FileDown,
@@ -45,4 +46,5 @@ export const NAV_ICONS = {
   craft: GraduationCap,
   gear: Backpack,
   settings: Settings,
+  help: CircleHelp,
 } as const satisfies Record<NavKey, unknown>;
