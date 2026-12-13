@@ -46,6 +46,7 @@ export const runnerEs = {
   copy: 'Copiar',
   copyCommand: 'Copiar comando',
   copied: 'Copiado',
+  copyByHand: 'Cópialo a mano',
   copyFailed: 'No se pudo copiar; selecciona el comando y cópialo a mano.',
   folderToken: '‹carpeta›',
   upToDate: 'Cada vez comprueba que usa la última versión del programa.',

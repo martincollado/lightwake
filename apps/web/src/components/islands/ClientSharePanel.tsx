@@ -2,8 +2,8 @@
 // §9.4 · «Compartir con el cliente»: create an expiring read-only link, list them, revoke, and
 // read what the client marked (favourites and comments). The clear link is shown once, right after
 // creating it, and built from this browser's origin.
-import { Check, Copy, Heart, Link2, Loader, MessageSquare } from 'lucide-react';
-import { useState } from 'react';
+import { Heart, Link2, Loader, MessageSquare } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { browserApi } from '../../lib/api.ts';
 import {
   createShare,
@@ -22,6 +22,7 @@ import {
 import { formatDate, formatDateTime } from '../../lib/format.ts';
 import { fmt, type Locale, plural } from '../../lib/i18n/index.ts';
 import { Button } from '../ui/button.tsx';
+import { CopyButton } from '../ui/copy-button.tsx';
 import { Input, Label, Select } from '../ui/input.tsx';
 
 const TONE: Record<ShareRow['status'], string> = {
@@ -52,7 +53,7 @@ export default function ClientSharePanel({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [fresh, setFresh] = useState<{ link: string; label: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const linkRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<ShareFeedbackRow[] | null>(null);
   const [feedbackError, setFeedbackError] = useState(false);
@@ -76,23 +77,12 @@ export default function ClientSharePanel({
         expires_in_days: days,
       });
       setFresh({ link: shareLink(window.location.origin, created.token), label: created.label });
-      setCopied(false);
       setLabel('');
       await refresh();
     } catch {
       setMessage({ tone: 'error', text: t.createFailed });
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function copyLink() {
-    if (!fresh) return;
-    try {
-      await navigator.clipboard.writeText(fresh.link);
-      setCopied(true);
-    } catch {
-      // The field is selectable: copying by hand still works.
     }
   }
 
@@ -185,14 +175,19 @@ export default function ClientSharePanel({
             <Input
               readOnly
               className="min-w-0"
+              ref={linkRef}
               value={fresh.link}
               aria-label={t.newTitle}
               onFocus={(event) => event.currentTarget.select()}
             />
-            <Button variant="outline" onClick={copyLink}>
-              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-              {copied ? t.copied : t.copy}
-            </Button>
+            <CopyButton
+              key={fresh.link}
+              value={fresh.link}
+              label={t.copy}
+              copiedLabel={t.copied}
+              failedLabel={t.copyByHand}
+              source={() => linkRef.current}
+            />
           </div>
         </div>
       ) : null}

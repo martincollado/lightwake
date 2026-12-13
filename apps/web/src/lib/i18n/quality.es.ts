@@ -43,6 +43,7 @@ export const qualityEs = {
     lensNote: 'Se abre en una pestaña nueva. Solo la ves tú, como propietario.',
     copyTrace: 'Copiar el identificador de la traza',
     copiedTrace: 'Identificador copiado',
+    copyByHand: 'Cópialo a mano',
   },
   guardrail: {
     notSent: 'No enviado',

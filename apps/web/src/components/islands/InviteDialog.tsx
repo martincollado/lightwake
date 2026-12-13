@@ -7,6 +7,7 @@ import { ApiError, browserApi } from '../../lib/api.ts';
 import type { Messages } from '../../lib/i18n/index.ts';
 import type { Role } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
+import { CopyButton } from '../ui/copy-button.tsx';
 import {
   Dialog,
   DialogContent,
@@ -46,7 +47,6 @@ export default function InviteDialog({
   const [role, setRole] = useState<Role>('editor');
   const [landing, setLanding] = useState<Landing>(NO_LANDING);
   const [link, setLink] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
@@ -134,16 +134,15 @@ export default function InviteDialog({
             </p>
           ) : null}
           {link ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                void navigator.clipboard.writeText(link).then(() => setCopied(true));
-              }}
-            >
-              <LinkIcon aria-hidden="true" />
-              {copied ? copy.access.invite.copied : copy.access.invite.copy}
-            </Button>
+            <CopyButton
+              key={link}
+              icon={LinkIcon}
+              value={link}
+              label={copy.access.invite.copy}
+              copiedLabel={copy.access.invite.copied}
+              failedLabel={copy.common.copyByHand}
+              revealOnError
+            />
           ) : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
