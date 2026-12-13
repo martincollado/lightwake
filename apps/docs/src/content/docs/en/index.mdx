@@ -1,0 +1,33 @@
+---
+title: Lightwake
+description: The open platform for planning video and photo shoots, with AI you control.
+template: splash
+hero:
+  tagline: Plan the shoot before you leave. Real place, sun, tide, permit and reality status on every shot, with your own AI on your own servers.
+  image:
+    html: '<svg class="lw-arco" viewBox="0 0 64 64" fill="currentColor" role="img" aria-label="Lightwake"><circle cx="17.1" cy="27.1" r="7.5"/><circle cx="30.9" cy="20.8" r="2.5"/><circle cx="39.4" cy="22.2" r="2.5"/><circle cx="46.6" cy="26.8" r="2.5"/><circle cx="52.1" cy="33.5" r="2.5"/><rect x="4" y="40" width="56" height="6" rx="3"/></svg>'
+  actions:
+    - text: Quick start
+      link: /en/selfhost/quickstart/
+      icon: right-arrow
+    - text: What is Lightwake
+      link: /en/start/introduction/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="Self-host it" icon="seti:docker">
+    One official open source route: Docker Compose. A small server is enough for a team. [Quick start](/en/selfhost/quickstart/).
+  </Card>
+  <Card title="Your AI, your keys" icon="puzzle">
+    Nothing calls an AI provider until you turn it on and add a key of your own. [AI and own keys](/en/ai/byok/).
+  </Card>
+  <Card title="Isolation by design" icon="approve-check">
+    Row-level security in PostgreSQL with a restricted role, hashed tokens and no telemetry. [Security](/en/security/overview/).
+  </Card>
+  <Card title="Open" icon="github">
+    AGPL-3.0 for the base. Enterprise features live apart, under another licence. [Contribute](/en/contribute/overview/).
+  </Card>
+</CardGrid>

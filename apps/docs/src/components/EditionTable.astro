@@ -1,0 +1,152 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Renders the edition boundary from src/data/editions.ts (the only place that defines it).
+// Props: `group` shows only one group of features; `compact` hides the notes.
+import { editions, features, type GroupId, groups, states } from '../data/editions';
+import { inline, localeOf } from '../lib/i18n';
+
+interface Props {
+  group?: GroupId;
+  compact?: boolean;
+}
+const { group, compact = false } = Astro.props;
+const locale = localeOf(Astro.url);
+const labels = {
+  es: { feature: 'Función', provisional: 'Frontera provisional: aún se decide qué incluye cada edición.' },
+  en: { feature: 'Feature', provisional: 'Provisional boundary: what each edition includes is still being decided.' },
+}[locale];
+
+const order = Object.keys(groups) as GroupId[];
+const shown = (group ? [group] : order).map((g) => ({
+  id: g,
+  title: groups[g][locale],
+  rows: features.filter((f) => f.group === g),
+}));
+const mark = { incluido: '✓', no: '—', proximamente: '…', consultar: '?' } as const;
+---
+
+<div class="edition-table">
+  <p class="provisional">{labels.provisional}</p>
+  <div class="scroll" tabindex="0" role="region" aria-label={labels.feature}>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{labels.feature}</th>
+          {editions.map((e) => <th scope="col" class="ed">{e.name[locale]}</th>)}
+        </tr>
+      </thead>
+      {shown.map((g) => (
+        <tbody>
+          {!group && (
+            <tr class="group">
+              <th scope="colgroup" colspan={editions.length + 1}>{g.title}</th>
+            </tr>
+          )}
+          {g.rows.map((f) => (
+            <tr>
+              <th scope="row" class="feature">
+                <span set:html={inline(f.name[locale])} />
+                {!compact && f.note && <small set:html={inline(f.note[locale])} />}
+              </th>
+              {editions.map((e) => {
+                const s = f.state[e.id];
+                return (
+                  <td class={`state state-${s}`}>
+                    <span aria-hidden="true" class="mark">{mark[s]}</span>
+                    <span class="label">{states[s][locale]}</span>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      ))}
+    </table>
+  </div>
+</div>
+
+<style>
+  .provisional {
+    margin: 0 0 0.5rem;
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-2xs);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--sl-color-orange);
+  }
+  .scroll {
+    overflow-x: auto;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 0.625rem;
+  }
+  table {
+    width: 100%;
+    min-width: 40rem;
+    margin: 0;
+    border-collapse: collapse;
+    font-size: var(--sl-text-sm);
+  }
+  th,
+  td {
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid var(--sl-color-hairline);
+    text-align: start;
+    vertical-align: top;
+  }
+  thead th {
+    position: sticky;
+    top: 0;
+    background: var(--sl-color-bg-nav);
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-2xs);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--sl-color-gray-3);
+  }
+  .ed {
+    width: 8rem;
+  }
+  tr.group th {
+    background: var(--sl-color-gray-6);
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-2xs);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--sl-color-accent-high);
+  }
+  .feature {
+    font-weight: 500;
+    color: var(--sl-color-white);
+  }
+  .feature small {
+    display: block;
+    margin-top: 0.15rem;
+    font-weight: 400;
+    color: var(--sl-color-gray-3);
+    line-height: 1.4;
+  }
+  .state {
+    white-space: nowrap;
+  }
+  .mark {
+    display: inline-block;
+    width: 1.1rem;
+    margin-inline-end: 0.25rem;
+    font-weight: 700;
+  }
+  .state-incluido {
+    color: var(--sl-color-green-high);
+  }
+  .state-incluido .mark {
+    color: var(--sl-color-green);
+  }
+  .state-no {
+    color: var(--sl-color-gray-3);
+  }
+  .state-proximamente {
+    color: var(--sl-color-blue-high);
+  }
+  .state-consultar {
+    color: var(--sl-color-orange-high);
+  }
+</style>

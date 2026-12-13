@@ -1,0 +1,66 @@
+---
+title: AI and your own keys (BYOK)
+description: What AI does in Lightwake, how provider keys are stored and how to cap spending.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import ByokNotice from '../../../../components/ByokNotice.astro';
+
+<ByokNotice />
+
+## Off by default
+
+A fresh instance **makes no AI calls at all**. `AI_NETWORK_ENABLED` is `false` and, until you turn it on, neither the API, the MCP nor the worker reach the internet for this. There are separate switches for other external networks: `REFERENCES_NETWORK_ENABLED` (reference search), `DRONES_NETWORK_ENABLED` and `WEATHER_NETWORK_ENABLED`. Turn each on only if you need it.
+
+## Modes
+
+`AI_BACKEND` chooses who supplies the keys:
+
+- **`keys`** (default): bring your own keys. Each workspace stores its own and pays its provider directly.
+- **`vertex`**: the instance serves Gemini with its own Google Cloud credentials. In this mode Anthropic is unused and its key is refused (a 409 `vertex_managed` response). With `litellm`, the instance goes through a gateway of its own.
+
+The self-hosted Community edition uses `keys`. The managed modes are for whoever operates the instance.
+
+## Where keys go
+
+In **Settings → Integrations**. Keys are stored **encrypted** and never shown again. Encryption uses `SECRETS_KEY` (each workspace's key is derived with HKDF-SHA256 from `SECRETS_KEY` and the workspace id): keep it apart and do not change it, or stored keys can no longer be decrypted.
+
+## Which provider does what
+
+| Provider | Used for |
+| --- | --- |
+| Anthropic | Assistant |
+| Gemini | Vignettes (images) and assistant. Music is served by the instance |
+| ElevenLabs | Voice, sound effects and music |
+| Pexels, Unsplash | Reference search |
+| Aerset | Drones (off by default) |
+| MET Norway, Open-Meteo | Weather |
+
+AI features that need a key are unavailable until the provider key is pasted; the rest of Lightwake works as usual. Weather and free references behave according to the variables of their group.
+
+## Result downloads
+
+When a provider returns a result by URL, Lightwake downloads it only from the hosts in `DOWNLOAD_ALLOWED_HOSTS`. **Empty means every download is refused.** Add the hosts your provider serves results from.
+
+## Spend control
+
+Lightwake has two mechanisms of its own:
+
+- A per-workspace **spend policy** (`spend_policy`) that decides whether generations are approved by hand.
+- A monthly **cap** in US dollars (`monthly_cap_usd`) per workspace.
+
+They are a safety net, not a replacement for the provider's own limits. Estimates are recorded **before** anything is spent; approving and running is always an explicit decision by the owner.
+
+<Aside type="tip" title="Set caps at the provider too">
+Real spending is billed by the provider, not by Lightwake. In each console create a key **for Lightwake only**, with the narrowest scope possible, and set a spending limit and alerts:
+
+- Anthropic: [console.anthropic.com](https://console.anthropic.com/) (plan and billing, spend limits).
+- Google Cloud: [console.cloud.google.com](https://console.cloud.google.com/) (billing, budgets and alerts, and API quotas).
+- ElevenLabs: [elevenlabs.io](https://elevenlabs.io/) (subscription and usage limit in the account).
+
+Menu names change over time: check each console's help.
+</Aside>
+
+## BYOK in Cloud
+
+How BYOK will work in the Cloud edition is **under review** and **Coming soon**. This page does not describe Cloud behaviour that has not been decided.

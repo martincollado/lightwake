@@ -1,0 +1,63 @@
+---
+title: Introducción
+description: Qué es Lightwake, para quién es, qué hay hoy, qué incluye cada edición, con qué licencia se distribuye y en qué estado está.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import EditionTable from '~/components/EditionTable.astro';
+
+Lightwake es una plataforma de código abierto y autoalojable para **preparar rodajes de vídeo y de foto**. Lleva el proyecto, las partes y los planos con su sitio real, el sol, la marea, el permiso y un estado de realidad que distingue lo comprobado de lo que falta comprobar. Prepara, comprueba y no inventa: lo que no está verificado se rotula «por comprobar», nunca se rellena para quedar bien.
+
+## Para quién es
+
+- Quien rueda con dron, cámara en mano o ambas cosas y quiere llegar al sitio con el plan hecho: luz, horas, mareas, permisos y material.
+- Equipos pequeños de producción que quieren tener sus datos en sus propios servidores, con roles (propietario, editor, lector y cliente).
+- Quien ya trabaja con Claude (Claude Code, claude.ai o Claude Desktop) y quiere que la IA construya y revise el proyecto a través de un servidor MCP, con la aplicación guardando y mostrando.
+
+## Qué hay hoy
+
+Los módulos que existen en el código de la base (Comunidad):
+
+| Módulo | Qué hace |
+| --- | --- |
+| Proyectos, partes y planos | Unidad común de vídeo y de foto, con códigos visibles calculados y UUID estables. Instantáneas antes de cambios grandes y borrados. |
+| Sitios, sol, marea y tiempo | Mapa con MapLibre y teselas libres. Sol con motor propio. Mareas oficiales del IHM para puertos españoles y previsión de MET Norway u Open-Meteo, **solo si enciendes su red**. Sin fuente, la aplicación dice «compruébalo». |
+| Permisos y estado de realidad | Cada dato lleva fuente y fecha. La aplicación nunca concede permisos ni dice «puedes rodar». |
+| Viñetas, voz, música y sonido | Versiones con una activa, estudio de voz, cues y mezcla. La generación con IA es opcional y siempre con presupuesto y un sí explícito. |
+| Cadena guiada y lienzo | Dos vistas del mismo modelo: el lienzo es solo disposición, nunca la fuente de verdad. |
+| Servidor MCP | Herramientas de lectura y de escritura en lote e idempotentes, con OAuth o clave de API. |
+| Asistente | Especialistas por etapa que proponen cambios en vez de aplicarlos. |
+| Guía de rodaje y dossier | Guía HTML autocontenida para el móvil y dossier PDF para el cliente. |
+| Montaje y animatic | Exportación para DaVinci Resolve mediante el runner del Mac (`lightwake-local`), el único que toca Resolve, ffmpeg y los medios de cámara. |
+| Material y referencias | Catálogo de equipo, kits y papeles; biblioteca y buscador de referencias visuales. |
+| Colaboración | Presencia y cursores en vivo, comentarios, notificaciones, equipos y acceso por proyecto. |
+| Capturas | Extensión de navegador (clipper) y app móvil de captura. |
+| Interfaz | Español e inglés, tema claro y oscuro. |
+
+<Aside type="note" title="Alcance de estas páginas">
+Esta es la primera fase de la documentación: inicio rápido, variables de entorno, IA y claves propias, seguridad y cómo contribuir. Las guías por módulo y las referencias de la API, del MCP y del runner llegan en una segunda fase.
+</Aside>
+
+## Ediciones
+
+Hay tres ediciones. La base (Comunidad) es el producto entero para **un espacio** y hasta **5 editores**; los lectores y los clientes no cuentan y no tienen límite. Enterprise añade funciones de organización mediante la carpeta `ee/`. Cloud es Lightwake operado por nosotros, en repositorios privados (`lightwake-cloud` y `lightwake-deploy`), cuyo detalle de despliegue interno no se documenta aquí.
+
+<Aside type="caution" title="Frontera provisional">
+Qué incluye exactamente cada edición todavía se decide. La tabla sale de un único fichero de datos y refleja lo que hace el código público hoy, no lo que se haya planeado. Donde pone «Consultar» no hay condiciones publicadas. Esta página no publica precios.
+</Aside>
+
+<EditionTable />
+
+## Licencias
+
+- **La base es AGPL-3.0-or-later.** Todo el repositorio, salvo `ee/`, lleva esa licencia y cabeceras SPDX. La base nunca importa código de `ee/` ni de Cloud.
+- **`ee/` tiene licencia propia.** El código es visible para poder auditarlo, pero no es libre: usarlo en producción exige una licencia comercial. El aviso actual de `ee/LICENSE` es provisional y el texto definitivo llegará tras una revisión legal.
+- **Sin licencia válida, Enterprise se comporta como Comunidad.** La instancia sigue funcionando con sus datos intactos y solo deja de poder añadir editores por encima del límite. Es una frontera legal y comercial, no técnica.
+- **Contribuciones externas.** Habrá un acuerdo de licencia de colaborador (CLA); todavía no está en vigor. Ver [Contribuir](/es/contribute/overview/).
+
+## Estado del proyecto
+
+- La base se ejecuta en producción en la instancia oficial. No hay todavía **imágenes publicadas** en un registro ni una primera versión pública: quien autoaloja construye las imágenes él mismo. El [inicio rápido](/es/selfhost/quickstart/) lo explica.
+- Cada servicio (`api`, `mcp`, `worker` y `web`) lleva su propia versión.
+- El esquema de la base de datos lo gestionan las migraciones de Alembic, siempre con seguridad por filas.
+- Lo que no se ha podido ejecutar de punta a punta se marca **sin verificar** en estas páginas, igual que hace la guía de autoalojamiento del repositorio.

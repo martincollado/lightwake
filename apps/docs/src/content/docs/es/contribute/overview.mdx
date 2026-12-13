@@ -1,0 +1,57 @@
+---
+title: Contribuir
+description: Cómo contribuir a Lightwake. Estado del CLA, estilo de commits y cómo levantar el proyecto en local.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Gracias por ayudar. Lightwake es AGPL-3.0-or-later; al contribuir aceptas que tu trabajo se publique con la misma licencia. La guía de referencia es [`CONTRIBUTING.md`](https://github.com/martincollado/lightwake/blob/develop/CONTRIBUTING.md) del repositorio.
+
+## Acuerdo de contribución (CLA)
+
+Lightwake sigue un modelo de núcleo abierto: la edición Comunidad es AGPL y los mantenedores publican además otras ediciones. Para eso, las contribuciones externas necesitarán un CLA y no se fusionará ninguna sin uno firmado.
+
+<Aside type="caution" title="El CLA todavía no está en vigor">
+El texto lo está redactando el propietario con revisión legal. Hoy no existe `CLA.md` ni hay ningún bot activo. Hasta entonces, abre una incidencia para hablar de un cambio grande antes de invertir tiempo en él.
+</Aside>
+
+## Reglas básicas
+
+- **Código, identificadores, comentarios, API y mensajes de commit en inglés.** El texto de la interfaz pasa por los catálogos i18n (inglés y español); nunca se escribe a mano.
+- **Commits convencionales**: `feat(domain): ...`, `fix(mcp): ...`, `docs: ...`, `chore(ci): ...`. Un cambio lógico por rama y por pull request. Las migraciones de base de datos van en su propio PR.
+- **Sin secretos ni datos personales** en el repositorio, las incidencias ni los datos de ejemplo.
+- Las dependencias nuevas necesitan una licencia compatible con AGPL-3.0 y un tope de versión.
+- Las decisiones de arquitectura que afecten al modelo de datos, la autenticación, el dinero o varios servicios necesitan un ADR en `docs/adr/`.
+- La seguridad por filas es obligatoria: toda tabla con `workspace_id` la tiene activada y forzada.
+
+## Levantar el proyecto en local
+
+Las tareas usan [Task](https://taskfile.dev) (`brew install go-task`); `task --list` muestra todas.
+
+```sh
+task install        # uv sync --all-packages
+task install-web    # pnpm install
+task up             # postgres y el emulador de GCS con docker compose
+task migrate
+```
+
+## Antes de abrir un pull request
+
+```sh
+task verify         # ruff, ty y pytest: idéntico al CI
+task lint-web && task test-web   # si tocaste la web
+```
+
+El CI debe estar en verde: el trabajo agregado `verify` es la comprobación obligatoria. Añade o actualiza pruebas con tu cambio. Los problemas de seguridad van por [la vía privada](/es/security/overview/), no por incidencias públicas.
+
+## Esta documentación
+
+El sitio vive en `apps/docs` (Astro Starlight) y es un proyecto independiente de la web. Para verlo en local:
+
+```sh
+cd apps/docs
+pnpm install
+pnpm dev            # o pnpm build && pnpm preview
+```
+
+La tabla de variables se regenera con `pnpm gen:env`; `pnpm check:env` y `pnpm check:parity` (mismas páginas en español e inglés) deben pasar antes de abrir el PR.

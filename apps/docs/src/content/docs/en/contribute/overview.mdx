@@ -1,0 +1,57 @@
+---
+title: Contributing
+description: How to contribute to Lightwake. CLA status, commit style and how to run the project locally.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Thanks for helping. Lightwake is AGPL-3.0-or-later; by contributing you agree your work is released under the same license. The reference guide is [`CONTRIBUTING.md`](https://github.com/martincollado/lightwake/blob/develop/CONTRIBUTING.md) in the repository.
+
+## Contributor License Agreement (CLA)
+
+Lightwake follows an open core model: the Community edition is AGPL and the maintainers also publish other editions. For that, external contributions will need a CLA, and none will be merged without a signed one.
+
+<Aside type="caution" title="The CLA is not in force yet">
+The text is being drafted by the owner with legal review. Today there is no `CLA.md` and no bot is active. Until then, please open an issue to discuss a larger change before investing time in it.
+</Aside>
+
+## Ground rules
+
+- **Code, identifiers, comments, API and commit messages are in English.** UI text goes through the i18n catalogs (English and Spanish); never hard-code it.
+- **Conventional commits**: `feat(domain): ...`, `fix(mcp): ...`, `docs: ...`, `chore(ci): ...`. One logical change per branch and pull request. Database migrations go in their own PR.
+- **No secrets and no personal data** in the repository, issues or example data.
+- New dependencies need a license compatible with AGPL-3.0 and a version ceiling.
+- Architecture decisions that touch the data model, auth, money or several services need an ADR in `docs/adr/`.
+- Row-level security is mandatory: every table with `workspace_id` has it enabled and forced.
+
+## Run the project locally
+
+Tasks run with [Task](https://taskfile.dev) (`brew install go-task`); `task --list` shows them all.
+
+```sh
+task install        # uv sync --all-packages
+task install-web    # pnpm install
+task up             # postgres and the GCS emulator via docker compose
+task migrate
+```
+
+## Before you open a pull request
+
+```sh
+task verify         # ruff, ty and pytest: identical to the CI check
+task lint-web && task test-web   # when you touched the web app
+```
+
+CI must be green: the aggregate `verify` job is the required check. Add or update tests with your change. Security issues go through [the private route](/en/security/overview/), not public issues.
+
+## This documentation
+
+The site lives in `apps/docs` (Astro Starlight) and is a project independent from the web app. To view it locally:
+
+```sh
+cd apps/docs
+pnpm install
+pnpm dev            # or pnpm build && pnpm preview
+```
+
+The variables table is regenerated with `pnpm gen:env`; `pnpm check:env` and `pnpm check:parity` (same pages in Spanish and English) must pass before you open the PR.

@@ -1,0 +1,25 @@
+---
+// Dark is the default theme (DESIGN.md): with nothing stored, the first visit is dark, not
+// "follow the system". The choice is written to localStorage so Starlight's theme select, which
+// reads the same key, agrees with it. "Auto" in the select still means "follow the system".
+---
+
+<script is:inline>
+  (() => {
+    let stored = null;
+    try {
+      stored = localStorage.getItem('starlight-theme');
+      if (stored === null) {
+        stored = 'dark';
+        localStorage.setItem('starlight-theme', 'dark');
+      }
+    } catch (_) {}
+    const theme =
+      stored === 'light' || stored === 'dark'
+        ? stored
+        : window.matchMedia('(prefers-color-scheme: light)').matches
+          ? 'light'
+          : 'dark';
+    document.documentElement.dataset.theme = theme;
+  })();
+</script>
