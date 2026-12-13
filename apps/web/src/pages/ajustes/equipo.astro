@@ -1,7 +1,8 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E27 + E73 · Team and access: people, teams (E73a/b/d), invitations (E73c) and sign-in providers.
-// The sections are a chip sub-nav (`?tab=`). The language and theme are the person's own: Cuenta.
+// Each section (`?tab=`) is its own tab of Ajustes, in the «Equipo y plan» group, so every one is two
+// clicks from anywhere. The language and theme are the person's own: Cuenta.
 import InvitationsPanel from '../../components/access/InvitationsPanel';
 import MembersTable, { type PersonRow } from '../../components/access/MembersTable';
 import SignInMethods from '../../components/access/SignInMethods.astro';
@@ -15,14 +16,14 @@ import { daysUntil } from '../../lib/format.ts';
 import { fmt } from '../../lib/i18n/index.ts';
 import { enumLabel } from '../../lib/i18n/labels.ts';
 import { load } from '../../lib/server-api.ts';
+import { teamTabFrom } from '../../lib/settingsNav.ts';
 import { loadTeamsData } from '../../lib/teamsData.ts';
 
 const { t, locale, api, me } = Astro.locals;
 const tabParam = Astro.url.searchParams.get('tab');
 // The old language tab moved to Cuenta: keep the links that point at it working.
 if (tabParam === 'language') return Astro.redirect('/cuenta/preferencias', 301);
-const TABS = ['members', 'teams', 'invitations', 'access'];
-const tab = TABS.includes(tabParam ?? '') ? (tabParam as string) : 'members';
+const tab = teamTabFrom(tabParam);
 const isOwner = me?.role === 'owner';
 const a = t.access;
 const canInvite = isOwner && tab !== 'access';
@@ -32,7 +33,6 @@ const teamsData = isOwner ? await load(() => loadTeamsData(api, tab === 'teams')
 const membersLoaded = !isOwner && tab === 'members' ? await load(() => api.members()) : { data: teamsData.data?.members ?? null, error: null };
 const memberList = membersLoaded.data;
 const error = tab === 'members' ? (membersLoaded.error ?? teamsData.error) : tab === 'teams' || tab === 'invitations' ? teamsData.error : null;
-const pending = teamsData.data?.invitations.length ?? 0;
 const teamsOf = (id?: string) =>
   (teamsData.data?.teams ?? []).filter((team) => team.members.some((m) => m.id === id)).map((team) => team.name);
 const selectedTeam = Astro.url.searchParams.get('team');
@@ -58,12 +58,12 @@ const rows: PersonRow[] = (memberList ?? []).map((member) => {
   };
 });
 
-const chips = [
-  { key: 'members', label: a.teams.tabPeople, count: memberList?.length ?? null },
-  { key: 'teams', label: a.teams.tabTeams, count: teamsData.data?.teams.length ?? null },
-  { key: 'invitations', label: a.teams.tabInvitations, count: isOwner ? pending : null },
-  { key: 'access', label: a.teams.tabAccess, count: null },
-];
+const tabTitle: Record<typeof tab, string> = {
+  members: a.teams.tabPeople,
+  teams: a.teams.tabTeams,
+  invitations: a.teams.tabInvitations,
+  access: a.teams.tabAccess,
+};
 const intro: Record<string, string> = {
   members: a.teams.intro,
   teams: a.teams.introTeams,
@@ -75,41 +75,25 @@ const teamOptions = (teamsData.data?.teams ?? []).map((team) => ({ id: team.id, 
 const projectOptions = (teamsData.data?.projects ?? []).map((project) => ({ id: project.id, title: project.title }));
 const accessCopy = { access: a, common: t.common, errors: t.errors, roles: t.enums.role };
 const inviteCopy = { team: t.team, common: t.common, errors: t.errors, roles: t.enums.role, access: a };
-const chipBase =
-  'focus-visible:ring-accent inline-flex h-11 items-center gap-2 rounded-md border px-3.5 text-sm outline-none transition-colors focus-visible:ring-2 @xl:h-10';
 ---
 
 <App
-  title={t.team.title}
+  title={tabTitle[tab]}
   active="settings"
   project={null}
-  crumbs={[{ label: t.team.breadcrumbSettings, href: '/ajustes' }, { label: t.team.title }]}
+  crumbs={[{ label: t.team.breadcrumbSettings, href: '/ajustes' }, { label: tabTitle[tab] }]}
 >
   <Fragment slot="actions">
     {
       // E90u: «Invitar personas» on every tab but Access. Below md the top bar folds into «…», so the
-      // phone gets the same button full width under the chips (M90d).
+      // phone gets the same button full width at the top of the section (M90d).
       canInvite && (
         <InviteDialog client:only="react" teams={teamOptions} projects={projectOptions} copy={inviteCopy} />
       )
     }
   </Fragment>
 
-  <SettingsShell area="workspace" current="team" title={t.team.title} description={intro[tab]} aside={tab === "members" && !error}>
-    <nav aria-label={a.teams.chipsLabel} class="mb-5 flex flex-wrap gap-2">
-      {
-        chips.map((chip) => (
-          <a
-            href={`?tab=${chip.key}`}
-            aria-current={tab === chip.key ? 'page' : undefined}
-            class:list={[chipBase, tab === chip.key ? 'border-accent bg-accent-soft text-fg' : 'border-control-border text-fg hover:bg-surface-2']}
-          >
-            {chip.label}
-            {chip.count != null && <span class="text-fg-muted font-mono text-xs">{chip.count}</span>}
-          </a>
-        ))
-      }
-    </nav>
+  <SettingsShell area="workspace" current={tab} title={tabTitle[tab]} description={intro[tab]} aside={tab === "members" && !error}>
     {
       canInvite && (
         <div class="mb-5 md:hidden">

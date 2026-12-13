@@ -8,7 +8,7 @@ export const settingsEs = {
   intro: 'Cómo trabaja este espacio: el rodaje, la inteligencia artificial y los colaboradores.',
   sections: 'Secciones',
   back: 'Volver a Ajustes',
-  groups: { shoot: 'Rodaje', ai: 'IA y colaboradores' },
+  groups: { shoot: 'Rodaje', ai: 'IA y gasto', people: 'Equipo y plan' },
   hub: {
     lists: { one: '{n} lista', other: '{n} listas' },
     sunDefault: 'Franjas por defecto',

@@ -46,7 +46,11 @@ const {
   aside,
 } = Astro.props;
 const { t, me } = Astro.locals;
-const area = settingsArea(areaId, t, { plan: canSeePlan(me), support: canWriteSupport(me) });
+const area = settingsArea(areaId, t, {
+  plan: canSeePlan(me),
+  support: canWriteSupport(me),
+  owner: me?.role === 'owner',
+});
 const hasAside = aside ?? Astro.slots.has('aside');
 ---
 

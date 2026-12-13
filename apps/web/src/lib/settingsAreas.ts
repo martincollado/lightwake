@@ -42,7 +42,10 @@ export function entryLabels(t: Messages): Record<SettingsEntry, string> {
     assistant: t.settings.nav.assistant,
     keys: t.settings.nav.keys,
     spend: t.settings.nav.spend,
-    team: t.settings.nav.team,
+    members: t.access.teams.tabPeople,
+    teams: t.access.teams.tabTeams,
+    invitations: t.access.teams.tabInvitations,
+    access: t.access.teams.tabAccess,
     profile: t.account.nav.profile,
     preferences: t.account.nav.preferences,
     notifications: t.collab.settings.title,
@@ -57,7 +60,12 @@ export interface AreaOptions {
   plan?: boolean;
   /** Show «Soporte»: every role that can write to support (not a client, who has no bell). */
   support?: boolean;
+  /** The workspace owner: the only one who manages teams and invitations, so only they see those tabs. */
+  owner?: boolean;
 }
+
+/** Tabs only the workspace owner works in; anyone else would find a «only the owner» notice. */
+const OWNER_ONLY: readonly SettingsEntry[] = ['teams', 'invitations'];
 
 export function settingsArea(id: SettingsAreaId, t: Messages, options: AreaOptions = {}): AreaView {
   const def = SETTINGS_AREAS[id];
@@ -79,6 +87,7 @@ export function settingsArea(id: SettingsAreaId, t: Messages, options: AreaOptio
       entries: group.entries
         .filter((entry) => entry !== 'plan' || options.plan)
         .filter((entry) => entry !== 'support' || options.support !== false)
+        .filter((entry) => !OWNER_ONLY.includes(entry) || options.owner)
         .map((entry) => ({
           id: entry,
           label: labels[entry],

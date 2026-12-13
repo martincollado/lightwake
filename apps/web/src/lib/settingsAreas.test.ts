@@ -34,25 +34,35 @@ test('Ajustes no longer lists notifications or tokens; Cuenta does', () => {
   assert.deepEqual(ids('account'), ['profile', 'preferences', 'notifications', 'mcp', 'support']);
 });
 
-test('the plan entry is drawn only when the viewer may see it', () => {
+test('Equipo y plan: people, teams, invitations, sign-in and plan are tabs of Ajustes', () => {
   const t = CATALOGUE.es;
-  const ids = (options?: { plan?: boolean }) =>
-    settingsArea('account', t, options).groups.flatMap((g) => g.entries.map((e) => e.id));
-  assert.equal(ids().includes('plan'), false);
-  assert.equal(ids({ plan: false }).includes('plan'), false);
-  assert.deepEqual(ids({ plan: true }), [
-    'profile',
-    'preferences',
-    'notifications',
-    'mcp',
-    'support',
-    'plan',
-  ]);
-  const plan = settingsArea('account', t, { plan: true })
-    .groups.flatMap((g) => g.entries)
-    .find((e) => e.id === 'plan');
-  assert.equal(plan?.href, '/cuenta/plan');
-  assert.equal(plan?.label, t.account.nav.plan);
+  const people = (options?: { plan?: boolean; owner?: boolean }) =>
+    settingsArea('workspace', t, options).groups.find((g) => g.id === 'people');
+  // The owner on Cloud sees all five, each one click from any Ajustes tab.
+  const owner = people({ plan: true, owner: true });
+  assert.equal(owner?.label, 'Equipo y plan');
+  assert.deepEqual(
+    owner?.entries.map((e) => [e.id, e.href]),
+    [
+      ['members', '/ajustes/equipo'],
+      ['teams', '/ajustes/equipo?tab=teams'],
+      ['invitations', '/ajustes/equipo?tab=invitations'],
+      ['access', '/ajustes/equipo?tab=access'],
+      ['plan', '/ajustes/plan'],
+    ],
+  );
+  assert.equal(owner?.entries.at(-1)?.label, t.account.nav.plan);
+  // Anyone else: no plan, and no teams or invitations (only the owner works there).
+  assert.deepEqual(
+    people()?.entries.map((e) => e.id),
+    ['members', 'access'],
+  );
+  // The plan never shows in Cuenta any more.
+  const account = settingsArea('account', t, { plan: true, owner: true });
+  assert.equal(
+    account.groups.flatMap((g) => g.entries).some((e) => e.id === 'plan'),
+    false,
+  );
 });
 
 test('«Soporte» is drawn for everyone who can write to support, not for a client', () => {

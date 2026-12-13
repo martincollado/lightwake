@@ -8,7 +8,7 @@ export const settingsEn: typeof settingsEs = {
   intro: 'How this workspace works: the shoot, artificial intelligence and the team.',
   sections: 'Sections',
   back: 'Back to Settings',
-  groups: { shoot: 'Shoot', ai: 'AI and team' },
+  groups: { shoot: 'Shoot', ai: 'AI and spend', people: 'Team and plan' },
   hub: {
     lists: { one: '{n} list', other: '{n} lists' },
     sunDefault: 'Default bands',
