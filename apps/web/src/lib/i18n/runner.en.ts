@@ -47,6 +47,7 @@ export const runnerEn: typeof runnerEs = {
   copy: 'Copy',
   copyCommand: 'Copy command',
   copied: 'Copied',
+  copyByHand: 'Copy it by hand',
   copyFailed: 'Could not copy; select the command and copy it by hand.',
   folderToken: '‹folder›',
   upToDate: 'Each run checks that it uses the latest version of the program.',

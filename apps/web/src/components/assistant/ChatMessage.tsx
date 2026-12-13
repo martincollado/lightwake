@@ -3,12 +3,13 @@
 // The assistant's: its tool calls as compact cards, the reply as formatted text, a note when the
 // user stopped it, «pensó N s», the cost when the model is priced, and a quiet row of actions
 // (copy; retry on the last answer). Withheld replies show nothing of themselves, tools included.
-import { Check, Copy as CopyIcon, Pencil, RotateCw, TriangleAlert } from 'lucide-react';
+import { Pencil, RotateCw, TriangleAlert } from 'lucide-react';
 import { type KeyboardEvent, useState } from 'react';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
+import { CopyButton } from '../ui/copy-button.tsx';
 import { MAX_TEXT_CHARS, type Message, type Specialist } from './assistantModel.ts';
 import { assistant } from './assistantStore.ts';
-import { codeRenderer, useCopied } from './CodeBlock.tsx';
+import { codeRenderer } from './CodeBlock.tsx';
 import { formatCost } from './chatFormat.ts';
 import { isSendKey } from './composer.ts';
 import { DetailsMenu } from './DetailsMenu.tsx';
@@ -209,7 +210,6 @@ function AssistantBody({
   locale: Locale;
   controls: TurnControls | null;
 }) {
-  const [copied, doCopy] = useCopied();
   const t = copy.chat.actions;
   const tools: ToolRow[] = (message.toolCalls ?? []).map((c) => ({
     id: c.id,
@@ -247,14 +247,15 @@ function AssistantBody({
           className="-ml-1.5 flex min-w-0 items-center gap-0.5"
         >
           {hasText ? (
-            <button type="button" onClick={() => void doCopy(message.text)} className={ACTION}>
-              {copied ? (
-                <Check aria-hidden="true" className="size-3" />
-              ) : (
-                <CopyIcon aria-hidden="true" className="size-3" />
-              )}
-              <span>{copied ? t.copied : t.copy}</span>
-            </button>
+            <CopyButton
+              unstyled
+              iconClassName="size-3"
+              value={message.text}
+              label={t.copy}
+              copiedLabel={t.copied}
+              failedLabel={t.copyByHand}
+              className={ACTION}
+            />
           ) : null}
           {controls?.canRetry ? (
             <button

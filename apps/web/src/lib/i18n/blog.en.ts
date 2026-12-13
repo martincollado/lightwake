@@ -26,6 +26,7 @@ export const blogEn: typeof blogEs = {
   allBlog: '← All of the blog',
   copyLink: 'Copy link',
   copied: 'Link copied',
+  copyByHand: 'Copy it by hand',
   onlySpanish: 'This article is only available in Spanish.',
   rss: 'RSS',
   signature: 'Lightwake · AGPL-3.0',

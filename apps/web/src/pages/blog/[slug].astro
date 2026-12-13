@@ -5,9 +5,11 @@
 // A slug that is not published is a real 404; Sanity unreadable is a 503.
 import '../../styles/landing.css';
 import '../../styles/blog.css';
+import { Link as LinkIcon } from 'lucide-react';
 import BlogChrome from '../../components/blog/BlogChrome.astro';
 import BlogState from '../../components/blog/BlogState.astro';
 import PostCard from '../../components/blog/PostCard.astro';
+import { CopyButton } from '../../components/ui/copy-button.tsx';
 import Base from '../../layouts/Base.astro';
 import { avatarSrc, coverSet, coverSrc } from '../../lib/blog/image.ts';
 import { toHtml, toText } from '../../lib/blog/portableText.ts';
@@ -128,9 +130,17 @@ const title = post ? `${post.title} · ${t.common.appName}` : !read.ok ? b.downT
                       ))}
                     </ul>
                   )}
-                  <button class="lw-btn lw-btn-ghost" type="button" data-copy-link={canonical} data-copied={b.copied} hidden>
-                    {b.copyLink}
-                  </button>
+                  <CopyButton
+                    client:visible
+                    unstyled
+                    icon={LinkIcon}
+                    className="lw-btn lw-btn-ghost"
+                    value={canonical}
+                    label={b.copyLink}
+                    copiedLabel={b.copied}
+                    failedLabel={b.copyByHand}
+                    revealOnError
+                  />
                 </footer>
               </article>
               {more.length > 0 && (
@@ -148,21 +158,4 @@ const title = post ? `${post.title} · ${t.common.appName}` : !read.ok ? b.downT
       </main>
     </BlogChrome>
   </div>
-  <script>
-    // «Copiar enlace»: shown only where the clipboard API exists, so it never sits there dead.
-    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-link]')) {
-      if (!navigator.clipboard) continue;
-      button.hidden = false;
-      const label = button.textContent ?? '';
-      button.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(button.dataset.copyLink ?? location.href);
-          button.textContent = button.dataset.copied ?? label;
-          setTimeout(() => (button.textContent = label), 2000);
-        } catch {
-          // A refused clipboard leaves the label as it was; the address bar still has the link.
-        }
-      });
-    }
-  </script>
 </Base>

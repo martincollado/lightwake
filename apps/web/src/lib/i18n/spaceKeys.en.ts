@@ -34,6 +34,7 @@ export const spaceKeysEn: typeof spaceKeysEs = {
   keyField: 'Key',
   copyKey: 'Copy key',
   copied: 'Copied',
+  copyByHand: 'Copy it by hand',
   done: "I've saved it",
   emptyTitle: 'No keys yet',
   emptyBody: 'Create one to connect Aerset to this space.',

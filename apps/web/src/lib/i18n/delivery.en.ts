@@ -52,6 +52,7 @@ export const deliveryEn: typeof deliveryEs = {
     newNote: 'Copy it now: for security it is not shown again.',
     copy: 'Copy link',
     copied: 'Copied',
+    copyByHand: 'Copy it by hand',
     listTitle: 'Links',
     listEmpty: 'You have not created any link yet.',
     unnamed: 'Unnamed',

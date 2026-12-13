@@ -7,7 +7,6 @@ import {
   CircleAlert,
   CircleCheck,
   CircleMinus,
-  Copy,
   Plug,
   Plus,
   SquareTerminal,
@@ -22,42 +21,10 @@ import { claudeCodeCommand, TOKEN_PLACEHOLDER } from '../../lib/settings.ts';
 import { type TokenUse, tokenUse } from '../../lib/tokenUse.ts';
 import type { McpTokenCreated, McpTokenInfo } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
+import { CopyButton } from '../ui/copy-button.tsx';
 import { Input, Label } from '../ui/input.tsx';
 
 export type McpTokensCopy = Pick<Messages, 'settings' | 'common' | 'errors'>;
-
-function CopyButton({
-  text,
-  label,
-  copy,
-  className,
-}: {
-  text: string;
-  label: string;
-  copy: McpTokensCopy;
-  className?: string;
-}) {
-  const [done, setDone] = useState(false);
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      className={className}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setDone(true);
-          setTimeout(() => setDone(false), 1800);
-        } catch {
-          // Clipboard blocked: the text is selectable on screen.
-        }
-      }}
-    >
-      {done ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-      {done ? copy.settings.tokens.copied : label}
-    </Button>
-  );
-}
 
 /** Side card: the MCP address (with a copy button) and the command to run with a token. */
 export function McpConnectCard({ mcpUrl, copy }: { mcpUrl: string; copy: McpTokensCopy }) {
@@ -73,7 +40,13 @@ export function McpConnectCard({ mcpUrl, copy }: { mcpUrl: string; copy: McpToke
         <p className="data-mono border-control-border min-w-0 flex-1 rounded-md border px-3 py-2 text-sm break-all select-all">
           {mcpUrl}
         </p>
-        <CopyButton text={mcpUrl} label={t.copyUrl} copy={copy} className="h-auto min-h-11" />
+        <CopyButton
+          value={mcpUrl}
+          label={t.copyUrl}
+          copiedLabel={t.copied}
+          failedLabel={copy.common.copyByHand}
+          className="h-auto min-h-11"
+        />
       </div>
       <p className="text-fg-muted mt-4 text-sm">{t.connectBody}</p>
       <pre className="data-mono border-border bg-bg mt-2 overflow-x-auto rounded-md border p-3 text-xs whitespace-pre-wrap break-all">
@@ -186,7 +159,13 @@ export default function McpTokens({
                 onFocus={(event) => event.currentTarget.select()}
                 className="data-mono bg-surface-2 h-11 min-w-0 flex-1"
               />
-              <CopyButton text={fresh.token} label={t.copyToken} copy={copy} className="h-11" />
+              <CopyButton
+                value={fresh.token}
+                label={t.copyToken}
+                copiedLabel={t.copied}
+                failedLabel={copy.common.copyByHand}
+                className="h-11"
+              />
             </div>
             <p className="text-fg-muted mt-4 text-sm">{t.connectBody}</p>
             <pre className="data-mono border-border bg-bg mt-2 overflow-x-auto rounded-md border p-3 text-xs whitespace-pre-wrap break-all">
@@ -194,9 +173,10 @@ export default function McpTokens({
             </pre>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <CopyButton
-                text={claudeCodeCommand(mcpUrl, fresh.token)}
+                value={claudeCodeCommand(mcpUrl, fresh.token)}
                 label={t.copyCommand}
-                copy={copy}
+                copiedLabel={t.copied}
+                failedLabel={copy.common.copyByHand}
                 className="h-11"
               />
               <Button

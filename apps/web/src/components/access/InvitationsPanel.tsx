@@ -7,11 +7,13 @@ import { CircleAlert, Hourglass, Link as LinkIcon, Mail, RotateCw } from 'lucide
 import { useState } from 'react';
 import { elapsedSince, invitationLink, invitePayload, type ProjectRole } from '../../lib/access.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
+import { copyText } from '../../lib/clipboard.ts';
 import { fmt, plural } from '../../lib/i18n/index.ts';
 import { invitationExpiry, invitationTone } from '../../lib/invitationState.ts';
 import type { Invitation, ProjectSummary, Role, Team } from '../../lib/types.ts';
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
+import { CopyButton } from '../ui/copy-button.tsx';
 import { PersonAvatar } from './Avatar.tsx';
 import type { AccessCopy } from './TeamsPanel.tsx';
 
@@ -35,7 +37,6 @@ export default function InvitationsPanel({
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   /** A renewed link the browser would not copy and no email carried: offered as a button. */
   const [pendingLink, setPendingLink] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const scope = (inv: Invitation): string => {
     if (inv.project_id) {
@@ -58,7 +59,6 @@ export default function InvitationsPanel({
     setBusy(inv.id);
     setMessage(null);
     setPendingLink(null);
-    setCopied(false);
     const api = browserApi();
     try {
       if (action === 'resend') {
@@ -76,14 +76,7 @@ export default function InvitationsPanel({
         // user gesture left): then, unless the email carried it, the link stays on screen to copy.
         let copiedNow = false;
         const link = made.token ? invitationLink(window.location.origin, made.token) : null;
-        if (link) {
-          try {
-            await navigator.clipboard.writeText(link);
-            copiedNow = true;
-          } catch {
-            copiedNow = false;
-          }
-        }
+        if (link) copiedNow = await copyText(link);
         if (made.email_sent) setMessage({ tone: 'ok', text: t.resentSent });
         else if (copiedNow || !link) setMessage({ tone: 'ok', text: t.resent });
         else {
@@ -120,17 +113,16 @@ export default function InvitationsPanel({
         </p>
       ) : null}
       {pendingLink ? (
-        <Button
-          type="button"
-          variant="outline"
+        <CopyButton
+          key={pendingLink}
           className="mb-3 h-11"
-          onClick={() => {
-            void navigator.clipboard.writeText(pendingLink).then(() => setCopied(true));
-          }}
-        >
-          <LinkIcon aria-hidden="true" />
-          {copied ? share.linkCopied : copy.access.invite.copy}
-        </Button>
+          icon={LinkIcon}
+          value={pendingLink}
+          label={copy.access.invite.copy}
+          copiedLabel={share.linkCopied}
+          failedLabel={copy.common.copyByHand}
+          revealOnError
+        />
       ) : null}
       {items.length > 0 ? (
         <ul className="border-border bg-surface divide-border divide-y overflow-hidden rounded-lg border">

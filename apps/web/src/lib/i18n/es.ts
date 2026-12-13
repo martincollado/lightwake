@@ -35,6 +35,7 @@ import { suspendedEs } from './suspended.es.ts';
 
 export const es = {
   common: {
+    copyByHand: 'Cópialo a mano',
     appName: 'Lightwake',
     breadcrumb: 'Miga de pan',
     save: 'Guardar',
@@ -743,6 +744,7 @@ export const es = {
     attribution: 'Atribución',
     copy: 'Copiar',
     copied: 'Copiado',
+    copyByHand: 'Cópialo a mano',
     unknownAuthor: 'Autor desconocido',
     viewSource: 'Ver en la fuente',
     pexelsCredit: 'Fotos de Pexels',
@@ -1874,6 +1876,7 @@ export const es = {
         copied: 'Copiado',
         copyCode: 'Copiar el código',
         copyCodeDone: 'Código copiado',
+        copyByHand: 'Cópialo a mano',
         retry: 'Reintentar',
         edit: 'Editar y reenviar',
         editLabel: 'Editar tu mensaje',

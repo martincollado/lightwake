@@ -24,6 +24,7 @@ export const blogEs = {
   allBlog: '← Todo el blog',
   copyLink: 'Copiar enlace',
   copied: 'Enlace copiado',
+  copyByHand: 'Cópialo a mano',
   onlySpanish: 'Este artículo solo está en español.',
   rss: 'RSS',
   signature: 'Lightwake · AGPL-3.0',

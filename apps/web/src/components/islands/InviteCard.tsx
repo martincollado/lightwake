@@ -7,6 +7,7 @@ import { invitationLink, invitePayload } from '../../lib/access.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import type { Role } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
+import { CopyButton } from '../ui/copy-button.tsx';
 import { Input, Label, Select } from '../ui/input.tsx';
 import type { InviteCopy } from './InviteDialog.tsx';
 import InviteLandingFields, { type Landing, NO_LANDING } from './InviteLandingFields.tsx';
@@ -31,7 +32,6 @@ export default function InviteCard({
   const [role, setRole] = useState<Role>('editor');
   const [landing, setLanding] = useState<Landing>(NO_LANDING);
   const [link, setLink] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
@@ -39,7 +39,6 @@ export default function InviteCard({
     event.preventDefault();
     setBusy(true);
     setMessage(null);
-    setCopied(false);
     try {
       const made = await browserApi().invite(invitePayload({ email, role, ...landing }));
       setMessage({ tone: 'ok', text: made.email_sent ? i.createdSent : i.created });
@@ -125,17 +124,16 @@ export default function InviteCard({
       ) : null}
       {link ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
+          <CopyButton
+            key={link}
             className="h-11"
-            onClick={() => {
-              void navigator.clipboard.writeText(link).then(() => setCopied(true));
-            }}
-          >
-            <LinkIcon aria-hidden="true" />
-            {copied ? i.copied : i.copy}
-          </Button>
+            icon={LinkIcon}
+            value={link}
+            label={i.copy}
+            copiedLabel={i.copied}
+            failedLabel={copy.common.copyByHand}
+            revealOnError
+          />
           {/* A new invitation changes the lists behind this card. */}
           <Button
             type="button"
