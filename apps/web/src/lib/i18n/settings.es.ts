@@ -32,11 +32,6 @@ export const settingsEs = {
   on: 'Sí',
   off: 'No',
   saveFailed: 'No se pudo guardar.',
-  team: {
-    title: 'Colaboradores',
-    body: 'Miembros, equipos, invitaciones e inicio de sesión.',
-    open: 'Abrir colaboradores',
-  },
   nav: {
     checklists: 'Listas plantilla',
     sun: 'Sol',
@@ -46,7 +41,6 @@ export const settingsEs = {
     keys: 'Integraciones',
     spend: 'Gasto',
     tokens: 'Conexiones MCP',
-    team: 'Colaboradores',
   },
   narrators: {
     title: 'Narradores',

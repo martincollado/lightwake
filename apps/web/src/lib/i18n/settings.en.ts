@@ -32,11 +32,6 @@ export const settingsEn: typeof settingsEs = {
   on: 'Yes',
   off: 'No',
   saveFailed: 'Could not save.',
-  team: {
-    title: 'Team and access',
-    body: 'Members, teams, invitations and sign-in.',
-    open: 'Open team and access',
-  },
   nav: {
     checklists: 'Template lists',
     sun: 'Sun',
@@ -46,7 +41,6 @@ export const settingsEn: typeof settingsEs = {
     keys: 'Integrations',
     spend: 'Spend',
     tokens: 'MCP connections',
-    team: 'Team',
   },
   narrators: {
     title: 'Narrators',

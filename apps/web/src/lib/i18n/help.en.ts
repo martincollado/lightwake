@@ -267,7 +267,7 @@ export const helpEn: typeof helpEs = {
           title: 'Team and roles',
           body: [
             'There are four roles: owner, editor, viewer and client. Owners and editors count as editor seats; viewers and clients can be as many as needed.',
-            'Invitations and per-project access are managed in Settings › Team. How many editors a workspace allows depends on the edition and the licence.',
+            'Invitations and per-project access are managed in Settings › Team and plan (People, Invitations). How many editors a workspace allows depends on the edition and the licence.',
           ],
         },
         'conexiones-mcp': {
@@ -279,14 +279,14 @@ export const helpEn: typeof helpEs = {
         'plan-y-facturacion': {
           title: 'Plan and billing (Cloud only)',
           body: [
-            'This screen only exists on Lightwake Cloud, and only the workspace owner sees it. It shows the current plan, usage (editors, active projects and storage) and lets you change plan; “Manage payment and invoices” opens Stripe’s payment portal in another tab.',
+            'This screen (Settings › Plan and billing) only exists on Lightwake Cloud, and only the workspace owner sees it. It shows the current plan, usage (editors, active projects and storage) and lets you change plan; “Manage payment and invoices” opens Stripe’s payment portal in another tab.',
             'If Lightwake runs on your own server, there are no plans or billing.',
           ],
         },
         'creditos-y-gasto': {
           title: 'AI credits and spending cap',
           body: [
-            'On Cloud, the credit balance and the monthly cap appear in Plan and billing, where you can also buy credits. On your own instance, AI runs on the workspace’s keys.',
+            'On Cloud, the credit balance and the monthly cap appear in Settings › Plan and billing, where you can also buy credits. On your own instance, AI runs on the workspace’s keys.',
             'In both cases, Settings › Spend sets who can approve AI spending and how much, and every paid action shows its cost before you confirm it.',
           ],
         },
@@ -295,7 +295,7 @@ export const helpEn: typeof helpEs = {
           body: [
             'Do it in Account › Profile, with “Delete my account…”. You first see what will be deleted and confirm by typing your email. It is deleted right away and cannot be undone.',
             'Workspaces with nobody else in them are deleted entirely, with their projects and files. In shared ones, projects and comments stay for the others, without your name.',
-            'If something stands in the way, the dialog says what. For example, being the only owner of a workspace with other people in it (make someone else an owner in Settings › Team) or, on Lightwake Cloud, having a subscription that renews.',
+            'If something stands in the way, the dialog says what. For example, being the only owner of a workspace with other people in it (make someone else an owner in Settings › People) or, on Lightwake Cloud, having a subscription that renews.',
           ],
         },
       },
