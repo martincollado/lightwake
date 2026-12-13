@@ -34,6 +34,8 @@ export interface NavItem {
   icon: NavKey;
   /** Project items live under `/p/<slug>`; global items (references, settings) do not. */
   scope: 'project' | 'global';
+  /** Opens in a new tab: the public help, so the studio stays where it was. */
+  newTab?: true;
 }
 
 export type NavGroupKey = 'board' | 'project' | 'after' | 'bottom';
@@ -90,7 +92,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { key: 'craft', path: '/saber-de-cine', icon: 'craft', scope: 'global' },
       { key: 'gear', path: '/material', icon: 'gear', scope: 'global' },
       { key: 'settings', path: '/ajustes', icon: 'settings', scope: 'global' },
-      { key: 'help', path: '/ayuda', icon: 'help', scope: 'global' },
+      { key: 'help', path: '/ayuda', icon: 'help', scope: 'global', newTab: true },
     ],
   },
 ];

@@ -104,3 +104,11 @@ test('without a project only workspace items remain', () => {
     ['references', 'craft', 'gear', 'settings', 'help'],
   );
 });
+
+test('only the help row opens in a new tab, so the studio stays where it was', () => {
+  const items = buildNavSections(NAV_GROUPS, 'a', label, groupLabel).flatMap((g) => g.items);
+  assert.deepEqual(
+    items.filter((i) => i.newTab).map((i) => [i.key, i.href]),
+    [['help', '/ayuda']],
+  );
+});

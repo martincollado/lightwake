@@ -73,6 +73,7 @@ export interface NavLink {
   key: NavKey;
   label: string;
   href: string;
+  newTab?: true;
 }
 export interface NavSection {
   key: string;
@@ -98,7 +99,12 @@ export function buildNavSections(
       labelled: group.labelled,
       items: group.items
         .filter((item) => slug !== null || item.scope === 'global')
-        .map((item) => ({ key: item.key, label: label(item.key), href: navHref(item, slug) })),
+        .map((item) => ({
+          key: item.key,
+          label: label(item.key),
+          href: navHref(item, slug),
+          ...(item.newTab ? { newTab: item.newTab } : {}),
+        })),
     }))
     .filter((group) => group.items.length > 0);
 }
