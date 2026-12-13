@@ -10,6 +10,7 @@ import { devBypass, instanceName } from '../lib/config.ts';
 import { fmt } from '../lib/i18n/index.ts';
 import { loginErrorKey } from '../lib/loginError.ts';
 import { configuredProviders, googleCredentials } from '../lib/providers.ts';
+import { turnstileConfig } from '../lib/turnstile.ts';
 
 const { t, locale, themePref, user } = Astro.locals;
 const errorParam = Astro.url.searchParams.get('error');
@@ -43,6 +44,8 @@ const name = instanceName();
 // The Google client ID is public (it identifies the app, it does not authenticate): the browser needs
 // it for the official button and One Tap. Same value as the server's GOOGLE_CLIENT_ID, never in git.
 const googleClientId = googleCredentials()?.clientId ?? null;
+// Public site key of the optional Turnstile check on the sign-in link form (null: no check).
+const turnstileSiteKey = turnstileConfig()?.siteKey ?? null;
 const error = errorKey ? t.login.errors[errorKey] : null;
 // Where deleting an account lands: says so, once, to whoever has no session left.
 const deleted = Astro.url.searchParams.get('deleted') === '1';
@@ -99,6 +102,7 @@ const deleted = Astro.url.searchParams.get('deleted') === '1';
               providers={providers}
               callbackURL={next}
               googleClientId={googleClientId}
+              turnstileSiteKey={turnstileSiteKey}
               locale={locale}
               note={name ? fmt(t.login.instanceLine, { name }) : t.login.inviteOnly}
               labels={{
@@ -120,6 +124,7 @@ const deleted = Astro.url.searchParams.get('deleted') === '1';
                 reviewCodeHint: t.login.reviewCodeHint,
                 reviewSignIn: t.login.reviewSignIn,
                 reviewCodeWrong: t.login.reviewCodeWrong,
+                captchaFailed: t.login.captchaFailed,
               }}
             />
           ) : (
