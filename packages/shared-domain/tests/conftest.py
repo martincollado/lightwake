@@ -79,14 +79,29 @@ async def _workspace(engines, name: str) -> uuid.UUID:
         return ws.id
 
 
+async def _user(engines, user_id: str) -> str:
+    """The `user` row the actor's id points at (provider_keys.terms_accepted_by is a FK to it)."""
+    owner, _ = engines
+    async with AsyncSession(owner) as s, s.begin():
+        if await s.get(models.AuthUser, user_id) is None:
+            s.add(
+                models.AuthUser(
+                    id=user_id, email=f"{user_id}@example.org", name=user_id, emailVerified=True
+                )
+            )
+    return user_id
+
+
 @pytest.fixture
 async def owner(engines) -> Actor:
-    return Actor(workspace_id=await _workspace(engines, "A"), user_id="u-owner", role=Role.OWNER)
+    ws = await _workspace(engines, "A")
+    return Actor(workspace_id=ws, user_id=await _user(engines, "u-owner"), role=Role.OWNER)
 
 
 @pytest.fixture
 async def stranger(engines) -> Actor:
-    return Actor(workspace_id=await _workspace(engines, "B"), user_id="u-b", role=Role.OWNER)
+    ws = await _workspace(engines, "B")
+    return Actor(workspace_id=ws, user_id=await _user(engines, "u-b"), role=Role.OWNER)
 
 
 @pytest.fixture

@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from lightwake_domain.ai.generators import FakeGenerator
 from lightwake_domain.ai.transport import ProviderError
 
-from .conftest import database_urls, drain_generations, running_app
+from .conftest import ACCEPT, database_urls, drain_generations, running_app
 
 OWNER, APP = database_urls("api_batch")
 PNG = b"\x89PNG\r\n\x1a\n" + b"2" * 16
@@ -104,7 +104,9 @@ def generators(app):
 @pytest.fixture
 async def network(app, client):
     """The network on for one test, with a stored key; both are put back afterwards."""
-    await client.put("/v1/settings/provider-keys/gemini", json={"api_key": "test-key-0123456789"})
+    await client.put(
+        "/v1/settings/provider-keys/gemini", json={**ACCEPT, "api_key": "test-key-0123456789"}
+    )
     app.state.settings.ai_network_enabled = True
     yield
     app.state.settings.ai_network_enabled = False

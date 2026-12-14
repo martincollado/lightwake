@@ -8,6 +8,7 @@ import pytest
 from lightwake_api.scripts import rotate_secrets_key as cli
 from lightwake_api.settings import Settings
 from lightwake_domain.auth import Actor
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.db import make_engine, make_sessionmaker, owner_scope, workspace_scope
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ValidationError
@@ -44,7 +45,14 @@ async def test_the_command_rotates_every_workspace_and_is_idempotent(factories):
             actors.append(Actor(workspace_id=ws.id, user_id=f"u-{name}", role=Role.OWNER))
     for actor in actors:
         async with workspace_scope(app_f, actor.workspace_id) as s:
-            await pk.set_key(s, actor, "anthropic", KEY, secrets_key=OLD)
+            await pk.set_key(
+                s,
+                actor,
+                "anthropic",
+                KEY,
+                secrets_key=OLD,
+                accepted_terms_version=BYOK_TERMS_VERSION,
+            )
 
     ring = pk.Keyring(NEW, OLD)
     first = await cli.rotate_all(owner_f, app_f, ring)

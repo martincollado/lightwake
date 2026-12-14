@@ -80,6 +80,7 @@ COVERAGE: dict[str, str] = {
     "comment_threads.resolved_by": "comment_threads",
     "comment_threads.resolved_by_name": "omitted: a name kept as text for somebody who was not a member (project imports), not linked to the account",
     "project_briefs.updated_by": "briefs_edited",
+    "provider_keys.terms_accepted_by": "omitted: who accepted the liability notice for a workspace key; the key belongs to the workspace, the person is cleared on deletion and the version and date stay",
     "assistant_threads.user_id": "assistant_chats",
     "cine_notes.user_id": "private_notes",
     "cine_note_chunks.user_id": "omitted: search embeddings derived from private_notes, which hold the text",

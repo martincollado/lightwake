@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 
 from lightwake_domain import drone_briefing as db_
 from lightwake_domain.ai.transport import HttpRequest, HttpResponse, ProviderError
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import ForbiddenError
 from lightwake_domain.persistence.models import DroneBriefing
@@ -63,7 +64,9 @@ async def _setup(scope, owner, *, switch_on: bool = True, shoot: date | None = S
                 LocationIn(name="Sin coordenadas"),
             ],
         )
-        await integrations.set_credential(s, owner, "aerset", KEY, secrets_key=SECRET)
+        await integrations.set_credential(
+            s, owner, "aerset", KEY, secrets_key=SECRET, accepted_terms_version=BYOK_TERMS_VERSION
+        )
         if switch_on:
             await integrations.set_enabled(s, owner, "aerset", True)
         rows = {r["name"]: r["id"] for r in await locations.list_locations(s, owner, project.slug)}

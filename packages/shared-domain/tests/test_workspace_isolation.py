@@ -33,8 +33,11 @@ async def _seed(engines, scope, actor: Actor, tag: str) -> str:
     """Rows in the main tables of the workspace of `actor`; returns the project slug."""
     owner, _ = engines
     async with AsyncSession(owner) as s, s.begin():
-        s.add(AuthUser(id=actor.user_id, email=f"{tag}@example.org", name=tag, emailVerified=True))
-        await s.flush()
+        if await s.get(AuthUser, actor.user_id) is None:  # the fixtures already made the row
+            s.add(
+                AuthUser(id=actor.user_id, email=f"{tag}@example.org", name=tag, emailVerified=True)
+            )
+            await s.flush()
         s.add(
             Member(
                 workspace_id=actor.workspace_id,

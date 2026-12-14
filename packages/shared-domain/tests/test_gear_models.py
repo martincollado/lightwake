@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from lightwake_domain.ai.specs_researchers import FakeSpecsResearcher
 from lightwake_domain.auth import Actor
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import (
     BudgetError,
@@ -64,7 +65,12 @@ def app_sessions(engines):
 async def add_key(scope, owner, provider="anthropic"):
     async with scope(owner) as s:
         await provider_keys.set_key(
-            s, owner, provider, "sk-test-key-0123456789", secrets_key=SECRETS
+            s,
+            owner,
+            provider,
+            "sk-test-key-0123456789",
+            secrets_key=SECRETS,
+            accepted_terms_version=BYOK_TERMS_VERSION,
         )
 
 

@@ -13,6 +13,7 @@ import pytest
 
 from lightwake_domain.ai.transport import HttpResponse
 
+from .conftest import ACCEPT
 from .reference_fixtures import (
     JPEG,
     PEXELS_PHOTO,
@@ -61,7 +62,8 @@ async def viewer(make_member):
 
 async def store_key(client, provider: str) -> None:
     r = await client.put(
-        f"/v1/settings/provider-keys/{provider}", json={"api_key": f"{provider}-key-123456"}
+        f"/v1/settings/provider-keys/{provider}",
+        json={**ACCEPT, "api_key": f"{provider}-key-123456"},
     )
     assert r.status_code in (200, 201), r.text
 
