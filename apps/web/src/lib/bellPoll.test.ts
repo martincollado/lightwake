@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ApiError } from './api.ts';
+import { ApiError, createApi } from './api.ts';
 import { type PageVisibility, type PageWindow, pollWhileVisible, sessionGone } from './bellPoll.ts';
 
 class FakePage implements PageVisibility {
@@ -108,4 +108,17 @@ test('only a 401 means the session is gone', () => {
     assert.equal(sessionGone(new ApiError({ status })), false, `status ${status}`);
   }
   assert.equal(sessionGone(new Error('boom')), false);
+});
+
+test('the api\'s real answer to an expired session counts as gone', async () => {
+  // What /api/v1/notifications/unread-count answers pro today for a dead session cookie.
+  const api = createApi({
+    base: '/api',
+    fetch: async () =>
+      new Response(JSON.stringify({ detail: 'invalid or expired session' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+  await assert.rejects(api.unreadCount(), (error: unknown) => sessionGone(error));
 });
