@@ -285,7 +285,6 @@ export default function StudioPase({
         view={studio}
         copy={copy}
         title={fmt(s.paseHeading, { dur: formatTransport(duration), n: rows.length })}
-        kicker={copy.studio.kicker}
         switcher={
           <SpaceSwitcher slug={slug} active="pase" take={current?.code ?? null} copy={copy} />
         }

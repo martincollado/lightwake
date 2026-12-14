@@ -7,6 +7,9 @@ export const studioSpacesEs = {
   room: 'Sala de control',
   pase: 'Pase',
   roomShort: 'Sala',
+  fromSoundHint:
+    'Graba en la cabina, elige tomas en la sala y escucha el montaje entero en el pase.',
+  soundCrumb: 'Sonido',
   backToSound: 'Volver a Sonido',
   takeHeading: '{code} · take {index} de {total}',
   roomHeading: {

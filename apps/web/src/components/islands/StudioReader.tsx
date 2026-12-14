@@ -1024,7 +1024,6 @@ export default function StudioReader({
         view={view}
         copy={copy}
         title={fmt(t.take.heading, { code: cue.code, index: cue.index, total: cue.total })}
-        kicker={t.kicker}
         switcher={<SpaceSwitcher slug={slug} active="cabin" take={cue.code} copy={copy} />}
       >
         {micChip}
