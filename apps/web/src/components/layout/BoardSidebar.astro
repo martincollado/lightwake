@@ -20,7 +20,7 @@
 //   `lightwake:board-panel` {panel:'sites'|'references'} when Sitios or Referencias is clicked on the canvas.
 import { Clapperboard, PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react';
 import { devBypass } from '../../lib/config.ts';
-import { boardNavGroups, NAV_GROUPS, type NavKey } from '../../lib/nav.ts';
+import { boardNavGroups, NAV_GROUPS, type NavKey, railKey } from '../../lib/nav.ts';
 import { buildNavSections, switchHref, visibleProjects } from '../../lib/navModel.ts';
 import { navLabel, shellCopy } from '../../lib/shell.ts';
 import { switcherModel } from '../../lib/workspaces.ts';
@@ -164,11 +164,11 @@ const rowClass = (current: boolean) => [
         </div>
       )
     }
-    {mainGroups.map((group) => <BoardSidebarGroup group={group} active={active} />)}
+    {mainGroups.map((group) => <BoardSidebarGroup group={group} active={railKey(active)} />)}
   </nav>
   {/* Pinned bottom section (E40a): stays put while the nav above scrolls on its own. */}
   <div class="bsb-bottom border-border flex shrink-0 flex-col gap-0.5 border-t px-2 py-2">
-    {bottomGroups.map((group) => <BoardSidebarGroup group={group} active={active} />)}
+    {bottomGroups.map((group) => <BoardSidebarGroup group={group} active={railKey(active)} />)}
     {/* Cuenta (E97): the person's own settings. */}
     <a
       href="/cuenta"

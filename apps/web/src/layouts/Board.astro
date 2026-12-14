@@ -54,6 +54,7 @@ const landing = NAV_GROUPS.map((group) => ({
       key: item.key,
       label: navLabel(item.key, t.nav, shell),
       href: navHref(item, slug),
+      newTab: item.newTab,
       Icon: NAV_ICONS[item.key],
     })),
 }));
@@ -123,9 +124,11 @@ const landing = NAV_GROUPS.map((group) => ({
           landing.map((group) => (
             <div class="flex flex-col gap-1">
               {group.label && <span class="label-mono text-[0.625rem]">{group.label}</span>}
-              {group.items.map(({ label, href, Icon }) => (
+              {group.items.map(({ label, href, newTab, Icon }) => (
                 <a
                   href={href}
+                  target={newTab ? '_blank' : undefined}
+                  rel={newTab ? 'noopener' : undefined}
                   class="bg-surface border-border hover:bg-surface-2 flex items-center gap-3 rounded-md border px-3 py-3 text-sm"
                 >
                   <Icon className="size-4 shrink-0" aria-hidden="true" />
