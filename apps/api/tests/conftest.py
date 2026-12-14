@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.testing import (
     DB_DOWN,
     DB_HOST,
@@ -30,6 +31,8 @@ from lightwake_domain.testing import (
 _pydantic_ai_models.ALLOW_MODEL_REQUESTS = False
 
 OWNER, APP = database_urls("api")
+#: what a request that stores a provider key must carry (the BYOK notice, lightwake_domain.byok)
+ACCEPT = {"accepted_terms_version": BYOK_TERMS_VERSION}
 ROOT = Path(__file__).resolve().parents[3]
 
 

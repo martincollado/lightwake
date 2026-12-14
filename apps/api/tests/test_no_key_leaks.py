@@ -15,6 +15,8 @@ import pytest
 
 from lightwake_domain import logsafe
 
+from .conftest import ACCEPT
+
 CANARY = "sk-ant-api03-ZQ7K2WX9PL4MN8RT5VB1cd34"
 
 
@@ -66,7 +68,7 @@ async def test_the_canary_key_never_comes_back_in_a_response_or_a_log(
 
     with caplog.at_level(logging.INFO):
         stored = await seen(
-            client.put("/v1/settings/provider-keys/elevenlabs", json={"api_key": CANARY})
+            client.put("/v1/settings/provider-keys/elevenlabs", json={**ACCEPT, "api_key": CANARY})
         )
         assert stored.status_code == 200
         await seen(client.get("/v1/settings/provider-keys"))
@@ -76,7 +78,9 @@ async def test_the_canary_key_never_comes_back_in_a_response_or_a_log(
         tested = await seen(client.post("/v1/settings/provider-keys/elevenlabs/test"))
         assert tested.json()["result"] == "invalid"
         pasted = await seen(
-            client.post("/v1/integrations/elevenlabs/test", json={"secret": CANARY + "xyz"})
+            client.post(
+                "/v1/integrations/elevenlabs/test", json={**ACCEPT, "secret": CANARY + "xyz"}
+            )
         )
         assert pasted.json()["saved"] is False
         assert provider_that_echoes_the_key  # the provider WAS called, and refused
@@ -104,19 +108,25 @@ async def test_only_the_owner_spends_the_budget_and_the_limit_stops_before_the_p
     for _ in range(25):  # an editor is refused by the role check and uses up nothing
         assert (
             await client.put(
-                "/v1/settings/provider-keys/elevenlabs", json={"api_key": CANARY}, headers=editor
+                "/v1/settings/provider-keys/elevenlabs",
+                json={**ACCEPT, "api_key": CANARY},
+                headers=editor,
             )
         ).status_code == 403
         assert (
             await client.post("/v1/settings/provider-keys/elevenlabs/test", headers=editor)
         ).status_code == 403
     for _ in range(10):
-        ok = await client.put("/v1/settings/provider-keys/elevenlabs", json={"api_key": CANARY})
+        ok = await client.put(
+            "/v1/settings/provider-keys/elevenlabs", json={**ACCEPT, "api_key": CANARY}
+        )
         assert ok.status_code == 200
-    capped = await client.put("/v1/settings/provider-keys/elevenlabs", json={"api_key": CANARY})
+    capped = await client.put(
+        "/v1/settings/provider-keys/elevenlabs", json={**ACCEPT, "api_key": CANARY}
+    )
     assert capped.status_code == 429 and capped.headers["retry-after"]
     assert (
-        await client.put("/v1/integrations/pexels/credential", json={"secret": CANARY})
+        await client.put("/v1/integrations/pexels/credential", json={**ACCEPT, "secret": CANARY})
     ).status_code == 429  # one budget for every way of storing a credential
 
     for _ in range(10):
@@ -125,15 +135,19 @@ async def test_only_the_owner_spends_the_budget_and_the_limit_stops_before_the_p
     assert (await client.post("/v1/settings/provider-keys/elevenlabs/test")).status_code == 429
     assert (await client.post("/v1/integrations/elevenlabs/test")).status_code == 429
     assert (
-        await client.post("/v1/integrations/pexels/test", json={"secret": CANARY})
+        await client.post("/v1/integrations/pexels/test", json={**ACCEPT, "secret": CANARY})
     ).status_code == 429
     assert len(calls) == before  # nothing reached the provider once the cap was hit
 
 
 async def test_keys_have_a_minimum_length_and_short_ones_show_no_ending(client):
-    short = await client.put("/v1/settings/provider-keys/pexels", json={"api_key": "k" * 15})
+    short = await client.put(
+        "/v1/settings/provider-keys/pexels", json={**ACCEPT, "api_key": "k" * 15}
+    )
     assert short.status_code == 422
-    medium = await client.put("/v1/settings/provider-keys/pexels", json={"api_key": "k" * 16})
+    medium = await client.put(
+        "/v1/settings/provider-keys/pexels", json={**ACCEPT, "api_key": "k" * 16}
+    )
     assert medium.status_code == 200 and medium.json()["last4"] == "****"
     await client.delete("/v1/settings/provider-keys/pexels")
 
@@ -156,7 +170,7 @@ async def test_a_pasted_key_spends_one_test_attempt_and_stays_out_of_transport_e
     app.state.settings.ai_network_enabled = True
     try:
         with pytest.raises(Exception) as caught:
-            await client.post("/v1/integrations/elevenlabs/test", json={"secret": hexkey})
+            await client.post("/v1/integrations/elevenlabs/test", json={**ACCEPT, "secret": hexkey})
         assert hexkey not in str(caught.value) and hexkey not in repr(caught.value)
         assert hexkey not in "".join(str(a) for a in caught.value.args)
         assert len(calls) == 1
@@ -164,16 +178,18 @@ async def test_a_pasted_key_spends_one_test_attempt_and_stays_out_of_transport_e
         assert logsafe.redact(f"later: {hexkey}") == f"later: {hexkey}"
         # a submitted sentence does not rewrite anybody's text, whatever its length
         with pytest.raises(RuntimeError):
-            await client.post("/v1/integrations/elevenlabs/test", json={"secret": prose})
+            await client.post("/v1/integrations/elevenlabs/test", json={**ACCEPT, "secret": prose})
         assert logsafe.redact(f"others see: {prose}") == f"others see: {prose}"
 
         ratelimit.reset()
         for _ in range(10):  # the write budget is separate: fill it, the test still goes through
-            ok = await client.put("/v1/integrations/elevenlabs/credential", json={"secret": CANARY})
+            ok = await client.put(
+                "/v1/integrations/elevenlabs/credential", json={**ACCEPT, "secret": CANARY}
+            )
             assert ok.status_code == 200
         before = len(calls)
         with pytest.raises(RuntimeError):
-            await client.post("/v1/integrations/elevenlabs/test", json={"secret": hexkey})
+            await client.post("/v1/integrations/elevenlabs/test", json={**ACCEPT, "secret": hexkey})
         assert len(calls) == before + 1  # not stopped by the write budget
     finally:
         app.state.settings.ai_network_enabled = False
@@ -198,17 +214,25 @@ async def test_a_pasted_key_counts_once_and_only_after_it_passes_validation(clie
     ratelimit.reset()
     try:
         for bad in ("", "   ", "short"):  # refused as invalid: no budget, no provider call
-            r = await client.post("/v1/integrations/elevenlabs/test", json={"secret": bad})
+            r = await client.post(
+                "/v1/integrations/elevenlabs/test", json={**ACCEPT, "secret": bad}
+            )
             assert r.status_code == 422
         assert not calls
         for _ in range(10):  # ten attempts fit in the budget: each one counted exactly once
-            r = await client.post("/v1/integrations/elevenlabs/test", json={"secret": CANARY})
+            r = await client.post(
+                "/v1/integrations/elevenlabs/test", json={**ACCEPT, "secret": CANARY}
+            )
             assert r.status_code == 200 and r.json()["saved"] is False
         assert len(calls) == 10
         # the write budget was not spent by any of them
-        stored = await client.put("/v1/integrations/elevenlabs/credential", json={"secret": CANARY})
+        stored = await client.put(
+            "/v1/integrations/elevenlabs/credential", json={**ACCEPT, "secret": CANARY}
+        )
         assert stored.status_code == 200
-        eleventh = await client.post("/v1/integrations/elevenlabs/test", json={"secret": CANARY})
+        eleventh = await client.post(
+            "/v1/integrations/elevenlabs/test", json={**ACCEPT, "secret": CANARY}
+        )
         assert eleventh.status_code == 429 and len(calls) == 10
     finally:
         app.state.settings.ai_network_enabled = False

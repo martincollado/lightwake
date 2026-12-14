@@ -13,6 +13,7 @@ from lightwake_domain import exchange
 from lightwake_domain.ai.assistant import AssistantInput, FakeAssistant, ask_canvas
 from lightwake_domain.ai.gateway_scope import COST_HEADER, GatewayCall, current_call
 from lightwake_domain.ai.specs_researchers import FakeSpecsResearcher, ResearchResult
+from lightwake_domain.byok import BYOK_TERMS_VERSION
 from lightwake_domain.extensions import get_extensions, reset_extensions
 from lightwake_domain.persistence.models import Generation
 from lightwake_domain.schemas import GearEnrichIn
@@ -123,7 +124,12 @@ async def _enrich(scope, owner, engines, researcher):
     factory = lambda provider, key: researcher  # noqa: E731
     async with scope(owner) as s:
         await provider_keys.set_key(
-            s, owner, "anthropic", "sk-test-key-0123456789", secrets_key="k"
+            s,
+            owner,
+            "anthropic",
+            "sk-test-key-0123456789",
+            secrets_key="k",
+            accepted_terms_version=BYOK_TERMS_VERSION,
         )
     async with scope(owner) as s:
         out = await svc.request_enrichment(

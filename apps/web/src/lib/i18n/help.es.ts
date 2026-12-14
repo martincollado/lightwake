@@ -291,6 +291,16 @@ export const helpEs = {
             'En los dos casos, Ajustes › Gasto define quién puede aprobar gasto de IA y cuánto, y cada acción de pago enseña su coste antes de confirmarla.',
           ],
         },
+        'claves-tope-de-gasto': {
+          title: 'Claves propias: tope de gasto y claves restringidas',
+          body: [
+            'Con tu propia clave, el proveedor te factura a ti cada uso. Antes de pegarla, pon un tope de gasto y alertas en su cuenta, crea una clave solo para Lightwake (en un proyecto aparte y restringida a la API que necesita) y revócala si sospechas que se ha filtrado. Comprobado el 5 dic 2026; las pantallas de los proveedores cambian, así que si algo no coincide, manda su documentación.',
+            'Google (Gemini API): en AI Studio, Spend › Monthly spend cap pone un tope mensual por proyecto; es experimental y puede haber un pequeño exceso. Para un corte automático, un presupuesto con «spend cap» en Cloud Billing pausa el servicio al llegar al tope; uno solo de alertas avisa pero no corta. Restringe la clave a la Gemini API. Documentación: aistudio.google.com/docs/billing y docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps.',
+            'OpenAI: en el proyecto, Limits › límite mensual con «Enforce a hard limit»; también puedes limitar una clave concreta. Las alertas de gasto avisan pero no cortan. Crea la clave en un proyecto solo para Lightwake y con permisos «Restricted». Documentación: developers.openai.com/api/docs/guides/spend-limits.',
+            'Anthropic: en la Console, Spending › Spend limits fija tu propio tope. Un workspace propio para Lightwake puede llevar su tope y acota la clave a ese workspace. Documentación: platform.claude.com/docs/en/manage-claude/workspaces.',
+            'En todos los proveedores el tope tarda unos minutos en aplicarse.',
+          ],
+        },
         'borrar-la-cuenta': {
           title: 'Borrar tu cuenta',
           body: [

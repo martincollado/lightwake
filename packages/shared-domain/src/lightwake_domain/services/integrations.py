@@ -65,6 +65,9 @@ class IntegrationState:
     config: dict[str, str]
     last4: str | None  # owner only
     updated_at: datetime | None
+    # The BYOK notice accepted when the credential was stored (owner only); None: never accepted.
+    terms_version: str | None = None
+    terms_accepted_at: datetime | None = None
     # The last connection test (result code, provider's HTTP status, when); None: never tested
     # since the credential was stored.
     last_test_result: str | None = None
@@ -173,6 +176,8 @@ def _state(
         config=config,
         last4=key.last4 if key is not None and owner else None,
         updated_at=max(updated) if updated else None,
+        terms_version=key.terms_version if key is not None and owner else None,
+        terms_accepted_at=key.terms_accepted_at if key is not None and owner else None,
         last_test_result=row.last_test_result if row else None,
         last_test_status=row.last_test_status if row else None,
         last_tested_at=row.last_tested_at if row else None,
@@ -290,17 +295,26 @@ async def set_credential(
     secret: str,
     *,
     secrets_key: SecretsKey,
+    accepted_terms_version: str | None = None,
     managed: Collection[str] = (),
     registry: Registry | None = None,
 ) -> IntegrationState:
-    """Stores or replaces the credential, encrypted. Owner only. The answer never carries it."""
+    """Stores or replaces the credential, encrypted. Owner only. The answer never carries it.
+    Needs the current BYOK notice accepted (`accepted_terms_version`, see `provider_keys.set_key`)."""
     actor.admin()
     i = _integration(registry, integration_id)
     if i.secret_field is None:
         raise ValidationError("this integration takes no credential", integration=i.id)
     if _origin(i, managed) is Origin.INSTANCE:
         raise VertexManagedError("the instance serves this integration", provider=i.id)
-    await provider_keys.set_key(session, actor, i.id, secret, secrets_key=secrets_key)
+    await provider_keys.set_key(
+        session,
+        actor,
+        i.id,
+        secret,
+        secrets_key=secrets_key,
+        accepted_terms_version=accepted_terms_version,
+    )
     await _forget_test(session, actor, i)  # a new key has not been tested yet
     return await get_integration(session, actor, i.id, managed=managed, registry=registry)
 

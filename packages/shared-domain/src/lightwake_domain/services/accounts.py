@@ -91,6 +91,7 @@ USER_COLUMNS: dict[str, str] = {
     "comment_threads.resolved_by": "set_null",
     "comment_threads.resolved_by_name": "scrub",
     "project_briefs.updated_by": "set_null",
+    "provider_keys.terms_accepted_by": "set_null",
     # private to the person, with no foreign key
     "assistant_threads.user_id": "delete",
     "cine_notes.user_id": "delete",
