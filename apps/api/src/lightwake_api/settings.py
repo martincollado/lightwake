@@ -71,6 +71,11 @@ class Settings(BaseSettings):
     live_presence_fanout: bool = True
     #: seconds an agent (ADR-052) stays in the room after its last beacon
     live_agent_ttl_s: float = Field(default=120.0, gt=0)
+    # Audit trail (docs/configuration.md): the environment label stored in every `audit_events` row,
+    # how many days they are kept, and the proxies in front of the API (the client address).
+    audit_env: str = "dev"
+    audit_retention_days: int = Field(default=90, ge=1)
+    trusted_proxies: str = ""
     mcp_api_key: str | None = None
     # The OAuth server's public origin and signing key, the SAME variables as the MCP's so one
     # Secret serves both. The API only verifies the capture tokens it issued (ADR-044); without

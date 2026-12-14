@@ -59,7 +59,7 @@ from lightwake_api.routes import support as support_routes
 from lightwake_api.routes.batch import router as batch_router
 from lightwake_api.routes.chain import router as chain_router
 from lightwake_api.settings import get_settings
-from lightwake_domain import logsetup, mail
+from lightwake_domain import audit_events, logsetup, mail
 from lightwake_domain.ai import tracing
 from lightwake_domain.ai.transport import ProviderError
 from lightwake_domain.db import make_engine, make_sessionmaker
@@ -76,6 +76,7 @@ from lightwake_domain.errors import (
     TooLargeError,
     ValidationError,
 )
+from lightwake_domain.request_context import RequestContextMiddleware
 from lightwake_domain.services.concurrency import StaleError
 from lightwake_domain.storage import storage_from_env
 
@@ -113,6 +114,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # one mail configuration per instance: `/v1/me.email_enabled` and the invitation answer read it
     mail.configure(settings.smtp_url, settings.smtp_from, settings.web_origin)
     app.state.app_factory = make_sessionmaker(app_engine)
+    audit_events.configure(
+        env=settings.audit_env,
+        retention_days=settings.audit_retention_days,
+        factory=app.state.app_factory,
+        fingerprint_key=settings.secrets_key.get_secret_value(),
+    )
     app.state.owner_factory = make_sessionmaker(owner_engine)
     app.state.storage = storage_from_env(
         settings.storage_backend, settings.storage_local_path, settings.gcs
@@ -151,12 +158,20 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
 )
+# outermost after CORS' own: request id, client address and the refusals/5xx of the audit trail
+app.add_middleware(RequestContextMiddleware, trusted_proxies=get_settings().trusted_proxies)
 
 
 @app.exception_handler(DomainError)
 async def domain_error(_: Request, exc: DomainError) -> JSONResponse:
     status = next((v for k, v in STATUS.items() if isinstance(exc, k)), 400)
+    info = audit_events.current_request()
+    if info is not None and (refusal := audit_events.refusal_for(exc)) is not None:
+        info.event, info.event_detail = refusal
+    elif info is not None and status >= 500:
+        info.event_detail = {"error": type(exc).__name__}
     content: dict[str, object] = {
         "type": f"about:blank#{exc.code}",
         "title": str(exc),

@@ -7,6 +7,7 @@ import json
 import uuid
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.enums import Role
@@ -16,6 +17,7 @@ from lightwake_domain.persistence.models import (
     AssistantMessage,
     AssistantThread,
     AuditEntry,
+    AuditEvent,
     AuthAccount,
     AuthSession,
     AuthUser,
@@ -290,6 +292,27 @@ async def _seed(engines) -> dict[str, uuid.UUID]:
                 AuditEntry(
                     workspace_id=a.id, actor="web:bob", action="SENTINEL-BOB-ACTION", target="x"
                 ),
+                AuditEvent(
+                    id=uuid.uuid4(),
+                    product="lightwake",
+                    env="dev",
+                    category="security",
+                    action="auth.login",
+                    actor_type="user",
+                    actor_id="ana",
+                    ip="203.0.113.7",
+                    user_agent="TestAgent/1",
+                    details={"method": "google"},
+                ),
+                AuditEvent(
+                    id=uuid.uuid4(),
+                    product="lightwake",
+                    env="dev",
+                    category="user",
+                    action="SENTINEL-BOB-EVENT",
+                    actor_type="user",
+                    actor_id="bob",
+                ),
                 Generation(
                     workspace_id=a.id,
                     project_id=project.id,
@@ -399,6 +422,13 @@ async def test_what_is_the_persons_own_is_there(engines):
     assert out["identity_provider_records"][0]["family_name"] == "Lopez"
     assert [a["action"] for a in out["actions"]] == ["member.invite"]
     assert "target" not in out["actions"][0]  # it names Bob
+    (event,) = out["audit_events"]  # hers only; `metadata` and `target_id` are not exported
+    assert (event["action"], event["ip"], event["user_agent"]) == (
+        "auth.login",
+        "203.0.113.7",
+        "TestAgent/1",
+    )
+    assert "metadata" not in event and "SENTINEL-BOB-EVENT" not in json.dumps(out)
     assert out["generations_approved"][0]["status"] == "approved"
     assert out["proposals"][0]["request"] == "Add a drone shot"
     assert out["client_shares"][0]["label"] == "For the client"
@@ -418,3 +448,12 @@ async def test_bob_gets_his_own_and_not_anas(engines):
 async def test_an_unknown_account_is_not_found(engines):
     with pytest.raises(NotFoundError):
         await _export(engines, "nobody")
+
+
+async def test_deleting_the_account_deletes_the_events_they_caused_and_only_those(engines):
+    await _seed(engines)
+    async with AsyncSession(engines[0]) as s, s.begin():
+        await accounts._delete_private_rows(s, "ana")
+    async with AsyncSession(engines[0]) as s:
+        left = list((await s.execute(select(AuditEvent.actor_id))).scalars())
+    assert left == ["bob"]

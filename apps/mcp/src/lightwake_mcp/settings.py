@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     # Proxies in front of this server (comma separated CIDRs; empty = the private ranges). The
     # OAuth endpoints rate limit per client address, read from X-Forwarded-For past these.
     trusted_proxies: str = ""
+    # Audit trail: the environment label of every `audit_events` row (see docs/configuration.md).
+    audit_env: str = "dev"
     workspace_name: str = "Workspace"
     # The same switch as the API's: when off, `enrich_gear_model` reports the search unavailable
     # instead of budgeting one that the worker would refuse.

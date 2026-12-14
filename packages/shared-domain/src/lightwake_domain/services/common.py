@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
 
+from lightwake_domain import audit_events
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import NotFoundError, ValidationError
@@ -127,6 +128,10 @@ def audit(
             workspace_id=actor.workspace_id, actor=who, action=action, target=target, detail=stored
         )
     )
+    try:  # the platform trail (audit_events): same transaction, savepoint, never breaks the action
+        audit_events.queue(session, audit_events.event_for_actor(actor, action, target, stored))
+    except Exception:
+        structlog.get_logger(__name__).exception("audit_event_failed", action=action)
     try:
         get_extensions().audit.emit(
             AuditRecord(

@@ -36,12 +36,19 @@ export async function mayCreateUser(
  * Better Auth `databaseHooks`: before a `user` row is written, ask whether the email may get a login.
  * Returning false aborts the insert, so the sign-in fails as "not allowed" and leaves no row.
  */
-export function admissionHooks(fetchImpl: Fetch = fetch, base?: string) {
+export function admissionHooks(
+  fetchImpl: Fetch = fetch,
+  base?: string,
+  onDenied?: (ctx: unknown) => Promise<void> | void,
+) {
   return {
     user: {
       create: {
-        before: async <U extends { email: string }>(user: U) =>
-          (await mayCreateUser(user.email, fetchImpl, base ?? apiUrl())) ? { data: user } : false,
+        before: async <U extends { email: string }>(user: U, ctx?: unknown) => {
+          if (await mayCreateUser(user.email, fetchImpl, base ?? apiUrl())) return { data: user };
+          await onDenied?.(ctx ?? null); // the audit trail: never throws, never holds the answer
+          return false as const;
+        },
       },
     },
   };

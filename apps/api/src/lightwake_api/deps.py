@@ -8,18 +8,21 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_api.auth import actor_for, session_user
+from lightwake_domain import audit_events
 from lightwake_domain.auth import Actor
 from lightwake_domain.db import bind_workspace
 
 
 async def current_actor(request: Request) -> Actor:
     state = request.app.state
-    return await actor_for(
+    actor = await actor_for(
         request,
         state.owner_factory,
         state.settings.dev_auth_bypass,
         owner_email=state.settings.owner_email,
     )
+    audit_events.note_actor(actor)  # a refusal later in this request is attributed to them
+    return actor
 
 
 CurrentActor = Annotated[Actor, Depends(current_actor)]
@@ -30,13 +33,15 @@ async def lenient_actor(request: Request) -> Actor:
     Only for `/v1/me`, the workspace list and the switch: what the web needs to show the person
     where they are and move them to another workspace. Everything else gets 403 `workspace_suspended`."""
     state = request.app.state
-    return await actor_for(
+    actor = await actor_for(
         request,
         state.owner_factory,
         state.settings.dev_auth_bypass,
         owner_email=state.settings.owner_email,
         allow_suspended_workspace=True,
     )
+    audit_events.note_actor(actor)
+    return actor
 
 
 LenientActor = Annotated[Actor, Depends(lenient_actor)]
