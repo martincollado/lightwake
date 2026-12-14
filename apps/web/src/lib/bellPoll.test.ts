@@ -110,7 +110,7 @@ test('only a 401 means the session is gone', () => {
   assert.equal(sessionGone(new Error('boom')), false);
 });
 
-test('the api\'s real answer to an expired session counts as gone', async () => {
+test("the api's real answer to an expired session counts as gone", async () => {
   // What /api/v1/notifications/unread-count answers pro today for a dead session cookie.
   const api = createApi({
     base: '/api',
