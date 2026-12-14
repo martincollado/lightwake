@@ -532,3 +532,55 @@ async def test_no_statement_leaves_the_operators_label_out_of_the_log(engines, i
             )
         ).scalar_one()
     assert row.actor == long[:64]
+
+
+async def test_deleting_an_account_leaves_one_event_without_personal_data(engines, instance):
+    from sqlalchemy import text
+
+    from lightwake_domain import audit_events as ae
+
+    ae.configure(fingerprint_key="test-server-key")
+    try:
+        mine = await _workspace(engines, "Mine")
+        await _person(engines, "ana", **{str(mine): Role.OWNER})
+        async with engines[0].begin() as c:  # what she did goes with her
+            await c.execute(
+                text(
+                    "INSERT INTO audit_events (id, product, env, category, action, actor_type, "
+                    "actor_id, ip) VALUES (gen_random_uuid(), 'lightwake', 'dev', 'security', "
+                    "'auth.login', 'user', 'ana', '203.0.113.7')"
+                )
+            )
+        await _delete(engines, "ana", "ana@example.org")
+        async with engines[0].connect() as c:
+            rows = (await c.execute(text("SELECT * FROM audit_events"))).mappings().all()
+        (event,) = rows  # the login is gone; one deletion event is left
+        assert (event["category"], event["action"], event["actor_type"]) == (
+            "security",
+            "account.deleted",
+            "user",
+        )
+        assert event["actor_id"] == ae.email_fingerprint(" Ana@Example.org ")
+        assert event["actor_id"].startswith("h:") and len(event["actor_id"]) == 66
+        assert event["ip"] is None and event["user_agent"] is None
+        assert event["metadata"] == {"workspaces_count": 1}
+        assert "ana" not in str(dict(event)).replace("workspaces", "")
+    finally:
+        ae.configure(fingerprint_key="")
+        ae._config.fingerprint_key = ""
+
+
+def test_email_fingerprint_is_keyed_stable_and_needs_a_key():
+    from lightwake_domain import audit_events as ae
+
+    ae.configure(fingerprint_key="")
+    with pytest.raises(ae.FingerprintKeyMissingError):
+        ae.email_fingerprint("a@b.org")
+    try:
+        ae.configure(fingerprint_key="k1")
+        first = ae.email_fingerprint("A@b.org")
+        assert first == ae.email_fingerprint(" a@B.ORG ") and "a@b.org" not in first
+        ae.configure(fingerprint_key="k2")
+        assert ae.email_fingerprint("a@b.org") != first
+    finally:
+        ae._config.fingerprint_key = ""

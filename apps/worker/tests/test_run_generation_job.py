@@ -536,3 +536,33 @@ async def test_a_run_the_operator_approved_goes_through_the_worker_and_completes
     (row,) = await _rows(scope, owner, [gid])
     assert row.status == "completed" and row.approved_by == "operator:ops@example.org"
     assert {j.status for j in await _jobs(owner_factory)} == {"done"}
+
+
+async def test_a_failed_provider_call_leaves_an_ai_call_failed_event(
+    scope, owner, owner_factory, app_factory, storage, make_http, engines
+):
+    from sqlalchemy import text
+
+    from lightwake_domain import audit_events
+
+    audit_events.configure(env="stg", factory=app_factory)
+    try:
+        slug, ids = await _approved_frames(scope, owner, 1)
+        await _queue(scope, owner, slug, ids)
+        await _work(owner_factory, app_factory, storage, make_http, _ai([429], [], max_attempts=1))
+    finally:
+        audit_events._config.factory = None
+    async with engines[0].connect() as c:
+        rows = (
+            (await c.execute(text("SELECT * FROM audit_events WHERE action = 'ai.call_failed'")))
+            .mappings()
+            .all()
+        )
+    (event,) = rows
+    assert (event["category"], event["outcome"], event["target_type"]) == (
+        "system",
+        "failure",
+        "generation",
+    )
+    assert event["metadata"]["status"] == 429 and event["metadata"]["provider"]
+    assert event["target_id"] == str(ids[0])

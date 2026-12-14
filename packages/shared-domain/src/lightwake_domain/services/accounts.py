@@ -29,6 +29,7 @@ from sqlalchemy import Text, and_, cast, delete, func, literal, or_, select, tex
 from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
 
+from lightwake_domain import audit_events
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import (
     AccountDeletionBlockedError,
@@ -38,6 +39,7 @@ from lightwake_domain.errors import (
 from lightwake_domain.persistence.models import (
     AssistantThread,
     AuditEntry,
+    AuditEvent,
     AuthUser,
     AuthVerification,
     CaptureReceipt,
@@ -105,6 +107,8 @@ USER_COLUMNS: dict[str, str] = {
     "scim_users.family_name": "delete",
     # records of a workspace
     "audit_log.actor": "keep",
+    # the platform audit trail (owner role only): what the person did is deleted with them
+    "audit_events.actor_id": "delete",
     "generations.approved_by": "keep",
     "proposals.created_by": "keep",
     "client_shares.created_by": "keep",
@@ -296,6 +300,7 @@ async def delete_account(session: AsyncSession, user_id: str, confirm_email: str
     await session.flush()
     # sessions, linked sign-ins, memberships, personal tokens and OAuth grants go by cascade
     await session.execute(delete(AuthUser).where(AuthUser.id == user_id))
+    await _record_deleted(session, plan)
     _log.info(
         "account.deleted",
         user_id=user_id,
@@ -303,6 +308,26 @@ async def delete_account(session: AsyncSession, user_id: str, confirm_email: str
         workspaces_left=len(plan.leaves),
     )
     return plan
+
+
+async def _record_deleted(session: AsyncSession, plan: DeletionPlan) -> None:
+    """ONE `security/account.deleted` event, written AFTER the person's own events went and kept for
+    the retention period without personal data: the actor is the email's keyed fingerprint, no
+    address, no network data. It lets the operator see a deleted person coming back. Without the
+    server key (a dev instance) there is nothing safe to write, so nothing is."""
+    try:
+        who = audit_events.email_fingerprint(plan.email)
+    except audit_events.FingerprintKeyMissingError:
+        return
+    await audit_events.record_in_tx(
+        session,
+        "account.deleted",
+        category="security",
+        actor_type="user",
+        actor_id=who,
+        request=audit_events.RequestInfo(),
+        metadata={"workspaces_count": len(plan.memberships)},
+    )
 
 
 async def forget_after_deletion(user_id: str, deleted_workspace_ids: Collection[uuid.UUID]) -> None:
@@ -321,6 +346,8 @@ async def _delete_private_rows(session: AsyncSession, user_id: str) -> None:
     await session.execute(delete(CineNoteChunk).where(CineNoteChunk.user_id == user_id))
     await session.execute(delete(CineNote).where(CineNote.user_id == user_id))
     await session.execute(delete(CaptureReceipt).where(CaptureReceipt.user_id == user_id))
+    # the platform audit trail (`audit_events`): the events they caused (actor_id is their id)
+    await session.execute(delete(AuditEvent).where(AuditEvent.actor_id == user_id))
 
 
 #: (invitation id, workspace id)

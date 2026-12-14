@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     poll_interval_s: float = 5.0
     stale_after_s: int = 900
     log_json: bool = True
+    # Audit trail (docs/configuration.md): environment label and retention of `audit_events`.
+    audit_env: str = "dev"
+    audit_retention_days: int = Field(default=90, ge=1)
     # Memory (ADR-028 renditions, client dossier PDF). Heavy renders run in a short-lived child
     # process so their memory goes back to the system at the end of the job (set false to run them
     # in the worker's own process, e.g. on a laptop); a child that outlives the timeout is killed

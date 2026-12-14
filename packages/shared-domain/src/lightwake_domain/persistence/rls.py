@@ -29,9 +29,18 @@ $$;
 """
 
 
+#: Tables that carry a `workspace_id` but are NOT isolated per workspace: the app role may only
+#: INSERT into them (the audit trail). They have their own policy (`insert_only_statements`).
+INSERT_ONLY_TABLES = ("audit_events",)
+
+
 def workspace_tables() -> list[str]:
     """Every table with a workspace_id column, read from the ORM metadata (never transcribed)."""
-    return sorted(t.name for t in Base.metadata.sorted_tables if "workspace_id" in t.c)
+    return sorted(
+        t.name
+        for t in Base.metadata.sorted_tables
+        if "workspace_id" in t.c and t.name not in INSERT_ONLY_TABLES
+    )
 
 
 def enable_statements(tables: Sequence[str] | None = None, *, core: bool = True) -> list[str]:
@@ -79,6 +88,11 @@ def grant_statements() -> list[str]:
                 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {APP_ROLE};
                 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {APP_ROLE};
                 GRANT EXECUTE ON FUNCTION app_current_workspace() TO {APP_ROLE};
+                IF to_regclass('public.audit_events') IS NOT NULL THEN
+                    -- the blanket grant above must not reach the audit trail: INSERT only
+                    REVOKE ALL ON TABLE audit_events FROM {APP_ROLE};
+                    GRANT INSERT ON TABLE audit_events TO {APP_ROLE};
+                END IF;
             END IF;
         END
         $$;
@@ -134,6 +148,22 @@ def owner_only_statements(tables: Sequence[str] = OWNER_ONLY_TABLES) -> list[str
         stmts += [
             f'ALTER TABLE "{table}" ENABLE ROW LEVEL SECURITY',
             f'ALTER TABLE "{table}" FORCE ROW LEVEL SECURITY',
+        ]
+    return stmts
+
+
+def insert_only_statements(tables: Sequence[str] = INSERT_ONLY_TABLES) -> list[str]:
+    """Forced RLS with ONE policy, `FOR INSERT WITH CHECK (true)`: whoever may INSERT (the app role)
+    can add rows whatever the workspace context (a sign-in or a 500 has none) and nobody without
+    BYPASSRLS can SELECT, UPDATE or DELETE them, whatever the grants say. The owner role
+    (BYPASSRLS) reads and deletes them. The grants are `grant_statements()`'s: INSERT only."""
+    stmts = []
+    for table in tables:
+        stmts += [
+            f'ALTER TABLE "{table}" ENABLE ROW LEVEL SECURITY',
+            f'ALTER TABLE "{table}" FORCE ROW LEVEL SECURITY',
+            f'DROP POLICY IF EXISTS insert_only ON "{table}"',
+            f'CREATE POLICY insert_only ON "{table}" FOR INSERT WITH CHECK (true)',
         ]
     return stmts
 

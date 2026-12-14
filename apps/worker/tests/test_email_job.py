@@ -185,3 +185,31 @@ async def test_the_token_is_erased_when_the_last_attempt_fails(
         await _run(owner_factory, app_factory, storage, now=now + timedelta(hours=i + 1))
     job = await _job(scope, owner)
     assert job.status == "failed" and "token" not in job.payload
+
+
+async def test_a_permanent_mail_failure_leaves_a_system_event_without_the_recipient(
+    engines, scope, owner, owner_factory, app_factory, storage, outbox
+):
+    from sqlalchemy import text
+
+    from lightwake_domain import audit_events
+
+    audit_events.configure(env="stg", factory=app_factory)
+    try:
+        boss, _, _ = await _queued_mention(engines, scope, owner)
+        outbox.error = mail.PermanentMailError("recipient refused: someone@example.org [550]")
+        await _run(owner_factory, app_factory, storage)
+    finally:
+        audit_events._config.factory = None
+    async with engines[0].connect() as c:
+        row = (
+            await c.execute(
+                text(
+                    "SELECT category, outcome, actor_type, metadata FROM audit_events "
+                    "WHERE action = 'mail.send_failed'"
+                )
+            )
+        ).one()
+    assert (row.category, row.outcome, row.actor_type) == ("system", "failure", "worker")
+    assert row.metadata["permanent"] is True
+    assert "someone@example.org" not in str(row.metadata)

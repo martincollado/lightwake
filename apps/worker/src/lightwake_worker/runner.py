@@ -12,6 +12,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import structlog
 
+from lightwake_domain import audit_events
 from lightwake_domain.ai.factory import GeneratorFactory
 from lightwake_domain.ai.specs_researchers import SpecsResearcherFactory
 from lightwake_domain.auth import Actor, system_actor
@@ -98,6 +99,23 @@ async def _fail_export(
         )
 
 
+async def _audit_job_failed(
+    job_id: uuid.UUID, kind: str, ws: uuid.UUID, attempts: int, error: str, *, stopped: bool
+) -> None:
+    """`job.failed`: the job ended for good (attempts used up, or stopped). Own connection."""
+    await audit_events.record_detached(
+        "job.failed",
+        category="system",
+        outcome="failure",
+        actor_type="worker",
+        workspace_id=ws,
+        target_type="job",
+        target_id=str(job_id),
+        metadata={"kind": kind, "attempts": attempts, "stopped": stopped, "error": error[:500]},
+        request=audit_events.RequestInfo(request_id=f"job:{job_id}"),
+    )
+
+
 async def process_one(
     owner: async_sessionmaker[AsyncSession],
     app: async_sessionmaker[AsyncSession],
@@ -154,12 +172,15 @@ async def process_one(
         async with owner_scope(owner) as s:
             await jobs.mark_stopped(s, job_id, str(stop))
         bound.warning("job.stopped", error=str(stop))
+        await _audit_job_failed(job_id, kind, ws, attempts, redact(str(stop)), stopped=True)
         return True
     except Exception as exc:
         error = redact(f"{type(exc).__name__}: {exc}")  # what is stored, logged and shown
         async with owner_scope(owner) as s:
             status = await jobs.mark_failed(s, job_id, error, now)
         bound.warning("job.failed", error=error, final=status == JobStatus.FAILED)
+        if status == JobStatus.FAILED:
+            await _audit_job_failed(job_id, kind, ws, attempts, error, stopped=False)
         if status == JobStatus.FAILED and payload.get("export_id"):
             await _fail_export(app, ws, str(payload["export_id"]), error)
         return True

@@ -17,11 +17,21 @@ import { genericOAuth, magicLink, oneTap } from 'better-auth/plugins';
 import nodemailer from 'nodemailer';
 import { Pool } from 'pg';
 import { AUTH_RATE_LIMIT, admissionHooks, mayCreateUser, trustedProxies } from './admission.ts';
+import type { Queryable } from './auditEvents.ts';
+import { admissionDenied, authAuditAfter, logoutHook, noteNewUser } from './authAudit.ts';
 import { authBaseUrl, env } from './config.ts';
 import { MAGIC_LINK_SECONDS, magicLinkMail, mailLocale } from './magicLinkMail.ts';
 import { githubCredentials, googleCredentials, oidcCredentials, smtpConfig } from './providers.ts';
 import { isReservedTestEmail, reviewLogin, reviewLoginConfig } from './reviewLogin.ts';
 import { turnstileConfig, turnstileGate } from './turnstile.ts';
+
+/** The pool Better Auth uses, for the audit trail (it may only INSERT into `audit_events`). */
+let auditDb: Queryable | null = null;
+
+export function getAuditDb(): Queryable | null {
+  getAuth();
+  return auditDb;
+}
 
 function createAuth() {
   const connectionString = env('WEB_DATABASE_URL');
@@ -44,6 +54,7 @@ function createAuth() {
     console.warn(`auth database: idle connection closed (${error.code ?? error.message})`);
   });
 
+  auditDb = pool;
   return betterAuth({
     baseURL: authBaseUrl(),
     secret,
@@ -52,7 +63,20 @@ function createAuth() {
     // Better Auth's own failures land on the sign-in page as ?error=<code> (see loginError.ts).
     onAPIError: { errorURL: '/entrar' },
     session: { cookieCache: { enabled: true, maxAge: 60 } },
-    databaseHooks: admissionHooks(),
+    // The audit trail (auditEvents.ts): sign-ins and sign-outs, and the admissions that were refused.
+    hooks: { after: authAuditAfter(pool) },
+    databaseHooks: (() => {
+      const admission = admissionHooks(fetch, undefined, admissionDenied(pool));
+      return {
+        user: {
+          create: {
+            ...admission.user.create,
+            after: async (user: { id: string }) => noteNewUser(user),
+          },
+        },
+        session: { delete: { before: logoutHook(pool) } },
+      };
+    })(),
     rateLimit: AUTH_RATE_LIMIT,
     advanced: {
       ipAddress: {

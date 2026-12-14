@@ -105,3 +105,25 @@ test('inside Better Auth itself: a refused email leaves no user row, an admitted
   assert.equal(admitted?.email, 'invited@example.org');
   assert.equal(db.user?.length, 1);
 });
+
+test('a refused admission tells the audit trail, an allowed one does not', async () => {
+  const seen: unknown[] = [];
+  const denied = fakeFetch(() => Response.json({ allowed: false }));
+  const hooks = admissionHooks(denied.impl, 'http://api', (ctx: unknown) => {
+    seen.push(ctx);
+  });
+  assert.equal(
+    await hooks.user.create.before({ email: 'x@evil.test' }, { path: '/callback/google' }),
+    false,
+  );
+  assert.deepEqual(seen, [{ path: '/callback/google' }]);
+  const unexpected: unknown[] = [];
+  const allowed = fakeFetch(() => Response.json({ allowed: true }));
+  const open = admissionHooks(allowed.impl, 'http://api', (ctx: unknown) => {
+    unexpected.push(ctx);
+  });
+  assert.deepEqual(await open.user.create.before({ email: 'a@b.test' }), {
+    data: { email: 'a@b.test' },
+  });
+  assert.equal(unexpected.length, 0);
+});

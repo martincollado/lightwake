@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defineMiddleware } from 'astro:middleware';
+import { getIP } from 'better-auth/api';
 import { BRIEF_COOKIE, BRIEF_MAX_AGE, BRIEF_PATH, isBriefCode } from './lib/aersetBrief.ts';
 import { ApiError } from './lib/api.ts';
-import { getAuth } from './lib/auth.ts';
+import { getAuditDb, getAuth } from './lib/auth.ts';
+import { recordRefused } from './lib/authAudit.ts';
 import { authBaseUrl, devBypass, landingHost } from './lib/config.ts';
 import { getMessages, isLocale, resolveLocale } from './lib/i18n/index.ts';
 import { landingDecision } from './lib/landingHost.ts';
@@ -126,6 +128,16 @@ function unavailable(t: App.Locals['t'], locale: string): Response {
       'cache-control': 'no-store',
     },
   });
+}
+
+/** The audit trail: a person the API refused (not a member, suspended) and is now signed out. */
+async function auditRefused(request: Request, userId: string, reason: string): Promise<void> {
+  try {
+    const db = getAuditDb();
+    if (db) await recordRefused(db, userId, reason, request, getIP(request, getAuth().options));
+  } catch {
+    // auditing never decides what the person sees
+  }
 }
 
 /** Signs the person out in Better Auth and returns the cookies to clear. */
@@ -302,6 +314,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (error instanceof ApiError && suspendedPage(error)) {
       // A suspended account is signed out (nothing more to do with this session); a suspended
       // workspace keeps it: the person may still have another one.
+      if (error.code === 'account_suspended') await auditRefused(request, user.id, error.code);
       const headers =
         error.code === 'account_suspended' ? await signOutHeaders(request) : new Headers();
       headers.set('location', suspendedPage(error) as string);
@@ -309,6 +322,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       return new Response(null, { status: 302, headers });
     }
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      await auditRefused(request, user.id, error.code ?? `http_${error.status}`);
       const headers = await signOutHeaders(request);
       headers.set('location', loginRedirectFor(error.status));
       return new Response(null, { status: 302, headers });

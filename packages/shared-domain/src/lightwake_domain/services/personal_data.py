@@ -29,6 +29,7 @@ from lightwake_domain.persistence.models import (
     AssistantMessage,
     AssistantThread,
     AuditEntry,
+    AuditEvent,
     AuthAccount,
     AuthSession,
     AuthUser,
@@ -91,6 +92,7 @@ COVERAGE: dict[str, str] = {
     "scim_users.given_name": "identity_provider_records",
     "scim_users.family_name": "identity_provider_records",
     "audit_log.actor": "actions",
+    "audit_events.actor_id": "audit_events",
     "generations.approved_by": "generations_approved",
     "proposals.created_by": "proposals",
     "client_shares.created_by": "client_shares",
@@ -502,6 +504,25 @@ async def export_personal_data(session: AsyncSession, *, user_id: str) -> dict[s
             select(AuditEntry)
             .where(AuditEntry.actor.endswith(actor_tail, autoescape=True))
             .order_by(AuditEntry.at)
+        )
+    ]
+    # the platform audit trail: what they did, with when and from where (their own address and
+    # browser), never what was done to others (`target_id` and `metadata` can name them)
+    out["audit_events"] = [
+        {
+            **_row(
+                e,
+                at="at",
+                category="category",
+                action="action",
+                outcome="outcome",
+                user_agent="user_agent",
+            ),
+            "ip": None if e.ip is None else str(e.ip),
+            "workspace_id": _v(e.workspace_id),
+        }
+        for e in await rows(
+            select(AuditEvent).where(AuditEvent.actor_id == user_id).order_by(AuditEvent.at)
         )
     ]
     out["generations_approved"] = [
