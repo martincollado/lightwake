@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Shell of the two settings areas (E90): Ajustes (the workspace) and Cuenta (the person). The area
 // says which title, groups, labels and hrefs to draw (lib/settingsAreas.ts); the shell is the same:
-// title, top tabs, the section's one-line intro and the content, with an optional side column.
-// The width comes from the container: the content fills the page body and the tab rule runs the
-// whole width; only running prose keeps a readable line length. Groups are told apart by spacing,
-// not by rules. On a phone there are no tabs: the section opens from the index (SettingsHub) and
+// title, the row of groups, the tabs of the active group, the section's one-line intro and the
+// content, with an optional side column. The width comes from the container: the content fills the
+// page body and the group rule runs the whole width; only running prose keeps a readable line
+// length. On a phone there are no tabs: the section opens from the index (SettingsHub) and
 // has a back link. The legal links sit at the bottom of the page, whatever the content's height.
 import { ChevronLeft } from 'lucide-react';
 import { canSeePlan } from '../../lib/billing.ts';
-import { settingsArea } from '../../lib/settingsAreas.ts';
+import { plural } from '../../lib/i18n/index.ts';
+import { activeGroup, settingsArea } from '../../lib/settingsAreas.ts';
 import type { SettingsAreaId, SettingsEntry } from '../../lib/settingsNav.ts';
 import { canWriteSupport } from '../../lib/support.ts';
 import LegalLinks from './LegalLinks.astro';
@@ -33,6 +34,8 @@ interface Props {
   stretch?: boolean;
   /** Reserve the side column (the page fills the `aside` slot). Default: only if the slot is non-empty. */
   aside?: boolean;
+  /** Invitations still waiting, shown as a badge on the Invitaciones tab (the owner's pages that read them). */
+  pendingInvitations?: number;
 }
 const {
   area: areaId,
@@ -44,10 +47,18 @@ const {
   phoneIndex = false,
   stretch = false,
   aside,
+  pendingInvitations = 0,
 } = Astro.props;
-const { t, me } = Astro.locals;
-const area = settingsArea(areaId, t, { plan: canSeePlan(me), support: canWriteSupport(me) });
+const { t, me, locale } = Astro.locals;
+const area = settingsArea(areaId, t, {
+  plan: canSeePlan(me),
+  support: canWriteSupport(me),
+  owner: me?.role === 'owner',
+});
 const hasAside = aside ?? Astro.slots.has('aside');
+const active = activeGroup(area, current);
+const showGroups = area.groups.length > 1;
+const tabs = showGroups ? (active?.entries ?? []) : area.groups.flatMap((group) => group.entries);
 ---
 
 <div class="settings-shell @container/shell flex w-full flex-1 flex-col">
@@ -60,28 +71,84 @@ const hasAside = aside ?? Astro.slots.has('aside');
     {Astro.slots.has('actions') && <div class="shrink-0"><slot name="actions" /></div>}
   </header>
 
-  <nav aria-label={area.sections} class="mt-5 hidden overflow-x-auto @xl:block">
-    <ul class="border-border flex w-full min-w-max items-stretch border-b">
-      {
-        area.groups.map((group, index) =>
-          group.entries.map((entry, position) => (
-            <li class:list={[index > 0 && position === 0 && 'ml-5']}>
+  {
+    // Two levels (E90, option B of the navigation study): the groups on top, the tabs of the active
+    // group under them, so the widest row is one group (five tabs at most), never all of Ajustes.
+    // An area with one group (Cuenta) draws only the tabs.
+    showGroups && (
+      <nav aria-label={area.groupsLabel} class="mt-5 hidden overflow-x-auto @xl:block">
+        <ul class="border-border flex w-full min-w-max items-stretch border-b">
+          {area.groups.map((group) => (
+            <li>
               <a
-                href={entry.href}
-                aria-current={current === entry.id ? 'page' : undefined}
-                data-current={current === entry.id ? '' : undefined}
+                href={group.href}
+                aria-current={group.id === active?.id ? 'true' : undefined}
+                data-active-group={group.id === active?.id ? '' : undefined}
                 class:list={[
                   'focus-visible:ring-accent relative inline-flex h-11 items-center px-2.5 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset',
-                  current === entry.id
+                  group.id === active?.id
                     ? "text-fg after:bg-accent after:absolute after:inset-x-2.5 after:-bottom-px after:h-0.5 after:content-['']"
                     : 'text-fg-muted hover:text-fg',
                 ]}
               >
-                {entry.label}
+                {group.label}
               </a>
             </li>
-          )),
-        )
+          ))}
+        </ul>
+      </nav>
+    )
+  }
+
+  <nav
+    aria-label={area.sections}
+    data-settings-tabs
+    class:list={['hidden overflow-x-auto @xl:block', showGroups ? 'mt-3' : 'mt-5']}
+  >
+    <ul
+      class:list={[
+        'flex w-full min-w-max items-stretch',
+        showGroups ? 'gap-1' : 'border-border border-b',
+      ]}
+    >
+      {
+        tabs.map((entry) => {
+          const isCurrent = current === entry.id;
+          const badge = entry.id === 'invitations' && pendingInvitations ? pendingInvitations : 0;
+          return (
+            <li>
+              <a
+                href={entry.href}
+                aria-current={isCurrent ? 'page' : undefined}
+                data-current={isCurrent ? '' : undefined}
+                class:list={[
+                  'focus-visible:ring-accent relative inline-flex items-center gap-2 whitespace-nowrap outline-none transition-colors focus-visible:ring-2',
+                  showGroups
+                    ? [
+                        'h-9 rounded-md px-3 text-[0.8125rem] focus-visible:ring-inset',
+                        isCurrent ? 'bg-surface-2 text-fg font-medium' : 'text-fg-muted hover:bg-surface-2/60 hover:text-fg',
+                      ]
+                    : [
+                        'h-11 px-2.5 text-sm font-medium focus-visible:ring-inset',
+                        isCurrent
+                          ? "text-fg after:bg-accent after:absolute after:inset-x-2.5 after:-bottom-px after:h-0.5 after:content-['']"
+                          : 'text-fg-muted hover:text-fg',
+                      ],
+                ]}
+              >
+                {entry.label}
+                {
+                  badge > 0 && (
+                    <span class="bg-accent-soft text-fg rounded-full px-1.5 font-mono text-xs leading-5">
+                      <span aria-hidden="true">{badge}</span>
+                      <span class="sr-only">{plural(locale, t.settings.pendingInvitations, badge)}</span>
+                    </span>
+                  )
+                }
+              </a>
+            </li>
+          );
+        })
       }
     </ul>
   </nav>
@@ -140,6 +207,8 @@ const hasAside = aside ?? Astro.slots.has('aside');
 </style>
 
 <script>
-  // On the tab bar, bring the current tab into view.
-  document.querySelector('nav a[data-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  // On the tab row, bring the current tab into view (one group fits; this is for a narrow container).
+  document
+    .querySelector('nav[data-settings-tabs] a[data-current]')
+    ?.scrollIntoView({ block: 'nearest', inline: 'center' });
 </script>

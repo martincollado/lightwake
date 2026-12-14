@@ -46,17 +46,6 @@ export function hubLines(input: HubInput, t: Hub, locale: FormatLocale): HubLine
                 .replace('{cap}', money(input.spend.cap)),
       }
     : null;
-  const people =
-    input.people === null
-      ? null
-      : {
-          text: [
-            plural(locale, t.people, input.people),
-            input.invitations ? plural(locale, t.invitations, input.invitations) : null,
-          ]
-            .filter(Boolean)
-            .join(', '),
-        };
   return {
     checklists: { text: plural(locale, t.lists, lists) },
     sun: { text: sunIsDefault ? t.sunDefault : t.sunCustom },
@@ -69,7 +58,10 @@ export function hubLines(input: HubInput, t: Hub, locale: FormatLocale): HubLine
           ? { text: plural(locale, t.keysMissing, input.missingKeys), tone: 'warn' }
           : { text: t.keysAllSet },
     spend,
-    team: people,
+    members: input.people === null ? null : { text: plural(locale, t.people, input.people) },
+    invitations: input.invitations
+      ? { text: plural(locale, t.invitations, input.invitations) }
+      : null,
   };
 }
 

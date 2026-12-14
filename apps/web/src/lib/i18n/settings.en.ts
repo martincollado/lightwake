@@ -7,8 +7,10 @@ export const settingsEn: typeof settingsEs = {
   breadcrumb: 'Settings',
   intro: 'How this workspace works: the shoot, artificial intelligence and the team.',
   sections: 'Sections',
+  groupsLabel: 'Settings groups',
+  pendingInvitations: { one: '{n} pending invitation', other: '{n} pending invitations' },
   back: 'Back to Settings',
-  groups: { shoot: 'Shoot', ai: 'AI and team' },
+  groups: { shoot: 'Shoot', ai: 'AI and spend', people: 'Team and plan' },
   hub: {
     lists: { one: '{n} list', other: '{n} lists' },
     sunDefault: 'Default bands',
@@ -32,11 +34,6 @@ export const settingsEn: typeof settingsEs = {
   on: 'Yes',
   off: 'No',
   saveFailed: 'Could not save.',
-  team: {
-    title: 'Team and access',
-    body: 'Members, teams, invitations and sign-in.',
-    open: 'Open team and access',
-  },
   nav: {
     checklists: 'Template lists',
     sun: 'Sun',
@@ -46,7 +43,6 @@ export const settingsEn: typeof settingsEs = {
     keys: 'Integrations',
     spend: 'Spend',
     tokens: 'MCP connections',
-    team: 'Team',
   },
   narrators: {
     title: 'Narrators',

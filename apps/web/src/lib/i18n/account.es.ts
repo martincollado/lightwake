@@ -8,6 +8,7 @@ export const accountEs = {
   breadcrumb: 'Cuenta',
   intro: 'Lo tuyo: perfil, preferencias, avisos, conexiones y plan.',
   sections: 'Secciones de la cuenta',
+  groupsLabel: 'Grupos de la cuenta',
   back: 'Volver a Cuenta',
   groups: { you: 'Lo tuyo' },
   nav: {

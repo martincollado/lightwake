@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Navigation of the two settings areas (E90): Ajustes (the workspace: Rodaje · IA y colaboradores) and
-// Cuenta (what belongs to the person: profile, preferences, notifications, MCP connections, what they
-// wrote to support, and on Cloud the owner's plan and billing). Both are
+// Navigation of the two settings areas (E90): Ajustes (the workspace: Rodaje · IA y gasto · Equipo y
+// plan) and Cuenta (what belongs to the person: profile, preferences, notifications, MCP connections
+// and what they wrote to support). People, teams, invitations, sign-in and, on Cloud, the owner's
+// plan and billing are the workspace's, so they are tabs of Ajustes: every one two clicks away. Both are
 // rendered by the same shell and phone index; this file only says which entries exist, how they
 // group and where they live. One section per URL, so links, reloads and the back button work
 // without scripts. Pure, so the grouping and the lookups are tested on their own.
@@ -14,12 +15,16 @@ export type WorkspaceEntry =
   | 'assistant'
   | 'keys'
   | 'spend'
-  | 'team';
-export type AccountEntry = 'profile' | 'preferences' | 'notifications' | 'mcp' | 'support' | 'plan';
+  | 'members'
+  | 'teams'
+  | 'invitations'
+  | 'access'
+  | 'plan';
+export type AccountEntry = 'profile' | 'preferences' | 'notifications' | 'mcp' | 'support';
 export type SettingsEntry = WorkspaceEntry | AccountEntry;
 
 export type SettingsAreaId = 'workspace' | 'account';
-export type SettingsGroupId = 'shoot' | 'ai' | 'you';
+export type SettingsGroupId = 'shoot' | 'ai' | 'people' | 'you';
 
 export interface SettingsGroup {
   id: SettingsGroupId;
@@ -39,15 +44,14 @@ export const SETTINGS_AREAS: Record<SettingsAreaId, SettingsAreaDef> = {
     home: '/ajustes',
     groups: [
       { id: 'shoot', entries: ['checklists', 'sun', 'tides', 'narrators'] },
-      { id: 'ai', entries: ['assistant', 'keys', 'spend', 'team'] },
+      { id: 'ai', entries: ['assistant', 'keys', 'spend'] },
+      { id: 'people', entries: ['members', 'teams', 'invitations', 'access', 'plan'] },
     ],
   },
   account: {
     id: 'account',
     home: '/cuenta',
-    groups: [
-      { id: 'you', entries: ['profile', 'preferences', 'notifications', 'mcp', 'support', 'plan'] },
-    ],
+    groups: [{ id: 'you', entries: ['profile', 'preferences', 'notifications', 'mcp', 'support'] }],
   },
 };
 
@@ -79,6 +83,19 @@ export function movedSection(value: string | null | undefined): string | null {
   return value === 'tokens' ? entryHref('mcp') : null;
 }
 
+/** The tabs of the team page (`/ajustes/equipo?tab=`), one settings entry each. */
+export const TEAM_TABS = {
+  members: 'members',
+  teams: 'teams',
+  invitations: 'invitations',
+  access: 'access',
+} as const satisfies Partial<Record<WorkspaceEntry, string>>;
+export type TeamTab = keyof typeof TEAM_TABS;
+
+export function teamTabFrom(value: string | null | undefined): TeamTab {
+  return (Object.keys(TEAM_TABS) as TeamTab[]).find((tab) => tab === value) ?? 'members';
+}
+
 /**
  * Where Stripe sends people back to (`/ajustes?checkout=success|cancelled`, set in the Cloud
  * configuration) lands on the plan page, which shows the result. Checked before `sectionFrom`.
@@ -91,8 +108,14 @@ export function checkoutRedirect(value: string | null | undefined): string | nul
 
 export function entryHref(entry: SettingsEntry): string {
   switch (entry) {
-    case 'team':
+    case 'members':
       return '/ajustes/equipo';
+    case 'teams':
+    case 'invitations':
+    case 'access':
+      return `/ajustes/equipo?tab=${TEAM_TABS[entry]}`;
+    case 'plan':
+      return '/ajustes/plan';
     case 'narrators':
       return '/ajustes/narradores';
     case 'profile':
@@ -105,8 +128,6 @@ export function entryHref(entry: SettingsEntry): string {
       return '/cuenta/mcp';
     case 'support':
       return '/cuenta/soporte';
-    case 'plan':
-      return '/cuenta/plan';
     default:
       return `/ajustes?s=${entry}`;
   }

@@ -268,7 +268,7 @@ export const helpEs = {
           title: 'Colaboradores y roles',
           body: [
             'Hay cuatro roles: propietario, editor, lector y cliente. Propietarios y editores cuentan como asientos de editor; lectores y clientes pueden ser tantos como haga falta.',
-            'Las invitaciones y los accesos por proyecto se gestionan en Ajustes › Colaboradores. El número de editores que admite el espacio depende de la edición y de la licencia.',
+            'Las invitaciones y los accesos por proyecto se gestionan en Ajustes › Equipo y plan (Personas, Invitaciones). El número de editores que admite el espacio depende de la edición y de la licencia.',
           ],
         },
         'conexiones-mcp': {
@@ -280,14 +280,14 @@ export const helpEs = {
         'plan-y-facturacion': {
           title: 'Plan y facturación (solo en Cloud)',
           body: [
-            'Esta pantalla solo existe en Lightwake Cloud, y solo la ve el propietario del espacio. Muestra el plan actual, el uso (editores, proyectos activos y almacenamiento) y permite cambiar de plan; «Gestionar pago y facturas» abre el portal de pagos de Stripe en otra pestaña.',
+            'Esta pantalla (Ajustes › Plan y facturación) solo existe en Lightwake Cloud, y solo la ve el propietario del espacio. Muestra el plan actual, el uso (editores, proyectos activos y almacenamiento) y permite cambiar de plan; «Gestionar pago y facturas» abre el portal de pagos de Stripe en otra pestaña.',
             'Si Lightwake corre en un servidor propio, no hay planes ni facturación.',
           ],
         },
         'creditos-y-gasto': {
           title: 'Créditos de IA y tope de gasto',
           body: [
-            'En Cloud, el saldo de créditos y el tope mensual aparecen en Plan y facturación, donde también se compran créditos. En una instancia propia, la IA va con las claves del espacio.',
+            'En Cloud, el saldo de créditos y el tope mensual aparecen en Ajustes › Plan y facturación, donde también se compran créditos. En una instancia propia, la IA va con las claves del espacio.',
             'En los dos casos, Ajustes › Gasto define quién puede aprobar gasto de IA y cuánto, y cada acción de pago enseña su coste antes de confirmarla.',
           ],
         },
@@ -296,7 +296,7 @@ export const helpEs = {
           body: [
             'Se hace en Cuenta › Perfil, con «Borrar mi cuenta…». Antes ves qué se va a borrar y confirmas escribiendo tu correo. Se borra al momento y no se puede deshacer.',
             'Los espacios en los que no hay nadie más se borran enteros, con sus proyectos y ficheros. En los compartidos, los proyectos y los comentarios se quedan para el resto, sin tu nombre.',
-            'Si algo lo impide, el diálogo dice qué. Por ejemplo, ser la única persona propietaria de un espacio con más gente (haz propietaria a otra en Ajustes › Colaboradores) o, en Lightwake Cloud, tener una suscripción que se renueva.',
+            'Si algo lo impide, el diálogo dice qué. Por ejemplo, ser la única persona propietaria de un espacio con más gente (haz propietaria a otra en Ajustes › Personas) o, en Lightwake Cloud, tener una suscripción que se renueva.',
           ],
         },
       },

@@ -25,16 +25,16 @@ export const accountDeletionEs = {
   blockedTitle: 'Antes de borrar la cuenta',
   blockers: {
     sole_owner:
-      'Eres la única persona propietaria de «{workspace}» y hay más gente dentro. Haz propietaria a otra persona en Colaboradores, o quita a las demás.',
+      'Eres la única persona propietaria de «{workspace}» y hay más gente dentro. Haz propietaria a otra persona en Ajustes › Personas, o quita a las demás.',
     instance_workspace:
       '«{workspace}» es el espacio principal de esta instancia y hay otros espacios. Quien administra la instancia tiene que resolverlo.',
     subscription_active:
-      '«{workspace}» tiene una suscripción que se renueva. Cancélala en Plan y facturación y vuelve aquí.',
+      '«{workspace}» tiene una suscripción que se renueva. Cancélala en Ajustes › Plan y facturación y vuelve aquí.',
     billing_unchecked:
       'No se ha podido comprobar la facturación, así que no se borra nada. Escribe a quien administra la instancia.',
     other: 'Hay algo pendiente en «{workspace}». Escribe a quien administra la instancia.',
   },
-  goToTeam: 'Ir a Colaboradores de «{workspace}»',
+  goToTeam: 'Ir a las personas de «{workspace}»',
   contact: '¿Necesitas ayuda? Escribe a {email}.',
   deletedNotice: 'Tu cuenta se ha borrado.',
   makeOwner: {

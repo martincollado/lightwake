@@ -87,7 +87,6 @@ export const accessEn: Shape<typeof accessEs> = {
     introTeams: 'A team gives the same role on several projects at once.',
     introInvitations: 'Each invitation gives a role and expires. Resend and cancel them here.',
     introAccess: 'Which providers people use to sign in to this instance.',
-    chipsLabel: 'Team and access sections',
     colPerson: 'Person',
     colRole: 'Role',
     colTeams: 'Teams',
