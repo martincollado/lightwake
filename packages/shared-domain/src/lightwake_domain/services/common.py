@@ -128,10 +128,15 @@ def audit(
             workspace_id=actor.workspace_id, actor=who, action=action, target=target, detail=stored
         )
     )
-    try:  # the platform trail (audit_events): same transaction, savepoint, never breaks the action
-        audit_events.queue(session, audit_events.event_for_actor(actor, action, target, stored))
-    except Exception:
-        structlog.get_logger(__name__).exception("audit_event_failed", action=action)
+    # The platform trail (audit_events): same transaction, savepoint, never breaks the action.
+    # An operator's action is NOT mirrored here: the edition that gives operators a door (Cloud)
+    # records one `operator.*` event per write, with the operator and the request, and a second
+    # row for the same write would be a duplicate.
+    if actor.via != "operator":
+        try:
+            audit_events.queue(session, audit_events.event_for_actor(actor, action, target, stored))
+        except Exception:
+            structlog.get_logger(__name__).exception("audit_event_failed", action=action)
     try:
         get_extensions().audit.emit(
             AuditRecord(

@@ -55,6 +55,19 @@ async def test_audit_writes_an_event_in_the_same_transaction(engines, scope, own
     assert e["metadata"]["title"] == "x"
 
 
+async def test_an_operator_action_is_not_mirrored(engines, scope, owner):
+    """Cloud records one `operator.*` event per operator write; the base must not add a twin."""
+    import dataclasses
+
+    operator = dataclasses.replace(owner, via="operator", user_id="ops@example.org")
+    async with scope(owner) as s:
+        audit(s, operator, "trial.extend", "ws")
+    assert await _events(engines[0], action="trial.extend") == []
+    async with engines[0].connect() as c:  # the activity feed still gets its row (owner reads)
+        n = "SELECT count(*) FROM audit_log WHERE action = 'trial.extend'"
+        assert (await c.execute(text(n))).scalar_one() == 1
+
+
 async def test_a_rolled_back_action_leaves_no_event(engines, scope, owner):
     with pytest.raises(RuntimeError):
         async with scope(owner) as s:
