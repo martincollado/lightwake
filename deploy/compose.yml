@@ -64,7 +64,7 @@ services:
   # passwords are baked into the volume on its first start) and before anything else runs. No
   # network, read-only, never prints a value. See preflight.sh for the rules.
   preflight:
-    image: pgvector/pgvector:pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa  # already in the stack: no extra image to pull
+    image: pgvector/pgvector:pg18-trixie@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d  # already in the stack: no extra image to pull
     restart: "no"
     network_mode: none
     read_only: true
@@ -89,7 +89,7 @@ services:
 
   postgres:
     <<: *hardened
-    image: pgvector/pgvector:pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa  # postgres:18 (trixie, same glibc) + pgvector (ADR-030)
+    image: pgvector/pgvector:pg18-trixie@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d  # postgres:18 (trixie, same glibc) + pgvector (ADR-030)
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-lightwake}
       POSTGRES_USER: lightwake
@@ -260,7 +260,7 @@ services:
   # The only service that publishes ports.
   caddy:
     <<: *hardened
-    image: caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     # Caddy runs as root in its image; binding 80/443 is the one capability it keeps.
     cap_add: [NET_BIND_SERVICE]
     ports:
