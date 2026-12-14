@@ -80,10 +80,17 @@ async def test_a_5xx_is_a_sampled_error_event_with_the_route_template(client):
     async def boom(n: int) -> None:
         raise RuntimeError("secret detail sk-ant-abcdefghijklmnopqrstuvwxyz")
 
-    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
-        for n in (1, 2, 3):
-            assert (await c.get(f"/__boom/{n}")).status_code == 500
+    # The route lives on the shared app only for this test: the route walkers of other tests
+    # would otherwise find it and fail.
+    added = app.router.routes[-1]
+    try:
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            for n in (1, 2, 3):
+                assert (await c.get(f"/__boom/{n}")).status_code == 500
+    finally:
+        app.router.routes.remove(added)
+        app.openapi_schema = None
     (e,) = await _events("http.5xx")
     assert (e["category"], e["outcome"]) == ("error", "failure")
     assert e["target_id"] == "/__boom/{n}"
