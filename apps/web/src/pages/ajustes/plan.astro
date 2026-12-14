@@ -9,16 +9,21 @@ import PlanBilling from '../../components/islands/PlanBilling';
 import SettingsShell from '../../components/layout/SettingsShell.astro';
 import App from '../../layouts/App.astro';
 import { canSeePlan, checkoutReturn } from '../../lib/billing.ts';
+import { load } from '../../lib/server-api.ts';
 
-const { t, locale, me } = Astro.locals;
+const { t, locale, me, api } = Astro.locals;
 if (!me || !canSeePlan(me)) return Astro.redirect('/ajustes', 302);
 const b = t.account.billing;
 const checkout = checkoutReturn(Astro.url.searchParams.get('checkout'));
 const copy = { account: t.account, common: t.common };
+// The Invitaciones tab sits in this row too: its badge counts what is still waiting (only the owner
+// gets here). If the count cannot be read the tab simply has no badge.
+const invitations = await load(() => api.invitations());
+const pendingInvitations = invitations.data?.length ?? 0;
 ---
 
 <App title={b.title} active="settings" project={null} crumbs={[{ label: t.team.breadcrumbSettings, href: '/ajustes' }, { label: b.title }]}>
-  <SettingsShell area="workspace" current="plan" title={b.title} description={b.body}>
+  <SettingsShell area="workspace" current="plan" title={b.title} description={b.body} pendingInvitations={pendingInvitations}>
     <PlanBilling client:only="react" workspaceId={me.workspace.id} locale={locale} checkout={checkout} copy={copy} />
   </SettingsShell>
 </App>

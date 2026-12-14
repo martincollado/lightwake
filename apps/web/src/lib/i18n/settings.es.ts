@@ -7,6 +7,8 @@ export const settingsEs = {
   breadcrumb: 'Ajustes',
   intro: 'Cómo trabaja este espacio: el rodaje, la inteligencia artificial y los colaboradores.',
   sections: 'Secciones',
+  groupsLabel: 'Grupos de ajustes',
+  pendingInvitations: { one: '{n} invitación pendiente', other: '{n} invitaciones pendientes' },
   back: 'Volver a Ajustes',
   groups: { shoot: 'Rodaje', ai: 'IA y gasto', people: 'Equipo y plan' },
   hub: {

@@ -93,7 +93,7 @@ const inviteCopy = { team: t.team, common: t.common, errors: t.errors, roles: t.
     }
   </Fragment>
 
-  <SettingsShell area="workspace" current={tab} title={tabTitle[tab]} description={intro[tab]} aside={tab === "members" && !error}>
+  <SettingsShell area="workspace" current={tab} title={tabTitle[tab]} description={intro[tab]} aside={tab === "members" && !error} pendingInvitations={teamsData.data?.invitations.length ?? 0}>
     {
       canInvite && (
         <div class="mb-5 md:hidden">

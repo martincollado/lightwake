@@ -7,6 +7,7 @@ export const accountEn: typeof accountEs = {
   breadcrumb: 'Account',
   intro: 'What is yours: profile, preferences, alerts, connections and plan.',
   sections: 'Account sections',
+  groupsLabel: 'Account groups',
   back: 'Back to Account',
   groups: { you: 'Yours' },
   nav: {

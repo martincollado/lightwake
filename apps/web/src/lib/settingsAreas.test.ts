@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CATALOGUE, LOCALES } from './i18n/index.ts';
-import { settingsArea } from './settingsAreas.ts';
+import { activeGroup, settingsArea } from './settingsAreas.ts';
 
 test('both areas draw from the same shell data: titles, groups, labels and hrefs, in every locale', () => {
   for (const locale of LOCALES) {
@@ -76,4 +76,46 @@ test('«Soporte» is drawn for everyone who can write to support, not for a clie
     .find((e) => e.id === 'support');
   assert.equal(support?.href, '/cuenta/soporte');
   assert.equal(support?.label, 'Soporte');
+});
+
+test('two levels: each group goes to its first visible tab, and the current entry picks the group', () => {
+  const t = CATALOGUE.es;
+  const cloudOwner = settingsArea('workspace', t, { plan: true, owner: true });
+  assert.deepEqual(
+    cloudOwner.groups.map((g) => [g.id, g.href]),
+    [
+      ['shoot', '/ajustes?s=checklists'],
+      ['ai', '/ajustes?s=assistant'],
+      ['people', '/ajustes/equipo'],
+    ],
+  );
+  // Plan and the way back from a checkout: the people group, with the plan among its tabs.
+  const plan = activeGroup(cloudOwner, 'plan');
+  assert.equal(plan?.id, 'people');
+  assert.deepEqual(
+    plan?.entries.map((e) => e.id),
+    ['members', 'teams', 'invitations', 'access', 'plan'],
+  );
+  assert.equal(activeGroup(cloudOwner, 'spend')?.id, 'ai');
+  // Anyone but the owner, on Community: the people group keeps the two tabs they can open.
+  const member = settingsArea('workspace', t);
+  assert.deepEqual(
+    activeGroup(member, 'members')?.entries.map((e) => e.id),
+    ['members', 'access'],
+  );
+  // An entry this person cannot see still lights its own group (the «only the owner» notice).
+  assert.equal(activeGroup(member, 'teams')?.id, 'people');
+  assert.equal(activeGroup(member, 'plan')?.id, 'people');
+  // The widest row is one group: five tabs at most.
+  for (const options of [{}, { owner: true }, { plan: true, owner: true }]) {
+    for (const group of settingsArea('workspace', t, options).groups) {
+      assert.ok(group.entries.length <= 5, `${group.id} has ${group.entries.length} tabs`);
+    }
+  }
+  // Cuenta has one group, so the shell draws only its tabs.
+  assert.equal(settingsArea('account', t).groups.length, 1);
+  for (const locale of LOCALES) {
+    assert.notEqual(CATALOGUE[locale].settings.groupsLabel.trim(), '');
+    assert.notEqual(CATALOGUE[locale].account.groupsLabel.trim(), '');
+  }
 });

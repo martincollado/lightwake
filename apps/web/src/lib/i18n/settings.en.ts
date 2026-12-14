@@ -7,6 +7,8 @@ export const settingsEn: typeof settingsEs = {
   breadcrumb: 'Settings',
   intro: 'How this workspace works: the shoot, artificial intelligence and the team.',
   sections: 'Sections',
+  groupsLabel: 'Settings groups',
+  pendingInvitations: { one: '{n} pending invitation', other: '{n} pending invitations' },
   back: 'Back to Settings',
   groups: { shoot: 'Shoot', ai: 'AI and spend', people: 'Team and plan' },
   hub: {
