@@ -63,7 +63,9 @@ test('isListed is true only for a project the API listed for the person (ADR-038
 });
 
 test('sectionOf matches the longest project path', () => {
-  assert.equal(sectionOf('/p/a/exportar/cliente', NAV_GROUPS)?.key, 'delivery');
+  // Entrega has no row of its own: it is a tab of Exportar.
+  assert.equal(sectionOf('/p/a/exportar/cliente', NAV_GROUPS)?.key, 'export');
+  assert.equal(sectionOf('/p/a/gasto', NAV_GROUPS), null);
   assert.equal(sectionOf('/p/a/exportar', NAV_GROUPS)?.key, 'export');
   assert.equal(sectionOf('/p/a/planos/3', NAV_GROUPS)?.key, 'shots');
   assert.equal(sectionOf('/p/a', NAV_GROUPS), null);
@@ -72,7 +74,8 @@ test('sectionOf matches the longest project path', () => {
 
 test('switchHref keeps the section when it exists, else the canvas', () => {
   assert.equal(switchHref('/p/a/planos', 'b', NAV_GROUPS), '/p/b/planos');
-  assert.equal(switchHref('/p/a/exportar/cliente', 'b', NAV_GROUPS), '/p/b/exportar/cliente');
+  assert.equal(switchHref('/p/a/exportar/cliente', 'b', NAV_GROUPS), '/p/b/exportar');
+  assert.equal(switchHref('/p/a/gasto', 'b', NAV_GROUPS), '/p/b/lienzo');
   assert.equal(switchHref('/p/a/inventado', 'b', NAV_GROUPS), '/p/b/lienzo');
   assert.equal(switchHref('/referencias', 'b', NAV_GROUPS), '/p/b/lienzo');
   assert.equal(switchHref('/p/a', 'b', NAV_GROUPS), '/p/b/lienzo');
@@ -98,6 +101,14 @@ test('without a project only workspace items remain', () => {
   const sections = buildNavSections(NAV_GROUPS, null, label, groupLabel);
   assert.deepEqual(
     sections.flatMap((g) => g.items.map((i) => i.key)),
-    ['references', 'craft', 'gear', 'settings'],
+    ['references', 'craft', 'gear', 'settings', 'help'],
+  );
+});
+
+test('only the help row opens in a new tab, so the studio stays where it was', () => {
+  const items = buildNavSections(NAV_GROUPS, 'a', label, groupLabel).flatMap((g) => g.items);
+  assert.deepEqual(
+    items.filter((i) => i.newTab).map((i) => [i.key, i.href]),
+    [['help', '/ayuda']],
   );
 });

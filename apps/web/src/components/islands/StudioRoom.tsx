@@ -77,7 +77,6 @@ export default function StudioRoom({
         view={room.view}
         copy={copy}
         title={title}
-        kicker={t.kicker}
         switcher={<SpaceSwitcher slug={slug} active="room" take={code} copy={copy} />}
       >
         {cabinLink}

@@ -9,7 +9,6 @@ export const studioEs = {
   takesTitle: 'Tomas',
   directionTitle: 'Dirección de voz',
   roomTitle: 'Sala de control',
-  kicker: 'Estudio de voz',
   dubbing: 'Doblaje',
   failed: 'No se pudo completar la acción.',
   empty: 'Este proyecto aún no tiene takes que grabar. Añade bloques de voz en Sonido.',

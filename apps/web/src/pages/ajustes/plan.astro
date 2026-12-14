@@ -1,0 +1,29 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E97 · Ajustes → Plan y facturación (group «Equipo y plan»: the plan is the workspace's, not the
+// person's). Cloud edition and the workspace owner only: anyone else goes back to Ajustes. The data is read in the browser from the Cloud service (it answers on this same
+// origin and reads the session cookie), so this page only hands the island who the workspace is.
+// Stripe sends people back through /ajustes?checkout=…, which lands here with `?checkout=`; the old
+// /cuenta/plan address redirects here.
+import PlanBilling from '../../components/islands/PlanBilling';
+import SettingsShell from '../../components/layout/SettingsShell.astro';
+import App from '../../layouts/App.astro';
+import { canSeePlan, checkoutReturn } from '../../lib/billing.ts';
+import { load } from '../../lib/server-api.ts';
+
+const { t, locale, me, api } = Astro.locals;
+if (!me || !canSeePlan(me)) return Astro.redirect('/ajustes', 302);
+const b = t.account.billing;
+const checkout = checkoutReturn(Astro.url.searchParams.get('checkout'));
+const copy = { account: t.account, common: t.common };
+// The Invitaciones tab sits in this row too: its badge counts what is still waiting (only the owner
+// gets here). If the count cannot be read the tab simply has no badge.
+const invitations = await load(() => api.invitations());
+const pendingInvitations = invitations.data?.length ?? 0;
+---
+
+<App title={b.title} active="settings" project={null} crumbs={[{ label: t.team.breadcrumbSettings, href: '/ajustes' }, { label: b.title }]}>
+  <SettingsShell area="workspace" current="plan" title={b.title} description={b.body} pendingInvitations={pendingInvitations}>
+    <PlanBilling client:only="react" workspaceId={me.workspace.id} locale={locale} checkout={checkout} copy={copy} />
+  </SettingsShell>
+</App>

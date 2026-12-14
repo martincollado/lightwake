@@ -12,12 +12,15 @@ import {
   KeyRound,
   LifeBuoy,
   ListChecks,
+  LogIn,
+  MailPlus,
   Mic,
   SlidersHorizontal,
   Sun,
   Terminal,
   UserRound,
   Users,
+  UsersRound,
   Wallet,
   Waves,
 } from 'lucide-react';
@@ -33,7 +36,11 @@ interface Props {
 }
 const { area: areaId, lines } = Astro.props;
 const { t, me } = Astro.locals;
-const area = settingsArea(areaId, t, { plan: canSeePlan(me), support: canWriteSupport(me) });
+const area = settingsArea(areaId, t, {
+  plan: canSeePlan(me),
+  support: canWriteSupport(me),
+  owner: me?.role === 'owner',
+});
 
 const icon: Record<SettingsEntry, typeof Sun> = {
   checklists: ListChecks,
@@ -43,7 +50,10 @@ const icon: Record<SettingsEntry, typeof Sun> = {
   assistant: Bot,
   keys: KeyRound,
   spend: Wallet,
-  team: Users,
+  members: Users,
+  teams: UsersRound,
+  invitations: MailPlus,
+  access: LogIn,
   profile: UserRound,
   preferences: SlidersHorizontal,
   notifications: Bell,

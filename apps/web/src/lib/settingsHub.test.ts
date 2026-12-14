@@ -47,10 +47,11 @@ test('sun says whether the bands are the defaults', () => {
   );
 });
 
-test('team joins people and invitations, and drops invitations at zero', () => {
-  assert.equal(hubLines(base, es, 'es').team?.text, '6 personas, 3 invitaciones');
-  assert.equal(hubLines({ ...base, invitations: 0 }, es, 'es').team?.text, '6 personas');
-  assert.equal(hubLines({ ...base, people: null }, es, 'es').team, null);
+test('Personas counts the people and Invitaciones the pending ones, with no line at zero', () => {
+  assert.equal(hubLines(base, es, 'es').members?.text, '6 personas');
+  assert.equal(hubLines(base, es, 'es').invitations?.text, '3 invitaciones');
+  assert.equal(hubLines({ ...base, invitations: 0 }, es, 'es').invitations, null);
+  assert.equal(hubLines({ ...base, people: null }, es, 'es').members, null);
 });
 
 test('tides state, and no lines for what moved to Cuenta', () => {

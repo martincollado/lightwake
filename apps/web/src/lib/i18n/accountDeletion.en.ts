@@ -26,11 +26,11 @@ export const accountDeletionEn: typeof accountDeletionEs = {
   blockedTitle: 'Before you delete your account',
   blockers: {
     sole_owner:
-      'You are the only owner of “{workspace}” and other people are in it. Make someone else an owner in Team, or remove the others.',
+      'You are the only owner of “{workspace}” and other people are in it. Make someone else an owner in Settings › People, or remove the others.',
     instance_workspace:
       '“{workspace}” is the main workspace of this instance and there are other workspaces. Whoever runs the instance has to settle it.',
     subscription_active:
-      '“{workspace}” has a subscription that renews. Cancel it in Plan and billing, then come back.',
+      '“{workspace}” has a subscription that renews. Cancel it in Settings › Plan and billing, then come back.',
     billing_unchecked:
       'Billing could not be checked, so nothing is deleted. Contact whoever runs the instance.',
     other: 'Something is pending in “{workspace}”. Contact whoever runs the instance.',

@@ -25,6 +25,7 @@ const BY_NAV: Record<NavKey, Screen> = {
   references: 'settings',
   craft: 'settings',
   gear: 'settings',
+  help: 'settings',
 };
 
 export function screenFor(active: NavKey | undefined, hasProject: boolean): Screen {

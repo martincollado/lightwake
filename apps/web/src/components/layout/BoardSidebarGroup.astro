@@ -8,6 +8,7 @@ interface Item {
   key: NavKey;
   label: string;
   href: string;
+  newTab?: true;
   Icon: (typeof NAV_ICONS)[NavKey];
 }
 interface Props {
@@ -21,11 +22,13 @@ const { group, active } = Astro.props;
   class="bsb-group flex flex-col gap-0.5"
 >
   {group.labelled && <span class="bsb-group-label label-mono px-3 pt-3 pb-1 text-[0.625rem]">{group.label}</span>}
-  {group.items.map(({ key, label, href, Icon }) => {
+  {group.items.map(({ key, label, href, newTab, Icon }) => {
     const isActive = active === key;
     return (
       <a
         href={href}
+        target={newTab ? '_blank' : undefined}
+        rel={newTab ? 'noopener' : undefined}
         aria-current={isActive ? 'page' : undefined}
         aria-label={label}
         title={label}

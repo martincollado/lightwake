@@ -88,6 +88,7 @@ export const en: Messages = {
     snapshots: 'Snapshots',
     activity: 'Activity',
     projects: 'Projects',
+    help: 'Help',
   },
   enums: {
     kind: { video: 'Video', photo: 'Photo' },

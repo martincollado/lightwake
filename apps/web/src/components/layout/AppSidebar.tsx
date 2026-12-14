@@ -37,6 +37,7 @@ export interface SidebarItem {
   key: NavKey;
   label: string;
   href: string;
+  newTab?: true;
 }
 export interface SidebarGroupData {
   key: string;
@@ -263,6 +264,8 @@ function Rail({
                           >
                             <a
                               href={item.href}
+                              target={item.newTab ? '_blank' : undefined}
+                              rel={item.newTab ? 'noopener' : undefined}
                               aria-current={isCurrent ? 'page' : undefined}
                               onClick={leave}
                             >
