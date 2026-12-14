@@ -15,7 +15,7 @@ import asyncpg
 import httpx
 import structlog
 
-from lightwake_domain import mail
+from lightwake_domain import audit_events, mail
 from lightwake_domain.ai import tracing
 from lightwake_domain.ai.endpoints import serves
 from lightwake_domain.ai.factory import default_generator_factory
@@ -69,6 +69,9 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     owner_engine = make_engine(settings.owner_database_url, pool_size=2)
     app_engine = make_engine(settings.database_url, pool_size=3)
     owner, app = make_sessionmaker(owner_engine), make_sessionmaker(app_engine)
+    audit_events.configure(
+        env=settings.audit_env, retention_days=settings.audit_retention_days, factory=app
+    )
     storage = storage_from_env(settings.storage_backend, settings.storage_local_path, settings.gcs)
     wake = asyncio.Event()
     lane_wakes = [asyncio.Event() for _ in range(settings.generation_lanes)]
@@ -134,6 +137,12 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
                         await maintenance.purge_old_notifications(owner, app)
                     except Exception as exc:  # housekeeping must never stop the jobs
                         log.warning("worker.cleanup_failed", error=str(exc))
+                    try:
+                        await maintenance.sweep_audit_events(
+                            owner, retention_days=audit_events.config().retention_days
+                        )
+                    except Exception as exc:
+                        log.warning("worker.audit_retention_failed", error=str(exc))
                     last_cleanup = time.monotonic()
                 if time.monotonic() >= next_purge:
                     more = False

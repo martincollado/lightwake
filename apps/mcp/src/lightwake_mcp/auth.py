@@ -20,6 +20,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from lightwake_domain import audit_events
 from lightwake_domain.auth import Actor, AgentRef
 from lightwake_domain.db import owner_scope
 from lightwake_domain.enums import Role
@@ -200,5 +201,6 @@ class AuthMiddleware:
             return
         state = scope.setdefault("state", {})
         state["actor"] = principal.actor
+        audit_events.note_actor(principal.actor)
         state["scopes"] = list(principal.scopes)
         await self.app(scope, receive, send)

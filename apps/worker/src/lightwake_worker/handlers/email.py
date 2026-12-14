@@ -24,7 +24,7 @@ import uuid
 from sqlalchemy import select, update
 import structlog
 
-from lightwake_domain import mail, mail_templates
+from lightwake_domain import audit_events, mail, mail_templates
 from lightwake_domain.db import workspace_scope
 from lightwake_domain.enums import Role
 from lightwake_domain.persistence.models import (
@@ -60,6 +60,26 @@ async def _scrub(ctx: Context) -> None:
             )
 
 
+async def _audit_mail_failed(ctx: Context, *, permanent: bool, error: Exception) -> None:
+    """`mail.send_failed` (system): never the recipient; the error text is censored and its email
+    shapes masked by the writer."""
+    await audit_events.record_detached(
+        "mail.send_failed",
+        category="system",
+        outcome="failure",
+        actor_type="worker",
+        workspace_id=ctx.actor.workspace_id,
+        target_type="job",
+        target_id=str(ctx.job_id),
+        metadata={
+            "permanent": permanent,
+            "attempts": ctx.attempts,
+            "error": f"{type(error).__name__}: {error}"[:300],
+        },
+        request=audit_events.RequestInfo(request_id=f"job:{ctx.job_id}"),
+    )
+
+
 async def _deliver(
     ctx: Context, cfg: mail.MailConfig, to: str, rendered: mail_templates.Rendered
 ) -> dict[str, Any]:
@@ -68,12 +88,14 @@ async def _deliver(
         await asyncio.to_thread(SEND, cfg, message)
     except mail.PermanentMailError as exc:
         log.warning("email.permanent_failure", error=str(exc))
+        await _audit_mail_failed(ctx, permanent=True, error=exc)
         await _scrub(ctx)
         return {"status": "failed", "permanent": True, "error": str(exc)[:300]}
-    except mail.TransientMailError:
+    except mail.TransientMailError as exc:
         job = await ctx.session.get(Job, ctx.job_id)
         if job is not None and job.attempts >= jobs.MAX_ATTEMPTS:
             await _scrub(ctx)  # the last attempt: the queue marks the job failed
+            await _audit_mail_failed(ctx, permanent=False, error=exc)
         raise
     await _scrub(ctx)
     return {"status": "sent"}

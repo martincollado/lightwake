@@ -35,6 +35,13 @@ the deletion back even if the person would only leave it, since they may be who 
 - **Stays, without their email:** the workspace's audit log. Its `actor` keeps the opaque internal
   id (`web:<user id>`), as do `generations.approved_by`, `proposals.created_by`,
   `client_shares.created_by` and `gear_models.accepted_by`; with the login gone, it names nobody.
+- **Deleted:** the platform audit trail (`audit_events`) rows whose `actor_id` is their id (their
+  sign-ins, with address and browser, and what they did). Events about them that others caused name
+  their id only, never their address, and expire with the retention (`AUDIT_RETENTION_DAYS`).
+- **Written:** one `account.deleted` audit event, kept for the retention period: the actor is a keyed
+  fingerprint of the address (`h:` + HMAC-SHA256 with a key derived from `SECRETS_KEY`, so the
+  address cannot be recovered from it), no address or browser, and only the number of workspaces
+  in its metadata. Without `SECRETS_KEY` (a dev instance) nothing is written.
 - **Not reached:** names or addresses that people typed into the content itself (a crew list, the
   text of a comment, an exported file or an automatic snapshot of a project that goes on), and
   imported author names written differently or kept in a workspace they are no longer in.

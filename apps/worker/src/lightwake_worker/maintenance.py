@@ -12,10 +12,11 @@ owner role's: the workspace it speaks of no longer exists, so there is no scope 
 from datetime import UTC, datetime, timedelta
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import structlog
 
+from lightwake_domain import audit_events
 from lightwake_domain.db import owner_scope, workspace_scope
 from lightwake_domain.persistence.models import StoragePurge, Workspace
 from lightwake_domain.services import notifications
@@ -56,6 +57,54 @@ async def purge_old_notifications(
     if any(removed.values()):
         log.info("worker.notifications_purged", removed=sum(removed.values()))
     return removed
+
+
+#: rows one DELETE of the audit retention sweep removes
+AUDIT_BATCH = 5000
+
+
+async def sweep_audit_events(
+    owner: async_sessionmaker[AsyncSession],
+    *,
+    retention_days: int = audit_events.DEFAULT_RETENTION_DAYS,
+    now: datetime | None = None,
+    batch: int = AUDIT_BATCH,
+) -> int:
+    """Deletes the `audit_events` older than `retention_days` (at least 1), `batch` rows per
+    transaction, as the owner role (the app role may only INSERT). Then writes ONE
+    `system/audit.retention` row with what was deleted and the oldest row left, even when nothing
+    was deleted: the operator's health view reads the last sweep from it. Returns the count."""
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=max(1, retention_days))
+    deleted = 0
+    while True:
+        async with owner_scope(owner) as s:
+            result = await s.execute(
+                text(
+                    "DELETE FROM audit_events WHERE id IN "
+                    "(SELECT id FROM audit_events WHERE at < :cutoff ORDER BY at LIMIT :n)"
+                ),
+                {"cutoff": cutoff, "n": batch},
+            )
+            count = result.rowcount or 0  # ty: ignore[missing-attribute]
+        deleted += count
+        if count < batch:
+            break
+    async with owner_scope(owner) as s:
+        oldest = (await s.execute(text("SELECT min(at) FROM audit_events"))).scalar_one()
+        await audit_events.record_in_tx(
+            s,
+            "audit.retention",
+            category="system",
+            actor_type="worker",
+            metadata={
+                "deleted": deleted,
+                "oldest_remaining_at": oldest.isoformat() if oldest else None,
+                "retention_days": max(1, retention_days),
+            },
+        )
+    if deleted:
+        log.info("worker.audit_events_purged", deleted=deleted)
+    return deleted
 
 
 async def purge_deleted_storage(

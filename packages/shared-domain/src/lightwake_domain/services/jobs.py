@@ -16,6 +16,7 @@ import uuid
 from sqlalchemy import literal, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lightwake_domain import audit_events
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import JobStatus, Role
 from lightwake_domain.errors import ForbiddenError
@@ -207,6 +208,8 @@ async def mark_stopped(session: AsyncSession, job_id: uuid.UUID, error: str) -> 
 
 #: what a job given back by `requeue_stale` says meanwhile (not a refusal by anyone)
 STALE_ERROR = "requeued after the worker stopped responding"
+#: `job.stuck` rows one pass writes at most (a dead worker may leave many jobs; the count is logged)
+STUCK_EVENTS_PER_PASS = 20
 
 
 async def requeue_stale(
@@ -223,5 +226,22 @@ async def requeue_stale(
             Job.updated_at < cutoff,
         )
         .values(status=JobStatus.PENDING, error=STALE_ERROR)
+        .returning(Job.id, Job.kind, Job.workspace_id, Job.attempts)
     )
-    return result.rowcount or 0  # ty: ignore[missing-attribute]
+    stuck = result.all()
+    for job_id, kind, workspace_id, attempts in stuck[:STUCK_EVENTS_PER_PASS]:
+        await audit_events.record_detached(
+            "job.stuck",
+            category="system",
+            outcome="failure",
+            actor_type="worker",
+            workspace_id=workspace_id,
+            target_type="job",
+            target_id=str(job_id),
+            metadata={
+                "kind": kind,
+                "attempts": attempts,
+                "older_than_s": int(older_than.total_seconds()),
+            },
+        )
+    return len(stuck)

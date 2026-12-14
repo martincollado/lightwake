@@ -28,7 +28,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy import false as sa_false
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, INET, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from lightwake_domain.persistence.base import Base, IdMixin, TimestampMixin, WorkspaceMixin
@@ -392,6 +392,61 @@ class AuditEntry(IdMixin, WorkspaceMixin, Base):
     action: Mapped[str] = mapped_column(String(80))
     target: Mapped[str | None] = mapped_column(String(120))
     detail: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class AuditEvent(Base):
+    """The platform audit trail (contract shared with the other products). Append-only for the app
+    role: it may INSERT and nothing else (see `rls.INSERT_ONLY_TABLES`). Read and deleted only by
+    the owner role (the retention sweep, the account deletion, the operator's API).
+
+    Not a workspace table: `workspace_id` is nullable (a sign-in or a 500 has no workspace) and has
+    NO foreign key, because the events of a deleted workspace outlive it until retention takes them.
+    Every column is set by the writer in `lightwake_domain.audit_events`, never by a default, so the
+    insert needs no RETURNING (the app role cannot SELECT)."""
+
+    __tablename__ = "audit_events"
+    __table_args__ = (
+        CheckConstraint(
+            "category IN ('user', 'admin', 'system', 'security', 'error')", name="category"
+        ),
+        CheckConstraint("outcome IN ('success', 'failure', 'denied')", name="outcome"),
+        CheckConstraint(
+            "actor_type IN ('user', 'operator', 'service', 'worker', 'webhook', 'api_key', "
+            "'mcp', 'anonymous')",
+            name="actor_type",
+        ),
+        Index("ix_audit_events_at", text("at DESC")),
+        Index("ix_audit_events_workspace_at", "workspace_id", text("at DESC")),
+        Index("ix_audit_events_actor_at", "actor_id", text("at DESC")),
+        Index("ix_audit_events_category_at", "category", text("at DESC")),
+        Index(
+            "ix_audit_events_request_id",
+            "request_id",
+            postgresql_where=text("request_id IS NOT NULL"),
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), nullable=False
+    )
+    product: Mapped[str] = mapped_column(Text)
+    env: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(Text)
+    outcome: Mapped[str] = mapped_column(Text, server_default=text("'success'"))
+    actor_type: Mapped[str] = mapped_column(Text)
+    actor_id: Mapped[str | None] = mapped_column(Text)
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    target_type: Mapped[str | None] = mapped_column(Text)
+    target_id: Mapped[str | None] = mapped_column(Text)
+    request_id: Mapped[str | None] = mapped_column(Text)
+    trace_id: Mapped[str | None] = mapped_column(Text)
+    ip: Mapped[str | None] = mapped_column(INET)
+    user_agent: Mapped[str | None] = mapped_column(Text)
+    #: `metadata` is reserved by SQLAlchemy's declarative base, hence the attribute name
+    details: Mapped[dict] = mapped_column(
+        "metadata", JSONB, server_default=text("'{}'::jsonb"), nullable=False
+    )
 
 
 # ── Project ─────────────────────────────────────────────────────────────────

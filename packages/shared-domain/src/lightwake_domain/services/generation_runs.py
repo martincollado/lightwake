@@ -40,6 +40,7 @@ from sqlalchemy import exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import structlog
 
+from lightwake_domain import audit_events
 from lightwake_domain.ai.generators import Generator
 from lightwake_domain.auth import Actor
 from lightwake_domain.db import owner_scope, workspace_scope
@@ -498,6 +499,25 @@ async def run_job(
     call = await generations.call_provider(provider, params, gen, caller)
     if call.result is None:
         error = call.error or "unknown error"
+        await audit_events.record_detached(
+            "ai.call_failed",
+            category="system",
+            outcome="failure",
+            actor_type="worker",
+            workspace_id=actor.workspace_id,
+            target_type="generation",
+            target_id=str(gen_id),
+            metadata={
+                "model": gen.model,
+                "provider": gen.provider,
+                "status": call.status,
+                "gateway_trace_id": call.trace_id,
+                "attempt": attempt,
+                "retryable": is_retryable(call.status),
+                "error": error[:300],
+            },
+            request=audit_events.RequestInfo(request_id=f"job:{job_id}"),
+        )
         if is_retryable(call.status) and attempt < config.max_attempts:
             async with workspace_scope(scope, actor.workspace_id) as s:
                 await generations.release_run(s, actor, gen_id, call.trace_id)

@@ -23,8 +23,8 @@ from pydantic_core import to_jsonable_python
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from lightwake_domain import audit_events, exchange, guide
 from lightwake_domain import criteria as criteria_mod
-from lightwake_domain import exchange, guide
 from lightwake_domain import sun as sun_mod
 from lightwake_domain.agent_presence import BeaconPublisher
 from lightwake_domain.ai.endpoints import VertexConfig
@@ -124,6 +124,21 @@ def _tool_error(exc: DomainError) -> ToolError:
     return ToolError(text)
 
 
+async def _audit_refusal(exc: DomainError) -> None:
+    """A tool refused for permission, quota or budget: a sampled security event (the HTTP answer is
+    a 200 with a tool error, so the request middleware cannot see it)."""
+    if (refusal := audit_events.refusal_for(exc)) is not None:
+        action, detail = refusal
+        info = audit_events.current_request()
+        await audit_events.record_sampled(
+            action,
+            f"{info.actor_id if info else '-'}|{exc.code}",
+            category="security",
+            outcome="denied",
+            metadata={"transport": "mcp", **detail},
+        )
+
+
 class DomainErrors(Middleware):
     """Maps domain (and input validation) errors to clear tool errors."""
 
@@ -133,9 +148,11 @@ class DomainErrors(Middleware):
         except ToolError as exc:
             cause = exc.__cause__
             if isinstance(cause, DomainError):
+                await _audit_refusal(cause)
                 raise _tool_error(cause) from cause
             raise
         except DomainError as exc:
+            await _audit_refusal(exc)
             raise _tool_error(exc) from exc
         except PydanticValidationError as exc:
             raise ToolError(f"validation_error: {exc}") from exc

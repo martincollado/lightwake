@@ -3,7 +3,8 @@
 // notifications grouped «Hoy / Antes», filtered Todo / Menciones / Aprobaciones. A spend request
 // shows «Aprobar y generar · coste» and «Rechazar» inline, only to the owner it was sent to. On a
 // phone the panel is a whole screen. The bell refreshes by itself: the live event of the person's
-// own socket, a poll every minute, and when the page comes back to the front.
+// own socket, a poll every minute while the page is visible, and when it comes back to the front.
+// A 401 ends the polling: an expired session would otherwise ask again every minute for ever.
 import {
   ArrowRight,
   AtSign,
@@ -23,6 +24,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { browserApi } from '../../lib/api.ts';
+import { pollWhileVisible, sessionGone } from '../../lib/bellPoll.ts';
 import {
   type AnnouncementSeverity,
   type BellFilter,
@@ -342,6 +344,8 @@ export default function NotificationBell({
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [now, setNow] = useState(() => new Date());
+  // The session ended (a 401): the bell stops asking. Signing in again loads a new page.
+  const [signedOut, setSignedOut] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -353,7 +357,8 @@ export default function NotificationBell({
       setUnread(list.unread);
       setNow(new Date());
       setError(null);
-    } catch {
+    } catch (e) {
+      if (sessionGone(e)) setSignedOut(true);
       setError(copy.errors.load);
     }
   }, [api, filter, copy.errors.load]);
@@ -361,23 +366,24 @@ export default function NotificationBell({
     api
       .unreadCount()
       .then((r) => setUnread(r.unread))
-      .catch(() => {});
+      .catch((e: unknown) => {
+        if (sessionGone(e)) setSignedOut(true);
+      });
   }, [api]);
 
   useEffect(() => {
     if (open) void load();
     else loadCount();
   }, [open, load, loadCount]);
-  useLiveRefresh(slug ?? null, ['notifications'], () => (open ? void load() : loadCount()));
+  useLiveRefresh(slug ?? null, ['notifications'], () => {
+    if (signedOut) return;
+    if (open) void load();
+    else loadCount();
+  });
   useEffect(() => {
-    const tick = setInterval(() => (open ? void load() : loadCount()), 60_000);
-    const onFocus = () => (open ? void load() : loadCount());
-    window.addEventListener('focus', onFocus);
-    return () => {
-      clearInterval(tick);
-      window.removeEventListener('focus', onFocus);
-    };
-  }, [open, load, loadCount]);
+    if (signedOut) return;
+    return pollWhileVisible(() => (open ? void load() : loadCount()), document, window);
+  }, [open, load, loadCount, signedOut]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

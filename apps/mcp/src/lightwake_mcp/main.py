@@ -11,10 +11,11 @@ from starlette.middleware import Middleware
 from starlette.routing import Mount
 from starlette.types import ASGIApp
 
-from lightwake_domain import logsetup
+from lightwake_domain import audit_events, logsetup
 from lightwake_domain.ai.httpx_transport import HttpxTransport
 from lightwake_domain.ai.transport import Transport
 from lightwake_domain.db import make_engine, make_sessionmaker
+from lightwake_domain.request_context import RequestContextMiddleware
 from lightwake_domain.storage import storage_from_env
 from lightwake_mcp.auth import Authenticator, AuthMiddleware
 from lightwake_mcp.oauth.config import OAuthConfig
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None, transport: Transport | None = N
     )
     owner_factory = make_sessionmaker(make_engine(settings.owner_database_url, pool_size=2))
     app_factory = make_sessionmaker(make_engine(settings.database_url))
+    audit_events.configure(env=settings.audit_env, factory=app_factory)
     oauth = OAuthConfig.from_settings(settings)
     resolver = OAuthResolver(oauth, owner_factory) if oauth else None
     authenticator = Authenticator(
@@ -65,11 +67,12 @@ def create_app(settings: Settings | None = None, transport: Transport | None = N
         stateless_http=True,
         json_response=True,
         middleware=[
+            Middleware(RequestContextMiddleware, trusted_proxies=settings.trusted_proxies),
             Middleware(
                 AuthMiddleware,
                 authenticator=authenticator,
                 resource_metadata_url=oauth.resource_metadata_url if oauth else None,
-            )
+            ),
         ],
     )
     if oauth is None or resolver is None:

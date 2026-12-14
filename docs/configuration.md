@@ -39,7 +39,7 @@ services (`api`, `mcp`, `worker`). The compose file at `deploy/compose.yml` wire
 | `OWNER_EMAIL` | api, mcp, web | Only this address can claim an empty instance. If empty, the first user to sign in becomes the owner, so **set it on any instance reachable from the internet**. |
 | `MAX_WORKSPACES` | api, mcp (and worker, which builds the same registry) | Optional whole number of 1 or more: the most workspaces this instance holds. It can only lower the edition's limit (Community already holds one, so it changes nothing there; an edition without a limit becomes capped). Empty = the edition's limit. Read when the extension registry is built (first use); a bad value makes that call fail, loudly. |
 | `ALLOWED_EMAIL_DOMAINS` | web | Optional, comma separated (`example.com,example.org`). Users with these domains may sign in without an invitation. Open sign-up is off by default. |
-| `TRUSTED_PROXIES` | web, mcp | Comma-separated CIDRs of the proxies in front of the instance (load balancer, gateway, Caddy). Empty = the private ranges (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, loopback, link-local, `fc00::/7`). The client address for rate limits is the first `X-Forwarded-For` hop from the right that is not one of these, so a forged header cannot pick its own bucket. |
+| `TRUSTED_PROXIES` | web, api, mcp | Comma-separated CIDRs of the proxies in front of the instance (load balancer, gateway, Caddy). Empty = the private ranges (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, loopback, link-local, `fc00::/7`). The client address for rate limits is the first `X-Forwarded-For` hop from the right that is not one of these, so a forged header cannot pick its own bucket. |
 | `WEB_ORIGIN` | api | Public origin of the web app (CORS and redirects). Same as `PUBLIC_URL` in compose. |
 
 ### Who gets a login, and rate limits
@@ -84,6 +84,17 @@ Configure only the providers you want. A provider with empty variables is disabl
 | `LIGHTWAKE_EXTENSIONS` | api, mcp, worker | Optional, comma-separated importable modules that register edition extensions (`ee/`, Cloud). Empty = Community: one workspace, 5 editor seats (owners and editors; viewers and clients are free). See `docs/extension-points.md`. |
 | `LIGHTWAKE_LICENSE` / `LIGHTWAKE_LICENSE_FILE` | api, mcp, worker | Enterprise (`ee/`) only: the signed licence token, or a file holding it. No valid licence = Community. See `ee/README.md`. |
 | `LIGHTWAKE_AUDIT_JSONL`, `LIGHTWAKE_AUDIT_WEBHOOK_URL`, `LIGHTWAKE_AUDIT_WEBHOOK_SECRET` | api, mcp, worker | Enterprise audit export (`audit_export` feature): JSONL file and/or signed webhook. See `ee/README.md`. |
+
+## Audit trail
+
+Every instance keeps a platform audit trail (`audit_events`), apart from the project activity feed (`audit_log`): sign-ins and refusals, failures (5xx, jobs, AI calls, mail), and the changes the activity feed also records. It stores user ids, never email addresses; credentials are censored. The app roles can only add rows; the owner role reads and deletes them.
+
+| Variable | Used by | Meaning |
+| --- | --- | --- |
+| `AUDIT_ENV` | web, api, mcp, worker | Label stored in every row: `pro`, `stg`, `dev` (default) or `selfhost`. |
+| `AUDIT_RETENTION_DAYS` | worker | Days the rows are kept (default `90`, minimum `1`). The worker deletes older ones once a day, in batches of 5000, and writes one `audit.retention` row with the count. |
+
+The product label is fixed (`lightwake`). Requests carry an `X-Request-ID` (a valid incoming one is kept, else one is made) that is echoed back and stored with the events of that request; the client address uses `TRUSTED_PROXIES`.
 
 ## Content Security Policy
 
