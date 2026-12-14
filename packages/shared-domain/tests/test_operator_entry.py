@@ -357,8 +357,10 @@ async def test_an_editors_pending_request_is_answered_by_the_operators_yes(
 
 async def _person(engines, uid: str, **roles: Role) -> None:
     async with AsyncSession(engines[0]) as s, s.begin():
-        s.add(AuthUser(id=uid, email=f"{uid}@example.org", name=uid, emailVerified=True))
-        await s.flush()
+        # the `owner` fixture already made `u-owner` (a provider key's acceptance points at it)
+        if await s.get(AuthUser, uid) is None:
+            s.add(AuthUser(id=uid, email=f"{uid}@example.org", name=uid, emailVerified=True))
+            await s.flush()
         for ws, role in roles.items():
             s.add(
                 Member(

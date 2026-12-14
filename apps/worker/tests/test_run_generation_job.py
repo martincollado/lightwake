@@ -497,7 +497,12 @@ async def test_a_run_the_operator_approved_goes_through_the_worker_and_completes
 
     async with scope(owner) as s:
         await provider_keys.set_key(
-            s, owner, "gemini", "gm-test-key-0123456789", secrets_key=SECRETS
+            s,
+            owner,
+            "gemini",
+            "gm-test-key-0123456789",
+            secrets_key=SECRETS,
+            accepted_terms_version=BYOK_TERMS_VERSION,
         )
         project = await projects.create_project(s, owner, ProjectIn(title="Operator run"))
         slug = project.slug
