@@ -82,6 +82,7 @@ const tabs = showGroups ? (active?.entries ?? []) : area.groups.flatMap((group) 
             <li>
               <a
                 href={group.href}
+                aria-current={group.id === active?.id ? 'true' : undefined}
                 data-active-group={group.id === active?.id ? '' : undefined}
                 class:list={[
                   'focus-visible:ring-accent relative inline-flex h-11 items-center px-2.5 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset',
@@ -124,7 +125,7 @@ const tabs = showGroups ? (active?.entries ?? []) : area.groups.flatMap((group) 
                   'focus-visible:ring-accent relative inline-flex items-center gap-2 whitespace-nowrap outline-none transition-colors focus-visible:ring-2',
                   showGroups
                     ? [
-                        'h-9 rounded-md px-3 text-[0.8125rem]',
+                        'h-9 rounded-md px-3 text-[0.8125rem] focus-visible:ring-inset',
                         isCurrent ? 'bg-surface-2 text-fg font-medium' : 'text-fg-muted hover:bg-surface-2/60 hover:text-fg',
                       ]
                     : [
