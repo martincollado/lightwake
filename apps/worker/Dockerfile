@@ -8,7 +8,7 @@
 # The client dossier PDF (WeasyPrint) needs Pango and a font: python:3.15-slim ships none, and
 # without one the text renders blank. DejaVu is named in the dossier's font stacks as the fallback.
 
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
@@ -30,7 +30,7 @@ RUN uv sync --frozen --no-dev --package lightwake-worker
 # AGPL) with libopus, libx264, SVT-AV1 and libvmaf, verified by sha256. Debian's package lags a
 # major version behind. BtbN prunes autobuilds after ~2 weeks, so the build downloads our own copy
 # (Release `vendor-ffmpeg-<tag>` of this repo). To update: `task ffmpeg-mirror TAG=... NAME=...`.
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS ffmpeg
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS ffmpeg
 ARG TARGETARCH
 ARG FFMPEG_TAG=autobuild-2026-11-27-12-42
 ARG FFMPEG_NAME=ffmpeg-n9.0.2-982-g836df4e858
@@ -54,7 +54,7 @@ RUN set -eu; \
 
 # libjxl 0.13.0 tools (ADR-028): the reference SSIMULACRA2 that picks image quality, static and
 # sha256-verified per architecture (BSD-3).
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS jxl
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS jxl
 ARG TARGETARCH
 ARG JXL_VERSION=v0.13.0
 ARG JXL_SHA256_AMD64=637599dae477dbb4e6d6ee71b0554e8a65c20dc25fd2892cf2bebb935d54d527
@@ -77,7 +77,7 @@ RUN set -eu; \
 # api, mcp and worker images. Keep it byte-identical in the three Dockerfiles. Revision and sha256
 # are duplicated from packages/shared-domain/src/lightwake_domain/cine/embedding.py (MODEL_REVISION,
 # MODEL_FILES): update both together. A hash mismatch fails the build.
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS model
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS model
 RUN python - <<'PYEOF'
 import hashlib, os, urllib.request
 revision = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
@@ -102,7 +102,7 @@ for name, digest in files.items():
 print("model verified")
 PYEOF
 
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
