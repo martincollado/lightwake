@@ -28,9 +28,30 @@ export interface AudioVoiceClip {
   take_id: string;
   asset_id: string | null;
   cue: string | null;
+  /** The mother take this clip punches into; the mother is silent over its range. */
+  punch_of?: string | null;
   file_start_s: number;
   start_s: number;
   end_s: number;
+  /**
+   * The trimmed source window (later API): where in the FILE the sound starts and how long it
+   * lasts. Absent on older servers, then `start_s`..`end_s` is the window.
+   */
+  src_in_s?: number;
+  src_length_s?: number;
+  /** Where that piece starts on the project clock (`file_start_s + src_in_s`). */
+  play_start_s?: number;
+  fade_in_s?: number;
+  fade_out_s?: number;
+}
+
+/** A narrator of the workspace as a block or cue shows it (E110f). */
+export interface NarratorBrief {
+  id: string;
+  name: string;
+  kind: 'human' | 'ai';
+  ai_model: string | null;
+  archived: boolean;
 }
 
 export interface AudioVoice {
@@ -46,6 +67,9 @@ export interface AudioVoice {
   active_take_id: string | null;
   takes: AudioTake[];
   clips?: AudioVoiceClip[];
+  /** Free-text author (the narrator's name when one is linked). Optional: an older API omits it. */
+  author?: string | null;
+  narrator?: NarratorBrief | null;
 }
 
 export interface AudioDuck {
@@ -154,8 +178,13 @@ export interface MixReport {
     voice_minus_bed_db: number;
   }[];
   measurements: Record<string, number>;
-  warnings: string[];
+  /** Plain strings, or coded ones such as `{ code: 'mix.head_silence', seconds: 2.3 }`. */
+  warnings: MixWarningRaw[];
 }
+
+export type MixWarningRaw =
+  | string
+  | { code: string; seconds?: number; at_s?: number; first?: string; [extra: string]: unknown };
 
 export interface ToRecord {
   text: string;
@@ -163,12 +192,28 @@ export interface ToRecord {
   refs: string[];
 }
 
+export interface MixCheck {
+  duration_s: number;
+  first_sound_s: number;
+  last_sound_s: number;
+  head_silence_s: number;
+  tail_silence_s: number;
+  warnings: { code: string; seconds: number }[];
+}
+
 export interface AudioTimeline {
   fps: number;
   duration_s: number;
   content_end_s: number | null;
   lanes: Lane[];
-  shots: { code: string; start_s: number; end_s: number }[];
+  /** Timed shots; place and the active frame feed the animatic monitor (E110i). */
+  shots: {
+    code: string;
+    start_s: number;
+    end_s: number;
+    place?: string | null;
+    frame_asset_id?: string | null;
+  }[];
   voice: AudioVoice[];
   ducks: AudioDuck[];
   cues: AudioCue[];
@@ -180,6 +225,8 @@ export interface AudioTimeline {
   markers: AudioMarker[];
   mix: AudioMix;
   mix_report: MixReport | null;
+  /** Head and tail silence of the planned mix; null when nothing sounds. */
+  mix_check?: MixCheck | null;
   /** The stored reference-mix audio, when the runner uploaded one. */
   mix_file?: { asset_id: string; duration_s: number | null } | null;
   pieces: { id: string; name: string }[];
@@ -187,6 +234,8 @@ export interface AudioTimeline {
   /** Keyed by cue id. */
   cue_versions?: Record<string, CueVersion[]>;
   to_record: ToRecord[];
+  /** The live narrators a picker offers; absent on an older API. */
+  narrators?: NarratorBrief[];
 }
 
 export interface CuePatch {

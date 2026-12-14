@@ -13,14 +13,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 import uuid
 
-from sqlalchemy import or_, select, text, update
+from sqlalchemy import literal, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import JobStatus, Role
 from lightwake_domain.errors import ForbiddenError
 from lightwake_domain.logsafe import redact
-from lightwake_domain.persistence.models import Asset, Generation, Job
+from lightwake_domain.persistence.models import Asset, Generation, Job, Workspace
 from lightwake_domain.services import access
 from lightwake_domain.services.common import get_project
 
@@ -114,6 +114,9 @@ async def claim_next(
     conditions = [
         Job.status == JobStatus.PENDING,
         or_(Job.run_after.is_(None), Job.run_after <= now),
+        # a suspended workspace's jobs wait, pending, until it is reactivated (ADR-054). A subquery,
+        # not a join, so FOR UPDATE SKIP LOCKED locks job rows only
+        Job.workspace_id.in_(select(Workspace.id).where(Workspace.suspended_at.is_(None))),
     ]
     if kinds is not None:
         conditions.append(Job.kind.in_(list(kinds)))
@@ -123,7 +126,12 @@ async def claim_next(
         await session.execute(
             select(Job)
             .where(*conditions)
-            .order_by(Job.priority, Job.created_at)
+            # jobs queued in one transaction share created_at: a run keeps the order it was given
+            .order_by(
+                Job.priority,
+                Job.created_at,
+                Job.payload["run_index"].as_integer().asc().nulls_last(),
+            )
             .limit(1)
             .with_for_update(skip_locked=True)
         )
@@ -197,6 +205,10 @@ async def mark_stopped(session: AsyncSession, job_id: uuid.UUID, error: str) -> 
     )
 
 
+#: what a job given back by `requeue_stale` says meanwhile (not a refusal by anyone)
+STALE_ERROR = "requeued after the worker stopped responding"
+
+
 async def requeue_stale(
     session: AsyncSession, older_than: timedelta, now: datetime | None = None
 ) -> int:
@@ -204,7 +216,12 @@ async def requeue_stale(
     cutoff = (now or _now()) - older_than
     result = await session.execute(
         update(Job)
-        .where(Job.status == JobStatus.RUNNING, Job.updated_at < cutoff)
-        .values(status=JobStatus.PENDING, error="requeued after the worker stopped responding")
+        # `status` rendered as a literal so the partial index `ix_jobs_running_updated` matches
+        # whatever plan asyncpg caches (a bound status would not match a partial predicate)
+        .where(
+            Job.status == literal(JobStatus.RUNNING.value, literal_execute=True),
+            Job.updated_at < cutoff,
+        )
+        .values(status=JobStatus.PENDING, error=STALE_ERROR)
     )
     return result.rowcount or 0  # ty: ignore[missing-attribute]

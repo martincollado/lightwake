@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Landing · waitlist (ADR-050). The list lives in the Cloud service (`CLOUD_URL`): this address only
 // forwards to it and words the answer. Without the service, or off the landing host, it is not a page.
-//   POST  {"email"} as JSON, sent by the page script -> {"outcome"}. A plain form post never gets
+//   POST  {"email", "turnstile"?} as JSON, sent by the page script -> {"outcome"}. A plain form post never gets
 //         here: behind a proxy the origin check refuses it, so the form asks for JavaScript.
 //   GET   ?token=…  the link of the confirmation mail
 import '../styles/landing.css';
@@ -13,13 +13,15 @@ import { confirmWaitlist, joinWaitlist } from '../lib/landing/cloud.ts';
 import {
   cleanEmail,
   cleanToken,
+  cleanTurnstileToken,
   JOIN_STATUS,
   type JoinOutcome,
   readCapped,
 } from '../lib/landing/waitlist.ts';
 
-// An address is at most 254 characters: a body much longer than that is not a sign-up.
-const MAX_BODY = 1024;
+// An address is at most 254 characters and a Turnstile token 2048: a body much longer than both is
+// not a sign-up.
+const MAX_BODY = 4096;
 const cloud = cloudUrl();
 if (!Astro.locals.landing || !cloud) return new Response(null, { status: 404 });
 
@@ -28,19 +30,27 @@ const w = t.landing.wait;
 const { request, url } = Astro;
 
 if (request.method === 'POST') {
-  let raw: unknown = null;
+  type Sent = { email?: unknown; turnstile?: unknown } | null;
+  let body = null as Sent;
   try {
     const text = await readCapped(request, MAX_BODY);
-    raw = text === null ? null : (JSON.parse(text) as { email?: unknown } | null)?.email;
+    body = text === null ? null : (JSON.parse(text) as Sent);
   } catch {
-    raw = null;
+    body = null;
   }
-  const email = cleanEmail(raw);
+  const email = cleanEmail(body?.email);
+  const turnstileToken = cleanTurnstileToken(body?.turnstile);
   // Behind a proxy the socket address is the proxy's, so the chain the proxy wrote is passed on
   // untouched and the service decides which hop it trusts.
   const forwardedFor = request.headers.get('x-forwarded-for');
   const outcome: JoinOutcome = email
-    ? await joinWaitlist(cloud, { email, locale, forwardedFor })
+    ? await joinWaitlist(cloud, {
+        email,
+        locale,
+        forwardedFor,
+        turnstileToken,
+        connectingIp: request.headers.get('cf-connecting-ip'),
+      })
     : 'invalid';
   return new Response(JSON.stringify({ outcome }), {
     status: JOIN_STATUS[outcome],

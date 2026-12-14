@@ -28,6 +28,7 @@ DBS=(
   lightwake_test_api_gensets
   lightwake_test_api_import
   lightwake_test_api_studio
+  lightwake_test_api_narrators
   lightwake_test_api_gear
   lightwake_test_api_deletes
   lightwake_test_api_sitios

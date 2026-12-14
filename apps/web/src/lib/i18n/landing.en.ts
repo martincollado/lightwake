@@ -157,6 +157,7 @@ export const landingEn: typeof landingEs = {
     invalid: 'That email does not look valid. Check it.',
     rateLimited: 'Too many attempts. Try again in a while.',
     unavailable: 'We cannot sign you up right now. Try again later.',
+    unverified: 'We could not check that you are a person. Try again.',
     confirmedKicker: 'Waitlist · Confirmed',
     confirmedTitle: 'You are on the list.',
     confirmedBody: 'We will write when there is room. There is nothing else to do.',

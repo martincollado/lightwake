@@ -7,18 +7,18 @@ import {
   CircleAlert,
   CircleCheck,
   CircleMinus,
-  Copy,
   KeyRound,
   Plus,
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import { type FormatLocale, formatDateTime, formatDay } from '../../lib/format.ts';
 import { fmt, type Messages, plural } from '../../lib/i18n/index.ts';
 import type { SpaceKeyCreated, SpaceKeyInfo } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
+import { CopyButton } from '../ui/copy-button.tsx';
 import { Input, Label } from '../ui/input.tsx';
 
 export type SpaceKeysCopy = Pick<Messages, 'spaceKeys' | 'errors'>;
@@ -42,7 +42,7 @@ export default function SpaceKeys({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ tooMany: boolean; text: string } | null>(null);
   const [fresh, setFresh] = useState<SpaceKeyCreated | null>(null);
-  const [copied, setCopied] = useState(false);
+  const keyRef = useRef<HTMLInputElement>(null);
   const [asking, setAsking] = useState<string | null>(null);
 
   const fail = (cause: unknown) => {
@@ -104,27 +104,20 @@ export default function SpaceKeys({
             <Input
               readOnly
               aria-label={t.keyField}
+              ref={keyRef}
               value={fresh.key}
               onFocus={(event) => event.currentTarget.select()}
               className="data-mono bg-surface-2 h-11 min-w-0 flex-1"
             />
-            <Button
-              type="button"
-              variant="outline"
+            <CopyButton
+              key={fresh.key}
               className="h-11"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(fresh.key);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1800);
-                } catch {
-                  // Clipboard blocked: the key is selectable on screen.
-                }
-              }}
-            >
-              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-              {copied ? t.copied : t.copyKey}
-            </Button>
+              value={fresh.key}
+              label={t.copyKey}
+              copiedLabel={t.copied}
+              failedLabel={t.copyByHand}
+              source={() => keyRef.current}
+            />
           </div>
           <div className="mt-3 flex justify-end">
             <Button type="button" variant="outline" className="h-11" onClick={() => setFresh(null)}>

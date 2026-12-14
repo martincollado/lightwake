@@ -1,6 +1,4 @@
 ---
-// SPDX-License-Identifier: AGPL-3.0-or-later
-// E8 · Shot sheet.
 import { ChevronLeft, ChevronRight, LocateFixed, MapPinOff, Search, Waves, Waypoints } from 'lucide-react';
 import AnchoredFindings from '../../../../components/assistant/AnchoredFindings';
 import DroneBriefingCard from '../../../../components/DroneBriefingCard.astro';
@@ -15,6 +13,9 @@ import { buttonVariants } from '../../../../components/ui/button.tsx';
 import WeatherCard from '../../../../components/WeatherCard.astro';
 import Project from '../../../../layouts/Project.astro';
 import { formatDate, formatRange, shotLength, todayIn } from '../../../../lib/format.ts';
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E8 · Shot sheet.
+import { presetOf } from '../../../../lib/frameStyles.ts';
 import { cloudGeocode } from '../../../../lib/geocode.ts';
 import { fmt } from '../../../../lib/i18n/index.ts';
 import { searchLink, shotQuery } from '../../../../lib/references.ts';
@@ -137,7 +138,9 @@ const partLine = shot
             client:only="react"
             slug={slug}
             projectTitle={doc?.project.title ?? slug}
-            style={String(doc?.project.frame_style ?? '')}
+            style={String(doc?.project.frame_style_prompt ?? doc?.project.frame_style ?? '')}
+            styleName={t.projectSettings.presets[presetOf(doc?.project ?? {})].name}
+            styleChange={canEdit ? { href: `/p/${encodeURIComponent(slug)}/ajustes`, label: t.projectSettings.changeInSettings } : undefined}
             shot={{ code: shot.code, frame_prompt: shot.frame_prompt, what: shot.what }}
             locale={locale}
             canEdit={canEdit}

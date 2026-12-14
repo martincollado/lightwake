@@ -268,6 +268,29 @@ def _take_row(t: TakeT, needs_review: bool = False) -> dict[str, Any]:
     }
 
 
+def _clip_row(block_order: int, c: voice_cues.ClipP) -> dict[str, Any]:
+    """A clip of the voice lane. `src_in_s`/`src_length_s`/`fades` are the piece of the file that
+    plays (the voice window plus a small handle: `voice_cues.voice_source_window`), and
+    `play_start_s` where that piece starts on the project clock. `file_start_s` stays the start of
+    the whole file."""
+    w = voice_cues.voice_source_window(c.placed, c.take)
+    return {
+        "take_id": str(c.take.id),
+        "asset_id": str(c.take.asset_id) if c.take.asset_id else None,
+        "cue": voice_cues.cue_code(block_order, c.cue.order) if c.cue else None,
+        "punch_of": str(c.take.parent_id) if c.take.parent_id else None,
+        "file_start_s": _q(c.placed.file_start_s),
+        "start_s": _q(c.placed.start_s),
+        "end_s": _q(c.placed.end_s),
+        "basis": c.placed.basis,
+        "src_in_s": _q(w.src_in_s),
+        "src_length_s": _q(w.length_s),
+        "play_start_s": _q(c.placed.file_start_s + w.src_in_s),
+        "fade_in_s": _q(w.fade_in_s),
+        "fade_out_s": _q(w.fade_out_s),
+    }
+
+
 def voice_blocks_view(
     blocks: Sequence[BlockT],
     shots: Sequence[ShotT],
@@ -331,19 +354,7 @@ def voice_blocks_view(
                 "active_take_id": str(active.id) if active else None,
                 "takes": [_take_row(t, t.id in review) for t in block_takes],
                 "resolution": plan.resolution.kind,
-                "clips": [
-                    {
-                        "take_id": str(c.take.id),
-                        "asset_id": str(c.take.asset_id) if c.take.asset_id else None,
-                        "cue": voice_cues.cue_code(b.order, c.cue.order) if c.cue else None,
-                        "punch_of": str(c.take.parent_id) if c.take.parent_id else None,
-                        "file_start_s": _q(c.placed.file_start_s),
-                        "start_s": _q(c.placed.start_s),
-                        "end_s": _q(c.placed.end_s),
-                        "basis": c.placed.basis,
-                    }
-                    for c in plan.clips
-                ],
+                "clips": [_clip_row(b.order, c) for c in plan.clips],
                 "cues": [
                     {
                         "id": str(c.id),
@@ -441,6 +452,65 @@ def sounds_to_record(
     for text in extras:
         add(text, "extra", None)
     return list(out.values())
+
+
+EDGE_SILENCE_MIN_S = Decimal("0.5")
+WARN_HEAD_SILENCE = "mix.head_silence"
+WARN_TAIL_SILENCE = "mix.tail_silence"
+
+
+def edge_report(view: dict[str, Any], duration_s: Decimal | float) -> dict[str, Any] | None:
+    """Head and tail silence of the final mix, from the E15 view (pure).
+
+    Counts what has a source file: voice windows (not alternative readings), the audible parts of
+    music segments (after NO_MUSIC spans) and sound cues with audio; a cue or piece without a file
+    makes no sound. `None` when nothing sounds. The warnings use `EDGE_SILENCE_MIN_S`.
+    """
+    end = Decimal(str(duration_s))
+    spans: list[tuple[Decimal, Decimal]] = []
+    alternatives = {b["code"] for b in view["voice"] if b.get("alternative_of")}
+    for block in view["voice"]:
+        if block["code"] in alternatives:
+            continue
+        # a voice sounds through its played window, handle included (`voice_source_window`)
+        for c in block["clips"]:
+            if not c["asset_id"]:
+                continue
+            if c.get("play_start_s") is not None and c.get("src_length_s") is not None:
+                begin = Decimal(str(c["play_start_s"]))
+                spans.append((begin, begin + Decimal(str(c["src_length_s"]))))
+            else:
+                spans.append((Decimal(str(c["start_s"])), Decimal(str(c["end_s"]))))
+    with_file = {g["id"] for g in view["music"]["segments"] if g["asset_id"]}
+    spans += [
+        (Decimal(str(a["start_s"])), Decimal(str(a["end_s"])))
+        for a in view["music"]["audible"]
+        if a["segment_id"] in with_file
+    ]
+    spans += [
+        (Decimal(str(c["start_s"])), Decimal(str(c["end_s"])))
+        for c in view["cues"]
+        if c["asset_id"]
+    ]
+    spans = [(max(a, _ZERO), min(b, end)) for a, b in spans if b > a and a < end and b > _ZERO]
+    if not spans:
+        return None
+    first = min(a for a, _ in spans)
+    last = max(b for _, b in spans)
+    head, tail = first, max(end - last, _ZERO)
+    warnings = []
+    if head >= EDGE_SILENCE_MIN_S:
+        warnings.append({"code": WARN_HEAD_SILENCE, "seconds": _q(head)})
+    if tail >= EDGE_SILENCE_MIN_S:
+        warnings.append({"code": WARN_TAIL_SILENCE, "seconds": _q(tail)})
+    return {
+        "duration_s": _q(end),
+        "first_sound_s": _q(first),
+        "last_sound_s": _q(last),
+        "head_silence_s": _q(head),
+        "tail_silence_s": _q(tail),
+        "warnings": warnings,
+    }
 
 
 def build_timeline(data: TimelineInput) -> dict[str, Any]:

@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from lightwake_domain import oauth_tokens
 from lightwake_domain.auth import Actor, AgentRef
 from lightwake_domain.enums import Role
-from lightwake_domain.errors import DomainError, ForbiddenError
+from lightwake_domain.errors import DomainError, ForbiddenError, SuspendedError
 from lightwake_domain.persistence.models import AuthUser, Workspace
 from lightwake_domain.persistence.oauth_models import (
     McpOAuthClient,
@@ -537,6 +537,8 @@ async def actor_for_grant(
         return None
     try:
         actor = await member_for_user(session, grant.user_id, grant.workspace_id, bound=True)
+    except SuspendedError:
+        raise  # a suspension is told as such (403 with its code), never as a revoked grant
     except ForbiddenError:
         return None
     if actor.workspace_id != grant.workspace_id:

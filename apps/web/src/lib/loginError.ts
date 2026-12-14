@@ -22,3 +22,14 @@ export function loginErrorKey(param: string | null): LoginErrorKey | null {
 export function loginRedirectFor(status: number): string {
   return status === 403 ? '/entrar?error=not_allowed' : '/entrar';
 }
+
+/**
+ * Where the middleware sends someone the API refused because an operator suspended their account or
+ * the workspace they act in (ADR-054; 403 with the problem's `code`). Null for any other refusal.
+ */
+export function suspendedPage(error: { status: number; code: string | null }): string | null {
+  if (error.status !== 403) return null;
+  if (error.code === 'account_suspended') return '/suspendido?motivo=cuenta';
+  if (error.code === 'workspace_suspended') return '/suspendido?motivo=espacio';
+  return null;
+}

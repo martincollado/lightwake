@@ -5,11 +5,13 @@
 // Contract with the service (ADR-050):
 //   POST {CLOUD_URL}/cloud/waitlist          {"email", "locale", "source"}
 //     202 accepted (also for an address already on the list: nothing is revealed)
-//     422 not an address · 429 too many attempts · anything else: unavailable
+//     403 the human check failed · 422 not an address · 429 too many attempts · else: unavailable
+//   With Turnstile on, the body also carries "turnstile_token" and the request CF-Connecting-IP.
+//   The service verifies it: the token is single use and its route is public too.
 //   POST {CLOUD_URL}/cloud/waitlist/confirm  {"token"}
 //     200 confirmed (also when it already was) · 404/410 unknown, used or expired link
 
-export type JoinOutcome = 'sent' | 'invalid' | 'rate_limited' | 'unavailable';
+export type JoinOutcome = 'sent' | 'invalid' | 'unverified' | 'rate_limited' | 'unavailable';
 export type ConfirmOutcome = 'confirmed' | 'expired' | 'unavailable';
 
 const EMAIL = /^[^\s@<>()",;:\\]+@[^\s@<>()",;:\\]+\.[^\s@<>()",;:\\.]{2,}$/;
@@ -26,9 +28,15 @@ export function cleanToken(raw: unknown): string | null {
   return typeof raw === 'string' && /^[A-Za-z0-9_-]{16,256}$/.test(raw) ? raw : null;
 }
 
+/** A Turnstile token as the widget gives it (the service verifies it), or null. */
+export function cleanTurnstileToken(raw: unknown): string | null {
+  return typeof raw === 'string' && raw.length > 0 && raw.length <= 2048 ? raw : null;
+}
+
 export function joinOutcome(status: number): JoinOutcome {
   if (status >= 200 && status < 300) return 'sent';
   if (status === 400 || status === 422) return 'invalid';
+  if (status === 403) return 'unverified';
   if (status === 429) return 'rate_limited';
   return 'unavailable';
 }
@@ -43,6 +51,7 @@ export function confirmOutcome(status: number): ConfirmOutcome {
 export const JOIN_STATUS: Record<JoinOutcome, number> = {
   sent: 202,
   invalid: 422,
+  unverified: 403,
   rate_limited: 429,
   unavailable: 503,
 };

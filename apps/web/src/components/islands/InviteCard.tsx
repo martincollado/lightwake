@@ -3,12 +3,14 @@
 // InviteDialog (POST /v1/invitations). Lightwake may not send email, so the link is offered to copy.
 import { Link as LinkIcon, Mail, Send, UserPlus } from 'lucide-react';
 import { useState } from 'react';
-import { invitationLink } from '../../lib/access.ts';
+import { invitationLink, invitePayload } from '../../lib/access.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import type { Role } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
+import { CopyButton } from '../ui/copy-button.tsx';
 import { Input, Label, Select } from '../ui/input.tsx';
 import type { InviteCopy } from './InviteDialog.tsx';
+import InviteLandingFields, { type Landing, NO_LANDING } from './InviteLandingFields.tsx';
 
 // The owner is the first user of the instance; it is not invitable.
 const INVITABLE: Role[] = ['editor', 'viewer', 'client'];
@@ -16,18 +18,20 @@ const INVITABLE: Role[] = ['editor', 'viewer', 'client'];
 export default function InviteCard({
   copy,
   teams = [],
+  projects = [],
 }: {
   copy: InviteCopy;
   /** The teams the person can join with the invitation (the owner's list). */
   teams?: { id: string; name: string }[];
+  /** The projects the person can land on, with a project role (E90u). */
+  projects?: { id: string; title: string }[];
 }) {
   const t = copy.team;
   const i = copy.access.invite;
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('editor');
-  const [teamId, setTeamId] = useState('');
+  const [landing, setLanding] = useState<Landing>(NO_LANDING);
   const [link, setLink] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
@@ -35,13 +39,8 @@ export default function InviteCard({
     event.preventDefault();
     setBusy(true);
     setMessage(null);
-    setCopied(false);
     try {
-      const made = await browserApi().invite({
-        email: email.trim(),
-        role,
-        ...(teamId ? { team_id: teamId } : {}),
-      });
+      const made = await browserApi().invite(invitePayload({ email, role, ...landing }));
       setMessage({ tone: 'ok', text: made.email_sent ? i.createdSent : i.created });
       setLink(made.token ? invitationLink(window.location.origin, made.token) : null);
       setEmail('');
@@ -98,26 +97,15 @@ export default function InviteCard({
             ))}
           </Select>
         </div>
-        {teams.length > 0 ? (
-          <div>
-            <Label htmlFor="invite-card-team" className="sr-only">
-              {i.team}
-            </Label>
-            <Select
-              id="invite-card-team"
-              className="h-11"
-              value={teamId}
-              onChange={(event) => setTeamId(event.target.value)}
-            >
-              <option value="">{`${i.team}: ${i.noTeam}`}</option>
-              {teams.map((team) => (
-                <option key={team.id} value={team.id}>
-                  {team.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-        ) : null}
+        <InviteLandingFields
+          idPrefix="invite-card"
+          copy={copy}
+          teams={teams}
+          projects={projects}
+          value={landing}
+          onChange={setLanding}
+          compact
+        />
         <Button type="submit" className="h-11" disabled={busy || email.trim() === ''}>
           <Send aria-hidden="true" />
           {i.send}
@@ -136,17 +124,16 @@ export default function InviteCard({
       ) : null}
       {link ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
+          <CopyButton
+            key={link}
             className="h-11"
-            onClick={() => {
-              void navigator.clipboard.writeText(link).then(() => setCopied(true));
-            }}
-          >
-            <LinkIcon aria-hidden="true" />
-            {copied ? i.copied : i.copy}
-          </Button>
+            icon={LinkIcon}
+            value={link}
+            label={i.copy}
+            copiedLabel={i.copied}
+            failedLabel={copy.common.copyByHand}
+            revealOnError
+          />
           {/* A new invitation changes the lists behind this card. */}
           <Button
             type="button"

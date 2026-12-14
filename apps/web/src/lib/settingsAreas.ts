@@ -38,6 +38,7 @@ export function entryLabels(t: Messages): Record<SettingsEntry, string> {
     checklists: t.settings.nav.checklists,
     sun: t.settings.nav.sun,
     tides: t.settings.nav.tides,
+    narrators: t.settings.nav.narrators,
     assistant: t.settings.nav.assistant,
     keys: t.settings.nav.keys,
     spend: t.settings.nav.spend,

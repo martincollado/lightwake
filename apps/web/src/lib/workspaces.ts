@@ -10,6 +10,8 @@ export interface WorkspaceItem {
   active: boolean;
   /** Projects (not archived) the person sees in it. */
   project_count: number;
+  /** An operator suspended it (ADR-054): shown, and entering it is refused. */
+  suspended?: boolean;
 }
 
 /** Where «Ver ediciones» goes: the public description of the editions. */

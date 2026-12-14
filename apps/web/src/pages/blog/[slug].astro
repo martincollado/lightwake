@@ -128,7 +128,7 @@ const title = post ? `${post.title} · ${t.common.appName}` : !read.ok ? b.downT
                       ))}
                     </ul>
                   )}
-                  <button class="lw-btn lw-btn-ghost" type="button" data-copy-link={canonical} data-copied={b.copied} hidden>
+                  <button class="lw-btn lw-btn-ghost" type="button" data-copy-link={canonical} data-copied={b.copied} data-failed={b.copyByHand} aria-live="polite">
                     {b.copyLink}
                   </button>
                 </footer>
@@ -149,19 +149,23 @@ const title = post ? `${post.title} · ${t.common.appName}` : !read.ok ? b.downT
     </BlogChrome>
   </div>
   <script>
-    // «Copiar enlace»: shown only where the clipboard API exists, so it never sits there dead.
+    // «Copiar enlace»: plain DOM, so a public article ships no framework for one button. This app has
+    // no client router, so the buttons on screen at load are all there will ever be.
+    import { copyText } from '../../lib/clipboard.ts';
+
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-link]')) {
-      if (!navigator.clipboard) continue;
-      button.hidden = false;
-      const label = button.textContent ?? '';
+      const label = button.textContent?.trim() ?? '';
+      let timer: ReturnType<typeof setTimeout> | undefined;
       button.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(button.dataset.copyLink ?? location.href);
-          button.textContent = button.dataset.copied ?? label;
-          setTimeout(() => (button.textContent = label), 2000);
-        } catch {
-          // A refused clipboard leaves the label as it was; the address bar still has the link.
-        }
+        const link = button.dataset.copyLink ?? location.href;
+        const ok = await copyText(link, button);
+        button.dataset.state = ok ? 'copied' : 'error';
+        button.textContent = (ok ? button.dataset.copied : button.dataset.failed) ?? label;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          button.textContent = label;
+          delete button.dataset.state;
+        }, ok ? 2000 : 4000);
       });
     }
   </script>

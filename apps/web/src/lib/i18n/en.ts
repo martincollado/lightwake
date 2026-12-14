@@ -18,7 +18,9 @@ import { landingEn } from './landing.en.ts';
 import { legalEn } from './legal.en.ts';
 import { liveEn } from './live.en.ts';
 import type { Messages } from './messages';
+import { narratorEn } from './narrator.en.ts';
 import { onboardingEn } from './onboarding.en.ts';
+import { projectSettingsEn } from './projectSettings.en.ts';
 import { qualityEn } from './quality.en.ts';
 import { scoutingEn } from './scouting.en.ts';
 import { settingsEn } from './settings.en.ts';
@@ -28,9 +30,11 @@ import { siteTidesEn } from './siteTides.en.ts';
 import { spaceKeysEn } from './spaceKeys.en.ts';
 import { studioEn } from './studio.en.ts';
 import { supportEn } from './support.en.ts';
+import { suspendedEn } from './suspended.en.ts';
 
 export const en: Messages = {
   common: {
+    copyByHand: 'Copy it by hand',
     appName: 'Lightwake',
     breadcrumb: 'Breadcrumb',
     save: 'Save',
@@ -74,6 +78,7 @@ export const en: Messages = {
     sound: 'Sound',
     texts: 'Texts',
     permits: 'Permits',
+    projectSettings: 'Project settings',
     export: 'Export',
     spend: 'Spend',
     settings: 'Settings',
@@ -157,6 +162,7 @@ export const en: Messages = {
     emailPlaceholder: 'you@example.com',
     sendLink: 'Send the link',
     linkSent: 'Check your email: we sent you the sign-in link.',
+    captchaFailed: 'We could not check that you are a person. Try again.',
     reviewCodeLabel: 'Review code',
     reviewCodeHint: 'The code in the store review instructions.',
     reviewSignIn: 'Sign in',
@@ -643,7 +649,7 @@ export const en: Messages = {
     invite: 'Invite',
     inviteTitle: 'Invite a person',
     inviteBody:
-      'A link to sign in with the role you choose is created. Lightwake does not send email: copy it and send it yourself.',
+      'A link to sign in with the role you choose is created, valid for 7 days. If this instance sends email, it reaches them; if not, copy the link and send it yourself.',
     inviteEmail: 'Email',
     inviteRole: 'Role',
     inviteSend: 'Create the invitation',
@@ -738,6 +744,7 @@ export const en: Messages = {
     attribution: 'Attribution',
     copy: 'Copy',
     copied: 'Copied',
+    copyByHand: 'Copy it by hand',
     unknownAuthor: 'Unknown author',
     viewSource: 'View at the source',
     pexelsCredit: 'Photos provided by Pexels',
@@ -1861,6 +1868,7 @@ export const en: Messages = {
         copied: 'Copied',
         copyCode: 'Copy the code',
         copyCodeDone: 'Code copied',
+        copyByHand: 'Copy it by hand',
         retry: 'Retry',
         edit: 'Edit and resend',
         editLabel: 'Edit your message',
@@ -2034,6 +2042,7 @@ export const en: Messages = {
     emptyBody:
       'Once there are shots with times, voice blocks, cues or music they will show here on the timeline.',
     summary: '{duration} · {blocks} voice blocks · {cues} cues',
+    contentEnd: 'the video ends at {at}',
     failed: 'The change could not be saved.',
     invalidNumbers: 'Check the numbers: some are empty or negative where they cannot be.',
     zoom: 'Timeline zoom',
@@ -2041,6 +2050,7 @@ export const en: Messages = {
     zoomOut: 'Zoom out',
     zoomLevel: '{n} px/s',
     timelineLabel: 'Audio timeline',
+    monitorLabel: 'Animatic monitor: the frame of the shot under the playhead',
     keyboardHint:
       'Space plays and pauses. Tab walks the clips, Enter picks one and Escape closes the detail. Arrow keys scroll the timeline.',
     panelLabel: 'Detail and lists',
@@ -2142,11 +2152,32 @@ export const en: Messages = {
       voice: 'Voice LUFS',
       bed: 'Bed LUFS',
       diff: 'Voice − bed',
+      listenInPase: 'Listen in the screening',
+      headTitle: 'The video starts with {s} s of silence',
+      headBody: 'The first thing heard is {first} at {at}. No video should open mute.',
+      headBodyNoFirst: 'The first sound comes in at {at}. No video should open mute.',
+      tailTitle: 'And ends with {s} s of silence',
+      tailBody:
+        'The last sound ends at {end} and the video runs {total}. Trimming shortens the video and can cut picture at the end.',
+      coverMusic: 'Stretch the music',
+      trimTo: 'Trim to {end}',
+      working: 'Applying…',
+      fixed: 'Fixed: the report was recalculated.',
+      allGood: 'All {n} takes play without pre-roll or beeps',
+      allGoodBody:
+        'Each take enters before the voice and leaves after it, with short fades. The recorded file is not touched.',
+      noMusic:
+        'With no music in the project, «Stretch the music» does not show: «Trim» is left for the tail and, for the head, move the first voice or add ambience in Sound.',
+      stripLabel: 'Mix summary: voice and music across the video',
+      stripVoice: 'Voice',
+      stripMusic: 'Music',
     },
     play: audioPlayEn,
     generate: audioGenEn,
   },
   settings: settingsEn,
+  narrator: narratorEn,
+  suspended: suspendedEn,
   account: accountEn,
   support: supportEn,
   landing: landingEn,
@@ -2160,6 +2191,7 @@ export const en: Messages = {
   access: accessEn,
   accountDeletion: accountDeletionEn,
   brief: briefEn,
+  projectSettings: projectSettingsEn,
   quality: qualityEn,
   deletes: deletesEn,
   onboarding: onboardingEn,

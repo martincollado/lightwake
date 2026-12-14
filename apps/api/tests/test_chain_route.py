@@ -19,9 +19,12 @@ async def test_empty_project_starts_at_vision(client):
     r = await client.get(f"/v1/projects/{slug}/chain")
     assert r.status_code == 200
     chain = r.json()
-    assert (chain["total"], chain["done_count"], chain["current"]) == (11, 0, "vision")
+    # A new project already has a frame style (the cinematic preset), so only that stage is done.
+    assert (chain["total"], chain["done_count"], chain["current"]) == (11, 1, "vision")
     assert [s["number"] for s in chain["stages"]] == list(range(1, 12))
-    assert {s["status"] for s in chain["stages"]} == {"not_started"}
+    stages = by_stage(chain)
+    assert stages["style"]["status"] != "not_started"
+    assert {s["status"] for k, s in stages.items() if k != "style"} == {"not_started"}
 
 
 async def test_fixture_chain_follows_the_rows(client):

@@ -78,35 +78,51 @@ def _pcm_stats(raw: bytes, channels: int, rate: int, preroll_s: float) -> dict[s
     peak = max(max(samples), -min(samples)) if samples else 0.0
     clipped = sum(1 for x in samples if x >= CLIP_LEVEL or x <= -CLIP_LEVEL)
     head = samples[: int(preroll_s * rate) * channels]
-    noise = math.sqrt(sum(x * x for x in head) / len(head)) if head else 0.0
+    # The room's floor is the quiet part of the pre-roll: the count-in beeps bleed into it, so a
+    # plain RMS over it would raise the threshold. Low percentile of 50 ms windows instead.
+    win = max(int(0.05 * rate) * channels, 1)
+    blocks = sorted(
+        math.sqrt(sum(x * x for x in head[i : i + win]) / win)
+        for i in range(0, len(head) - win + 1, win)
+    )
+    noise = blocks[len(blocks) // 5] if blocks else 0.0
     return {"peak": peak, "clipped": clipped, "noise_db": _db(noise)}
 
 
-def _speech_window(stderr: str, duration: float) -> tuple[float | None, float | None]:
-    """(start, end) from silencedetect lines; None when the whole file is silence."""
-    starts: list[float] = []
-    ends: dict[int, float] = {}
+def _speech_window(
+    stderr: str, duration: float, after_s: float = 0.0
+) -> tuple[float | None, float | None]:
+    """(start, end) from silencedetect lines; None when the whole file is silence.
+
+    Sound that ends before `after_s` is the pre-roll (the count-in beeps bleeding from the
+    speakers, a cough before the cue): it is never the voice, so the window starts after it."""
+    silences: list[list[float]] = []
     for line in stderr.splitlines():
         if (m := _SIL_START.search(line)) and "silence_start" in line:
-            starts.append(max(float(m.group(1)), 0.0))
-        if (m := _SIL_END.search(line)) and starts:
-            ends[len(starts) - 1] = float(m.group(1))
-    start, end = 0.0, duration
-    if starts and starts[0] <= _EDGE_S:
-        first_end = ends.get(0)
-        if first_end is None or first_end >= duration - _EDGE_S:
-            return None, None
-        start = first_end
-    if starts:
-        last_end = ends.get(len(starts) - 1)
-        if last_end is None or last_end >= duration - _EDGE_S:
-            end = min(starts[-1], duration)
+            silences.append([max(float(m.group(1)), 0.0), duration])
+        if (m := _SIL_END.search(line)) and silences:
+            silences[-1][1] = float(m.group(1))
+    # the sounding stretches are the gaps between silences
+    sounds: list[tuple[float, float]] = []
+    cursor = 0.0
+    for a, b in silences:
+        if a - cursor > _EDGE_S:
+            sounds.append((cursor, a))
+        cursor = max(cursor, b)
+    if duration - cursor > _EDGE_S:
+        sounds.append((cursor, duration))
+    sounds = [(max(a, after_s), b) for a, b in sounds if b > after_s]
+    if not sounds:
+        return None, None
+    start, end = sounds[0][0], min(sounds[-1][1], duration)
     if end <= start:
         return None, None
     return start, end
 
 
-async def measure_voice_file(path: Path, preroll_s: float) -> dict[str, Any]:
+async def measure_voice_file(
+    path: Path, preroll_s: float, speech_after_s: float = 0.0
+) -> dict[str, Any]:
     duration, rate, channels = await _probe(path)
     code, raw, err = await _run(
         "ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-vn", "-f", "f32le",
@@ -125,7 +141,7 @@ async def measure_voice_file(path: Path, preroll_s: float) -> dict[str, Any]:
     )  # fmt: skip
     if code != 0:
         raise RuntimeError(f"ffmpeg failed: {err.strip()[-300:]}")
-    start, end = _speech_window(err, duration)
+    start, end = _speech_window(err, duration, speech_after_s)
     lufs = _LUFS.findall(err)  # the last match is the Summary
     true_peak = _TRUE_PEAK.findall(err)
     return {
@@ -157,16 +173,18 @@ async def measure_voice_take(ctx: Context) -> dict[str, Any]:
         log.info("measure_voice_take.skipped", reason="asset not found", take_id=str(take.id))
         return {"skipped": "asset not found"}
     preroll = DEFAULT_PREROLL_S
+    speech_after = 0.0  # a declared pre-roll is never voice: the search starts just before its end
     try:
         if (declared := (take.capture or {}).get("preroll_s")) is not None:
             preroll = max(float(declared) - 0.5, 0.5)
+            speech_after = max(float(declared) - 0.5, 0.0)
     except TypeError, ValueError:
         pass
     data = await ctx.storage.get(asset.key)  # read only: the stored bytes are never rewritten
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / f"take{Path(asset.key).suffix}"
         path.write_bytes(data)
-        m = await measure_voice_file(path, preroll)
+        m = await measure_voice_file(path, preroll, speech_after)
     if asset.duration_s is None:
         asset.duration_s = _d3(m["duration"])
     start, end = m["speech_start"], m["speech_end"]

@@ -363,3 +363,21 @@
     transition: none;
   }
 }
+
+/* «Copiar enlace»: the confirmation is a check that pops in beside the words. */
+.lw-article-foot [data-state='copied']::before {
+  content: '✓';
+  margin-right: 0.5rem;
+  display: inline-block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lw-article-foot [data-state='copied']::before {
+    animation: lw-copied 0.2s ease-out;
+  }
+}
+@keyframes lw-copied {
+  from {
+    opacity: 0;
+    transform: scale(0.5) rotate(-90deg);
+  }
+}

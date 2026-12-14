@@ -74,6 +74,9 @@ class AuthUser(Base):
     updatedAt: Mapped[datetime] = mapped_column(  # noqa: N815
         DateTime(timezone=True), server_default=text("now()")
     )
+    #: an operator suspended this person (ADR-054): NULL while active. Better Auth never reads it.
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    suspended_reason: Mapped[str | None] = mapped_column(Text)
 
 
 class AuthSession(Base):
@@ -143,6 +146,9 @@ class Workspace(IdMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(200))
     default_language: Mapped[str] = mapped_column(String(8), default="es")
     settings: Mapped[dict] = mapped_column(JSONB, default=dict)
+    #: an operator suspended this workspace (ADR-054): NULL while active; the data stays
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    suspended_reason: Mapped[str | None] = mapped_column(Text)
 
 
 class Member(IdMixin, TimestampMixin, WorkspaceMixin, Base):
@@ -393,7 +399,14 @@ class AuditEntry(IdMixin, WorkspaceMixin, Base):
 
 class Project(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     __tablename__ = "projects"
-    __table_args__ = (UniqueConstraint("workspace_id", "slug"),)
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "slug"),
+        CheckConstraint(
+            "frame_style_preset IN "
+            "('cinematic', 'wireframe', 'comic', 'charcoal', 'watercolor', 'custom')",
+            name="frame_style_preset",
+        ),
+    )
     title: Mapped[str] = mapped_column(String(300))
     subtitle: Mapped[str | None] = mapped_column(String(300))
     slug: Mapped[str] = mapped_column(String(120))
@@ -404,6 +417,10 @@ class Project(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     fps: Mapped[int] = mapped_column(Integer, default=25)
     resolution: Mapped[str] = mapped_column(String(20), default="3840x2160")
     frame_style: Mapped[str] = mapped_column(Text, default="")
+    # How the frames look (E101): a preset key, or 'custom' to use `frame_style` as written.
+    frame_style_preset: Mapped[str] = mapped_column(
+        String(16), default="cinematic", server_default=text("'cinematic'")
+    )
     angle: Mapped[str | None] = mapped_column(Text)
     contrasts: Mapped[list] = mapped_column(JSONB, default=list)
     language: Mapped[str] = mapped_column(String(8), default="es")
@@ -711,6 +728,33 @@ class Generation(IdMixin, TimestampMixin, WorkspaceMixin, Base):
 # ── Sound (video only) ──────────────────────────────────────────────────────
 
 
+class Narrator(IdMixin, TimestampMixin, WorkspaceMixin, Base):
+    """A person or AI voice a workspace narrates with, reusable across projects.
+
+    An AI narrator carries the provider voice id (`ai_voice_id`). Archived, never deleted by the
+    app; the name is unique per workspace (case-insensitive) among the live ones."""
+
+    __tablename__ = "narrators"
+    __table_args__ = (
+        CheckConstraint("kind IN ('human', 'ai')", name="kind"),
+        CheckConstraint("kind <> 'ai' OR ai_voice_id IS NOT NULL", name="ai_needs_voice"),
+        Index(
+            "uq_narrators_live_name",
+            "workspace_id",
+            text("lower(name)"),
+            unique=True,
+            postgresql_where=text("archived_at IS NULL"),
+        ),
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(8), default="human", server_default=text("'human'"))
+    ai_voice_id: Mapped[str | None] = mapped_column(String(120))
+    ai_model: Mapped[str | None] = mapped_column(String(80))
+    notes: Mapped[str | None] = mapped_column(Text)
+    sample_asset_id: Mapped[uuid.UUID | None] = fk("assets", nullable=True, ondelete="SET NULL")
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class VoiceBlock(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     __tablename__ = "voice_blocks"
     __table_args__ = (
@@ -720,6 +764,7 @@ class VoiceBlock(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     order: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text, default="")
     author: Mapped[str | None] = mapped_column(String(200))
+    narrator_id: Mapped[uuid.UUID | None] = fk("narrators", nullable=True, ondelete="SET NULL")
     note: Mapped[str | None] = mapped_column(Text)
     lead_s: Mapped[Decimal | None] = mapped_column(S)
     duck_db: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
@@ -744,6 +789,7 @@ class VoiceCue(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     tc_in_s: Mapped[Decimal | None] = mapped_column(S)
     tc_out_s: Mapped[Decimal | None] = mapped_column(S)
     speaker: Mapped[str | None] = mapped_column(String(200))
+    narrator_id: Mapped[uuid.UUID | None] = fk("narrators", nullable=True, ondelete="SET NULL")
     direction: Mapped[str | None] = mapped_column(Text)
     marks: Mapped[list | None] = mapped_column(JSONB)
     retake_request: Mapped[str | None] = mapped_column(Text)
@@ -1022,6 +1068,12 @@ class Job(IdMixin, TimestampMixin, WorkspaceMixin, Base):
             "ix_jobs_run_generation",
             text("(payload ->> 'generation_id')"),
             postgresql_where=text("kind = 'run_generation'"),
+        ),
+        # the stale-job requeue (`jobs.requeue_stale`) finds the running ones by age (0066)
+        Index(
+            "ix_jobs_running_updated",
+            "updated_at",
+            postgresql_where=text("status = 'running'"),
         ),
     )
     kind: Mapped[str] = mapped_column(String(60))

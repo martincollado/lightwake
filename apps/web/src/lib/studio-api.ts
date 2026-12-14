@@ -4,6 +4,7 @@
 // (absolute) unless a field says otherwise; the server computes cue codes, states and placement.
 
 import type { Api } from './api.ts';
+import type { NarratorBrief } from './audio.ts';
 
 export type CueState = 'retake' | 'chosen' | 'recorded' | 'block_take' | 'empty';
 export type TakeSource = 'generated' | 'uploaded' | 'recorded';
@@ -51,6 +52,16 @@ export interface StudioTake {
   placement: Placement;
   voice: string;
   asset_id: string | null;
+  /** The generation behind an AI take (`source === 'generated'`); absent on older servers. */
+  generation_id?: string | null;
+  /** What of the file plays in the mix (voice window + handle); absent on older servers. */
+  play?: {
+    src_in_s: number;
+    length_s: number;
+    start_s: number;
+    fade_in_s: number;
+    fade_out_s: number;
+  } | null;
   duration_s: number;
   slot_offset_s: number | null;
   speech_start_s: number | null;
@@ -90,6 +101,11 @@ export interface StudioCue {
   direction: string | null;
   marks: CueMark[];
   retake_request: string | null;
+  /** This take's own narrator (overrides the block's). */
+  narrator_id?: string | null;
+  narrator?: NarratorBrief | null;
+  /** Who records it: its own narrator, else the block's. */
+  voice_narrator?: NarratorBrief | null;
   tc_in_s: number | null;
   tc_out_s: number | null;
   tc_estimated: boolean;
@@ -119,6 +135,8 @@ export interface StudioBlock {
   text: string;
   note: string | null;
   author: string | null;
+  narrator_id?: string | null;
+  narrator?: NarratorBrief | null;
   alternative_of: string | null;
   hole: { start_s: number; end_s: number } | null;
   cues: StudioCue[];
@@ -144,6 +162,8 @@ export interface StudioView {
   vision: { body_md: string; updated_at: string } | null;
   summary: StudioSummary;
   blocks: StudioBlock[];
+  /** The live narrators a picker offers; absent on an older API. */
+  narrators?: NarratorBrief[];
 }
 
 export interface HistoryEntry {
@@ -161,6 +181,8 @@ export interface CuePatch {
   tc_in_s?: number | null;
   tc_out_s?: number | null;
   speaker?: string | null;
+  /** Link the take to a narrator; null falls back to the block's. */
+  narrator_id?: string | null;
   direction?: string | null;
   marks?: CueMark[];
 }
@@ -218,6 +240,12 @@ export function createStudioApi(api: StudioTransport) {
       json<StudioView>(`${base(ref)}/cues/${seg(cue)}/takes`, send('POST', body)),
     choose: (ref: string, cue: string, takeId: string) =>
       json<StudioView>(`${base(ref)}/cues/${seg(cue)}/chosen`, send('PUT', { take_id: takeId })),
+    /**
+     * CONTRACT (studio take delete): `DELETE /v1/projects/{ref}/studio/takes/{take_id}` answers with
+     * the fresh view; owner and editors only. Adjust the path here if it changes.
+     */
+    deleteTake: (ref: string, takeId: string) =>
+      json<StudioView>(`${base(ref)}/takes/${seg(takeId)}`, send('DELETE')),
     patchTake: (ref: string, takeId: string, patch: TakePatch) =>
       json<StudioView>(`${base(ref)}/takes/${seg(takeId)}`, send('PATCH', patch)),
     keepHere: (ref: string, takeId: string) =>

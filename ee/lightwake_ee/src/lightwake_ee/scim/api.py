@@ -30,6 +30,7 @@ from lightwake_domain.errors import (
 )
 from lightwake_domain.extensions import get_extensions
 from lightwake_domain.persistence.models import ScimToken, ScimUser
+from lightwake_domain.services import suspension
 from lightwake_ee.license import FEATURE_SCIM
 from lightwake_ee.scim import service, tokens
 from lightwake_ee.scim.errors import ScimError
@@ -268,8 +269,13 @@ def build_router(ctx: Any) -> APIRouter:
             raise unauthorized
         async with owner_scope(ctx.owner_factory(request)) as session:
             token = await tokens.verify(session, credential.strip())
+            suspended = token is not None and await suspension.workspace_suspended(
+                session, token.workspace_id
+            )
         if token is None:
             raise unauthorized
+        if suspended:  # ADR-054: the identity provider cannot provision into a suspended space
+            raise ScimError(403, "this workspace is suspended")
         if not await get_extensions().entitlements.allows(token.workspace_id, FEATURE_SCIM):
             raise ScimError(404, "SCIM is not available for this workspace")
         return token

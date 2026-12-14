@@ -13,6 +13,7 @@ import uuid
 import pytest
 from sqlalchemy import select, update
 
+from lightwake_domain import frame_styles
 from lightwake_domain.ai.endpoints import ManagedAI
 from lightwake_domain.ai.generators import FakeGenerator
 from lightwake_domain.ai.transport import ProviderError
@@ -147,7 +148,9 @@ async def test_a_queued_run_makes_every_frame_once_with_the_workspace_key(
     await _queue(scope, owner, slug, ids)
     calls: list[dict[str, Any]] = []
     await _work(owner_factory, app_factory, storage, make_http, _ai([], calls))
-    assert [c["prompt"] for c in calls] == ["Frame 1", "Frame 2", "Frame 3"]
+    # The project's frame style (cinematic by default) is appended to every shot prompt.
+    style = frame_styles.FRAGMENTS[frame_styles.DEFAULT]
+    assert [c["prompt"] for c in calls] == [f"Frame {n}\n\n{style}" for n in (1, 2, 3)]
     assert [g.status for g in await _rows(scope, owner, ids)] == ["completed"] * 3
     async with scope(owner) as s:
         assert len(list((await s.execute(select(Frame))).scalars())) == 3
@@ -392,3 +395,139 @@ async def test_only_approved_rows_are_queued_and_never_by_an_agent(scope, owner)
     async with scope(owner) as s:
         with pytest.raises(ConflictError):
             await generation_runs.enqueue_set(s, owner, slug, [gen.id])
+
+
+async def test_a_retry_before_the_old_job_is_marked_done_is_queued_and_runs_once(
+    scope, owner, owner_factory, app_factory, storage, make_http
+):
+    """The row failed but its job is still `running` (the worker has not marked it yet): the
+    «Reintentar» must queue a new job, and the old one, given back later, stands down."""
+    slug, ids = await _approved_frames(scope, owner, 1)
+    await _queue(scope, owner, slug, ids)
+    async with scope(owner) as s:  # what the first attempt left: the outcome, its job not settled
+        await generations.claim_run(s, owner, ids[0])
+        await generations.finish_run(s, owner, ids[0], None, "generation provider error (HTTP 500)")
+        await s.execute(update(Job).where(Job.kind == "run_generation").values(status="running"))
+    async with scope(owner) as s:
+        queued = await generation_runs.retry_failed(s, owner, slug, ids, managed=())
+    assert queued.queued == ids and queued.already == []
+    async with scope(owner) as s:  # the old job is given back (a stale requeue)
+        old = (await s.execute(select(Job).order_by(Job.created_at).limit(1))).scalar_one()
+        old.status = "pending"
+    calls: list[dict[str, Any]] = []
+    await _work(owner_factory, app_factory, storage, make_http, _ai([], calls))
+    (gen,) = await _rows(scope, owner, ids)
+    assert gen.status == "completed" and len(calls) == 1
+    results = [j.result for j in await _jobs(owner_factory)]
+    assert {"generation_id": str(ids[0]), "skipped": "a newer run of this generation"} in results
+
+
+async def test_a_sibling_already_picked_up_stops_before_its_claim(
+    scope, owner, owner_factory, app_factory, storage, make_http
+):
+    """A refusal marks the siblings another lane already holds; they stop before calling."""
+    slug, ids = await _approved_frames(scope, owner, 2)
+    await _queue(scope, owner, slug, ids)
+    async with scope(owner) as s:  # the mark a refused sibling leaves on a job in another lane
+        await s.execute(
+            update(Job)
+            .where(Job.payload["run_index"].astext == "1")
+            .values(error="stopped: generation provider error (HTTP 403)")
+        )
+    calls: list[dict[str, Any]] = []
+    await _work(owner_factory, app_factory, storage, make_http, _ai([], calls))
+    assert [g.status for g in await _rows(scope, owner, ids)] == ["completed", "approved"]
+    assert len(calls) == 1
+    second = (await _jobs(owner_factory))[1]
+    assert second.status == "failed" and "HTTP 403" in second.error
+
+
+async def test_a_worker_restart_is_queued_not_rate_limited(scope, owner):
+    slug, ids = await _approved_frames(scope, owner, 1)
+    await _queue(scope, owner, slug, ids)
+    async with scope(owner) as s:
+        await s.execute(
+            update(Job).where(Job.kind == "run_generation").values(error=jobs.STALE_ERROR)
+        )
+    (gen,) = await _rows(scope, owner, ids)
+    async with scope(owner) as s:
+        (state,) = (await generation_runs.run_states(s, owner, [gen])).values()
+    assert state.state == "queued"
+
+
+async def test_a_storage_failure_still_records_the_spend(
+    scope, owner, owner_factory, app_factory, storage, make_http, monkeypatch
+):
+    """The outcome and the asset go in together; if storing fails the call was still paid, so the
+    row is completed (with its cost) and the job says why there is no file."""
+    slug, ids = await _approved_frames(scope, owner, 1)
+    await _queue(scope, owner, slug, ids)
+
+    async def broken(*args: Any, **kwargs: Any):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(generations, "keep_result", broken)
+    await _work(owner_factory, app_factory, storage, make_http, _ai([], []))
+    (gen,) = await _rows(scope, owner, ids)
+    assert gen.status == "completed" and gen.actual_cost is not None
+    (job,) = await _jobs(owner_factory)
+    assert job.status == "done" and "disk full" in job.result["asset_error"]
+
+
+def test_which_answers_are_tried_again():
+    assert all(generation_runs.is_retryable(s) for s in (408, 429, 500, 502, 503, 504, 520, 599))
+    assert not any(
+        generation_runs.is_retryable(s) for s in (None, 400, 401, 403, 404, 422, 501, 505)
+    )
+
+
+def test_the_provider_call_names_who_queued_it(owner):
+    named = generation_runs._requester(owner, "web:user-7")
+    assert named.user_id == "user-7" and named.workspace_id == owner.workspace_id
+    assert generation_runs._requester(owner, None) is owner
+    assert generation_runs._requester(owner, "garbage") is owner
+
+
+async def test_a_run_the_operator_approved_goes_through_the_worker_and_completes(
+    scope, owner, owner_factory, app_factory, storage, make_http
+):
+    """ADR-055: the job carries `requested_by: operator:<id>`, a label that is nobody's member row;
+    the worker still runs it with the fake provider, once, and the row ends up completed."""
+    from lightwake_domain.services import operator_entry
+
+    async with scope(owner) as s:
+        await provider_keys.set_key(
+            s, owner, "gemini", "gm-test-key-0123456789", secrets_key=SECRETS
+        )
+        project = await projects.create_project(s, owner, ProjectIn(title="Operator run"))
+        slug = project.slug
+    async with scope(owner) as s:
+        await projects.upsert_shots(s, owner, slug, [ShotIn(code="1.1", what="Shot 1")])
+    async with scope(owner) as s:
+        gen = await generations.budget(
+            s,
+            owner,
+            "image",
+            {"shot": "1.1"},
+            {"prompt": "Frame 1"},
+            Provider([], []),
+            project_ref=slug,
+        )
+        gid = gen.id
+    async with owner_factory() as s, s.begin():
+        out = await operator_entry.approve_generation_as_operator(
+            s,
+            workspace_id=owner.workspace_id,
+            generation_id=gid,
+            operator="operator:ops@example.org",
+            expected_cost="0.05",
+            ai_backend="keys",
+            gateway_voice=False,
+        )
+    assert out["job_queued"] is True
+    calls: list[dict[str, Any]] = []
+    await _work(owner_factory, app_factory, storage, make_http, _ai([], calls))
+    assert len(calls) == 1
+    (row,) = await _rows(scope, owner, [gid])
+    assert row.status == "completed" and row.approved_by == "operator:ops@example.org"
+    assert {j.status for j in await _jobs(owner_factory)} == {"done"}

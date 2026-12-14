@@ -23,6 +23,7 @@ from lightwake_domain.auth import Actor, AgentRef
 from lightwake_domain.enums import Role
 from lightwake_domain.errors import NotFoundError, ValidationError
 from lightwake_domain.persistence.models import McpToken, Member
+from lightwake_domain.services import suspension
 from lightwake_domain.services.common import audit
 
 TOKEN_PREFIX = "rdj_"
@@ -117,7 +118,8 @@ async def revoke(session: AsyncSession, actor: Actor, token_id: uuid.UUID) -> No
 
 async def verify(session: AsyncSession, token: str) -> Actor | None:
     """Owner-role session. The actor for a valid, unrevoked token of a current member, else None.
-    Touches `last_used_at` at most once a minute."""
+    `AccountSuspendedError` / `WorkspaceSuspendedError` when the person or the workspace is
+    suspended (ADR-054). Touches `last_used_at` at most once a minute."""
     prefix = _split(token)
     if prefix is None:
         return None
@@ -139,6 +141,8 @@ async def verify(session: AsyncSession, token: str) -> Actor | None:
     ).scalar_one_or_none()
     if member is None:
         return None
+    # a suspended person or workspace is refused with its own code (ADR-054), not as «invalid»
+    await suspension.ensure_active(session, user_id=row.user_id, workspace_id=row.workspace_id)
     now = datetime.now(UTC)
     if row.last_used_at is None or now - row.last_used_at > _TOUCH_EVERY:
         row.last_used_at = now

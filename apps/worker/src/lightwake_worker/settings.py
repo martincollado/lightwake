@@ -9,14 +9,14 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from lightwake_domain import weather
 from lightwake_domain.ai.endpoints import (
-    GATEWAY_KINDS,
     ManagedAI,
     VertexConfig,
-    managed_providers,
+    instance_managed,
     refused_providers,
     vertex_config,
 )
 from lightwake_domain.ai.gemini_models import DEFAULT_MODEL as DEFAULT_GEMINI_MODEL
+from lightwake_domain.ai.generators import MAX_CALL_S
 from lightwake_domain.ai.tracing import TracingConfig
 from lightwake_domain.secrets_policy import check_secrets_key
 from lightwake_domain.services.pacing import Rules
@@ -118,6 +118,10 @@ class Settings(BaseSettings):
         # a job older than STALE_AFTER_S is claimed again: its child must be dead by then
         if self.isolated_job_timeout_s >= self.stale_after_s:
             raise ValueError("ISOLATED_JOB_TIMEOUT_S must be below STALE_AFTER_S")
+        # a paid call still waiting on its provider must not look dead: it would be failed as
+        # interrupted (and refunded) while the provider may deliver
+        if self.stale_after_s < 2 * MAX_CALL_S:
+            raise ValueError(f"STALE_AFTER_S must be at least {int(2 * MAX_CALL_S)} s")
         return self
 
     @field_validator("generation_pacing")
@@ -193,8 +197,7 @@ class Settings(BaseSettings):
 
     @property
     def managed_providers(self) -> ManagedAI:
-        kinds = GATEWAY_KINDS if self.litellm_elevenlabs_voice else frozenset()
-        return managed_providers(self.ai_backend, kinds)
+        return instance_managed(self.ai_backend, self.litellm_elevenlabs_voice)
 
     @property
     def refused_providers(self) -> frozenset[str]:

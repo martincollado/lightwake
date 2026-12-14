@@ -4,7 +4,7 @@
 // (`audioEngine.ts`) schedules, plus the peaks maths for the waveforms and the transport clock.
 // The mix maths is the runner's: cosine ducking and no-music spans from `musicGain`, cue gain from
 // the measured level, linear fades. Nothing here touches the browser.
-import { type AudioTimeline, LANES, type Lane, musicGain } from './audio.ts';
+import { type AudioTimeline, type AudioVoiceClip, LANES, type Lane, musicGain } from './audio.ts';
 
 /** A point of gain automation in timeline seconds (linear gain, 1 = unity). */
 export interface GainPoint {
@@ -105,6 +105,54 @@ function musicPoints(
     .map((t) => ({ t, g: round(gainAt(base, t) * musicGain(view, t)) }));
 }
 
+/**
+ * Where a voice clip sounds: with the trimmed source window (`src_in_s`, `src_length_s`) the clip sits
+ * at `file_start_s + src_in_s` and plays that stretch of the file; without it (older servers) the
+ * placed `start_s`..`end_s` is the window. The recording's pre-roll and tail never sound.
+ */
+export function voiceWindow(
+  c: Pick<AudioVoiceClip, 'file_start_s' | 'start_s' | 'end_s' | 'src_in_s' | 'src_length_s'>,
+): { start_s: number; end_s: number; offset_s: number } {
+  if (c.src_in_s != null && c.src_length_s != null) {
+    const start = c.file_start_s + c.src_in_s;
+    return { start_s: start, end_s: start + c.src_length_s, offset_s: Math.max(0, c.src_in_s) };
+  }
+  return {
+    start_s: c.start_s,
+    end_s: c.end_s,
+    offset_s: Math.max(0, round(c.start_s - c.file_start_s)),
+  };
+}
+
+/** The click guard at the edges of a muted stretch (the domain mix's punch-in crossfade). */
+const PUNCH_FADE_S = 0.01;
+
+/** `points` silenced over the timeline ranges `mutes`, with a short ramp at each edge. */
+export function muteRanges(
+  points: readonly GainPoint[],
+  mutes: readonly (readonly [number, number])[],
+): GainPoint[] {
+  let out = [...points];
+  const lo = out[0]?.t ?? 0;
+  const hi = out[out.length - 1]?.t ?? 0;
+  for (const [from, to] of mutes) {
+    const a = Math.max(from, lo);
+    const b = Math.min(to, hi);
+    if (b <= a) continue;
+    const f = Math.min(PUNCH_FADE_S, (b - a) / 2);
+    const before = gainAt(out, a - f);
+    const after = gainAt(out, b + f);
+    out = [
+      ...out.filter((p) => p.t < a - f || p.t > b + f),
+      { t: a - f, g: before },
+      { t: a, g: 0 },
+      { t: b, g: 0 },
+      { t: b + f, g: after },
+    ].sort((x, y) => x.t - y.t);
+  }
+  return dedupe(out);
+}
+
 const num = (v: number | null | undefined, fallback = 0) => (v == null ? fallback : v);
 
 /** Every clip of the timeline that has a file, in timeline time. Clips without one are skipped. */
@@ -113,18 +161,29 @@ export function buildPlan(
   { ducking = true }: { ducking?: boolean } = {},
 ): ScheduledClip[] {
   const out: ScheduledClip[] = [];
+  // a punch-in plays over its mother, which is silent there (as `guide_mix.build_plan` does)
+  const punched = new Map<string, [number, number][]>();
+  for (const block of view.voice) {
+    for (const c of block.clips ?? []) {
+      if (!c.punch_of || !c.asset_id || c.end_s <= c.start_s) continue;
+      punched.set(c.punch_of, [...(punched.get(c.punch_of) ?? []), [c.start_s, c.end_s]]);
+    }
+  }
   for (const block of view.voice) {
     if (block.placed === null) continue;
     for (const [i, c] of (block.clips ?? []).entries()) {
-      if (!c.asset_id || c.end_s <= c.start_s) continue;
+      if (!c.asset_id) continue;
+      const win = voiceWindow(c);
+      if (win.end_s <= win.start_s) continue;
+      const mutes = c.punch_of ? [] : (punched.get(c.take_id) ?? []);
       out.push({
         key: `voice:${block.id}:${i}`,
         lane: 'voice',
         assetId: c.asset_id,
-        start_s: c.start_s,
-        end_s: c.end_s,
-        offset_s: Math.max(0, c.start_s - c.file_start_s),
-        gain: fadePoints(c.start_s, c.end_s, EDGE_S, EDGE_S),
+        start_s: win.start_s,
+        end_s: win.end_s,
+        offset_s: win.offset_s,
+        gain: muteRanges(fadePoints(win.start_s, win.end_s, EDGE_S, EDGE_S), mutes),
         listening: false,
       });
     }

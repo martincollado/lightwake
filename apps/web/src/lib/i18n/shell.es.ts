@@ -39,6 +39,7 @@ export const shellEs = {
     close: 'Cerrar',
     failed: 'No se pudo cambiar de espacio. Inténtalo de nuevo.',
     createFailed: 'No se pudo crear el espacio. Inténtalo de nuevo.',
+    suspended: 'Suspendido',
     limitReached: 'Tu edición ya no permite crear más espacios.',
     editions: { community: 'Comunidad', enterprise: 'Enterprise', cloud: 'Cloud' },
   },

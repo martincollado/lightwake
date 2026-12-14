@@ -62,6 +62,18 @@ class VoiceClipIn(_M):
     # punch-in child: the piece of its own file that sounds (seconds from its file start)
     trim_in_s: float | None = None
     trim_out_s: float | None = None
+    # a whole take plays only its voice window plus a handle, never the pre-roll or the tail of
+    # the file (None in older manifests: the whole file plays)
+    src_in_s: float | None = None
+    src_length_s: float | None = None
+    fade_in_s: float = 0.0
+    fade_out_s: float = 0.0
+
+    @property
+    def windowed(self) -> bool:
+        return (
+            self.trim_in_s is None and self.src_in_s is not None and self.src_length_s is not None
+        )
 
 
 class VoiceBlockIn(_M):
@@ -324,6 +336,23 @@ def _clip_filters(clip: VoiceClipIn, muted: list[tuple[float, float]]) -> list[s
             f"afade=t=in:d={fade:.3f}",
             f"afade=t=out:st={max(length - fade, 0.0):.3f}:d={fade:.3f}",
         ]
+    if clip.windowed:
+        assert clip.src_in_s is not None and clip.src_length_s is not None
+        a0, length = clip.src_in_s, clip.src_length_s
+        out = [f"atrim=start={a0:.3f}:end={a0 + length:.3f}", "asetpts=PTS-STARTPTS"]
+        # the punched ranges are file-relative; after the trim time starts at the window
+        out += [
+            f"volume=0:enable='between(t,{max(a - a0, 0.0):.3f},{max(b - a0, 0.0):.3f})'"
+            for a, b in sorted(muted)
+            if b > a0
+        ]
+        if clip.fade_in_s > 0:
+            out.append(f"afade=t=in:d={clip.fade_in_s:.3f}")
+        if clip.fade_out_s > 0:
+            out.append(
+                f"afade=t=out:st={max(length - clip.fade_out_s, 0.0):.3f}:d={clip.fade_out_s:.3f}"
+            )
+        return out
     return [f"volume=0:enable='between(t,{a:.3f},{b:.3f})'" for a, b in sorted(muted)]
 
 
@@ -543,6 +572,17 @@ class _Builder:
                 start = clip.file_start_s + clip.trim_in_s
                 dur = clip.trim_out_s - clip.trim_in_s
                 win = (start, start + dur)
+            elif clip.windowed:
+                assert clip.src_in_s is not None and clip.src_length_s is not None
+                start = clip.file_start_s + clip.src_in_s
+                dur = clip.src_length_s
+                if clip.speech_start_s is not None and clip.speech_end_s is not None:
+                    win = (
+                        clip.file_start_s + clip.speech_start_s,
+                        clip.file_start_s + clip.speech_end_s,
+                    )
+                else:
+                    win = (start, start + dur)
             elif clip.speech_start_s is not None and clip.speech_end_s is not None:
                 win = (start + clip.speech_start_s, start + clip.speech_end_s)
             else:

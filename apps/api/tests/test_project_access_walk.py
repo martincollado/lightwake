@@ -72,6 +72,7 @@ ALLOWLIST: dict[str, str] = {
 UNRELATED_PARAMS = {
     "item_id": "gear piece (workspace library)",
     "kit_id": "gear kit (workspace library)",
+    "narrator_id": "a narrator of the workspace (library; editors write it)",
     "doc_id": "gear paper (workspace library)",
     "model_id": "gear model sheet (workspace library)",
     "job_id": "gear photo job (workspace library)",

@@ -1,0 +1,50 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E101a–E101d, M101 · Project settings: the frame style of the project.
+import FrameStyleSettings from '../../../components/projectSettings/FrameStyleSettings';
+import Project from '../../../layouts/Project.astro';
+import type { FrameStylePreset } from '../../../lib/frameStyles.ts';
+import { presetOf } from '../../../lib/frameStyles.ts';
+import { fmt } from '../../../lib/i18n/index.ts';
+import { load } from '../../../lib/server-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api, me } = Astro.locals;
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
+const { data: doc, error } = await load(() => api.project(slug));
+const { data: styles } = await load(() => api.frameStyles());
+const fragments: Partial<Record<FrameStylePreset, string>> = Object.fromEntries(
+  (styles?.presets ?? []).map((p) => [p.key, p.prompt]),
+);
+const project = doc?.project;
+---
+
+<Project
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="projectSettings"
+  title={t.projectSettings.title}
+  crumbs={[{ label: t.projectSettings.crumb }]}
+>
+  {
+    project ? (
+      <div class="flex flex-col gap-6">
+        <header class="flex flex-col gap-1">
+          <h1 class="font-display text-2xl">{t.projectSettings.title}</h1>
+          <p class="text-fg-muted text-sm">{fmt(t.projectSettings.subtitle, { title: project.title })}</p>
+        </header>
+        <FrameStyleSettings
+          client:load
+          slug={slug}
+          locale={locale}
+          canEdit={canEdit}
+          preset={presetOf(project)}
+          frameStyle={String(project.frame_style ?? '')}
+          fragments={fragments}
+          copy={{ projectSettings: t.projectSettings, quality: t.quality, errors: t.errors }}
+        />
+      </div>
+    ) : null
+  }
+</Project>

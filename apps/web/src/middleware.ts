@@ -7,7 +7,7 @@ import { authBaseUrl, devBypass, landingHost } from './lib/config.ts';
 import { getMessages, isLocale, resolveLocale } from './lib/i18n/index.ts';
 import { landingDecision } from './lib/landingHost.ts';
 import { localeCookie, savedLocale, saveLocale } from './lib/localeCookie.ts';
-import { loginRedirectFor } from './lib/loginError.ts';
+import { loginRedirectFor, suspendedPage } from './lib/loginError.ts';
 import {
   isListed,
   LAST_PROJECT_COOKIE,
@@ -24,6 +24,8 @@ import type { WorkspaceItem } from './lib/workspaces.ts';
 /** Reachable without a session. The API proxy is open here because the API authenticates itself. */
 const PUBLIC_PREFIXES = [
   '/entrar',
+  // Cuenta / espacio suspendidos (ADR-054): shown after the sign-out, so no session is needed.
+  '/suspendido',
   '/api/auth',
   '/api/v1',
   '/api/prefs',
@@ -297,6 +299,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
   try {
     locals.me = await locals.api.me();
   } catch (error) {
+    if (error instanceof ApiError && suspendedPage(error)) {
+      // A suspended account is signed out (nothing more to do with this session); a suspended
+      // workspace keeps it: the person may still have another one.
+      const headers =
+        error.code === 'account_suspended' ? await signOutHeaders(request) : new Headers();
+      headers.set('location', suspendedPage(error) as string);
+      headers.set('cache-control', 'no-store');
+      return new Response(null, { status: 302, headers });
+    }
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
       const headers = await signOutHeaders(request);
       headers.set('location', loginRedirectFor(error.status));
@@ -304,6 +315,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
     // API down: render the shell with the session user; pages show their error state.
     locals.me = null;
+  }
+
+  // The session is pinned to a SUSPENDED workspace (ADR-054): `/v1/me` still answers so the person
+  // can pick another one, but every other call is refused. The page offers the switcher; the API
+  // proxy is left alone (its calls get the 403 with its code).
+  if (locals.me?.workspace_suspended && !path.startsWith('/api/')) {
+    const headers = new Headers({ location: '/suspendido?motivo=espacio' });
+    headers.set('cache-control', 'no-store');
+    return new Response(null, { status: 302, headers });
   }
 
   // Joined (or already a member): the invitation token has done its job.

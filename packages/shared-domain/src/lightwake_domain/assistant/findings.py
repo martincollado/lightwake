@@ -13,7 +13,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Final, Literal
 
-from lightwake_domain import criteria, sun
+from lightwake_domain import criteria, frame_styles, sun
 from lightwake_domain.assistant import messages
 from lightwake_domain.assistant.profiles import SpecialistId, get_specialist
 
@@ -506,7 +506,8 @@ def _art_director(doc: dict[str, Any], x: Extras) -> list[Finding]:
                 entity=_entity_of([s["code"] for s in missing]),
             )
         )
-    if not (_project(doc).get("frame_style") or "").strip():
+    project = _project(doc)
+    if not frame_styles.style_text(project.get("frame_style_preset"), project.get("frame_style")):
         out.append(
             Finding(
                 id="art_director.no_style",

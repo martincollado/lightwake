@@ -26,6 +26,7 @@ import { pad2 } from '../lib/landing/chapters.ts';
 import { fetchCatalogue } from '../lib/landing/cloud.ts';
 import { pricingView, waitlistOpen } from '../lib/landing/plans.ts';
 import { clock, lanes, MIX, mixUrl } from '../lib/landing/sound.ts';
+import { turnstileConfig } from '../lib/turnstile.ts';
 
 if (!Astro.locals.landing) return Astro.redirect('/');
 
@@ -43,6 +44,8 @@ const pricing = pricingView(catalogue, l.pricing, locale);
 // The form is drawn only when the service says it takes sign-ups: a form that cannot work is worse
 // than none.
 const waitlist = waitlistOpen(catalogue);
+// Optional human check on the waitlist form; null = no widget and no Cloudflare script.
+const turnstile = turnstileConfig();
 // The sound is a file kept outside the repository: an instance that serves none has no sound.
 const audio = mixUrl(landingAudioUrl(), locale);
 const voiced = landingAudioVoice();
@@ -367,6 +370,8 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
                   data-invalid={l.wait.invalid}
                   data-rate-limited={l.wait.rateLimited}
                   data-unavailable={l.wait.unavailable}
+                  data-unverified={l.wait.unverified}
+                  data-sitekey={turnstile?.siteKey}
                 >
                   <label class="label-mono" for="lw-email">{l.wait.emailLabel}</label>
                   <div class="lw-row">
@@ -383,6 +388,7 @@ const sceneCopy = { tags: l.tags, hud: l.hud };
                     />
                     <button class="lw-btn lw-btn-primary" type="submit">{l.wait.submit}</button>
                   </div>
+                  <div class="lw-turnstile"></div>
                   <p class="lw-status" id="lw-wait-status" role="status" aria-live="polite">{l.wait.hint}</p>
                 </form>
                 <noscript>

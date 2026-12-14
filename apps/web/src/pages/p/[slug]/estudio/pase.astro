@@ -1,0 +1,47 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E110e · Pase: the whole montage with the chosen takes and the music (video projects only).
+import StudioPase from '../../../../components/islands/StudioPase';
+import StateBox from '../../../../components/layout/StateBox.astro';
+import Studio from '../../../../layouts/Studio.astro';
+import { load } from '../../../../lib/server-api.ts';
+import { createStudioApi } from '../../../../lib/studio-api.ts';
+
+const { slug = '' } = Astro.params;
+const { t, locale, api } = Astro.locals;
+const { data: doc, error } = await load(() => api.project(slug));
+const isPhoto = doc?.project.kind === 'photo';
+const { data: view, error: studioError } =
+  doc && !isPhoto ? await load(() => createStudioApi(api).view(slug)) : { data: null, error: null };
+const { data: audio, error: audioError } =
+  doc && !isPhoto ? await load(() => api.audio(slug)) : { data: null, error: null };
+---
+
+<Studio
+  slug={slug}
+  doc={doc}
+  error={error}
+  active="sound"
+  title={t.studio.spaces.pase}
+>
+  {
+    isPhoto ? (
+      <div class="p-6">
+        <StateBox title={t.audio.photoTitle} body={t.audio.photoBody} />
+      </div>
+    ) : studioError || audioError ? (
+      <div class="p-6">
+        <StateBox error={studioError ?? audioError} />
+      </div>
+    ) : view && audio ? (
+      <StudioPase
+        client:only="react"
+        slug={slug}
+        studio={view}
+        audio={audio}
+        locale={locale}
+        copy={{ studio: t.studio, common: t.common, errors: t.errors, live: t.live }}
+      />
+    ) : null
+  }
+</Studio>

@@ -4,7 +4,7 @@
 import uuid
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_domain.services import audio
@@ -19,8 +19,18 @@ from lightwake_domain.services.audio import (
 router = APIRouter(prefix="/v1/projects/{ref}/audio", tags=["audio"])
 
 
+class CoverIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    head: bool = True
+    tail: bool = True
+
+
 class ActiveTake(BaseModel):
     take_id: uuid.UUID
+
+
+class BlockNarrator(BaseModel):
+    narrator_id: uuid.UUID | None
 
 
 @router.get("")
@@ -31,6 +41,15 @@ async def view(ref: str, actor: CurrentActor, db: Db) -> dict:
 @router.put("/blocks/{code}/active-take")
 async def active_take(ref: str, code: str, body: ActiveTake, actor: CurrentActor, db: Db) -> dict:
     await audio.set_active_take(db, actor, ref, code, body.take_id)
+    return await audio.timeline(db, actor, ref)
+
+
+@router.put("/blocks/{code}/narrator")
+async def block_narrator(
+    ref: str, code: str, body: BlockNarrator, actor: CurrentActor, db: Db
+) -> dict:
+    """The block's narrator (a live one of the workspace), or null to unlink."""
+    await audio.set_block_narrator(db, actor, ref, code, body.narrator_id)
     return await audio.timeline(db, actor, ref)
 
 
@@ -86,4 +105,20 @@ async def patch_segment(
 @router.delete("/segments/{segment_id}")
 async def delete_segment(ref: str, segment_id: uuid.UUID, actor: CurrentActor, db: Db) -> dict:
     await audio.delete_segment(db, actor, ref, segment_id)
+    return await audio.timeline(db, actor, ref)
+
+
+@router.post("/mix/cover-with-music")
+async def cover_with_music(ref: str, body: CoverIn, actor: CurrentActor, db: Db) -> dict:
+    """Silent head or tail: the first music segment starts at 0 and/or the last ends at the
+    guide's duration. 422 `mix_no_music` when there is no music with a file."""
+    await audio.cover_with_music(db, actor, ref, head=body.head, tail=body.tail)
+    return await audio.timeline(db, actor, ref)
+
+
+@router.post("/mix/trim-to-content")
+async def trim_to_content(ref: str, actor: CurrentActor, db: Db) -> dict:
+    """Silent tail: the guide's duration becomes the last audible second. 422
+    `mix_nothing_sounds` when nothing sounds."""
+    await audio.trim_to_content(db, actor, ref)
     return await audio.timeline(db, actor, ref)

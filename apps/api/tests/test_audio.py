@@ -307,3 +307,21 @@ async def test_listen_serves_the_normalised_rendition(client):
     missing = await client.get(f"/v1/assets/{original}?listen=opus")
     assert missing.headers["content-type"] == "audio/wav"  # no opus yet: the original
     assert (await client.get(f"/v1/assets/{original}?listen=mp3")).status_code == 422
+
+
+async def test_timeline_shots_carry_the_active_frame_for_the_monitor(client, seeded):
+    slug = seeded["slug"]
+    up = await client.post(
+        f"/v1/projects/{slug}/assets",
+        files={"file": ("f.png", b"\x89PNG\r\n\x1a\n" + b"7" * 16, "image/png")},
+        data={"kind": "frame"},
+    )
+    assert up.status_code == 201, up.text
+    asset = up.json()["id"]
+    r = await client.post(f"/v1/projects/{slug}/shots/1.1/frames", json={"asset_id": asset})
+    assert r.status_code in (200, 201), r.text
+    shots = (await client.get(f"/v1/projects/{slug}/audio")).json()["shots"]
+    by_code = {s["code"]: s for s in shots}
+    assert by_code["1.1"]["frame_asset_id"] == asset
+    assert by_code["1.2"]["frame_asset_id"] is None
+    assert all("place" in s for s in shots)

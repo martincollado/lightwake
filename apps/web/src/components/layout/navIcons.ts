@@ -18,6 +18,7 @@ import {
   MapPin,
   Send,
   Settings,
+  SlidersHorizontal,
   Stamp,
   Waypoints,
 } from 'lucide-react';
@@ -36,6 +37,7 @@ export const NAV_ICONS = {
   sound: AudioLines,
   texts: BookOpen,
   permits: Stamp,
+  projectSettings: SlidersHorizontal,
   export: FileDown,
   delivery: Send,
   spend: Coins,

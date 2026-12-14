@@ -9,10 +9,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from lightwake_domain import weather
 from lightwake_domain.ai.endpoints import (
-    GATEWAY_KINDS,
     ManagedAI,
     VertexConfig,
-    managed_providers,
+    instance_managed,
     refused_providers,
     vertex_config,
 )
@@ -229,8 +228,7 @@ class Settings(BaseSettings):
 
     @property
     def managed_providers(self) -> ManagedAI:
-        kinds = GATEWAY_KINDS if self.litellm_elevenlabs_voice else frozenset()
-        return managed_providers(self.ai_backend, kinds)
+        return instance_managed(self.ai_backend, self.litellm_elevenlabs_voice)
 
     @property
     def weather_spec(self) -> weather.ProviderSpec:

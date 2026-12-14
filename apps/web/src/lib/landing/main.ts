@@ -2,6 +2,8 @@
 // Landing · the page script: chapters (anchors, keyboard, jumps), the waitlist form and the decision
 // to run the scene. The page already reads as stills; three.js is loaded only when the scene will
 // run, and then at once: until it is up there is nothing behind the text.
+
+import { mountTurnstile, type TurnstileHandle } from '../turnstileWidget.ts';
 import { isFarJump, linkIsCurrent, pad2, progressAt } from './chapters.ts';
 import { wireSound } from './soundUi.ts';
 import { isJoinOutcome, type JoinOutcome } from './waitlist.ts';
@@ -275,6 +277,7 @@ function wireWaitlist(root: HTMLElement): void {
   const messages: Record<JoinOutcome, string | undefined> = {
     sent: copy.sent,
     invalid: copy.invalid,
+    unverified: copy.unverified,
     rate_limited: copy.rateLimited,
     unavailable: copy.unavailable,
   };
@@ -293,6 +296,20 @@ function wireWaitlist(root: HTMLElement): void {
     else input?.removeAttribute('aria-invalid');
   }
 
+  // Turnstile, when the instance has a key: loaded when the form is first used, not with the page.
+  const holder = form.querySelector<HTMLElement>('.lw-turnstile');
+  let turnstile: TurnstileHandle | null = null;
+  const check = (): TurnstileHandle | null => {
+    if (!copy.sitekey || !holder) return null;
+    turnstile ??= mountTurnstile(holder, {
+      siteKey: copy.sitekey,
+      language: document.documentElement.lang || 'en',
+      theme: 'dark',
+    });
+    return turnstile;
+  };
+  form.addEventListener('focusin', check, { once: true });
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (button.disabled) return;
@@ -305,17 +322,24 @@ function wireWaitlist(root: HTMLElement): void {
     button.disabled = true;
     button.textContent = copy.sending ?? label;
     let outcome: JoinOutcome = 'unavailable';
-    try {
-      const response = await fetch(form.action, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      const body: unknown = await response.json().catch(() => null);
-      const sent = (body as { outcome?: unknown } | null)?.outcome;
-      if (isJoinOutcome(sent)) outcome = sent;
-    } catch {
-      outcome = 'unavailable';
+    const widget = check();
+    const token = widget ? await widget.token() : null;
+    if (widget && !token) {
+      outcome = 'unverified';
+    } else {
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ email, ...(token ? { turnstile: token } : {}) }),
+        });
+        const body: unknown = await response.json().catch(() => null);
+        const sent = (body as { outcome?: unknown } | null)?.outcome;
+        if (isJoinOutcome(sent)) outcome = sent;
+      } catch {
+        outcome = 'unavailable';
+      }
+      widget?.reset();
     }
     button.textContent = label;
     button.disabled = false;

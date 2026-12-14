@@ -41,6 +41,7 @@ from lightwake_domain.persistence.models import (
     Shot,
     ShotLocation,
 )
+from lightwake_domain.services import suspension
 from lightwake_domain.services.common import audit, get_project, get_shot_by_code, shot_code
 
 TOKEN_PREFIX = "shr_"
@@ -259,6 +260,8 @@ async def resolve(
     ).scalar_one_or_none()
     if row is None or not hmac.compare_digest(row.token_hash, _digest(row.salt, token)):
         raise NotFoundError("share link not found")
+    if await suspension.workspace_suspended(owner_session, row.workspace_id):
+        raise NotFoundError("share link not found")  # a suspended space does not reveal itself
     now = now or datetime.now(UTC)
     project = await owner_session.get(Project, row.project_id)
     if project is None or project.privacy == Privacy.PRIVATE:

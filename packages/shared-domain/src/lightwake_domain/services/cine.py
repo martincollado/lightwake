@@ -53,6 +53,8 @@ MAX_PER_SECTION = (
     1  # one long section (a 200-line legal provision) must not fill the list (ADR-032)
 )
 LANGUAGES = ("es", "en")
+#: Text search configuration per language. `ts_config` is TEXT checked against these two values
+#: and mapped back to regconfig in the generated `tsv` (migration 0064): a new one needs both.
 TS_CONFIG = {"es": "spanish", "en": "english"}
 EMBED_BATCH = 16
 

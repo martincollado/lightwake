@@ -17,6 +17,25 @@ import type {
 export const PROJECT_ROLES = ['editor', 'viewer', 'client'] as const satisfies readonly Role[];
 export type ProjectRole = (typeof PROJECT_ROLES)[number];
 
+/** What the invite forms send (POST /v1/invitations): the landing team and project only when chosen,
+ * and the project role only with a project (the API refuses a role without one). */
+export function invitePayload(form: {
+  email: string;
+  role: Role;
+  teamId?: string;
+  projectId?: string;
+  projectRole?: ProjectRole;
+}): { email: string; role: Role; team_id?: string; project_id?: string; project_role?: Role } {
+  return {
+    email: form.email.trim(),
+    role: form.role,
+    ...(form.teamId ? { team_id: form.teamId } : {}),
+    ...(form.projectId
+      ? { project_id: form.projectId, project_role: form.projectRole ?? 'editor' }
+      : {}),
+  };
+}
+
 const RANK: Record<Role, number> = { client: 0, viewer: 1, editor: 2, owner: 3 };
 
 /** The lower of two roles (ADR-038: the project role cannot give more than the workspace role). */

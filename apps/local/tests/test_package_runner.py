@@ -518,6 +518,52 @@ def test_punch_child_is_trimmed_with_fades_and_mutes_its_mother_under_it(tmp_pat
     assert (14.0, 16.0) in [(v.start_s, v.end_s) for v in env.voices]
 
 
+def test_a_whole_take_plays_only_its_voice_window_with_the_mutes_shifted(tmp_path):
+    blk = {
+        "code": "V1",
+        "shot_codes": ["1.1"],
+        "clips": [
+            {
+                "cue": "V1.1",
+                "take_number": 1,
+                "asset": {"local_path": "/in/a.wav"},
+                "file_start_s": 10.0,
+                "speech_start_s": 4.2,
+                "speech_end_s": 7.9,
+                "duration_s": 12.0,
+                "src_in_s": 4.12,
+                "src_length_s": 3.86,
+                "fade_in_s": 0.01,
+                "fade_out_s": 0.01,
+            },
+            {
+                "cue": "V1.1",
+                "take_number": None,
+                "asset": {"local_path": "/in/p.wav"},
+                "file_start_s": 10.0,
+                "duration_s": 12.0,
+                "punch_of": 1,
+                "trim_in_s": 5.0,
+                "trim_out_s": 6.0,
+            },
+        ],
+    }
+    p = build_plan(PackageManifest.model_validate(_clip_manifest([blk])), tmp_path / "wd")
+    conv = {a.label: a.args for a in step(p, "2").actions}
+    mother = conv["voice V1.1.t1 to wav"]
+    assert mother[mother.index("-af") + 1] == (
+        "atrim=start=4.120:end=7.980,asetpts=PTS-STARTPTS,"
+        "volume=0:enable='between(t,0.880,1.880)',"
+        "afade=t=in:d=0.010,afade=t=out:st=3.850:d=0.010"
+    )
+    # the clip sits where its trimmed piece starts, and lasts as long as it
+    a1 = _a1_items(p)
+    assert (a1[0]["record_frame"], a1[0]["duration_frames"]) == (
+        353,
+        96,
+    )  # 14.12 s, 3.86 s at 25 fps
+
+
 def test_clip_warnings_and_flags_reach_report(tmp_path):
     blk = {
         "code": "V1",

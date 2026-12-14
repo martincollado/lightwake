@@ -97,6 +97,15 @@ def test_memory_settings_have_prudent_defaults_and_read_the_environment(monkeypa
         Settings(_env_file=None)
 
 
+def test_a_slow_paid_call_is_not_taken_for_a_dead_worker(monkeypatch):
+    for var in ("ISOLATED_JOB_TIMEOUT_S", "STALE_AFTER_S"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("ISOLATED_JOB_TIMEOUT_S", "60")
+    monkeypatch.setenv("STALE_AFTER_S", "400")  # below twice the longest provider call (300 s)
+    with pytest.raises(ValueError, match="STALE_AFTER_S must be at least 600"):
+        Settings(_env_file=None)
+
+
 def test_payloads_larger_than_a_pipe_go_both_ways():
     big = bytes(8_000_000)
     assert isolation.run_isolated(len, big) == 8_000_000

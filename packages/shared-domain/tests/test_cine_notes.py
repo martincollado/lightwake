@@ -109,7 +109,5 @@ async def test_changing_only_the_language_reindexes_with_the_new_stemming(scope,
         english = cine_notes.NoteIn(NOTE.title, NOTE.body, "en", NOTE.topics)
         await cine_notes.update_note(s, owner, nid, english)
         assert (await cine_notes.index_note(s, nid, HashEmbedder()))["status"] == "indexed"
-        cfgs = (
-            await s.execute(text("SELECT DISTINCT ts_config::text FROM cine_note_chunks"))
-        ).scalars()
+        cfgs = (await s.execute(text("SELECT DISTINCT ts_config FROM cine_note_chunks"))).scalars()
         assert list(cfgs) == ["english"]

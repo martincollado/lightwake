@@ -23,8 +23,9 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from lightwake_domain.auth import Actor, AgentRef
 from lightwake_domain.db import owner_scope
 from lightwake_domain.enums import Role
-from lightwake_domain.errors import ForbiddenError
+from lightwake_domain.errors import ForbiddenError, SuspendedError
 from lightwake_domain.persistence.models import AuthSession, AuthUser
+from lightwake_domain.services import suspension
 from lightwake_domain.services.mcp_oauth import SCOPES, allowed_scopes
 from lightwake_domain.services.workspaces import instance_workspace, pin_session, resolve_member
 from lightwake_mcp import user_tokens
@@ -94,6 +95,7 @@ class Authenticator:
         if self.api_key and hmac.compare_digest(token.encode(), self.api_key.encode()):
             async with owner_scope(self.owner_factory) as session:
                 ws = await instance_workspace(session, self.workspace_name)
+                await suspension.ensure_active(session, workspace_id=ws.id)
                 return Actor(
                     workspace_id=ws.id,
                     user_id="mcp-api-key",
@@ -133,6 +135,8 @@ class Authenticator:
                     email_verified=bool(user.emailVerified),
                     workspace_id=row[0].active_workspace_id,
                 )
+            except SuspendedError:
+                raise  # ADR-054: answered by the middleware with its own code
             except ForbiddenError as exc:
                 raise UnauthorizedError(403, "not a member of this instance") from exc
             if row[0].active_workspace_id != member.workspace_id:  # keep what it resolved to
@@ -182,6 +186,10 @@ class AuthMiddleware:
             principal = await self.authenticator.principal_for(
                 token, request.headers.get("x-invitation")
             )
+        except SuspendedError as exc:  # ADR-054: a suspended person or workspace, with its code
+            response = JSONResponse({"error": exc.code, "detail": str(exc)}, status_code=403)
+            await response(scope, receive, send)
+            return
         except UnauthorizedError as exc:
             response = JSONResponse(
                 {"error": exc.detail},

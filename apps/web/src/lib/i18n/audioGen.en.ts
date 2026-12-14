@@ -78,6 +78,7 @@ export const audioGenEn: typeof audioGenEs = {
     generated: 'Generated',
     noAudio: 'No audio file',
     listen: 'Listen to {name}',
+    stop: 'Stop {name}',
     activated: 'Piece activated.',
   },
   cueVersions: {

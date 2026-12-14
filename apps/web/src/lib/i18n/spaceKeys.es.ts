@@ -33,6 +33,7 @@ export const spaceKeysEs = {
   keyField: 'Clave',
   copyKey: 'Copiar clave',
   copied: 'Copiada',
+  copyByHand: 'Cópiala a mano',
   done: 'Lo he guardado',
   emptyTitle: 'Todavía no hay claves',
   emptyBody: 'Crea una para conectar Aerset con este espacio.',

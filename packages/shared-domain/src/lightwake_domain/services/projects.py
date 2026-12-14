@@ -11,12 +11,13 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lightwake_domain import live
+from lightwake_domain import frame_styles, live
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import (
     PHOTO_SHOT_FIELDS,
     AssetKind,
     ChecklistKind,
+    FrameStylePreset,
     LocationRole,
     ProjectKind,
     ProjectStatus,
@@ -60,7 +61,7 @@ from lightwake_domain.schemas import (
     SoundCueIn,
     VoiceBlockIn,
 )
-from lightwake_domain.services import access, entitlements, studio
+from lightwake_domain.services import access, entitlements, narrators, studio
 from lightwake_domain.services.common import (
     audit,
     get_project,
@@ -91,7 +92,11 @@ async def create_project(session: AsyncSession, actor: Actor, data: ProjectIn) -
         )
     ).first():
         slug, n = f"{base}-{n}", n + 1
-    project = Project(workspace_id=actor.workspace_id, slug=slug, **data.model_dump())
+    fields = data.model_dump()
+    fields["frame_style_preset"] = (
+        data.frame_style_preset or frame_styles.initial_preset(data.frame_style)
+    ).value
+    project = Project(workspace_id=actor.workspace_id, slug=slug, **fields)
     session.add(project)
     await session.flush()
     session.add(MixSettings(workspace_id=actor.workspace_id, project_id=project.id))
@@ -107,6 +112,11 @@ async def update_project(
     actor.write()
     project = await get_project(session, actor, ref, need=Role.EDITOR)
     changes = patch.model_dump(exclude_unset=True)
+    if "frame_style_preset" not in changes and (changes.get("frame_style") or "").strip():
+        # A client that only writes the text (the MCP, an older script) means that text to be used.
+        changes["frame_style_preset"] = FrameStylePreset.CUSTOM.value
+    if changes.get("frame_style_preset", "") is None:
+        del changes["frame_style_preset"]  # never NULL: an explicit null keeps the current one
     archived = ProjectStatus.ARCHIVED.value
     if project.status == archived and changes.get("status", archived) != archived:
         await entitlements.require_project_slot(session, actor)  # reactivating takes a slot
@@ -768,8 +778,14 @@ async def upsert_voice_blocks(
     for item in items:
         block = await _ensure_voice_block(session, actor, project, item.code)
         await require_fresh(session, block, item.expected_updated_at)
-        for k, v in item.model_dump(exclude={"code", *GUARD_KEYS}, exclude_unset=True).items():
+        for k, v in item.model_dump(
+            exclude={"code", "narrator_id", *GUARD_KEYS}, exclude_unset=True
+        ).items():
             setattr(block, k, v)
+        if "narrator_id" in item.model_fields_set:
+            await narrators.link_block(session, actor, block, item.narrator_id)
+        elif "author" in item.model_fields_set:
+            await narrators.unlink_if_renamed(session, block, block.author)
         out.append(block)
     await session.flush()
     for block in out:

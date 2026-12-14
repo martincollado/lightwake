@@ -25,6 +25,7 @@ const TABS = ['members', 'teams', 'invitations', 'access'];
 const tab = TABS.includes(tabParam ?? '') ? (tabParam as string) : 'members';
 const isOwner = me?.role === 'owner';
 const a = t.access;
+const canInvite = isOwner && tab !== 'access';
 
 // The owner reads everything the tabs need in one go; anyone else only sees the people list.
 const teamsData = isOwner ? await load(() => loadTeamsData(api, tab === 'teams')) : { data: null, error: null };
@@ -70,6 +71,8 @@ const intro: Record<string, string> = {
   access: a.teams.introAccess,
 };
 const teamOptions = (teamsData.data?.teams ?? []).map((team) => ({ id: team.id, name: team.name }));
+// E90u: an invitation can also land the person on one project, with a project role.
+const projectOptions = (teamsData.data?.projects ?? []).map((project) => ({ id: project.id, title: project.title }));
 const accessCopy = { access: a, common: t.common, errors: t.errors, roles: t.enums.role };
 const inviteCopy = { team: t.team, common: t.common, errors: t.errors, roles: t.enums.role, access: a };
 const chipBase =
@@ -83,7 +86,13 @@ const chipBase =
   crumbs={[{ label: t.team.breadcrumbSettings, href: '/ajustes' }, { label: t.team.title }]}
 >
   <Fragment slot="actions">
-    {isOwner && tab === 'teams' && <InviteDialog client:only="react" variant="outline" teams={teamOptions} copy={inviteCopy} />}
+    {
+      // E90u: «Invitar personas» on every tab but Access. Below md the top bar folds into «…», so the
+      // phone gets the same button full width under the chips (M90d).
+      canInvite && (
+        <InviteDialog client:only="react" teams={teamOptions} projects={projectOptions} copy={inviteCopy} />
+      )
+    }
   </Fragment>
 
   <SettingsShell area="workspace" current="team" title={t.team.title} description={intro[tab]} aside={tab === "members" && !error}>
@@ -101,6 +110,13 @@ const chipBase =
         ))
       }
     </nav>
+    {
+      canInvite && (
+        <div class="mb-5 md:hidden">
+          <InviteDialog client:only="react" teams={teamOptions} projects={projectOptions} copy={inviteCopy} triggerClassName="w-full" />
+        </div>
+      )
+    }
 
     {
       tab === 'members' &&
@@ -144,7 +160,6 @@ const chipBase =
             projects={teamsData.data.projects}
             locale={locale}
             copy={accessCopy}
-            inviteCopy={inviteCopy}
           />
         ))
     }
@@ -160,7 +175,7 @@ const chipBase =
       {
         tab === 'members' && !error && (
           <>
-            {isOwner && <InviteCard client:only="react" teams={teamOptions} copy={inviteCopy} />}
+            {isOwner && <InviteCard client:only="react" teams={teamOptions} projects={projectOptions} copy={inviteCopy} />}
             <SignInMethods />
           </>
         )

@@ -79,6 +79,17 @@ class ShootStatus(StrEnum):
     DISCARDED = "discarded"
 
 
+class FrameStylePreset(StrEnum):
+    """How a project's frames look (E101). The prompt text of each lives in `frame_styles`."""
+
+    CINEMATIC = "cinematic"
+    WIREFRAME = "wireframe"
+    COMIC = "comic"
+    CHARCOAL = "charcoal"
+    WATERCOLOR = "watercolor"
+    CUSTOM = "custom"
+
+
 class Orientation(StrEnum):
     LANDSCAPE = "landscape"
     PORTRAIT = "portrait"

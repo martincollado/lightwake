@@ -17,6 +17,7 @@ export function AudioTransport({
   follow,
   onFollow,
   hasMix,
+  className,
 }: {
   t: Messages['audio'];
   player: Player;
@@ -25,6 +26,8 @@ export function AudioTransport({
   follow: boolean;
   onFollow: (next: boolean) => void;
   hasMix: boolean;
+  /** Inside the sound desk the transport is a band of the card, not a card of its own. */
+  className?: string;
 }) {
   const p = t.play.transport;
   const busy = player.status === 'playing' || player.status === 'loading';
@@ -42,7 +45,12 @@ export function AudioTransport({
               : null;
   const isError = player.problem !== null;
   return (
-    <fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-surface px-3 py-2">
+    <fieldset
+      className={cn(
+        'm-0 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-surface px-3 py-2',
+        className,
+      )}
+    >
       <legend className="sr-only">{p.label}</legend>
       <Button
         data-transport="play"

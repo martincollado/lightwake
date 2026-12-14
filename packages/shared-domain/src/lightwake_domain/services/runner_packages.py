@@ -8,6 +8,7 @@ from the instance with its own token, nothing is sent to the runner unasked.
 """
 
 from collections.abc import Callable
+from dataclasses import replace
 from decimal import Decimal
 import hashlib
 import mimetypes
@@ -167,6 +168,9 @@ async def build_manifest(
             file_len = asset.duration_s or (
                 take.speech_end_s if has_window else take.preroll_s + take.duration_s
             )
+            window = voice_cues.voice_source_window(
+                clip.placed, replace(take, file_duration_s=asset.duration_s)
+            )
             clips.append(
                 {
                     "cue": voice_cues.cue_code(b.order, clip.cue.order) if clip.cue else None,
@@ -189,6 +193,12 @@ async def build_manifest(
                     "trim_out_s": float(clip.placed.end_s - clip.placed.file_start_s)
                     if take.parent_id
                     else None,
+                    # what plays of a whole take: its voice window plus a small handle, never
+                    # the pre-roll or the tail of the file (`voice_source_window`)
+                    "src_in_s": float(window.src_in_s),
+                    "src_length_s": float(window.length_s),
+                    "fade_in_s": float(window.fade_in_s),
+                    "fade_out_s": float(window.fade_out_s),
                 }
             )
         voice_blocks.append(

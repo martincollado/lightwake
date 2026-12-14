@@ -5,11 +5,10 @@ import {
   ArrowLeft,
   Circle,
   CircleCheck,
-  Eye,
+  Clapperboard,
   Layers,
   Mic,
   RotateCcw,
-  ScrollText,
   SlidersHorizontal,
 } from 'lucide-react';
 import { type PointerEvent, useRef, useState } from 'react';
@@ -22,21 +21,33 @@ import {
   type StudioView,
 } from '../../lib/studio-api.ts';
 import { meterFraction } from '../../lib/studio-prefs.ts';
+import { type CounterState, formatProjectTc, formatTakeClock } from '../../lib/studio-room.ts';
 import { cn } from '../../lib/utils.ts';
 import type { StudioCopy } from './StudioState.ts';
 import { useWaveform } from './StudioState.ts';
 
-export type Screen = 'reader' | 'takes' | 'direction' | 'room';
+/** The pages of the studio. `takes`, `direction` and `room` are the tabs of the control room. */
+export type Screen = 'reader' | 'takes' | 'direction' | 'room' | 'pase';
+export type Space = 'cabin' | 'room' | 'pase';
+export type RoomTab = 'tomas' | 'direccion' | 'equipo';
 
-export const PATHS: Record<Screen, string> = {
-  reader: 'estudio',
-  takes: 'estudio/tomas',
-  direction: 'estudio/direccion',
-  room: 'estudio/sala',
+export const PATHS: Record<Screen, { path: string; tab?: RoomTab }> = {
+  reader: { path: 'estudio' },
+  takes: { path: 'estudio/sala', tab: 'tomas' },
+  direction: { path: 'estudio/sala', tab: 'direccion' },
+  room: { path: 'estudio/sala', tab: 'equipo' },
+  pase: { path: 'estudio/pase' },
 };
 
-export const studioHref = (slug: string, screen: Screen, take?: string | null) =>
-  `/p/${encodeURIComponent(slug)}/${PATHS[screen]}${take ? `?take=${encodeURIComponent(take)}` : ''}`;
+/** `?take=` travels with every link so the three spaces agree on the cue; `tab` picks a section. */
+export const studioHref = (slug: string, screen: Screen, take?: string | null) => {
+  const { path, tab } = PATHS[screen];
+  const query = new URLSearchParams();
+  if (take) query.set('take', take);
+  if (tab) query.set('tab', tab);
+  const text = query.toString();
+  return `/p/${encodeURIComponent(slug)}/${path}${text ? `?${text}` : ''}`;
+};
 
 export function StateLine({ cue, copy }: { cue: StudioCue; copy: StudioCopy }) {
   const t = copy.studio.state;
@@ -158,82 +169,224 @@ export function StudioSidebar({
   );
 }
 
-/** Screen switcher: plain links, so each screen is its own page and the take travels in the URL. */
-export function StudioTabs({
+/**
+ * The three spaces as a segmented switcher (E110): plain links, so each space is its own page and
+ * the cue travels in the URL. At 390 px it takes the full width under the title.
+ */
+export function SpaceSwitcher({
   slug,
   active,
   take,
-  takeCount,
   copy,
+  className,
 }: {
   slug: string;
-  active: Screen;
+  active: Space;
   take: string | null;
-  takeCount?: number;
   copy: StudioCopy;
+  className?: string;
 }) {
-  const t = copy.studio.tabs;
-  const items: { screen: Screen; label: string; icon: typeof Mic }[] = [
-    { screen: 'reader', label: t.reader, icon: ScrollText },
-    { screen: 'takes', label: takeCount ? fmt(t.takesN, { n: takeCount }) : t.takes, icon: Layers },
-    { screen: 'direction', label: t.direction, icon: Eye },
-    { screen: 'room', label: t.room, icon: SlidersHorizontal },
-  ];
+  const t = copy.studio.spaces;
+  const items: { space: Space; screen: Screen; label: string; short: string; icon: typeof Mic }[] =
+    [
+      { space: 'cabin', screen: 'reader', label: t.cabin, short: t.cabin, icon: Mic },
+      {
+        space: 'room',
+        screen: 'takes',
+        label: t.room,
+        short: t.roomShort,
+        icon: SlidersHorizontal,
+      },
+      { space: 'pase', screen: 'pase', label: t.pase, short: t.pase, icon: Clapperboard },
+    ];
   return (
     <nav
-      aria-label={t.label}
-      className="border-border bg-surface-2/60 grid w-full min-w-0 grid-cols-4 items-stretch gap-1 rounded-lg border p-1 sm:flex sm:w-auto sm:items-center sm:overflow-x-auto"
+      aria-label={t.switcherLabel}
+      className={cn(
+        'border-border bg-surface-2/60 grid w-full min-w-0 grid-cols-3 items-stretch gap-1 rounded-lg border p-1 sm:inline-grid sm:w-auto',
+        className,
+      )}
     >
-      {items.map(({ screen, label, icon: Icon }) => (
+      {items.map(({ space, screen, label, short, icon: Icon }) => (
         <a
-          key={screen}
+          key={space}
           href={studioHref(slug, screen, take)}
-          aria-current={screen === active ? 'page' : undefined}
+          aria-current={space === active ? 'page' : undefined}
+          aria-label={label}
           className={cn(
-            'flex min-h-8 shrink-0 items-center justify-center gap-2 rounded-md px-1.5 text-center text-[0.75rem] leading-tight outline-none sm:px-3 sm:text-[0.8125rem] sm:whitespace-nowrap focus-visible:ring-2 focus-visible:ring-accent',
-            screen === active
-              ? 'bg-bg border-control-border border text-fg'
+            'flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-md px-3 text-center text-[0.8125rem] leading-tight outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-4 sm:whitespace-nowrap',
+            space === active
+              ? 'bg-bg border-control-border border font-medium text-fg'
               : 'text-fg-muted hover:text-fg',
           )}
         >
-          <Icon className="hidden size-4 sm:block" aria-hidden="true" />
-          {label}
+          <Icon className={cn('size-4', space === active && 'text-accent')} aria-hidden="true" />
+          <span className="sm:hidden" aria-hidden="true">
+            {short}
+          </span>
+          <span className="hidden sm:inline" aria-hidden="true">
+            {label}
+          </span>
         </a>
       ))}
     </nav>
   );
 }
 
+/**
+ * The top bar of the three spaces: back, kicker and title on the left, the switcher in the centre
+ * (full width under the title on a phone) and the space's own actions on the right.
+ */
 export function StudioHeader({
   slug,
   view,
   title,
   kicker,
+  switcher,
+  copy,
   children,
 }: {
   slug: string;
   view: StudioView;
   title: string;
   kicker: string;
+  switcher: React.ReactNode;
+  copy: StudioCopy;
   children?: React.ReactNode;
 }) {
   return (
-    <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
-      <div className="flex items-center gap-3">
+    <header className="border-border grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 border-b px-4 py-3 sm:px-5 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <a
           href={`/p/${encodeURIComponent(slug)}/sonido`}
-          aria-label={kicker}
-          className="text-fg-muted hover:text-fg rounded-md p-2 outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          aria-label={copy.studio.spaces.backToSound}
+          className="text-fg-muted hover:text-fg shrink-0 rounded-md p-2 outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
         </a>
-        <div>
-          <p className="label-mono">{`${view.project.title} · ${kicker}`}</p>
-          <h1 className="text-base">{title}</h1>
+        <div className="min-w-0">
+          <p className="label-mono hidden truncate sm:block">{`${view.project.title} · ${kicker}`}</p>
+          <h1 className="truncate text-base">{title}</h1>
         </div>
       </div>
-      <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{children}</div>
+      <div className="col-span-2 row-start-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">
+        {switcher}
+      </div>
+      <div className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-center justify-end gap-2 lg:col-start-3">
+        {children}
+      </div>
     </header>
+  );
+}
+
+const STATE_DOT: Record<CounterState, string> = {
+  standby: 'bg-fg-muted',
+  preroll: 'bg-warn',
+  recording: 'bg-destructive',
+  listening: 'bg-accent',
+  playing: 'bg-ok',
+};
+
+/**
+ * The cutting-room counter (E110 «Contador de sala»): the project TC at 25 fps, the seconds to the
+ * entry in `accent`, the take clock and the state pill. It is ALWAYS dark: its own `data-theme`
+ * scope carries the dark tokens, so no colour here is hard-coded. Only the pill is announced;
+ * the running numbers are not.
+ */
+export function RoomCounter({
+  time,
+  fps,
+  state,
+  enters,
+  takeCode,
+  takeLength,
+  takeClock,
+  leftLabel,
+  left,
+  copy,
+  locale,
+  compact = false,
+  className,
+}: {
+  /** Project time in seconds (null shows dashes). */
+  time: number | null;
+  fps: number;
+  state: CounterState;
+  /** Seconds to the entry, or null when it does not apply (the pase, the sala). */
+  enters: number | null;
+  takeCode: string;
+  takeLength: number | null;
+  /** The take clock in seconds from the take start, or null to show the code only. */
+  takeClock: number | null;
+  /** Label and seconds of «Queda del take» (the pase and the sala show it instead of the entry). */
+  leftLabel?: string;
+  left?: number | null;
+  copy: StudioCopy;
+  locale: Locale;
+  compact?: boolean;
+  className?: string;
+}) {
+  const t = copy.studio.spaces.counter;
+  const sep = locale === 'es' ? ',' : '.';
+  const seconds = (v: number) =>
+    `${(Math.round(Math.max(0, v) * 10) / 10).toFixed(1).replace('.', sep)} s`;
+  const value = 'data-mono mt-1 text-[1.4rem] leading-none sm:text-[1.9rem]';
+  return (
+    <section
+      data-theme="dark"
+      aria-label={t.label}
+      className={cn(
+        'bg-bg text-fg border-border flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border px-4 py-3 sm:px-6 sm:py-4',
+        className,
+      )}
+    >
+      <div className="min-w-0">
+        <p className="label-mono">{fmt(t.tc, { fps })}</p>
+        <p
+          className={cn(
+            'data-mono mt-2 leading-none font-medium tracking-tight',
+            compact
+              ? 'text-[1.6rem] sm:text-[1.9rem]'
+              : 'text-[1.9rem] sm:text-[2.75rem] xl:text-[3.5rem]',
+          )}
+        >
+          {formatProjectTc(time, fps)}
+        </p>
+      </div>
+      <div className="border-border hidden h-12 self-center border-l sm:block" aria-hidden="true" />
+      {enters !== null ? (
+        <div>
+          <p className="label-mono">{t.entersIn}</p>
+          <p className={cn(value, 'text-accent')}>{seconds(enters)}</p>
+        </div>
+      ) : null}
+      {leftLabel && left !== null && left !== undefined ? (
+        <div>
+          <p className="label-mono">{leftLabel}</p>
+          <p className={cn(value, 'text-accent')}>{seconds(left)}</p>
+        </div>
+      ) : null}
+      <div>
+        <p className="label-mono">
+          {takeLength !== null
+            ? fmt(t.take, {
+                code: takeCode,
+                d: (Math.round(takeLength * 10) / 10).toFixed(1).replace('.', sep),
+              })
+            : t.takeShort}
+        </p>
+        <p className={value}>
+          {takeClock !== null ? formatTakeClock(takeClock, locale) : takeCode}
+        </p>
+      </div>
+      <span
+        role="status"
+        className="label-mono border-control-border text-fg ml-auto flex items-center gap-2 rounded-md border px-3 py-1.5"
+      >
+        <span className={cn('size-2 rounded-full', STATE_DOT[state])} aria-hidden="true" />
+        {t.states[state]}
+      </span>
+    </section>
   );
 }
 
@@ -402,3 +555,103 @@ export function TakeHeader({
 }
 
 export const clock = (n: number | null | undefined, locale: Locale) => formatTc(n, locale);
+
+const CUE_DOT: Record<string, string> = {
+  chosen: 'bg-ok',
+  retake: 'bg-warn',
+  recorded: 'bg-info',
+  block_take: 'bg-info',
+  empty: 'bg-fg-muted',
+};
+
+/** One line of the cabin's pautado: «V7.2 ● Grabando · toma 4». `recordingCode` marks the live one. */
+function cueStateText(cue: StudioCue, copy: StudioCopy, recording: boolean) {
+  const t = copy.studio;
+  const take = activeTake(cue);
+  if (recording)
+    return fmt(t.spaces.cabinUi.listRecording, { n: take?.number ?? cue.takes.length + 1 });
+  if (cue.state === 'chosen') {
+    return fmt(
+      take?.source === 'generated' ? t.spaces.cabinUi.listChosenAi : t.spaces.cabinUi.listChosen,
+      { n: take?.number ?? 0 },
+    );
+  }
+  return cue.state === 'block_take' ? t.state.blockTake : t.state[cue.state];
+}
+
+/** The cabin's guion pautado: code, a state dot and what the cue is up to (E110a). */
+export function ScriptList({
+  view,
+  current,
+  recordingCode,
+  onSelect,
+  copy,
+  locale,
+  className,
+}: {
+  view: StudioView;
+  current: string | null;
+  recordingCode: string | null;
+  onSelect: (code: string) => void;
+  copy: StudioCopy;
+  locale: Locale;
+  className?: string;
+}) {
+  const t = copy.studio;
+  return (
+    <nav
+      aria-label={t.pautado.label}
+      className={cn('flex flex-col gap-1 overflow-y-auto', className)}
+    >
+      <p className="label-mono px-3 pb-2">{plural(locale, t.pautado.title, view.summary.cues)}</p>
+      {view.blocks
+        .flatMap((b) => b.cues)
+        .map((cue) => {
+          const recording = recordingCode === cue.code;
+          return (
+            <button
+              key={cue.id}
+              type="button"
+              aria-current={cue.code === current ? 'true' : undefined}
+              onClick={() => onSelect(cue.code)}
+              className={cn(
+                'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-[0.8125rem] outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                cue.code === current ? 'bg-accent-soft' : 'hover:bg-surface-2',
+              )}
+            >
+              <span className="data-mono text-fg w-10 shrink-0 text-[0.75rem]">{cue.code}</span>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'size-2 shrink-0 rounded-full',
+                  recording ? 'bg-destructive' : (CUE_DOT[cue.state] ?? 'bg-fg-muted'),
+                )}
+              />
+              <span className="text-fg-muted min-w-0 truncate">
+                {cueStateText(cue, copy, recording)}
+              </span>
+            </button>
+          );
+        })}
+    </nav>
+  );
+}
+
+/** The booth's vertical VU: the level fills from the bottom, green, then warn, then destructive. */
+export function VerticalLevel({ peakDb, label }: { peakDb: number; label: string }) {
+  const fill = meterFraction(peakDb);
+  const tone = peakDb >= -0.1 ? 'bg-destructive' : peakDb >= -9 ? 'bg-warn' : 'bg-ok';
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a styled bar, <meter> cannot take this look
+    <div
+      role="meter"
+      aria-label={label}
+      aria-valuemin={-60}
+      aria-valuemax={0}
+      aria-valuenow={Math.round(Math.max(-60, peakDb))}
+      className="bg-surface-2 relative flex h-full min-h-40 w-3 items-end overflow-hidden rounded-sm"
+    >
+      <div className={cn('w-full', tone)} style={{ height: `${fill * 100}%` }} />
+    </div>
+  );
+}

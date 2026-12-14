@@ -98,7 +98,9 @@ def register(ctx: Ctx) -> None:
         negative_prompt?}, one fixed ~30 s clip, US English prompt; kind music with provider
         elevenlabs: params {prompt, music_length_ms 3000-600000, force_instrumental?}; kind sfx with
         provider elevenlabs: params {text, duration_seconds 0.5-30, prompt_influence?} and target
-        {cue_id}). Returns the generation id and `estimated_cost`. This only BUDGETS: it
+        {cue_id}). An image whose target is a shot ({shot: "1.1"}) gets the project's frame
+        style added after its prompt (once; send only the shot's part). Returns the generation id
+        and `estimated_cost`. This only BUDGETS: it
         does not send anything to a provider, spends nothing and there is no approve or run tool
         here, because approving AI spend is the owner's explicit yes in the app. Each call records a
         new generation (not idempotent). Poll generation_status."""

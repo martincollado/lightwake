@@ -30,7 +30,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lightwake_domain import voice_cues
+from lightwake_domain import frame_styles, voice_cues
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import (
     DocumentKind,
@@ -257,7 +257,7 @@ def _vision(f: ChainFacts) -> _Outcome:
 def _style(f: ChainFacts) -> _Outcome:
     out = _Outcome(started=not _blank(f.frame_style) or f.has_visual_bible)
     if _blank(f.frame_style):
-        out.add(ItemKey.STYLE_NO_FRAME_STYLE, "textos")
+        out.add(ItemKey.STYLE_NO_FRAME_STYLE, "ajustes")
     if not f.has_visual_bible:
         out.add(ItemKey.STYLE_NO_VISUAL_BIBLE, "textos", blocking=False)
     return out
@@ -610,7 +610,7 @@ async def load_facts(session: AsyncSession, actor: Actor, ref: str) -> ChainFact
         kind=ProjectKind(project.kind),
         angle=project.angle,
         contrasts=tuple(str(c) for c in (project.contrasts or [])),
-        frame_style=project.frame_style or "",
+        frame_style=frame_styles.style_text(project.frame_style_preset, project.frame_style),
         target_duration_s=project.target_duration_s,
         has_vision_doc=DocumentKind.VISION in kinds,
         has_visual_bible=DocumentKind.VISUAL_BIBLE in kinds,

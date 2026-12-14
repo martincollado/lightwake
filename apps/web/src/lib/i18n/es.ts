@@ -19,7 +19,9 @@ import { helpEs } from './help.es.ts';
 import { landingEs } from './landing.es.ts';
 import { legalEs } from './legal.es.ts';
 import { liveEs } from './live.es.ts';
+import { narratorEs } from './narrator.es.ts';
 import { onboardingEs } from './onboarding.es.ts';
+import { projectSettingsEs } from './projectSettings.es.ts';
 import { qualityEs } from './quality.es.ts';
 import { scoutingEs } from './scouting.es.ts';
 import { settingsEs } from './settings.es.ts';
@@ -29,9 +31,11 @@ import { siteTidesEs } from './siteTides.es.ts';
 import { spaceKeysEs } from './spaceKeys.es.ts';
 import { studioEs } from './studio.es.ts';
 import { supportEs } from './support.es.ts';
+import { suspendedEs } from './suspended.es.ts';
 
 export const es = {
   common: {
+    copyByHand: 'Cópialo a mano',
     appName: 'Lightwake',
     breadcrumb: 'Miga de pan',
     save: 'Guardar',
@@ -75,6 +79,7 @@ export const es = {
     sound: 'Sonido',
     texts: 'Textos',
     permits: 'Permisos',
+    projectSettings: 'Ajustes del proyecto',
     export: 'Exportar',
     spend: 'Gasto',
     settings: 'Ajustes',
@@ -158,6 +163,7 @@ export const es = {
     emailPlaceholder: 'tu@example.com',
     sendLink: 'Enviar el enlace',
     linkSent: 'Revisa tu correo: te hemos enviado el enlace para entrar.',
+    captchaFailed: 'No hemos podido comprobar que eres una persona. Prueba otra vez.',
     reviewCodeLabel: 'Código de revisión',
     reviewCodeHint: 'El código que viene en las instrucciones de revisión de la tienda.',
     reviewSignIn: 'Entrar',
@@ -642,7 +648,7 @@ export const es = {
     invite: 'Invitar',
     inviteTitle: 'Invitar a una persona',
     inviteBody:
-      'Se crea un enlace para entrar con el rol que elijas. Lightwake no envía correos: lo copias y se lo mandas tú.',
+      'Se crea un enlace para entrar con el rol que elijas, válido 7 días. Si esta instancia envía correos, le llega; si no, copias el enlace y se lo mandas tú.',
     inviteEmail: 'Correo',
     inviteRole: 'Rol',
     inviteSend: 'Crear la invitación',
@@ -738,6 +744,7 @@ export const es = {
     attribution: 'Atribución',
     copy: 'Copiar',
     copied: 'Copiado',
+    copyByHand: 'Cópialo a mano',
     unknownAuthor: 'Autor desconocido',
     viewSource: 'Ver en la fuente',
     pexelsCredit: 'Fotos de Pexels',
@@ -1869,6 +1876,7 @@ export const es = {
         copied: 'Copiado',
         copyCode: 'Copiar el código',
         copyCodeDone: 'Código copiado',
+        copyByHand: 'Cópialo a mano',
         retry: 'Reintentar',
         edit: 'Editar y reenviar',
         editLabel: 'Editar tu mensaje',
@@ -2047,6 +2055,7 @@ export const es = {
     emptyBody:
       'Cuando haya planos con tiempos, bloques de voz, cues o música, aparecerán aquí sobre la línea de tiempo.',
     summary: '{duration} · {blocks} bloques de voz · {cues} cues',
+    contentEnd: 'el vídeo termina en {at}',
     failed: 'No se pudo guardar el cambio.',
     invalidNumbers: 'Revisa los números: hay valores vacíos o negativos donde no caben.',
     zoom: 'Zoom de la línea de tiempo',
@@ -2054,6 +2063,7 @@ export const es = {
     zoomOut: 'Alejar',
     zoomLevel: '{n} px/s',
     timelineLabel: 'Línea de tiempo de audio',
+    monitorLabel: 'Visor del animatic: la viñeta del plano bajo la cabeza de reproducción',
     keyboardHint:
       'Espacio reproduce y pausa. Tabulador recorre los clips, Intro elige uno y Escape cierra el detalle. Las flechas desplazan la línea de tiempo.',
     panelLabel: 'Detalle y listas',
@@ -2156,11 +2166,32 @@ export const es = {
       voice: 'Voz LUFS',
       bed: 'Cama LUFS',
       diff: 'Voz − cama',
+      listenInPase: 'Escuchar en el pase',
+      headTitle: 'El vídeo empieza con {s} s de silencio',
+      headBody: 'Lo primero que suena es {first} en {at}. Ningún vídeo debería empezar mudo.',
+      headBodyNoFirst: 'Lo primero que suena llega en {at}. Ningún vídeo debería empezar mudo.',
+      tailTitle: 'Y acaba con {s} s de silencio',
+      tailBody:
+        'Lo último que suena termina en {end} y el vídeo dura {total}. Recortar acorta el vídeo y puede quitar imagen del final.',
+      coverMusic: 'Alargar la música',
+      trimTo: 'Recortar a {end}',
+      working: 'Aplicando…',
+      fixed: 'Arreglado: el informe se ha recalculado.',
+      allGood: 'Las {n} tomas suenan sin pre-roll ni pitidos',
+      allGoodBody:
+        'Cada toma entra antes de la voz y sale después, con fundidos cortos. El fichero grabado no se toca.',
+      noMusic:
+        'Sin música en el proyecto, «Alargar la música» no aparece: queda «Recortar» para la cola y, para la cabeza, mover la primera voz o añadir ambiente en Sonido.',
+      stripLabel: 'Resumen de la mezcla: voz y música a lo largo del vídeo',
+      stripVoice: 'Voz',
+      stripMusic: 'Música',
     },
     play: audioPlayEs,
     generate: audioGenEs,
   },
   settings: settingsEs,
+  narrator: narratorEs,
+  suspended: suspendedEs,
   account: accountEs,
   support: supportEs,
   landing: landingEs,
@@ -2174,6 +2205,7 @@ export const es = {
   access: accessEs,
   accountDeletion: accountDeletionEs,
   brief: briefEs,
+  projectSettings: projectSettingsEs,
   quality: qualityEs,
   deletes: deletesEs,
   onboarding: onboardingEs,

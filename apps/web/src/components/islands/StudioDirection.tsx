@@ -7,7 +7,6 @@ import {
   Eye,
   History,
   MessageSquareQuote,
-  Mic,
   Pause,
   Play,
   RotateCcw,
@@ -42,14 +41,8 @@ import StaleBanner from '../live/StaleBanner.tsx';
 import { useEditingPresence, useLive } from '../live/useLive.ts';
 import { Button } from '../ui/button.tsx';
 import { Input, Select, Textarea } from '../ui/input.tsx';
-import {
-  StateLine,
-  StudioHeader,
-  StudioSidebar,
-  StudioTabs,
-  studioHref,
-  Waveform,
-} from './StudioParts.tsx';
+import NarratorPicker from './NarratorPicker.tsx';
+import { StateLine, StudioSidebar, Waveform } from './StudioParts.tsx';
 import { Stage } from './StudioStage.tsx';
 import {
   ignoreKey,
@@ -58,7 +51,7 @@ import {
   useStudioView,
   useTakePlayer,
 } from './StudioState.ts';
-import { TakeBadges, TakeMeasures } from './StudioTakes.tsx';
+import { TakeBadges, TakeMeasures } from './StudioTakeBadges.tsx';
 
 const MARK_GLYPH: Record<MarkKind, string> = { pause: '/', long_pause: '//', breath: '’' };
 
@@ -420,6 +413,8 @@ export default function StudioDirection({
     retry: (body: CuePatch, expected: string | null) => Promise<boolean>;
   } | null>(null);
   const { client, live } = useLive(slug);
+  /** The narrator picker replaces the free-text speaker once the API serves narrators. */
+  const picker = Boolean(copy.narrator) && view.narrators !== undefined;
   /** Saves a cue patch with the revision this screen read; on a lost race it keeps the patch. */
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -535,41 +530,23 @@ export default function StudioDirection({
   };
 
   return (
-    <div className="flex min-h-[calc(100dvh-4rem)] flex-col">
-      <StudioHeader slug={slug} view={view} title={d.title} kicker={`${t.kicker} · ${t.dubbing}`}>
-        <div className="xl:hidden">
-          <Select
-            aria-label={t.pautado.label}
-            value={cue.code}
-            onChange={(e) => select(e.target.value)}
-            className="w-auto"
-          >
-            {view.blocks
-              .flatMap((b) => b.cues)
-              .map((c) => (
-                <option key={c.id} value={c.code}>
-                  {c.code}
-                </option>
-              ))}
-          </Select>
-        </div>
-        <StudioTabs
-          slug={slug}
-          active="direction"
-          take={cue.code}
-          takeCount={cue.takes.length}
-          copy={copy}
-        />
-        {canEdit ? (
-          <a
-            href={studioHref(slug, 'reader', cue.code)}
-            className="border-control-border hover:bg-surface-2 inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm"
-          >
-            <Mic className="size-4" aria-hidden="true" />
-            {t.booth.pass}
-          </a>
-        ) : null}
-      </StudioHeader>
+    <div className="flex flex-col">
+      <div className="border-border flex items-center justify-between gap-3 border-b px-4 py-3 xl:hidden sm:px-6">
+        <Select
+          aria-label={t.pautado.label}
+          value={cue.code}
+          onChange={(e) => select(e.target.value)}
+          className="w-auto"
+        >
+          {view.blocks
+            .flatMap((b) => b.cues)
+            .map((c) => (
+              <option key={c.id} value={c.code}>
+                {c.code}
+              </option>
+            ))}
+        </Select>
+      </div>
       <div className="grid flex-1 xl:grid-cols-[15rem_minmax(0,1fr)_20rem]">
         <StudioSidebar
           locale={locale}
@@ -608,24 +585,46 @@ export default function StudioDirection({
                   disabled={!canEdit || busy}
                   onCommit={(v) => void patchCue(cue, { tc_out_s: v })}
                 />
-                {/* biome-ignore lint/a11y/noLabelWithoutControl: wraps the Input component */}
-                <label className="border-control-border flex items-center gap-2 rounded-md border px-3 py-1.5">
-                  <User className="text-fg-muted size-4" aria-hidden="true" />
-                  <Input
-                    defaultValue={cue.speaker ?? ''}
-                    key={`${cue.id}-${cue.speaker ?? ''}`}
-                    disabled={!canEdit || busy}
-                    placeholder={d.speaker}
-                    aria-label={d.speaker}
-                    onBlur={(e) => {
-                      const v = e.target.value.trim() || null;
-                      if (v !== (cue.speaker ?? null)) void patchCue(cue, { speaker: v });
-                    }}
-                    className="h-8 w-40 border-0 bg-transparent px-0"
-                  />
-                </label>
+                {!picker ? (
+                  // biome-ignore lint/a11y/noLabelWithoutControl: wraps the Input component
+                  <label className="border-control-border flex items-center gap-2 rounded-md border px-3 py-1.5">
+                    <User className="text-fg-muted size-4" aria-hidden="true" />
+                    <Input
+                      defaultValue={cue.speaker ?? ''}
+                      key={`${cue.id}-${cue.speaker ?? ''}`}
+                      disabled={!canEdit || busy}
+                      placeholder={d.speaker}
+                      aria-label={d.speaker}
+                      onBlur={(e) => {
+                        const v = e.target.value.trim() || null;
+                        if (v !== (cue.speaker ?? null)) void patchCue(cue, { speaker: v });
+                      }}
+                      className="h-8 w-40 border-0 bg-transparent px-0"
+                    />
+                  </label>
+                ) : null}
               </div>
             </header>
+            {picker && copy.narrator ? (
+              <div className="max-w-md">
+                <NarratorPicker
+                  current={cue.narrator ?? null}
+                  inherited={block.narrator ?? null}
+                  options={view.narrators}
+                  copy={copy.narrator}
+                  disabled={!canEdit || busy}
+                  freeText={cue.speaker}
+                  onPick={(narratorId) =>
+                    patchCue(
+                      cue,
+                      narratorId
+                        ? { narrator_id: narratorId }
+                        : { narrator_id: null, speaker: null },
+                    )
+                  }
+                />
+              </div>
+            ) : null}
             {cue.tc_estimated ? <p className="label-mono">{t.take.estimatedLong}</p> : null}
 
             <div>

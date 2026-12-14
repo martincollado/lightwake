@@ -15,6 +15,7 @@ from lightwake_domain.enums import (
     DocumentKind,
     DroneClass,
     EdgeKind,
+    FrameStylePreset,
     GearCategory,
     GearDocumentKind,
     GearStatus,
@@ -60,6 +61,10 @@ class Out(BaseModel):
 # ── Projects ────────────────────────────────────────────────────────────────
 
 
+#: The longest custom frame style (E101); the improver's answer fits well inside it.
+FRAME_STYLE_MAX = 2000
+
+
 class ProjectIn(In):
     title: str = Field(min_length=1, max_length=300)
     subtitle: str | None = None
@@ -68,7 +73,9 @@ class ProjectIn(In):
     target_duration_s: Decimal | None = None
     content_end_s: Decimal | None = None
     fps: int = 25
-    frame_style: str = ""
+    frame_style: str = Field(default="", max_length=FRAME_STYLE_MAX)
+    #: None: the house look, or `custom` when `frame_style` has text (`frame_styles.initial_preset`)
+    frame_style_preset: FrameStylePreset | None = None
     angle: str | None = None
     contrasts: list[str] = []
     language: str = "es"
@@ -84,7 +91,8 @@ class ProjectPatch(In):
     privacy: Privacy | None = None
     target_duration_s: Decimal | None = None
     content_end_s: Decimal | None = None
-    frame_style: str | None = None
+    frame_style: str | None = Field(default=None, max_length=FRAME_STYLE_MAX)
+    frame_style_preset: FrameStylePreset | None = None
     angle: str | None = None
     contrasts: list[str] | None = None
     language: str | None = None
@@ -266,6 +274,10 @@ class VoiceBlockIn(Guarded):
     code: str = Field(pattern=r"^V\d+$")
     text: str = ""
     author: str | None = None
+    narrator_id: uuid.UUID | None = Field(
+        default=None,
+        description="A live narrator of the workspace; its name becomes `author`. null unlinks.",
+    )
     note: str | None = None
     lead_s: Decimal | None = None
     duck_db: Decimal | None = None
@@ -473,6 +485,31 @@ class GearImportLineIn(In):
 
 class GearImportIn(In):
     lines: list[GearImportLineIn] = Field(min_length=1, max_length=200)
+
+
+NarratorKind = Literal["human", "ai"]
+
+
+class NarratorIn(In):
+    """A narrator of the workspace (E110g): a person who records in the booth, or an AI voice.
+    An AI narrator needs the provider voice id."""
+
+    name: str = Field(min_length=1, max_length=200)
+    kind: NarratorKind = "human"
+    ai_voice_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,64}$")
+    ai_model: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class NarratorPatch(In):
+    """Only the fields sent change. `archived` true archives, false brings it back."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    kind: NarratorKind | None = None
+    ai_voice_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,64}$")
+    ai_model: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=2000)
+    archived: bool | None = None
 
 
 class GearKitIn(In):

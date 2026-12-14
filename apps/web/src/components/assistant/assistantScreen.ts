@@ -17,6 +17,7 @@ const BY_NAV: Record<NavKey, Screen> = {
   sound: 'sound',
   texts: 'texts',
   permits: 'permits',
+  projectSettings: 'project',
   export: 'export',
   delivery: 'export',
   spend: 'spend',

@@ -45,6 +45,8 @@ export default function NewFrameVersion({
   slug,
   projectTitle,
   style,
+  styleName,
+  styleChange,
   shot,
   locale,
   canEdit,
@@ -52,7 +54,11 @@ export default function NewFrameVersion({
 }: {
   slug: string;
   projectTitle: string;
+  /** What the project's frame style adds to the prompt, resolved by the server (E101). */
   style: string;
+  /** The style's name and the link to change it in the project settings (E101e). */
+  styleName?: string;
+  styleChange?: { href: string; label: string };
   shot: Pick<Shot, 'code' | 'frame_prompt' | 'what'>;
   locale: Locale;
   canEdit: boolean;
@@ -229,7 +235,22 @@ export default function NewFrameVersion({
         extra={
           <div className="mt-4 space-y-3">
             <div>
-              <p className="label-mono">{t.dialogStyle}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="label-mono">{t.dialogStyle}</p>
+                {styleName ? (
+                  <span className="bg-accent-soft text-accent rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold">
+                    {styleName}
+                  </span>
+                ) : null}
+                {styleChange ? (
+                  <a
+                    href={styleChange.href}
+                    className="text-accent ml-auto text-xs font-medium hover:underline"
+                  >
+                    {styleChange.label}
+                  </a>
+                ) : null}
+              </div>
               <p className="data-mono mt-1 max-h-24 overflow-y-auto rounded-md border border-border bg-surface-2 p-2 text-xs whitespace-pre-wrap">
                 {style.trim() || copy.common.noValue}
               </p>

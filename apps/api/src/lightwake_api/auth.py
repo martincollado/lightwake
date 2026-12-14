@@ -24,9 +24,9 @@ from starlette.requests import HTTPConnection
 from lightwake_api import app_tokens
 from lightwake_domain.auth import Actor
 from lightwake_domain.db import owner_scope
-from lightwake_domain.errors import ForbiddenError
+from lightwake_domain.errors import ForbiddenError, SuspendedError
 from lightwake_domain.persistence.models import AuthSession, AuthUser
-from lightwake_domain.services import mcp_tokens, space_keys, workspaces
+from lightwake_domain.services import mcp_tokens, space_keys, suspension, workspaces
 from lightwake_domain.services.workspaces import resolve_member
 
 COOKIE = "better-auth.session_token"
@@ -141,6 +141,7 @@ async def session_user(
         ).scalar_one_or_none()
         if row is None or row.expiresAt <= datetime.now(UTC):
             raise HTTPException(status_code=401, detail="invalid or expired session")
+        await suspension.ensure_active(session, user_id=row.userId)  # 403 account_suspended
         return row.userId, token
 
 
@@ -156,6 +157,12 @@ async def session_still_valid(
         row = (
             await session.execute(select(AuthSession).where(AuthSession.token == token))
         ).scalar_one_or_none()
+        try:  # a suspended person or workspace drops the socket too (ADR-054)
+            await suspension.ensure_active(
+                session, user_id=expected.user_id, workspace_id=expected.workspace_id
+            )
+        except SuspendedError:
+            return False
     if row is None or row.expiresAt <= datetime.now(UTC) or row.userId != expected.user_id:
         return False
     return row.active_workspace_id in (None, expected.workspace_id)
@@ -166,7 +173,11 @@ async def actor_for(
     owner_factory: async_sessionmaker[AsyncSession],
     dev_bypass: bool,
     owner_email: str | None = None,
+    allow_suspended_workspace: bool = False,
 ) -> Actor:
+    """`allow_suspended_workspace` (ADR-054) is for the calls that list and switch workspaces: a
+    session pinned to a suspended one still resolves, bypassing the actor cache so the actor it
+    returns is never served to an ordinary route."""
     token = token_from(request)
     if dev_bypass and token in (None, "dev-bypass-token"):
         token = "dev-bypass-token"
@@ -181,7 +192,7 @@ async def actor_for(
         return await _actor_for_user_token(owner_factory, token)
     refuse_mobile_token(request, token)
 
-    cached = _cache.get(token)
+    cached = None if allow_suspended_workspace else _cache.get(token)
     if cached and cached[1] > time.monotonic():
         return cached[0]
 
@@ -214,13 +225,18 @@ async def actor_for(
                 owner_email=owner_email,
                 email_verified=verified,
                 workspace_id=chosen,
+                allow_suspended_workspace=allow_suspended_workspace,
             )
+        except SuspendedError:
+            raise  # ADR-054: 403 with its own code (`account_suspended`, `workspace_suspended`)
         except ForbiddenError as exc:
             raise HTTPException(status_code=403, detail="not a member of this instance") from exc
         if not (dev_bypass and token == "dev-bypass-token") and chosen != actor.workspace_id:
             # the session had no valid choice: it keeps what it resolved to (ADR-002 phase B)
             await workspaces.pin_session(session, token, actor.user_id, actor.workspace_id)
 
+    if allow_suspended_workspace:
+        return actor
     if len(_cache) > 500:
         _cache.clear()
     _cache[token] = (actor, time.monotonic() + _TTL)

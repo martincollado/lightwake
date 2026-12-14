@@ -14,7 +14,7 @@ import uuid
 from sqlalchemy import Table, delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lightwake_domain import exchange, live
+from lightwake_domain import exchange, frame_styles, live
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import (
     TAKES_MAX,
@@ -72,6 +72,7 @@ from lightwake_domain.schemas import (
 )
 from lightwake_domain.services import comments as comments_svc
 from lightwake_domain.services import gear as gear_svc
+from lightwake_domain.services import narrators
 from lightwake_domain.services import projects as svc
 from lightwake_domain.services.common import audit, get_project, quiet_audit
 
@@ -97,6 +98,37 @@ def _legacy_photo_fields(shot: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+async def _export_block_narrators(session: AsyncSession, project_id: uuid.UUID) -> dict[str, str]:
+    """Each block's narrator by code; outside the exchange document, which never carries it."""
+    rows = (
+        await session.execute(
+            select(VoiceBlock.order, VoiceBlock.narrator_id).where(
+                VoiceBlock.project_id == project_id, VoiceBlock.narrator_id.is_not(None)
+            )
+        )
+    ).all()
+    return {f"V{order}": str(nid) for order, nid in rows}
+
+
+async def _restore_block_narrators(
+    session: AsyncSession, actor: Actor, project_id: uuid.UUID, links: dict[str, str]
+) -> None:
+    """Puts each block's narrator back, archived or not; one deleted since just stays unlinked.
+    The author came back with the block, as it was written."""
+    if not links:
+        return
+    known = await narrators.by_ids(
+        session, actor.workspace_id, {uuid.UUID(v) for v in links.values()}
+    )
+    for block in (
+        await session.execute(select(VoiceBlock).where(VoiceBlock.project_id == project_id))
+    ).scalars():
+        nid = links.get(f"V{block.order}")
+        if nid and uuid.UUID(nid) in known:
+            block.narrator_id = uuid.UUID(nid)
+    await session.flush()
+
+
 async def _export_cues(session: AsyncSession, project_id: uuid.UUID) -> list[dict[str, Any]]:
     """How each voice block was cut into cues (ADR-029). Takes of the cues are not part of a
     snapshot, as before: the audio files stay where they are."""
@@ -119,6 +151,7 @@ async def _export_cues(session: AsyncSession, project_id: uuid.UUID) -> list[dic
                 "tc_in_s": float(cue.tc_in_s) if cue.tc_in_s is not None else None,
                 "tc_out_s": float(cue.tc_out_s) if cue.tc_out_s is not None else None,
                 "speaker": cue.speaker,
+                "narrator_id": str(cue.narrator_id) if cue.narrator_id else None,
                 "direction": cue.direction,
                 "marks": cue.marks,
                 "retake_request": cue.retake_request,
@@ -143,6 +176,7 @@ async def take(
     project = await get_project(session, actor, ref, need=Role.EDITOR)
     data = await exchange.export_project(session, actor, str(project.id))
     data["voice_cues"] = await _export_cues(session, project.id)
+    data["block_narrators"] = await _export_block_narrators(session, project.id)
     data["snapshot_format"] = SNAPSHOT_FORMAT
     data["rows"] = await _dump_rows(session, project.id)
     snap = Snapshot(
@@ -268,6 +302,9 @@ async def _load_document(
             title=p["title"],
             subtitle=p.get("subtitle"),
             frame_style=p.get("frame_style"),
+            # a snapshot from before E101 has no preset: the one its text implies
+            frame_style_preset=p.get("frame_style_preset")
+            or frame_styles.initial_preset(p.get("frame_style")),
             angle=p.get("angle"),
             contrasts=p.get("contrasts") or [],
             note=p.get("note"),
@@ -281,6 +318,7 @@ async def _load_document(
         session, actor, str(pid), [VoiceBlockIn(**b) for b in doc["voice_blocks"]]
     )
     await _restore_cues(session, actor, pid, doc.get("voice_cues") or [])
+    await _restore_block_narrators(session, actor, pid, doc.get("block_narrators") or {})
     await svc.upsert_locations(
         session, actor, str(pid), [LocationIn(**x) for x in doc["locations"]]
     )
@@ -324,6 +362,8 @@ async def _restore_cues(
             await session.execute(select(VoiceBlock).where(VoiceBlock.project_id == project_id))
         ).scalars()
     }
+    wanted = {uuid.UUID(c["narrator_id"]) for c in items if c.get("narrator_id")}
+    known = await narrators.by_ids(session, actor.workspace_id, wanted)  # a gone one just unlinks
     for code, cues in by_block.items():
         block = blocks.get(code)
         if block is None:
@@ -341,6 +381,9 @@ async def _restore_cues(
                     tc_in_s=c.get("tc_in_s"),
                     tc_out_s=c.get("tc_out_s"),
                     speaker=c.get("speaker"),
+                    narrator_id=uuid.UUID(c["narrator_id"])
+                    if c.get("narrator_id") and uuid.UUID(c["narrator_id"]) in known
+                    else None,
                     direction=c.get("direction"),
                     marks=c.get("marks"),
                     retake_request=c.get("retake_request"),
@@ -562,6 +605,9 @@ async def _restore_rows(
             title=p["title"],
             subtitle=p.get("subtitle"),
             frame_style=p.get("frame_style"),
+            # a snapshot from before E101 has no preset: the one its text implies
+            frame_style_preset=p.get("frame_style_preset")
+            or frame_styles.initial_preset(p.get("frame_style")),
             angle=p.get("angle"),
             contrasts=p.get("contrasts") or [],
             note=p.get("note"),

@@ -17,6 +17,8 @@ export interface Me {
   name: string;
   role: Role;
   workspace: { id: string; name: string };
+  /** An operator suspended the workspace (ADR-054): only the workspace list and switch work. */
+  workspace_suspended?: boolean;
   language: string | null;
   theme: ThemePref | null;
   /** Whether the instance can send email (SMTP configured); the «Por correo» switches need it. */
@@ -184,6 +186,12 @@ export interface ProjectMeta {
   language?: string | null;
   target_duration_s?: number | null;
   cover_asset_id?: string | null;
+  /** The custom frame style's text (used when the preset is `custom`). */
+  frame_style?: string;
+  /** How the frames look (E101): a preset key or `custom`. */
+  frame_style_preset?: string;
+  /** What the style adds to every frame prompt, resolved by the server. */
+  frame_style_prompt?: string;
   [extra: string]: unknown;
 }
 
