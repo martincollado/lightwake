@@ -14,3 +14,9 @@ minimumReleaseAge: 1440
 # Latest is 7.x (native compiler), but @astrojs/check 0.9.x peers `typescript ^5 || ^6`
 # and the @volar/* language-server packages peer `<7`, so `astro check` cannot run on 7.
 # TODO: lift the pin (both package.json files) once @astrojs/check and volar support TypeScript 7.
+# GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4: css-what < 8.1.0 exhausts the stack on deeply nested
+# selectors and re-emits raw CSS delimiters. svgo 4.1.0 and css-select 6 still ask for ^7, and
+# css-select 7 (linkedom) resolves 8.0.0. Scoped to the vulnerable range and to major 8.
+# Drop once svgo ships with css-select 7.
+overrides:
+  "css-what@<8.1.0": ">=8.1.0 <9"
