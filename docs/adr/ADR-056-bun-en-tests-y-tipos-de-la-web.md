@@ -47,9 +47,9 @@ Las cifras de `/healthz` no representan una página renderizada en el servidor. 
 | arm64 nativo, pico de memoria anónima | 81-93 MiB | 103-123 MiB |
 | amd64 emulado (Rosetta), una pasada: reinicios / eventos `oom` | 2 / 1 | 8 / 3 |
 
-Las cuatro pasadas de arm64 usan una copia de cada imagen con ficheros nuevos, para que la memoria del binario se cargue al contenedor como en el primer pod de un nodo (en dos se vació además esa caché). Una pasada anterior, más corta y con las imágenes tal cual, no mató a ninguna. La memoria anónima es la que no se puede recuperar.
+Las cuatro pasadas de arm64 usan una copia de cada imagen con ficheros nuevos, para que la memoria del binario se cargue al contenedor como en el primer pod de un nodo (en dos se vació además esa caché). Una pasada anterior, también de 60 s y con las imágenes tal cual, no mató a ninguna. La memoria anónima es la que no se puede recuperar.
 
-La máquina estaba muy cargada (carga media de 40 a 190), así que las peticiones por segundo no sirven para comparar. Node tampoco va holgado: toca los 128 MiB en todas las pasadas, en tres de las cuatro contestó fuera de plazo y en amd64 emulado también se reinició. La emulación infla la memoria de las dos imágenes. Aun así, en nativo Bun muere donde Node aguanta: la imagen no cambia y el límite no se sube para que quepa. Reabrirlo pide repetir la prueba en una máquina libre, en amd64 nativo, y que Bun quede por debajo de Node.
+La máquina estaba muy cargada (carga media de 40 a 190), así que las peticiones por segundo no sirven para comparar. Node tampoco va holgado: toca los 128 MiB en todas las pasadas, en las cuatro pasadas tuvo peticiones fuera de plazo, en tres acabó `unhealthy` y en amd64 emulado también se reinició. La emulación infla la memoria de las dos imágenes. Aun así, en nativo a Bun lo mató la falta de memoria y a Node no, aunque Node casi dejó de responder: la imagen no cambia y el límite no se sube para que quepa. Reabrirlo pide repetir la prueba en una máquina libre, en amd64 nativo, y que Bun quede por debajo de Node.
 
 Además, las dos imágenes no escriben todo igual: el ICU de Bun 1.5.0 es más nuevo y en el renderizado del servidor cambia `CHF` por `Fr.` como símbolo corto y añade decimales a monedas como HUF o COP.
 
@@ -57,7 +57,7 @@ Además, las dos imágenes no escriben todo igual: el ICU de Bun 1.5.0 es más n
 
 - CI y quien desarrolle la web necesitan Node, pnpm y Bun. Las imágenes se siguen construyendo solo con Docker.
 - `bun test` no es `node --test`: comparte el proceso entre ficheros (por eso `--isolate`), usa UTC si no se define `TZ` y pone `NODE_ENV=test`, corta cada test a los 5 s (subido a 30 s) y carga `.env` (desactivado con `--no-env-file`).
-- `bun check` y el `tsc` del build son comprobadores distintos; si discrepan, manda el build.
+- `bun check` es un comprobador distinto del `tsc` del repositorio (Bun 1.5.0 declara TypeScript 7.1.2; el repositorio fija `~6.0.3`). El CI no ejecuta el build de `canvas-ui`, así que ya ningún paso pasa ese `tsc` por el paquete: lo que solo él detecte se verá al compilar las declaraciones a mano.
 - Para volver atrás se deshace el commit; no hay datos ni imágenes implicados.
 
 ## Alternativas descartadas
