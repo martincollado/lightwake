@@ -31,6 +31,9 @@ and the pull request check will say what to do.
 ## Setup
 
 Tasks run with [Task](https://taskfile.dev) (`brew install go-task`); `task --list` shows them all.
+The web and canvas packages need Node 26, pnpm 11 (the package manager) and
+[Bun](https://bun.sh) 1.5.0, which runs the web unit tests and type checks `packages/canvas-ui`
+(ADR-056). `astro dev`, `astro check`, the build, vitest and the clipper stay on Node.
 
 ```sh
 task install        # uv sync --all-packages

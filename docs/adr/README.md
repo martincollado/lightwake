@@ -91,3 +91,4 @@ dependencias va por PR directo.
 | [053](ADR-053-voz-de-elevenlabs-por-la-pasarela-litellm.md) | La voz de ElevenLabs por la pasarela LiteLLM; música y efectos, con la clave del espacio | propuesto |
 | [054](ADR-054-suspension-de-cuentas-y-espacios.md) | Suspensión de cuentas y espacios | propuesto |
 | [055](ADR-055-entradas-de-operador-aprobacion-borrado-y-exportacion.md) | Entradas de operador: aprobación, borrado y exportación | propuesto |
+| [056](ADR-056-bun-en-tests-y-tipos-de-la-web.md) | Bun para los tests de la web y los tipos del lienzo; la imagen de la web sigue en Node | propuesto |

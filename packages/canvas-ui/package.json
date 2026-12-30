@@ -5,6 +5,9 @@
   "description": "Project canvas (React Flow) for the shoot-planning platform",
   "license": "AGPL-3.0-or-later",
   "type": "module",
+  "engines": {
+    "bun": ">=1.5.0 <2"
+  },
   "main": "./dist/canvas-ui.js",
   "module": "./dist/canvas-ui.js",
   "types": "./dist/types/index.d.ts",
@@ -33,7 +36,7 @@
     "dev": "vite --config vite.demo.config.ts",
     "build": "vite build && tsc -p tsconfig.build.json",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check --no-script",
     "lint": "biome check ."
   },
   "peerDependencies": {

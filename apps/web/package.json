@@ -5,7 +5,8 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "engines": {
-    "node": ">=26"
+    "node": ">=26",
+    "bun": ">=1.5.0 <2"
   },
   "scripts": {
     "dev": "astro dev",
@@ -16,7 +17,7 @@
     "typecheck": "astro check",
     "lint": "biome check --write .",
     "lint:check": "biome check .",
-    "test": "node --test \"src/**/*.test.ts\""
+    "test": "bun --no-env-file test --isolate --timeout=30000 ./src"
   },
   "dependencies": {
     "astro": "^7.4.13",

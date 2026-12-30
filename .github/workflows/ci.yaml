@@ -190,6 +190,9 @@ jobs:
     name: Web (biome, astro check, tests)
     runs-on: ${{ vars.RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
+    env:
+      # Bun's transpiler cache would live in the runner's home, which self-hosted jobs share.
+      BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0"
     steps:
       - uses: actions/checkout@v7
 
@@ -217,6 +220,15 @@ jobs:
           node-version: 26
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
+
+      # Bun runs the web unit tests and type checks canvas-ui (ADR-056); Node and pnpm do the rest.
+      # HOME points into the job's temp dir, so nothing is installed in a shared runner's home.
+      - uses: oven-sh/setup-bun@v2
+        if: steps.detect.outputs.present == 'true'
+        env:
+          HOME: ${{ runner.temp }}/setup-bun
+        with:
+          bun-version: 1.5.0
 
       - name: Install
         if: steps.detect.outputs.present == 'true'

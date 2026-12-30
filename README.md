@@ -1670,6 +1670,8 @@ La hoja de ruta ya no vive en este documento: el trabajo pendiente y en curso se
 
 ## 12. Arranque
 
+Hacen falta `uv`, `task`, Docker, Node 26, pnpm 11 y Bun 1.5.0. Bun ejecuta los tests de la web y la comprobación de tipos de `packages/canvas-ui` (ADR-056); pnpm sigue siendo el gestor de paquetes.
+
 ```bash
 uv sync --all-packages && pnpm install
 cp .env.example .env

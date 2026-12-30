@@ -55,6 +55,8 @@ task verify      # lo mismo que el check obligatorio del CI: ruff, ty, pytest y 
 task test-dbs-prune DRY_RUN=1   # bases de test de worktrees que ya no existen
 ```
 
+En la web, pnpm instala y Node ejecuta Astro, vitest y el clipper; Bun 1.5.0 ejecuta los tests de la web y la comprobación de tipos de `canvas-ui` (ADR-056).
+
 Los tests usan un PostgreSQL real. Cada checkout tiene sus propias bases, así que varios agentes pueden probar a la vez. En un test, el nombre y la URL de la base salen de `lightwake_domain.testing` (`database_name`, `database_urls`), nunca escritos a mano; uno con base propia se añade a `scripts/test_dbs.sh`.
 
 Hay cuatro pruebas que no se quitan porque fijan el comportamiento del producto: los valores de referencia del sol, la ida y vuelta de `planos.json`, la colocación de la voz y la envolvente de ducking.
