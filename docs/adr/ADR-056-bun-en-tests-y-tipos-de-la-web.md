@@ -57,7 +57,7 @@ Además, las dos imágenes no escriben todo igual: el ICU de Bun 1.5.0 es más n
 
 - CI y quien desarrolle la web necesitan Node, pnpm y Bun. Las imágenes se siguen construyendo solo con Docker.
 - `bun test` no es `node --test`: comparte el proceso entre ficheros (por eso `--isolate`), usa UTC si no se define `TZ` y pone `NODE_ENV=test`, corta cada test a los 5 s (subido a 30 s) y carga `.env` (desactivado con `--no-env-file`).
-- `bun check` es un comprobador distinto del `tsc` del repositorio (Bun 1.5.0 declara TypeScript 7.1.2; el repositorio fija `~6.0.3`). El CI no ejecuta el build de `canvas-ui`, así que ya ningún paso pasa ese `tsc` por el paquete: lo que solo él detecte se verá al compilar las declaraciones a mano.
+- `bun check` es un comprobador distinto del `tsc` del repositorio (Bun 1.5.0 declara TypeScript 7.1.2; el repositorio fija `~6.0.3`). El CI pasa los dos por `canvas-ui`, porque no ejecuta su build y las declaraciones salen de ese `tsc`; en local basta con `bun check`.
 - Para volver atrás se deshace el commit; no hay datos ni imágenes implicados.
 
 ## Alternativas descartadas
