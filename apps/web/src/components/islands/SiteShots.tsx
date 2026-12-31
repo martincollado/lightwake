@@ -4,12 +4,13 @@
 // worst of its shots, so it is shown here and never typed in. Reality follows «no inventar datos»:
 // «por comprobar» claims nothing; any other state asks for a source and a date.
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ApiError, assetUrl, browserApi } from '../../lib/api.ts';
 import { describeSave } from '../../lib/autosaveError.ts';
 import { formatDate, formatRange, todayIn } from '../../lib/format.ts';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
 import { type LeaveRef, mayLeave, useLeaveGuard } from '../../lib/leaveGuard.ts';
+import { leftProjectText, undoRefusedText } from '../../lib/places.ts';
 import { REALITY_STATUSES } from '../../lib/reality.ts';
 import {
   type RealityDraft,
@@ -18,7 +19,7 @@ import {
   siteRealityPatch,
   withStatus,
 } from '../../lib/siteForm.ts';
-import type { RealityStatus, SiteLocation, SiteShot } from '../../lib/types.ts';
+import type { RealityStatus, ShotsUndo, SiteLocation, SiteShot } from '../../lib/types.ts';
 import { useAutosave } from '../../lib/useAutosave.ts';
 import { RealityBadge } from '../RealityBadge.tsx';
 import AutosaveBar, { FieldError } from '../ui/AutosaveBar.tsx';
@@ -30,7 +31,7 @@ import UndoToast from '../ui/UndoToast.tsx';
 
 export type SiteShotsCopy = Pick<
   Messages,
-  'sitesEdit' | 'siteSheet' | 'enums' | 'common' | 'errors'
+  'sitesEdit' | 'siteSheet' | 'places' | 'enums' | 'common' | 'errors'
 >;
 
 /** A shot of the project, as the picker needs it. */
@@ -74,6 +75,18 @@ export default function SiteShots({
   async function edit(code: string | null) {
     if (await mayLeave(leaving)) setEditing(code);
   }
+  /** Set once the site has left the project with its last shot; `back` undoes it. */
+  const [gone, setGone] = useState<{ code: string; text: string; back: ShotsUndo | null } | null>(
+    null,
+  );
+  const [toast, setToast] = useState(false);
+  // The sheet around this island is server rendered: its controls act on a site that is not there.
+  const isGone = gone !== null;
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-site-gone', isGone);
+    return () => document.documentElement.removeAttribute('data-site-gone');
+  }, [isGone]);
+  const closeToast = useCallback(() => setToast(false), []);
   const [pick, setPick] = useState('');
   const [role, setRole] = useState<'primary' | 'alternative'>('alternative');
   const pickId = useId();
@@ -123,9 +136,36 @@ export default function SiteShots({
     try {
       const next = await browserApi().unlinkShot(slug, location.id, code);
       apply(next, code, fmt(t.sheet.unlinked, { code }));
+      const left = leftProjectText(locale, copy.places, next.dropped_sites);
+      if (left) {
+        const { previous, current } = next;
+        const back = previous && current ? { items: previous, expected: current } : null;
+        setGone({ code, text: `${fmt(t.sheet.unlinked, { code })} ${left}`, back });
+        setMessage(null);
+        setToast(back !== null);
+      }
       setEditing((now) => (now === code ? null : now));
     } catch (error) {
       fail(error, t.sheet.failed);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** Puts the shot back; the site returns to the project under the same id. */
+  async function restore() {
+    if (!gone?.back) return;
+    setBusy(gone.code);
+    try {
+      await browserApi().setShotLocations(slug, gone.back);
+      const back = await browserApi().location(slug, location.id);
+      apply(back, gone.code, fmt(t.sheet.linked, { code: gone.code }));
+      setGone(null);
+      setToast(false);
+    } catch (error) {
+      const refused = undoRefusedText(copy.places, error);
+      if (refused) setMessage({ tone: 'error', text: refused });
+      else fail(error, t.sheet.failed);
     } finally {
       setBusy(null);
     }
@@ -143,6 +183,25 @@ export default function SiteShots({
           </span>
         ) : null}
       </p>
+
+      {gone ? (
+        <p role="status" className="text-sm text-warn">
+          {gone.text}{' '}
+          <a className="underline" href={`/p/${encodeURIComponent(slug)}/sitios`}>
+            {copy.places.seeSites}
+          </a>
+        </p>
+      ) : null}
+      {gone && toast ? (
+        <UndoToast
+          message={gone.text}
+          undoLabel={copy.common.undo}
+          closeLabel={copy.common.close}
+          busy={busy !== null}
+          onUndo={() => void restore()}
+          onClose={closeToast}
+        />
+      ) : null}
 
       {location.shots.length === 0 ? (
         <p className="text-fg-muted text-sm">{copy.siteSheet.noShots}</p>
@@ -192,7 +251,7 @@ export default function SiteShots({
         </ul>
       )}
 
-      {canEdit ? (
+      {canEdit && !gone ? (
         <form
           className="border-border space-y-3 rounded-lg border border-dashed p-3"
           onSubmit={(event) => {

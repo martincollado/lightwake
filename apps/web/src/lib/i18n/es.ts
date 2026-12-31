@@ -110,6 +110,31 @@ export const es = {
   },
   enums: {
     kind: { video: 'Vídeo', photo: 'Foto' },
+    shotSize: {
+      extreme_wide: 'Gran plano general',
+      wide: 'Plano general',
+      full: 'Plano entero',
+      medium: 'Plano medio',
+      close_up: 'Primer plano',
+      detail: 'Plano detalle',
+    },
+    movement: {
+      static: 'Fijo',
+      pan: 'Panorámica',
+      tilt: 'Cabeceo',
+      tracking: 'Seguimiento',
+      orbit: 'Órbita',
+      top_down: 'Cenital',
+      handheld: 'A mano',
+    },
+    rig: {
+      handheld: 'A mano',
+      tripod: 'Trípode',
+      gimbal: 'Estabilizador',
+      drone: 'Dron',
+      car: 'Coche',
+      action_cam: 'Cámara de acción',
+    },
     orientation: { landscape: 'Horizontal', portrait: 'Vertical', square: 'Cuadrada' },
     deliveryTarget: {
       web: 'Web',

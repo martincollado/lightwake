@@ -840,6 +840,22 @@ export type ShotsPlaced = SiteLocation & {
   previous: ShotLinks[];
   current: ShotLinks[];
   created: boolean;
+  /** Sites the call left at no shot and so removed from the project (absent on an older API). */
+  dropped_sites?: DroppedSite[];
+};
+
+export interface DroppedSite {
+  id: string;
+  name: string;
+}
+
+/** What taking a shot off a site answers: the site as it was left, the shot's sites around the
+ * call, and the site itself in `dropped_sites` when it left the project. An older API sends only
+ * the site. */
+export type ShotUnlinked = SiteLocation & {
+  previous?: ShotLinks[];
+  current?: ShotLinks[];
+  dropped_sites?: DroppedSite[];
 };
 
 /** What `PUT shots/locations` takes: the links wanted, the ones expected now, and the copies the

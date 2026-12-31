@@ -109,6 +109,31 @@ export const en: Messages = {
   },
   enums: {
     kind: { video: 'Video', photo: 'Photo' },
+    shotSize: {
+      extreme_wide: 'Extreme wide',
+      wide: 'Wide',
+      full: 'Full',
+      medium: 'Medium',
+      close_up: 'Close-up',
+      detail: 'Detail',
+    },
+    movement: {
+      static: 'Static',
+      pan: 'Pan',
+      tilt: 'Tilt',
+      tracking: 'Tracking',
+      orbit: 'Orbit',
+      top_down: 'Top-down',
+      handheld: 'Handheld',
+    },
+    rig: {
+      handheld: 'Handheld',
+      tripod: 'Tripod',
+      gimbal: 'Gimbal',
+      drone: 'Drone',
+      car: 'Car',
+      action_cam: 'Action cam',
+    },
     orientation: { landscape: 'Landscape', portrait: 'Portrait', square: 'Square' },
     deliveryTarget: {
       web: 'Web',

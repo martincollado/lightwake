@@ -23,6 +23,7 @@ import {
 import { countExamples, showExampleBanner } from '../../lib/examples.ts';
 import { formatRange, todayIn } from '../../lib/format.ts';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
+import { leftProjectText, undoRefusedText } from '../../lib/places.ts';
 import { isRealityStatus } from '../../lib/reality.ts';
 import { groupBySite, type ShotGroup } from '../../lib/shotGroups.ts';
 import { staleFrom } from '../../lib/stale.ts';
@@ -51,6 +52,7 @@ export type ShotsTableCopy = Pick<
   | 'onboarding'
   | 'bulk'
   | 'shotSites'
+  | 'places'
   | 'sitesEdit'
 >;
 
@@ -369,7 +371,11 @@ export default function ShotsTable({
 
   // Bulk changes (lib/bulk.ts): applied at once, one at a time, with their way back.
   const [working, setWorking] = useState(false);
-  const [undo, setUndo] = useState<{ message: string; run: Applied['undo'] } | null>(null);
+  const [undo, setUndo] = useState<{
+    kind: BulkRequest['kind'];
+    message: string;
+    run: Applied['undo'];
+  } | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [barHeight, setBarHeight] = useState(0);
   const dismiss = useCallback(() => setUndo(null), []);
@@ -383,14 +389,14 @@ export default function ShotsTable({
   };
 
   /** One write; the list is re-read either way, so what shows is what the server has. */
-  async function write(action: () => Promise<void>) {
+  async function write(action: () => Promise<void>, refused?: (error: unknown) => string | null) {
     setWorking(true);
     setNotice(null);
     setUndo(null);
     try {
       await action();
     } catch (error) {
-      setNotice({ tone: 'error', text: failure(error) });
+      setNotice({ tone: 'error', text: refused?.(error) ?? failure(error) });
     }
     try {
       await reload();
@@ -423,17 +429,25 @@ export default function ShotsTable({
         setNotice({ tone: 'ok', text: copy.bulk.nothing });
         return;
       }
-      const message = plural(locale, copy.bulk.done[request.kind], done.count);
-      setUndo({ message, run: done.undo });
+      const message = [
+        plural(locale, copy.bulk.done[request.kind], done.count),
+        leftProjectText(locale, copy.places, done.left),
+      ]
+        .filter(Boolean)
+        .join('. ');
+      setUndo({ kind: request.kind, message, run: done.undo });
     });
   }
 
   const revert = () => {
     if (!undo || working) return;
-    void write(async () => {
-      const undone = await undo.run();
-      setNotice({ tone: 'ok', text: undone.kept ? copy.shotSites.undoKept : copy.bulk.undone });
-    });
+    void write(
+      async () => {
+        const undone = await undo.run();
+        setNotice({ tone: 'ok', text: undone.kept ? copy.shotSites.undoKept : copy.bulk.undone });
+      },
+      (error) => (undo.kind === 'site' ? undoRefusedText(copy.places, error) : null),
+    );
   };
 
   async function reorder(from: number, to: number) {

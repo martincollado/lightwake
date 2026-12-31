@@ -96,6 +96,7 @@ import type {
   ShotsPlaced,
   ShotsUndo,
   ShotsUndone,
+  ShotUnlinked,
   SiteLocation,
   SiteWrite,
   Snapshot,
@@ -483,7 +484,7 @@ export function createApi(options: ApiOptions) {
         send('PUT', { role }),
       ),
     unlinkShot: (ref: string, key: string, code: string) =>
-      json<SiteLocation>(
+      json<ShotUnlinked>(
         `/v1/projects/${seg(ref)}/locations/${seg(key)}/shots/${seg(code)}`,
         send('DELETE'),
       ),

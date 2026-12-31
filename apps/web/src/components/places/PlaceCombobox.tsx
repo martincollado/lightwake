@@ -6,7 +6,13 @@
 import { Plus, Search } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
-import { type PickerList, type PlaceOption, pickerKey, type Role } from '../../lib/places.ts';
+import {
+  addLabel,
+  type PickerList,
+  type PlaceOption,
+  pickerKey,
+  type Role,
+} from '../../lib/places.ts';
 import type { SiteSetting } from '../../lib/types.ts';
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
@@ -28,6 +34,8 @@ interface PanelProps {
   busy: boolean;
   placesFailed: boolean;
   shared?: boolean;
+  /** The text of the add button when it is not the one of a single shot. */
+  addText?: string;
   onSetting: (setting: SiteSetting) => void;
   onPick: (option: PlaceOption) => void;
   onAdd: () => void;
@@ -51,6 +59,7 @@ export function PickerPanel({
   busy,
   placesFailed,
   shared = false,
+  addText,
   onSetting,
   onPick,
   onAdd,
@@ -151,7 +160,7 @@ export function PickerPanel({
             disabled={busy}
             onClick={onAdd}
           >
-            {role === 'primary' ? t.addToShot : t.addAsPlanB}
+            {addText ?? (role === 'primary' ? t.addToShot : t.addAsPlanB)}
           </Button>
           <p className="text-xs text-fg-muted">{t.privacy}</p>
         </div>
@@ -180,6 +189,8 @@ interface Props {
   busy: boolean;
   placesFailed: boolean;
   shared?: boolean;
+  /** How many shots a choice reaches (the bulk bar); one when absent. */
+  shots?: number;
   onRetry: () => void;
   onPick: (option: PlaceOption) => void;
   onAdd: (name: string, setting: SiteSetting) => void;
@@ -199,6 +210,7 @@ export default function PlaceCombobox({
   busy,
   placesFailed,
   shared,
+  shots,
   onRetry,
   onPick,
   onAdd,
@@ -333,6 +345,7 @@ export default function PlaceCombobox({
           busy={busy}
           placesFailed={placesFailed}
           shared={shared}
+          addText={addLabel(locale, t, role, shots)}
           onSetting={setSetting}
           onPick={onPick}
           onAdd={add}
