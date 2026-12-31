@@ -514,20 +514,21 @@
       white-space: nowrap;
     }
   }
-  /* A tablet held upright: the controls start on the breadcrumb's row and wrap under themselves,
-     so the bar takes two rows instead of three. A long breadcrumb still gets a row of its own. */
+  /* A tablet held upright, on a screen that asks for it (`data-compact-bar` on its action): the
+     controls start on the breadcrumb's row and wrap under themselves, so the bar takes two rows
+     instead of three. Opt-in: with several actions the narrower box would add a row. */
   @container topbar (max-width: 639.98px) {
-    .topbar-lead {
+    :has([data-compact-bar]) .topbar-lead {
       flex: 0 1 auto;
       align-self: flex-start;
       min-height: 2.75rem;
     }
-    .topbar-controls {
+    :has([data-compact-bar]) .topbar-controls {
       flex: 1 1 0;
       min-width: 18.5rem;
       column-gap: 0.25rem;
     }
-    .topbar-status {
+    :has([data-compact-bar]) .topbar-status {
       padding-inline: 0;
     }
   }
