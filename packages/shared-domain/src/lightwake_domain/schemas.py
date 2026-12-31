@@ -679,6 +679,41 @@ class ShotGearIn(In):
     item_ids: list[uuid.UUID] = Field(default=[], max_length=60)
 
 
+#: The most pieces one shot holds (also the bound of `ShotGearIn.item_ids`).
+SHOT_GEAR_MAX = 60
+
+
+class ShotsGearIn(In):
+    """Pieces to add to many shots at once."""
+
+    codes: list[str] = Field(min_length=1, max_length=500)
+    item_ids: list[uuid.UUID] = Field(min_length=1, max_length=SHOT_GEAR_MAX)
+
+    @field_validator("codes", "item_ids")
+    @classmethod
+    def _distinct(cls, values: list) -> list:
+        if len(set(values)) != len(values):
+            raise ValueError("shot codes and piece ids must be distinct")
+        return values
+
+
+class ShotGearLinks(In):
+    code: str
+    item_ids: list[uuid.UUID] = Field(max_length=SHOT_GEAR_MAX)
+
+
+class ShotsGearRemoveIn(In):
+    """Exactly the pieces to take off each shot: the `added` of a bulk add, to undo it."""
+
+    items: list[ShotGearLinks] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def _codes(self) -> ShotsGearRemoveIn:
+        if len({item.code for item in self.items}) != len(self.items):
+            raise ValueError("shot codes must be distinct")
+        return self
+
+
 class GearAssignIn(In):
     """The `assign_gear` proposal operation: adds pieces (by id or by name) and/or a kit to a
     shot. Names resolve inside the workspace on accept; an unknown name fails the change."""

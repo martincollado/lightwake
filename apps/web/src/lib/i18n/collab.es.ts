@@ -281,6 +281,8 @@ export const collabEs = {
       'shot.gear_set': '{name} cambió el material de {label}',
       'shot.gear_kit': '{name} añadió un kit a {label}',
       'shot.gear_added': '{name} añadió material a {label}',
+      'shots.gear_added': '{name} añadió material a los planos {shot}',
+      'shots.gear_removed': '{name} quitó material de los planos {shot}',
       'shots.upserted': '{name} guardó planos',
       'frame.added': '{name} añadió una viñeta a {label}',
       'frame.activated': '{name} activó otra viñeta de {label}',

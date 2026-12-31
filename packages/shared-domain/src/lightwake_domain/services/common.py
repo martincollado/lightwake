@@ -92,6 +92,27 @@ async def get_shot_by_code(session: AsyncSession, project: Project, code: str) -
     return shot
 
 
+async def shots_by_code(
+    session: AsyncSession, project: Project, codes: list[str]
+) -> dict[uuid.UUID, str]:
+    """Shot id to code, in the order asked. The first code the project lacks fails the call."""
+    rows = await session.execute(
+        select(Part.order, Shot.order, Shot.id)
+        .join(Shot, Shot.part_id == Part.id)
+        .where(Shot.project_id == project.id)
+    )
+    by_position = {(part, order): shot_id for part, order, shot_id in rows}
+    found: dict[uuid.UUID, str] = {}
+    for code in codes:
+        shot_id = by_position.get(parse_shot_code(code))
+        if shot_id is None:
+            raise NotFoundError("shot not found", code=code)
+        if shot_id in found:  # «1.1» and «01.1»
+            raise ValidationError("a shot is named twice", code=code)
+        found[shot_id] = code
+    return found
+
+
 async def get_voice_block(session: AsyncSession, project: Project, code: str) -> VoiceBlock:
     try:
         order = int(code.lstrip("Vv"))
