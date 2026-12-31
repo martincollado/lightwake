@@ -17,6 +17,7 @@ from lightwake_domain.services import audio as audio_svc
 from lightwake_domain.services import chain, runner_packages, snapshots, studio
 from lightwake_domain.services import projects as projects_svc
 from lightwake_domain.services.audio import VoiceTakeIn
+from lightwake_domain.services.concurrency import StaleError
 from lightwake_domain.services.studio import (
     CueMarkIn,
     CuePatchIn,
@@ -626,3 +627,82 @@ async def test_view_carries_shots_duration_and_tolerates_a_block_without_cue_row
         await s.flush()
         v9 = _block(await studio.studio_view(s, owner, project.slug), "V9")
         assert v9["warnings"] == [] and v9["cues"][0]["text"] == "Hola mundo, y más"
+
+
+# ── «Paste the script»: the web writes only code, text and the revision read ──────────────
+
+SCRIPT = "The lamp was lit early.\nNobody came up the stairs."
+
+
+def _write(code: str, text: str, updated_at=None) -> VoiceBlockIn:
+    """The exact keys the web sends."""
+    extra = {"expected_updated_at": updated_at} if updated_at else {}
+    return VoiceBlockIn.model_validate({"code": code, "text": text, **extra})
+
+
+async def test_pasted_text_keeps_takes_and_block_settings(scope, owner, example_v0):
+    async with scope(owner) as s:
+        project = await _project(s, owner, example_v0)
+        [block] = await projects_svc.upsert_voice_blocks(
+            s,
+            owner,
+            project.slug,
+            [
+                VoiceBlockIn(
+                    code="V2", text="", author="Ana", note="slow", lead_s=D("0.5"), duck_db=D(-9)
+                )
+            ],
+        )
+        await _record(s, owner, project, "V2.1")
+    async with scope(owner) as s:
+        before = _block(await studio.studio_view(s, owner, project.slug), "V2")
+        read_at = (await s.get_one(VoiceBlock, block.id)).updated_at
+
+    async with scope(owner) as s:
+        await projects_svc.upsert_voice_blocks(
+            s, owner, project.slug, [_write("V2", SCRIPT, read_at)]
+        )
+    async with scope(owner) as s:
+        after = _block(await studio.studio_view(s, owner, project.slug), "V2")
+        block = await s.get_one(VoiceBlock, block.id)
+
+    assert block.text == SCRIPT
+    assert (block.author, block.note) == ("Ana", "slow")
+    assert (block.lead_s, block.duck_db) == (D("0.5"), D(-9))
+    assert before["hole"] and after["hole"] == before["hole"], "V2 must cover shots"
+    [cue] = after["cues"]
+    assert (cue["text_start"], cue["text_end"]) == (0, len(SCRIPT))
+    [old] = before["cues"]
+    assert old["takes"], "without a take this proves nothing"
+    for key in ("tc_in_s", "tc_out_s", "takes"):
+        assert cue[key] == old[key], key
+
+
+async def test_one_stale_block_writes_nothing(scope, owner, example_v0):
+    async with scope(owner) as s:
+        project = await _project(s, owner, example_v0)
+        first, second = await projects_svc.upsert_voice_blocks(
+            s, owner, project.slug, [VoiceBlockIn(code="V2"), VoiceBlockIn(code="V3")]
+        )
+    async with scope(owner) as s:
+        read = {}
+        for block in (first, second):
+            row = await s.get_one(VoiceBlock, block.id)
+            read[row.id] = row.updated_at
+    async with scope(owner) as s:
+        await projects_svc.upsert_voice_blocks(
+            s, owner, project.slug, [VoiceBlockIn(code="V3", text="Someone else")]
+        )
+
+    with pytest.raises(StaleError):
+        async with scope(owner) as s:
+            await projects_svc.upsert_voice_blocks(
+                s,
+                owner,
+                project.slug,
+                [_write("V2", "mine", read[first.id]), _write("V3", "mine", read[second.id])],
+            )
+
+    async with scope(owner) as s:
+        assert (await s.get_one(VoiceBlock, first.id)).text == ""
+        assert (await s.get_one(VoiceBlock, second.id)).text == "Someone else"

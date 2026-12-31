@@ -21,6 +21,7 @@ import { legalEs } from './legal.es.ts';
 import { liveEs } from './live.es.ts';
 import { narratorEs } from './narrator.es.ts';
 import { onboardingEs } from './onboarding.es.ts';
+import { pasteScriptEs } from './pasteScript.es.ts';
 import { projectSettingsEs } from './projectSettings.es.ts';
 import { qualityEs } from './quality.es.ts';
 import { scoutingEs } from './scouting.es.ts';
@@ -472,6 +473,7 @@ export const es = {
     shots: 'Planos afectados',
     disclaimer: 'La app cita lo que hay. No concede permisos ni dice «puedes rodar».',
   },
+  pasteScript: pasteScriptEs,
   texts: {
     title: 'Textos',
     breadcrumb: 'Textos y documentos',

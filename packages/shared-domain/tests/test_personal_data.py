@@ -32,6 +32,7 @@ from lightwake_domain.persistence.models import (
     Member,
     Notification,
     NotificationPref,
+    Place,
     Project,
     ProjectBrief,
     ProjectMember,
@@ -64,6 +65,7 @@ OTHERS = [  # other people's data
     "SENTINEL-BOB-CHAT",
     "Bob Builder",
     "SENTINEL-BOB-EXCERPT",
+    "SENTINEL-BOB-PLACE",
 ]
 
 
@@ -282,6 +284,8 @@ async def _seed(engines) -> dict[str, uuid.UUID]:
                     given_name="Ana",
                     family_name="Lopez",
                 ),
+                Place(workspace_id=a.id, owner_member_id=ana_a.id, name="Ana's kitchen"),
+                Place(workspace_id=a.id, owner_member_id=bob_a.id, name="SENTINEL-BOB-PLACE"),
                 AuditEntry(
                     workspace_id=a.id,
                     actor="web:ana",
