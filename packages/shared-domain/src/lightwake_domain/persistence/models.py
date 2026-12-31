@@ -485,6 +485,7 @@ class Project(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     status: Mapped[str] = mapped_column(String(16), default="idea")
     #: the status it had when it was archived, put back when it is recovered
     archived_from: Mapped[str | None] = mapped_column(String(16))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     current_stage: Mapped[str] = mapped_column(String(16), default="vision")
     note: Mapped[str | None] = mapped_column(Text)
     local_path: Mapped[str | None] = mapped_column(Text)
