@@ -514,6 +514,24 @@
       white-space: nowrap;
     }
   }
+  /* A tablet held upright, on a screen that asks for it (`data-compact-bar` on its action): the
+     controls start on the breadcrumb's row and wrap under themselves, so the bar takes two rows
+     instead of three. Opt-in: with several actions the narrower box would add a row. */
+  @container topbar (max-width: 639.98px) {
+    :has([data-compact-bar]) .topbar-lead {
+      flex: 0 1 auto;
+      align-self: flex-start;
+      min-height: 2.75rem;
+    }
+    :has([data-compact-bar]) .topbar-controls {
+      flex: 1 1 0;
+      min-width: 18.5rem;
+      column-gap: 0.25rem;
+    }
+    :has([data-compact-bar]) .topbar-status {
+      padding-inline: 0;
+    }
+  }
   /* A screen's secondary action keeps its label only when the bar has room for it. */
   @container topbar (max-width: 1279.98px) {
     .tb-label-wide {
@@ -596,6 +614,11 @@
     width: 1.25rem;
     height: 1.25rem;
   }
+  /* MapLibre's zoom buttons are 29 px wide; the rule above only made them tall. */
+  :is(.page-body, [role='dialog']) .maplibregl-ctrl-group button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
   /* A switch keeps its track (a 44 px min-height made it a circle) and gets its 44 px target from
      an invisible area around it instead. */
   [data-slot='switch']::after {
@@ -606,23 +629,14 @@
 }
 
 /* Phone top bar and `.topbar-menu` (layouts/App.astro). The menu holds presence, the assistant badge,
-   «Compartir» and the screen's actions. From md up it is a plain row of the top bar. On the phone it is
+   «Compartir» and the screen's actions. From md up it has no box of its own: its controls flow with
+   the bell in the top bar and wrap onto a second row where they do not fit (a tablet). On the phone it is
    a popover under the «more» button of the 56px bar; closed, it is only hidden (not display:none), so
    the islands stay mounted and the «Hay cambios» pill, which floats on its own, keeps showing. */
 @media (min-width: 768px) {
   .topbar-menu {
-    position: static;
-    inset: auto;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    width: auto;
-    height: auto;
-    margin: 0;
-    padding: 0;
-    overflow: visible;
-    border: 0;
-    background: transparent;
+    display: contents;
+    /* Without this the children inherit the colour the browser gives a popover. */
     color: inherit;
   }
 }
