@@ -523,7 +523,12 @@ export default function SpendPanel({
   const [retryRows, setRetryRows] = useState<SpendRow[] | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
   // a row whose provider is not set up says so instead of offering a yes that would only fail
+  const projectName = (r: SpendRow) =>
+    r.project_deleted
+      ? `${r.project_title} (${t.deletedProject})`
+      : (r.project_title ?? t.noProject);
   const mayRetry = (r: SpendRow) =>
+    !r.project_deleted &&
     canRequeue(r, role, summary.network_enabled, canSpend) &&
     !lacksProvider(r, ready) &&
     !redone.has(r.id); // a failure already budgeted again is not retried twice
@@ -744,7 +749,7 @@ export default function SpendPanel({
             {voiceLine ? `«${voiceLine}» · ` : ''}
             {t.kind[row.kind as keyof typeof t.kind] ?? row.kind} · {row.provider}
             {row.model ? ` · ${row.model}` : ''}
-            {row.project_slug !== slug ? ` · ${row.project_title ?? t.noProject}` : ''}
+            {row.project_slug !== slug ? ` · ${projectName(row)}` : ''}
           </p>
           {rowError ? (
             classifyFailure(rowError).kind === 'noKey' || rowError === noKeyText ? (
@@ -955,7 +960,7 @@ export default function SpendPanel({
               <span className="data-mono text-xs font-normal text-fg-muted">
                 {g.type === 'batch' ? when(g.createdAt) : tv.looseNote}
                 {g.rows[0]?.project_slug !== slug && g.rows[0]?.project_title
-                  ? ` · ${g.rows[0].project_title}`
+                  ? ` · ${projectName(g.rows[0])}`
                   : ''}
               </span>
             </p>

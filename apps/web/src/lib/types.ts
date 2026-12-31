@@ -37,6 +37,8 @@ export interface ProjectSummary {
   kind: ProjectKind;
   privacy: Privacy;
   status: string;
+  /** When it was archived; null on an active one, or one archived before this was kept. */
+  archived_at?: string | null;
   current_stage: string;
   angle: string | null;
   /** Shots of the project and the end of the last one (else the target), set in the list for the card. */
@@ -575,6 +577,8 @@ export interface SpendRow {
   project_id: string | null;
   project_slug: string | null;
   project_title: string | null;
+  /** The project was deleted: its title stays, with nothing to open. */
+  project_deleted?: boolean;
   provider: string;
   model: string | null;
   kind: string;

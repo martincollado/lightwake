@@ -26,6 +26,7 @@ import { onboardingEs } from './onboarding.es.ts';
 import { pasteScriptEs } from './pasteScript.es.ts';
 import { placesPageEs } from './places.es.ts';
 import { preparationEs } from './preparation.es.ts';
+import { projectDeletionEs } from './projectDeletion.es.ts';
 import { projectSettingsEs } from './projectSettings.es.ts';
 import { qualityEs } from './quality.es.ts';
 import { scoutingEs } from './scouting.es.ts';
@@ -1142,6 +1143,7 @@ export const es = {
       retryTarget: { one: '{n} generación fallida', other: '{n} generaciones fallidas' },
     },
     noProject: 'Sin proyecto',
+    deletedProject: 'proyecto borrado',
     external: 'Registrada desde fuera',
     approve: 'Aprobar',
     approveWithCost: 'Aprobar · {cost}',
@@ -2226,6 +2228,7 @@ export const es = {
   access: accessEs,
   accountDeletion: accountDeletionEs,
   brief: briefEs,
+  projectDeletion: projectDeletionEs,
   projectSettings: projectSettingsEs,
   quality: qualityEs,
   deletes: deletesEs,
