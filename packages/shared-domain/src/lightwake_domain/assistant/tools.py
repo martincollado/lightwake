@@ -571,7 +571,9 @@ def _voice_windows(
 
 async def list_voice_blocks(ctx: ToolContext, args: dict[str, Any]) -> ToolData:
     doc = await _doc(ctx)
-    windows = _voice_windows(doc, await _timeline(ctx))
+    timeline = await _timeline(ctx)
+    windows = _voice_windows(doc, timeline)
+    narration = {v["code"]: v for v in (timeline or {}).get("voice", [])}
     intervals = {code: (s, e) for code, (s, e, _) in windows.items()}
     between = figures.gaps_between(intervals)
     rows: list[dict[str, Any]] = []
@@ -584,6 +586,13 @@ async def list_voice_blocks(ctx: ToolContext, args: dict[str, Any]) -> ToolData:
             "lead_s": b["lead_s"],
             "shots": [s["code"] for s in doc["shots"] if s["voice_block"] == b["code"]][:12],
         }
+        if spoken := narration.get(b["code"]):
+            narrator = spoken.get("voice_narrator")
+            row["narrator"] = narrator["name"] if narrator else None
+            row["narrator_source"] = spoken.get("narrator_source")
+            row["cue_narrators"] = {
+                c["code"]: c["narrator"]["name"] for c in spoken.get("cue_narrators", [])
+            }
         if b["code"] in windows:
             start, end, basis = windows[b["code"]]
             row["window"] = {

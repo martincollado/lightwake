@@ -323,6 +323,8 @@ export const collabEs = {
       'share.revoked': '{name} quitó un enlace de cliente',
       'audio.mix_set': '{name} cambió la mezcla',
       'audio.block_narrator_set': '{name} cambió el narrador de un bloque',
+      'project.narrator_set': '{name} puso el narrador del proyecto',
+      'project.narrator_cleared': '{name} quitó el narrador del proyecto',
       'audio.take_activated': '{name} eligió otra toma',
       'studio.vision_set': '{name} cambió la visión',
       'studio.take_chosen': '{name} eligió una toma',

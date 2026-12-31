@@ -35,6 +35,7 @@ from lightwake_domain.persistence.models import (
     AuthUser,
     Document,
     Frame,
+    Member,
     Part,
     Project,
     Shot,
@@ -346,7 +347,7 @@ async def update_cue(
         cue.speaker = (patch.speaker or "").strip() or None
         changes["speaker"] = cue.speaker
         if "narrator_id" not in sent:
-            await narrators.unlink_if_renamed(session, cue, cue.speaker)
+            await narrators.unlink_if_renamed(session, cue)
     if "narrator_id" in sent:
         await narrators.link_cue(session, actor, cue, patch.narrator_id)
         changes["narrator_id"] = str(cue.narrator_id) if cue.narrator_id else None
@@ -398,6 +399,23 @@ async def request_retake(
     await live.emit(session, project.id, live.VOICE, None, actor)
 
 
+async def _is_fallback_voice(
+    session: AsyncSession, actor: Actor, block: VoiceBlock, voice: str
+) -> bool:
+    """True when the booth named a take for lack of a speaker: it sends the block's author, else
+    the recordist. Neither says who the narrator that applies is (ADR-058)."""
+    if voice == block.author:
+        return True
+    member = (
+        await session.execute(
+            select(Member).where(
+                Member.workspace_id == actor.workspace_id, Member.user_id == actor.user_id
+            )
+        )
+    ).scalar_one_or_none()
+    return member is not None and voice in (member.name, member.email)
+
+
 async def add_recorded_take(
     session: AsyncSession, actor: Actor, ref: str, cue_code: str, item: RecordedTakeIn
 ) -> VoiceTake:
@@ -418,6 +436,11 @@ async def add_recorded_take(
         if parent is None or parent.cue_id != cue.id or parent.punch_of_take_id is not None:
             raise NotFoundError("the take to punch into is not in that cue")
         await _check_punch_range(session, parent, item)
+    voice = item.voice  # settled before the row exists: these reads would flush it half built
+    if parent is None and item.source == VoiceTakeSource.RECORDED and not cue.speaker:
+        narrator = await narrators.narrator_for(session, project, block, cue)
+        if narrator and await _is_fallback_voice(session, actor, block, item.voice):
+            voice = narrator.name
     take = (
         (
             await session.execute(
@@ -451,7 +474,7 @@ async def add_recorded_take(
         session.add(take)
         if parent is None:
             cue.retake_request = None
-    take.voice = item.voice
+    take.voice = voice
     take.duration_s = _ms(item.duration_s)
     take.source = item.source.value
     take.placement = VoicePlacement.MEASURED.value
@@ -838,15 +861,21 @@ def _take_view(
 
 
 def _attach_narrators(
-    blocks: list[dict[str, Any]], known: dict[str, dict[str, Any] | None]
+    blocks: list[dict[str, Any]], known: dict[str, dict[str, Any] | None], default_id: str | None
 ) -> None:
-    """Each block and cue shows its narrator (`narrator`, or null); a cue without its own also
-    names the block's as `voice_narrator`, the one its takes are recorded with."""
+    """Each block and cue shows its own narrator (`narrator`, or null), the one that applies to it
+    (`voice_narrator`, the one its takes are recorded with) and where that one comes from
+    (`narrator_source`: cue, block, project or null)."""
     for b in blocks:
         b["narrator"] = known.get(b["narrator_id"] or "")
+        nid, b["narrator_source"] = narrators.resolve(None, b["narrator_id"], default_id)
+        b["voice_narrator"] = known.get(nid or "")
         for c in b["cues"]:
             c["narrator"] = known.get(c["narrator_id"] or "")
-            c["voice_narrator"] = c["narrator"] or b["narrator"]
+            nid, c["narrator_source"] = narrators.resolve(
+                c["narrator_id"], b["narrator_id"], default_id
+            )
+            c["voice_narrator"] = known.get(nid or "")
 
 
 async def studio_view(session: AsyncSession, actor: Actor, ref: str) -> dict[str, Any]:
@@ -1064,15 +1093,25 @@ async def studio_view(session: AsyncSession, actor: Actor, ref: str) -> dict[str
         for x in [b["narrator_id"], *(c["narrator_id"] for c in b["cues"])]
         if x
     }
+    default_id = project.default_narrator_id
+    if default_id:
+        linked.add(default_id)
     rows_of = await narrators.by_ids(session, actor.workspace_id, linked)
-    _attach_narrators(out_blocks, {str(k): narrators.brief(v) for k, v in rows_of.items()})
+    _attach_narrators(
+        out_blocks,
+        {str(k): narrators.brief(v) for k, v in rows_of.items()},
+        str(default_id) if default_id else None,
+    )
     return {
         "narrators": tl["narrators"],
+        "default_narrator": tl["default_narrator"],
         "project": {
             "slug": project.slug,
             "title": project.title,
             "fps": float(project.fps),
             "duration_s": tl["duration_s"],
+            # what `expected_updated_at` of the project's narrator takes
+            "updated_at": tl["project_updated_at"],
         },
         "music": [
             {"start_s": g["start_s"], "end_s": g["end_s"], "label": g["piece"]}
