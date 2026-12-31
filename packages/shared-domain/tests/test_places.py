@@ -403,6 +403,8 @@ async def test_an_unknown_code_or_a_bad_choice_changes_nothing(scope, team):
         await _use_many(scope, ana, slug, ["1.1", "9.9"], new=NewPlaceIn(name="Kitchen"))
     with pytest.raises(NotFoundError, match="location not found"):
         await _use_many(scope, ana, slug, ["1.1"], location_id=uuid.uuid4())
+    with pytest.raises(ValidationError, match="named twice"):
+        await _use_many(scope, ana, slug, ["1.1", "01.1"], new=NewPlaceIn(name="Kitchen"))
     with pytest.raises(ValidationError):
         await _use_many(
             scope, ana, slug, ["1.1"], new=NewPlaceIn(name="x"), location_id=uuid.uuid4()

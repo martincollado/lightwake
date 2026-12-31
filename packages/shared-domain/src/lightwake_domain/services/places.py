@@ -501,5 +501,7 @@ async def _shots_by_code(
         shot_id = by_position.get(parse_shot_code(code))
         if shot_id is None:
             raise NotFoundError("shot not found", code=code)
+        if shot_id in found:  # «1.1» and «01.1»
+            raise ValidationError("a shot is named twice", code=code)
         found[shot_id] = code
     return found
