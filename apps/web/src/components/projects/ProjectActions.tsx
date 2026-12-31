@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { browserApi } from '../../lib/api.ts';
 import { fmt, type Locale } from '../../lib/i18n/index.ts';
 import { moveError, rememberArchived } from '../../lib/projectDeletion.ts';
+import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
 import {
   DropdownMenu,
@@ -56,7 +57,14 @@ export default function ProjectActions({
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5 @2xl:items-end">
-      <div className="flex items-center gap-2">
+      {/* On a phone the menu sits by the title (card padding + cover + gap), not alone on a row; an
+          error stays below, in the flow. */}
+      <div
+        className={cn(
+          'flex items-center gap-2',
+          !archived && 'absolute top-32 right-4 @2xl:static',
+        )}
+      >
         {archived ? (
           <Button
             variant="outline"

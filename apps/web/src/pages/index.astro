@@ -47,7 +47,7 @@ const facts = new Map(
 const canCreate = me?.role === 'owner' || me?.role === 'editor';
 const deletionCopy = { projectDeletion: t.projectDeletion, common: t.common, errors: t.errors };
 function archivedLine(at: string): string {
-  // the same day in both, not the UTC one
+  // compared and shown in the same zone
   const day = todayIn(null, new Date(at));
   if (day === todayIn()) return t.projectDeletion.archivedToday;
   return fmt(t.projectDeletion.archivedOn, { date: formatDay(locale, day) });
@@ -214,9 +214,7 @@ const tabs = [
                     <Smartphone className="size-4" aria-hidden="true" />
                     {t.projects.openGuide}
                   </a>}
-                  {/* On a phone the menu sits by the title (card padding + cover + gap), not alone on a row. */}
                   {canCreate && (
-                    <div class={project.status === 'archived' ? undefined : 'absolute top-32 right-4 @2xl:static'}>
                     <ProjectActions
                       client:load
                       slug={project.slug}
@@ -226,7 +224,6 @@ const tabs = [
                       locale={locale}
                       copy={deletionCopy}
                     />
-                    </div>
                   )}
                 </div>
                 {facts.get(project.slug)?.stage &&
