@@ -290,7 +290,7 @@ async def _rows(
                 Generation.workspace_id == actor.workspace_id,
                 when >= start,
                 when < end,
-                access.project_filter(actor, Generation.project_id, workspace_level=True),
+                access.generation_filter(actor),
             )
             # by creation, not approval: a row keeps its place when its status changes
             .order_by(
@@ -321,7 +321,10 @@ async def _rows(
                 )
             ).scalars()
         )
-    return [SpendRow(gen, slug, title, str(gen.id) in registered) for gen, slug, title in found]
+    return [
+        SpendRow(gen, slug, title or gen.deleted_project_title, str(gen.id) in registered)
+        for gen, slug, title in found
+    ]
 
 
 async def get_cap(session: AsyncSession, actor: Actor) -> Decimal | None:
@@ -631,7 +634,7 @@ async def summary(
                 Generation.workspace_id == actor.workspace_id,
                 Generation.approved_at >= _first(first_year, first_mon),
                 Generation.approved_at < end,
-                access.project_filter(actor, Generation.project_id, workspace_level=True),
+                access.generation_filter(actor),
             )
         )
     ).scalars()
@@ -681,6 +684,7 @@ def row_dict(row: SpendRow, run: dict[str, Any] | None = None) -> dict[str, Any]
         "project_id": str(gen.project_id) if gen.project_id else None,
         "project_slug": row.project_slug,
         "project_title": row.project_title,
+        "project_deleted": gen.deleted_project_title is not None,
         "provider": gen.provider,
         "model": gen.model,
         "kind": gen.kind,

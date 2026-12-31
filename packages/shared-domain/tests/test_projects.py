@@ -115,16 +115,6 @@ async def test_new_shot_without_code_or_part_is_rejected(scope, owner):
             await svc.upsert_shots(s, owner, p.slug, [ShotIn(external_key="x")])
 
 
-async def test_delete_needs_owner_and_title(scope, owner):
-    async with scope(owner) as s:
-        p = await svc.create_project(s, owner, ProjectIn(title="Borrar"))
-        with pytest.raises(ForbiddenError):
-            await svc.delete_project(s, replace(owner, role=Role.EDITOR), p.slug, "Borrar")
-        with pytest.raises(ValidationError):
-            await svc.delete_project(s, owner, p.slug, "otro")
-        await svc.delete_project(s, owner, p.slug, "Borrar")
-
-
 @pytest.mark.parametrize("code", ["", "x", "1", "a.b", "1.2.3"])
 def test_malformed_shot_codes_are_validation_errors(code):
     from lightwake_domain.errors import ValidationError

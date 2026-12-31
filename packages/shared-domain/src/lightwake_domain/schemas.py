@@ -137,6 +137,7 @@ class ProjectSummary(Out):
     kind: str
     privacy: str
     status: str
+    archived_at: datetime | None = None
     current_stage: str
     default_narrator_id: uuid.UUID | None = None
     angle: str | None

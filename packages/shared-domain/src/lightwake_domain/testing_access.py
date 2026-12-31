@@ -3,6 +3,7 @@
 an id of its own, so that a 404 for a non-member is the access check and not an id nobody has.
 Never imported by production code."""
 
+from datetime import UTC, datetime
 from decimal import Decimal
 import uuid
 
@@ -179,6 +180,20 @@ async def seed_rows(
             params={"prompt": canary},
             estimated_cost=Decimal("0.05"),
             status="budgeted",
+        )
+        s.add(
+            Generation(  # what a deleted project spent: no project, and only the owner sees it
+                workspace_id=ws,
+                project_id=None,
+                deleted_project_title=f"{canary} deleted",
+                provider="gemini",
+                kind="image",
+                target={"shot": "1.1"},
+                params={},
+                actual_cost=Decimal("0.05"),
+                status="completed",
+                approved_at=datetime.now(UTC),
+            )
         )
         note = Document(workspace_id=ws, project_id=pid, kind="note", title=canary, body_md=canary)
         permit = Permit(workspace_id=ws, project_id=pid, entity=f"{canary} authority")

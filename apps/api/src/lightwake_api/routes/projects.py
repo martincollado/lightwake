@@ -36,7 +36,13 @@ from lightwake_domain.schemas import (
     SoundCueIn,
     VoiceBlockIn,
 )
-from lightwake_domain.services import canvas, guide_export, proposals, snapshots
+from lightwake_domain.services import (
+    canvas,
+    guide_export,
+    project_deletion,
+    proposals,
+    snapshots,
+)
 from lightwake_domain.services import deletes as deletes_svc
 from lightwake_domain.services import documents as documents_svc
 from lightwake_domain.services import pending as pending_svc
@@ -152,7 +158,23 @@ async def delete_cover(ref: str, actor: CurrentActor, db: Db) -> dict:
 
 @router.delete("/projects/{ref}", status_code=204)
 async def delete_project(ref: str, confirm: str, actor: CurrentActor, db: Db) -> None:
-    await svc.delete_project(db, actor, ref, confirm)
+    await project_deletion.delete_project(db, actor, ref, confirm)
+
+
+@router.get("/projects/{ref}/deletion")
+async def deletion_preview(ref: str, actor: CurrentActor, db: Db) -> dict:
+    """What deleting the project would take (owner only)."""
+    return await project_deletion.deletion_preview(db, actor, ref)
+
+
+@router.post("/projects/{ref}/archive")
+async def archive_project(ref: str, actor: CurrentActor, db: Db) -> dict:
+    return _summary(await project_deletion.archive_project(db, actor, ref))
+
+
+@router.post("/projects/{ref}/recover")
+async def recover_project(ref: str, actor: CurrentActor, db: Db) -> dict:
+    return _summary(await project_deletion.recover_project(db, actor, ref))
 
 
 @router.put("/projects/{ref}/parts")
