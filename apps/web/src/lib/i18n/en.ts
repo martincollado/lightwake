@@ -132,6 +132,7 @@ export const en: Messages = {
       rhythm_map: 'Rhythm map',
       source: 'Source',
       note: 'Note',
+      voice_direction: 'Voice direction',
     },
     stage: {
       vision: 'Idea and vision',

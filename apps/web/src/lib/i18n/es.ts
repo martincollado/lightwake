@@ -133,6 +133,7 @@ export const es = {
       rhythm_map: 'Mapa de ritmo',
       source: 'Fuente',
       note: 'Nota',
+      voice_direction: 'Dirección de voz',
     },
     stage: {
       vision: 'Idea y visión',

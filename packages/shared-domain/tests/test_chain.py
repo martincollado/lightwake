@@ -84,13 +84,14 @@ def test_all_done_has_no_current_stage():
 def test_vision_needs_the_idea_and_contrasts_are_only_advice():
     f = replace(full_video(), angle=None, contrasts=())
     c = compute_chain(f)
-    assert keys(c, Stage.VISION) == [ItemKey.VISION_NO_ANGLE, ItemKey.VISION_NO_CONTRASTS]
+    assert keys(c, Stage.VISION) == [ItemKey.VISION_NO_ANGLE]  # blocking ones only
     assert stage(c, Stage.VISION).status == StageStatus.NOT_STARTED
     assert [i.link for i in stage(c, Stage.VISION).items] == ["textos#idea", ""]
     c = compute_chain(replace(f, angle="a"))
     assert stage(c, Stage.VISION).status == StageStatus.DONE
-    assert keys(c, Stage.VISION) == [ItemKey.VISION_NO_CONTRASTS]
-    assert not stage(c, Stage.VISION).items[0].blocking
+    assert [(i.key, i.blocking) for i in stage(c, Stage.VISION).items] == [
+        (ItemKey.VISION_NO_CONTRASTS, False)
+    ]
 
 
 def test_style_bible_is_advice_not_a_blocker():
