@@ -15,13 +15,14 @@ import type {
   ShotsPlaceBody,
   ShotsPlaced,
   ShotsUndo,
+  ShotsUndone,
 } from './types.ts';
 
 export interface BulkApi {
   project: (ref: string) => Promise<ProjectDoc>;
   putShots: (ref: string, shots: ShotPatch[]) => Promise<unknown>;
   putShotsPlace: (ref: string, body: ShotsPlaceBody) => Promise<ShotsPlaced>;
-  setShotLocations: (ref: string, body: ShotsUndo) => Promise<unknown>;
+  setShotLocations: (ref: string, body: ShotsUndo) => Promise<ShotsUndone>;
   addShotsGear: (
     ref: string,
     body: { codes: string[]; item_ids: string[] },
@@ -40,7 +41,12 @@ export class ChangedMeanwhile extends Error {
 export interface Applied {
   /** Shots the action really changed. */
   count: number;
-  undo: () => Promise<void>;
+  undo: () => Promise<Undone | undefined>;
+}
+
+/** What an undo could not take back: `kept` is true when a copied site stays in the project. */
+export interface Undone {
+  kept: boolean;
 }
 
 type Action = Promise<Applied | null>;
@@ -104,6 +110,7 @@ async function patchField<T>(
         return body(c.shot.code, c.before, shot.updated_at);
       });
       await api.putShots(slug, back);
+      return undefined;
     },
   };
 }
@@ -184,7 +191,8 @@ export async function putSite(
   return {
     count: out.previous.length,
     undo: async () => {
-      await api.setShotLocations(slug, back);
+      const out = await api.setShotLocations(slug, back);
+      return { kept: out.kept.length > 0 };
     },
   };
 }
@@ -205,6 +213,7 @@ export async function addGear(
     count: added.length,
     undo: async () => {
       await api.removeShotsGear(slug, added);
+      return undefined;
     },
   };
 }

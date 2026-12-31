@@ -47,6 +47,7 @@ function fake(shots: Shot[]) {
     },
     setShotLocations: async () => {
       calls.push('unplace');
+      return { changed: ['1.1'], dropped: [], kept: [] };
     },
     addShotsGear: async () => ({ added: [{ code: '1.1', item_ids: ['cam'] }] }),
     removeShotsGear: async (_, items) => {
@@ -142,9 +143,11 @@ test('undoing a site takes back the copy that call made', async () => {
       ({ id: 'loc', created, previous: links, current: links }) as never;
     api.setShotLocations = async (_, body) => {
       sent.push(body);
+      const kept = created ? [] : [{ location_id: 'loc', reason: 'linked' as const }];
+      return { changed: ['1.1'], dropped: [], kept };
     };
     const done = await putSite(api, 'p', all(doc), { role: 'primary' });
-    await done?.undo();
+    assert.deepEqual(await done?.undo(), { kept: !created });
     assert.deepEqual(sent, [
       { items: links, expected: links, ...(created ? { drop: ['loc'] } : {}) },
     ]);

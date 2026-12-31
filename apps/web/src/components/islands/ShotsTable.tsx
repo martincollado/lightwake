@@ -369,7 +369,7 @@ export default function ShotsTable({
 
   // Bulk changes (lib/bulk.ts): applied at once, one at a time, with their way back.
   const [working, setWorking] = useState(false);
-  const [undo, setUndo] = useState<{ message: string; run: () => Promise<void> } | null>(null);
+  const [undo, setUndo] = useState<{ message: string; run: Applied['undo'] } | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [barHeight, setBarHeight] = useState(0);
   const dismiss = useCallback(() => setUndo(null), []);
@@ -431,8 +431,8 @@ export default function ShotsTable({
   const revert = () => {
     if (!undo || working) return;
     void write(async () => {
-      await undo.run();
-      setNotice({ tone: 'ok', text: copy.bulk.undone });
+      const undone = await undo.run();
+      setNotice({ tone: 'ok', text: undone?.kept ? copy.shotSites.undoKept : copy.bulk.undone });
     });
   };
 
