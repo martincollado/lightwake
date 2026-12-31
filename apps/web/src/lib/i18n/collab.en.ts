@@ -294,6 +294,7 @@ export const collabEn: typeof collabEs = {
       'location.deleted': '{name} deleted a site',
       'location.shot_linked': '{name} assigned {shot} to {label}',
       'location.shot_unlinked': '{name} removed {shot} from {label}',
+      'location.shot_links_set': '{name} changed the sites of {shot}',
       'permit.deleted': '{name} deleted a permit',
       'comment.created': '{name} commented on {label}',
       'thread.reopened': '{name} reopened a thread on {label}',

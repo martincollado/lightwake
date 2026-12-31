@@ -377,6 +377,7 @@ export function VoicePanel({
   mixDuckDb,
   onActivate,
   narrators,
+  defaultNarrator,
   onNarrator,
   ...p
 }: PanelProps & {
@@ -385,6 +386,8 @@ export function VoicePanel({
   onActivate: (takeId: string) => Promise<boolean>;
   /** The live narrators of the workspace (absent on an older API: no picker then). */
   narrators?: NarratorBrief[];
+  /** The project's narrator: what a block without its own inherits. */
+  defaultNarrator?: NarratorBrief | null;
   onNarrator?: (narratorId: string | null) => Promise<boolean>;
 }) {
   const t = p.copy.audio;
@@ -410,7 +413,8 @@ export function VoicePanel({
         <div className="mb-3">
           <NarratorPicker
             current={block.narrator ?? null}
-            freeText={block.author}
+            inherited={defaultNarrator}
+            inheritedFrom="project"
             options={narrators}
             onPick={onNarrator}
             copy={p.copy.narrator}
@@ -418,6 +422,11 @@ export function VoicePanel({
           />
           <p className="text-fg-muted mt-1.5 text-xs leading-snug">{p.copy.narrator.help}</p>
         </div>
+      ) : null}
+      {p.copy.narrator && block.author ? (
+        <p className="text-fg-muted mb-3 text-xs">
+          {fmt(p.copy.narrator.writtenBy, { name: block.author })}
+        </p>
       ) : null}
       <dl className="data-mono mb-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-fg-muted">
         <dt>{t.voice.shots}</dt>

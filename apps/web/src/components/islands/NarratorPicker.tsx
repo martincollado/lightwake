@@ -38,9 +38,15 @@ export default function NarratorPicker({
   onPick,
   copy,
   disabled = false,
+  take = false,
   inherited,
+  inheritedFrom = 'block',
   freeText,
   label,
+  noneLabel,
+  note,
+  trigger,
+  triggerClassName,
 }: {
   current: NarratorBrief | null | undefined;
   options: NarratorBrief[] | undefined;
@@ -48,11 +54,21 @@ export default function NarratorPicker({
   onPick: (id: string | null) => unknown;
   copy: NarratorCopy;
   disabled?: boolean;
-  /** On a take: the block's narrator it falls back to. Undefined on a block. */
+  /** Picking the narrator of one take, not of a block. */
+  take?: boolean;
+  /** What applies with nobody picked here: the block's or the project's narrator. */
   inherited?: NarratorBrief | null;
+  inheritedFrom?: 'block' | 'project';
   /** A name written by hand with no narrator linked (older data, the MCP): shown as it is. */
   freeText?: string | null;
   label?: string;
+  /** What the «none» option says, where nothing is inherited. */
+  noneLabel?: string;
+  /** A warning shown above the list. */
+  note?: string;
+  /** Replaces the labelled button with a row of its own (the project's narrator). */
+  trigger?: React.ReactNode;
+  triggerClassName?: string;
 }) {
   const c = copy;
   const id = useId();
@@ -64,15 +80,13 @@ export default function NarratorPicker({
   useEffect(() => {
     if (open) search.current?.focus();
   }, [open]);
-  const forTake = inherited !== undefined;
   const list = pickable(options, current, query);
-  const noneName = forTake
-    ? inherited
-      ? fmt(c.fromBlock, { name: inherited.name })
-      : c.fromBlockNone
-    : c.none;
+  const inheritedName = inherited
+    ? fmt(inheritedFrom === 'project' ? c.fromProject : c.fromBlock, { name: inherited.name })
+    : null;
+  const noneName = inheritedName ?? noneLabel ?? (take ? c.fromBlockNone : c.none);
   const free = !current && freeText ? freeText : null;
-  const shown = current ?? (free ? null : forTake ? (inherited ?? null) : null);
+  const shown = current ?? (free ? null : (inherited ?? null));
 
   function pick(value: string | null) {
     setOpen(false);
@@ -101,9 +115,9 @@ export default function NarratorPicker({
   );
 
   return (
-    <div className="grid gap-1.5">
-      <span id={`${id}-label`} className="label-mono">
-        {label ?? (forTake ? c.takeLabel : c.label)}
+    <div className="grid min-w-0 gap-1.5">
+      <span id={`${id}-label`} className={trigger ? 'sr-only' : 'label-mono'}>
+        {label ?? (take ? c.takeLabel : c.label)}
       </span>
       <button
         ref={button}
@@ -111,37 +125,53 @@ export default function NarratorPicker({
         disabled={disabled}
         aria-expanded={open}
         aria-controls={`${id}-panel`}
-        aria-labelledby={`${id}-label ${id}-value`}
+        aria-labelledby={trigger ? undefined : `${id}-label ${id}-value`}
         onClick={() => setOpen((v) => !v)}
         className={cn(
           'border-control-border focus-visible:ring-accent flex min-h-12 w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left outline-none focus-visible:ring-2 disabled:opacity-60',
+          triggerClassName,
           open && 'border-accent',
         )}
       >
-        <Avatar n={shown} />
-        <span id={`${id}-value`} className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">
-            {current ? current.name : (free ?? noneName)}
-            {current?.archived ? (
-              <span className="text-fg-muted font-normal"> · {c.archived}</span>
-            ) : null}
-          </span>
-          <span className="text-fg-muted block truncate text-xs">
-            {current
-              ? current.kind === 'human'
-                ? c.humanLine
-                : line(current, c)
-              : free
-                ? c.freeText
-                : forTake && inherited
-                  ? line(inherited, c)
-                  : c.noneLine}
-          </span>
-        </span>
-        <ChevronsUpDown className="text-fg-muted size-3.5 shrink-0" aria-hidden="true" />
+        {trigger ?? (
+          <>
+            <Avatar n={shown} />
+            <span id={`${id}-value`} className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">
+                {current ? current.name : (free ?? noneName)}
+                {shown?.archived ? (
+                  <span className="text-fg-muted font-normal"> · {c.archived}</span>
+                ) : null}
+              </span>
+              <span className="text-fg-muted block truncate text-xs">
+                {current
+                  ? current.kind === 'human'
+                    ? c.humanLine
+                    : line(current, c)
+                  : free
+                    ? c.freeText
+                    : inherited
+                      ? line(inherited, c)
+                      : c.noneLine}
+              </span>
+            </span>
+            <ChevronsUpDown className="text-fg-muted size-3.5 shrink-0" aria-hidden="true" />
+          </>
+        )}
       </button>
       {open ? (
-        <div id={`${id}-panel`} className="border-border bg-surface rounded-md border p-1.5">
+        // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes it from any control inside.
+        <div
+          id={`${id}-panel`}
+          className="border-border bg-surface rounded-md border p-1.5"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setOpen(false);
+              button.current?.focus();
+            }
+          }}
+        >
+          {note ? <p className="text-warn px-2 py-1.5 text-xs">{note}</p> : null}
           <input
             ref={search}
             type="search"
@@ -149,12 +179,6 @@ export default function NarratorPicker({
             placeholder={c.search}
             aria-label={c.search}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                setOpen(false);
-                button.current?.focus();
-              }
-            }}
             className="border-control-border bg-control placeholder:text-fg-muted focus-visible:ring-accent mb-1 h-10 w-full rounded-md border px-2.5 text-sm outline-none focus-visible:ring-2"
           />
           <ul aria-labelledby={`${id}-label`} className="grid gap-0.5">
@@ -163,7 +187,7 @@ export default function NarratorPicker({
                 'none',
                 !current && !free,
                 <>
-                  <Avatar n={forTake ? (inherited ?? null) : null} size="sm" />
+                  <Avatar n={inherited ?? null} size="sm" />
                   <span className="text-fg-muted truncate text-sm">{noneName}</span>
                 </>,
                 () => pick(null),
