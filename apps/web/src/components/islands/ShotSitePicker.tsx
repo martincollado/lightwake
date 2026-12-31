@@ -404,6 +404,18 @@ export default function ShotSitePicker({
         </div>
       )}
 
+      {/* A reload that failed leaves what was on screen: say it may be out of date. */}
+      {loadFailed && locations ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-warn">
+            {t.loadFailed}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void load()}>
+            {t.retry}
+          </Button>
+        </div>
+      ) : null}
+
       {/* A saved change is told to screen readers; the screen itself already shows it. */}
       <p role="status" className="sr-only">
         {message?.tone === 'ok' ? message.text : ''}
