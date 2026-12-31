@@ -29,6 +29,10 @@ export const deletesEn: typeof deletesEs = {
       title: 'Delete permit {name}',
       body: 'The permit is deleted. Shots that need it stay, without it.',
     },
+    people: {
+      title: 'Delete {name}',
+      body: 'The person is deleted. The shots they appear in stay, without them.',
+    },
     documents: {
       title: 'Delete text {name}',
       body: 'The text and its canvas node are deleted.',

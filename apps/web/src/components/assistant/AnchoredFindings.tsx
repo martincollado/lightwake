@@ -109,16 +109,24 @@ export function AnchorPill({
         onFocus={show}
         onBlur={hide}
         onClick={() => assistant.focusFinding(first.id)}
-        className={cn(
-          'data-mono bg-surface inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[0.625rem] uppercase tracking-[1.5px] whitespace-nowrap',
-          warning ? 'border-warn text-warn' : 'border-control-border text-fg-muted',
-        )}
+        // On touch the button grows to its 44 px target; only the mark inside it is painted, and the
+        // extra height does not push the row apart.
+        className="inline-flex items-center rounded-sm pointer-coarse:-my-2.5"
       >
-        <span aria-hidden="true">{warning ? '▲' : '◇'}</span>
-        {label}
-        {findings.length > 1 ? (
-          <span className="normal-case">{fmt(copy.anchored.more, { n: findings.length - 1 })}</span>
-        ) : null}
+        <span
+          className={cn(
+            'data-mono bg-surface inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[0.625rem] uppercase tracking-[1.5px] whitespace-nowrap',
+            warning ? 'border-warn text-warn' : 'border-control-border text-fg-muted',
+          )}
+        >
+          <span aria-hidden="true">{warning ? '▲' : '◇'}</span>
+          {label}
+          {findings.length > 1 ? (
+            <span className="normal-case">
+              {fmt(copy.anchored.more, { n: findings.length - 1 })}
+            </span>
+          ) : null}
+        </span>
       </button>
       {anchor ? <PillCard findings={findings} copy={copy} locale={locale} anchor={anchor} /> : null}
     </span>

@@ -4,7 +4,6 @@
 // writes and offers the undo.
 import { Camera, CircleCheck, Ellipsis, MapPin, Package, Stamp, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { browserApi } from '../../lib/api.ts';
 import type { GearItem, GearKit } from '../../lib/gear.ts';
 import { type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
@@ -22,6 +21,7 @@ import PlaceCombobox from '../places/PlaceCombobox.tsx';
 import { RealityBadge } from '../RealityBadge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Input } from '../ui/input.tsx';
+import BulkShell from './BulkShell.tsx';
 
 export type BulkBarCopy = Pick<Messages, 'bulk' | 'shotSites' | 'sitesEdit' | 'enums'>;
 
@@ -52,33 +52,6 @@ interface Props {
 
 const rowButton =
   'flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-surface-2 disabled:opacity-50';
-
-/** Left and right edges of the list on a wide screen; on a phone the bar takes the whole width. */
-function useEdges(within: Props['within']) {
-  const [edges, setEdges] = useState<{ left: number; right: number } | undefined>();
-  useLayoutEffect(() => {
-    const element = within.current;
-    if (!element) return;
-    const measure = () => {
-      const box = element.getBoundingClientRect();
-      const wide = window.matchMedia('(min-width: 640px)').matches;
-      setEdges(
-        wide
-          ? { left: box.left, right: document.documentElement.clientWidth - box.right }
-          : undefined,
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [within]);
-  return edges;
-}
 
 function useLoaded<T>(load: () => Promise<T>) {
   const [data, setData] = useState<T | null>(null);
@@ -256,20 +229,6 @@ export default function BulkBar(props: Props) {
   const root = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const panelId = useId();
-  const edges = useEdges(props.within);
-
-  useLayoutEffect(() => {
-    const element = root.current;
-    if (!element) return;
-    const report = () => onHeight(element.offsetHeight);
-    report();
-    const observer = new ResizeObserver(report);
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      onHeight(0);
-    };
-  }, [onHeight]);
 
   // The first choice takes the focus, so the keyboard is where the question is.
   useLayoutEffect(() => {
@@ -321,19 +280,14 @@ export default function BulkBar(props: Props) {
     </button>
   );
 
-  return createPortal(
-    <section
+  return (
+    <BulkShell
       ref={root}
-      aria-label={t.label}
-      aria-busy={busy}
-      style={edges}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return;
-        event.preventDefault();
-        if (panel) close();
-        else onClear();
-      }}
-      className="@container fixed inset-x-0 bottom-0 z-30 mx-auto flex max-h-[85dvh] flex-col border-t border-control-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_40px_rgb(0_0_0/0.35)] sm:bottom-3 sm:max-w-[52rem] sm:rounded-lg sm:border"
+      label={t.label}
+      busy={busy}
+      within={props.within}
+      onHeight={onHeight}
+      onEscape={() => (panel ? close() : onClear())}
     >
       {panel ? (
         <div id={panelId} data-panel className="min-h-0 overflow-y-auto border-b border-border p-3">
@@ -461,7 +415,6 @@ export default function BulkBar(props: Props) {
           </Button>
         </div>
       </div>
-    </section>,
-    document.body,
+    </BulkShell>
   );
 }
