@@ -107,7 +107,7 @@ export const accessEs = {
     back: 'Equipos',
     rename: 'Renombrar',
     renameLabel: 'Nombre del equipo',
-    renameSave: 'Guardar nombre',
+    nameRequired: 'El equipo necesita un nombre.',
     delete: 'Borrar equipo',
     deleteTitle: '¿Borrar el equipo {name}?',
     deleteBody:

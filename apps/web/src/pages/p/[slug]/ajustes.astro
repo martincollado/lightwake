@@ -42,7 +42,12 @@ const project = doc?.project;
           preset={presetOf(project)}
           frameStyle={String(project.frame_style ?? '')}
           fragments={fragments}
-          copy={{ projectSettings: t.projectSettings, quality: t.quality, errors: t.errors }}
+          copy={{
+            projectSettings: t.projectSettings,
+            quality: t.quality,
+            common: t.common,
+            errors: t.errors,
+          }}
         />
       </div>
     ) : null

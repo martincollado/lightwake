@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Ajustes del proyecto · Estilo de viñetas (Pen E101a–E101d, M101). Picking a preset saves it at
-// once; «Estilo propio» opens the editor, where «Mejorar con IA» proposes a rewrite (its price is
-// shown first, the cost is recorded in Gasto) and «Guardar estilo» saves. The preset texts come
-// from the server, never from a copy here.
+// Ajustes del proyecto · Estilo de viñetas (Pen E101a–E101d, M101). The choice saves itself: a
+// preset at once, an own style as it is written. «Mejorar con IA» proposes a rewrite (its price is
+// shown first, the cost is recorded in Gasto). The preset texts come from the server, never from a
+// copy here.
 import { Check, ImageOff, Loader2, PenLine, RefreshCw, Sparkles, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
+import {
+  type FrameStyle,
+  type FrameStylePatch,
+  frameStylePatch,
+} from '../../lib/autosaveFields.ts';
 import { formatCost } from '../../lib/brief.ts';
-import { formatDateTime } from '../../lib/format.ts';
 import {
   FRAME_STYLE_MAX,
   FRAME_STYLE_PRESETS,
@@ -18,10 +22,12 @@ import {
   sampleSrc,
 } from '../../lib/frameStyles.ts';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
+import AutosaveBar, { FieldError } from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
 import { Label, Textarea } from '../ui/input.tsx';
 
-export type FrameStyleCopy = Pick<Messages, 'projectSettings' | 'quality' | 'errors'>;
+export type FrameStyleCopy = Pick<Messages, 'projectSettings' | 'quality' | 'common' | 'errors'>;
 
 interface Props {
   slug: string;
@@ -111,17 +117,34 @@ export default function FrameStyleSettings({
 }: Props) {
   const t = copy.projectSettings;
   const api = useMemo(() => browserApi(), []);
-  const [saved, setSaved] = useState({ preset: initialPreset, text: frameStyle });
-  const [selected, setSelected] = useState<FrameStylePreset>(initialPreset);
-  const [text, setText] = useState(frameStyle);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'save' | 'improve' | null>(null);
+  const stored = useRef<FrameStyle>({ preset: initialPreset, text: frameStyle });
+  const auto = useAutosave<{ style: FrameStyle }, FrameStyle, FrameStylePatch>({
+    row: stored.current,
+    draftOf: (row) => ({ style: row }),
+    patchOf: (_field, draft, row) => {
+      const made = frameStylePatch(draft.style, row);
+      return made.ok ? made : { ok: false, message: t.errors.customEmpty };
+    },
+    revisionOf: () => undefined,
+    save: async (patch) => {
+      await api.patchProject(slug, patch as Record<string, unknown>);
+      stored.current = {
+        preset: patch.frame_style_preset ?? stored.current.preset,
+        text: patch.frame_style ?? stored.current.text,
+      };
+      return stored.current;
+    },
+    reload: async () => stored.current,
+    describe: (e) => errorText(copy, e, 'saveFailed'),
+  });
+  const { controller } = auto;
+  const { preset: selected, text } = auto.draft.style;
+  const inUse = controller.base.style.preset;
+  const [busy, setBusy] = useState<'improve' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [estimate, setEstimate] = useState<StyleEstimate | null>(null);
   const [estimatedBucket, setEstimatedBucket] = useState<number | null>(null);
   const [proposal, setProposal] = useState<StyleProposal | null>(null);
-
-  const dirty = selected !== saved.preset || (selected === 'custom' && text !== saved.text);
 
   // the price of «Mejorar con IA», before anything is sent (it moves with the text length)
   const bucket = Math.ceil(Math.max(text.length, 1) / ESTIMATE_STEP) * ESTIMATE_STEP;
@@ -147,34 +170,17 @@ export default function FrameStyleSettings({
       ? formatCost(locale, estimate.estimated_cost, estimate.unit)
       : null;
 
-  async function save(preset: FrameStylePreset, ownText: string) {
-    if (preset === 'custom' && !ownText.trim()) {
-      setError(t.errors.customEmpty);
-      return;
-    }
-    setBusy('save');
-    setError(null);
-    try {
-      const patch: Record<string, unknown> = { frame_style_preset: preset };
-      if (preset === 'custom') patch.frame_style = ownText.trim();
-      await api.patchProject(slug, patch);
-      setSaved({ preset, text: preset === 'custom' ? ownText.trim() : saved.text });
-      if (preset === 'custom') setText(ownText.trim());
-      setSavedAt(new Date().toISOString());
-    } catch (e) {
-      setError(errorText(copy, e, 'saveFailed'));
-    } finally {
-      setBusy(null);
-    }
-  }
-
   function pick(preset: FrameStylePreset) {
-    if (!canEdit || busy) return;
-    setSelected(preset);
+    if (!canEdit) return;
     setProposal(null);
     setError(null);
-    if (preset !== 'custom') void save(preset, text);
+    // an own style with nothing written yet waits for the writing
+    const empty = preset === 'custom' && !text.trim();
+    controller.set('style', { preset, text }, empty ? 'blur' : true);
   }
+
+  const write = (next: string, now = false) =>
+    controller.set('style', { preset: 'custom', text: next }, now);
 
   const canImprove = improveReady(estimate, estimatedBucket, bucket);
 
@@ -191,11 +197,6 @@ export default function FrameStyleSettings({
     }
   }
 
-  const status = dirty
-    ? { tone: 'text-warn', text: t.dirty }
-    : savedAt
-      ? { tone: 'text-ok', text: fmt(t.savedAt, { when: formatDateTime(locale, savedAt) }) }
-      : null;
   const added = selected === 'custom' ? null : fragments[selected];
 
   return (
@@ -207,17 +208,13 @@ export default function FrameStyleSettings({
           </h2>
           <p className="text-fg-muted text-sm leading-relaxed">{t.explain}</p>
         </div>
-        {status ? (
-          <p role="status" className={`${status.tone} text-xs font-medium`}>
-            {status.text}
-          </p>
-        ) : null}
+        {canEdit ? <AutosaveBar auto={auto} copy={copy.common.autosave} /> : null}
       </div>
 
       {!canEdit ? <p className="text-fg-muted text-sm">{t.readOnly}</p> : null}
 
       <fieldset
-        disabled={!canEdit || busy === 'save'}
+        disabled={!canEdit}
         className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @3xl:grid-cols-3 @3xl:gap-4"
       >
         <legend className="sr-only">{t.section}</legend>
@@ -240,7 +237,7 @@ export default function FrameStyleSettings({
                 className="sr-only"
               />
               <Sample preset={key} name={meta.name} copy={copy} />
-              {on && saved.preset === key ? (
+              {on && inUse === key ? (
                 <span className="bg-accent text-accent-fg absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold">
                   <Check className="size-3" aria-hidden />
                   {t.inUse}
@@ -285,8 +282,10 @@ export default function FrameStyleSettings({
             rows={3}
             readOnly={!canEdit || busy === 'improve'}
             placeholder={t.ownPlaceholder}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => write(e.target.value)}
+            onBlur={() => void controller.flush()}
           />
+          <FieldError message={auto.invalid.style} />
           <div className="flex flex-wrap items-center gap-2.5">
             <p className="text-fg-muted mr-auto text-xs">
               {text.trim()
@@ -315,14 +314,6 @@ export default function FrameStyleSettings({
                       ? fmt(t.improveCost, { cost })
                       : t.improve}
                 </Button>
-                <Button
-                  size="sm"
-                  disabled={!dirty || busy !== null}
-                  onClick={() => save('custom', text)}
-                >
-                  <Check aria-hidden />
-                  {busy === 'save' ? t.saving : t.save}
-                </Button>
               </>
             ) : null}
           </div>
@@ -349,7 +340,7 @@ export default function FrameStyleSettings({
                 <Button
                   size="sm"
                   onClick={() => {
-                    setText(proposal.prompt);
+                    write(proposal.prompt, true);
                     setProposal(null);
                   }}
                 >
