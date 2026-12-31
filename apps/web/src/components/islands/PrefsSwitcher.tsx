@@ -91,7 +91,7 @@ function Segmented({
             }}
             onKeyDown={(event) => onKeyDown(event, index)}
             className={cn(
-              'focus-visible:ring-accent inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-medium sm:px-3.5 whitespace-nowrap outline-none transition-colors focus-visible:ring-2 disabled:opacity-60',
+              'focus-visible:ring-accent inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm font-medium sm:gap-2 sm:px-3.5 whitespace-nowrap outline-none transition-colors focus-visible:ring-2 disabled:opacity-60',
               selected ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:text-fg',
             )}
           >
