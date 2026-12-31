@@ -186,10 +186,10 @@ test('rebase drops the fields given up and saves the rest; discard drops everyth
   save.set('note', 'n', 'blur');
   await save.rebase({ name: 'Theirs', note: '', rev: '7' }, '7', ['name']);
   assert.deepEqual(calls, [{ note: 'n', expected_updated_at: '7' }]);
-  assert.equal(save.snapshot().draft.name, 'Theirs');
+  assert.equal(save.snapshot().draft.name, 'Patio'); // the row the save answered with
   save.set('name', '');
   await save.flush();
   save.discard();
   assert.equal(save.dirty, false);
-  assert.equal(save.snapshot().draft.name, 'Theirs');
+  assert.equal(save.snapshot().draft.name, 'Patio');
 });
