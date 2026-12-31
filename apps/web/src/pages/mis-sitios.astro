@@ -1,0 +1,23 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// «My sites»: the person's own places, for every project. Protected like the other workspace pages
+// (the middleware asks for a session on everything that is not public).
+import PlacesPage from '../components/islands/PlacesPage';
+import App from '../layouts/App.astro';
+import { load } from '../lib/server-api.ts';
+
+const { t, locale, api } = Astro.locals;
+const places = await load(() => api.places());
+---
+
+<App title={t.places.title} active="places" project={null} crumbs={[{ label: t.places.title }]}>
+  <div slot="actions" id="places-add-slot" class="hidden md:flex"></div>
+  <PlacesPage
+    client:only="react"
+    initial={places.data}
+    locale={locale}
+    copy={{ places: t.places, sitesEdit: t.sitesEdit, common: t.common, errors: t.errors }}
+  >
+    <p slot="fallback" role="status" class="text-fg-muted text-sm">{t.places.loading}</p>
+  </PlacesPage>
+</App>
