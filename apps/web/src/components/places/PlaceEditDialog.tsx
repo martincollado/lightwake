@@ -64,7 +64,7 @@ export default function PlaceEditDialog({
       <DialogContent
         closeLabel={copy.common.close}
         aria-describedby={undefined}
-        className="@container max-h-[90dvh] overflow-y-auto"
+        className="@container max-h-[90dvh] scroll-pb-32 overflow-y-auto"
       >
         <DialogTitle>{fmt(t.form.editTitle, { name: place.name })}</DialogTitle>
         <form
@@ -88,7 +88,7 @@ export default function PlaceEditDialog({
             {Object.values(auto.invalid)[0]}
           </p>
           {/* Stays in sight: the status and its «Retry» belong to whichever field is being typed. */}
-          <div className="sticky bottom-0 flex flex-wrap items-end justify-between gap-2 bg-surface py-2">
+          <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-wrap items-end justify-between gap-2 bg-surface px-6 pt-2 pb-6">
             <AutosaveStatus
               status={auto.status}
               error={auto.error}

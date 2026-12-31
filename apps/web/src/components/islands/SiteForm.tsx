@@ -306,7 +306,7 @@ export function SiteFormDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent
         closeLabel={copy.common.close}
-        className="max-h-[90dvh] max-w-xl overflow-y-auto"
+        className="max-h-[90dvh] max-w-xl scroll-pb-32 overflow-y-auto"
       >
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{location ? t.editBody : t.createBody}</DialogDescription>
@@ -635,7 +635,7 @@ export function SiteFormDialog({
           </p>
           {notice}
           {autosave ? (
-            <div className="sticky bottom-0 flex flex-wrap items-end justify-between gap-2 bg-surface py-2">
+            <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-wrap items-end justify-between gap-2 bg-surface px-6 pt-2 pb-6">
               <AutosaveStatus
                 status={autosave.status}
                 error={autosave.error}
