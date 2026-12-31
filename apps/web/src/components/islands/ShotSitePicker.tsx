@@ -18,6 +18,7 @@ import {
   pickBody,
   pickerList,
   type Role,
+  undoRefusedText,
 } from '../../lib/places.ts';
 import { orderedLinks, type ShotSites, sitesOfShot, undoOf } from '../../lib/shotSites.ts';
 import { staleFrom } from '../../lib/stale.ts';
@@ -204,6 +205,7 @@ export default function ShotSitePicker({
     action: (api: ReturnType<typeof browserApi>) => Promise<unknown>,
     then?: 'change' | 'planB' | 'heading',
     done = t.saved,
+    refused?: (error: unknown) => string | null,
   ) {
     setBusy(true);
     setMessage(null);
@@ -213,7 +215,7 @@ export default function ShotSitePicker({
     try {
       warning = await action(browserApi());
     } catch (error) {
-      failed = failure(error);
+      failed = refused?.(error) ?? failure(error);
     }
     await Promise.all([load(), loadPlaces()]);
     setBusy(false);
@@ -262,6 +264,7 @@ export default function ShotSitePicker({
       },
       'heading',
       t.undone,
+      (error) => undoRefusedText(copy.places, error),
     );
   };
 

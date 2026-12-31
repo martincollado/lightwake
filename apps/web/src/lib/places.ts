@@ -2,6 +2,7 @@
 // «My sites» without the screen: the person's own places, how the quick picker of the shot sheet
 // groups and filters them next to the project's sites, which call a choice means, and the body of
 // the add/edit form. Pure, so the unit tests cover it.
+import { ApiError } from './api.ts';
 import { fmt, type Locale, type Messages, plural } from './i18n/index.ts';
 import type { ShotSites } from './shotSites.ts';
 import { DEFAULT_TIMEZONE, isKnownTimezone, parsePlace } from './siteForm.ts';
@@ -143,6 +144,12 @@ export function leftProjectText(
   return dropped?.length === 1
     ? fmt(copy.leftProject.one, { name: first.name })
     : plural(locale, copy.leftProject, dropped?.length ?? 0);
+}
+
+/** Why an undo that brings a site back was refused, or null when the error is something else: the
+ * server answers «not found» when the site was edited or deleted since. */
+export function undoRefusedText(copy: Messages['places'], error: unknown): string | null {
+  return error instanceof ApiError && error.kind === 'not_found' ? copy.undoGone : null;
 }
 
 /** The button that adds the typed name: `shots` is how many a bulk choice reaches. */

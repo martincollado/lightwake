@@ -53,5 +53,8 @@ export const placesPageEs = {
     one: '«{name}» también ha salido del proyecto.',
     other: '{n} sitios han salido también del proyecto.',
   },
+  /** Undo refused: the site was edited or deleted since. */
+  undoGone:
+    'No se puede deshacer: ese sitio ha cambiado o ya no existe. Vuelve a elegirlo en el plano.',
   seeSites: 'Ver los sitios del proyecto',
 };
