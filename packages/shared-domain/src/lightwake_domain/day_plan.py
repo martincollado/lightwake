@@ -161,6 +161,7 @@ class Item:
     permits: tuple[PermitFact, ...] = ()
     persons: tuple[PersonFact, ...] = ()
     located: bool = True  # False: no location at all (vs. a location without coordinates)
+    interior: bool = False  # an indoor location needs no coordinates
 
 
 def sort_key(item: Item) -> tuple[bool, float, str, tuple[int, int]]:
@@ -291,7 +292,7 @@ def detect_conflicts(ordered: Sequence[Item], on: date) -> list[Conflict]:
             out.append(
                 Conflict(f"tide.{i.code}", "tide_check", "note", (i.code,), {"condition": i.tide})
             )
-        if i.placement.state == "no_sun":
+        if i.placement.state == "no_sun" and not (i.located and i.interior):
             out.append(
                 Conflict(
                     f"sun.{i.code}",

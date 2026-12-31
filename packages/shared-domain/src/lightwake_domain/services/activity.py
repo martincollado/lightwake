@@ -57,6 +57,7 @@ ACTION_TYPE: dict[str, str] = {
             "location.deleted",
             "location.shot_linked",
             "location.shot_unlinked",
+            "location.shot_links_set",
             "permit.deleted",
         ),
         "sitio",
@@ -122,6 +123,7 @@ ACTION_KINDS: dict[str, tuple[str, ...]] = {
     "location.deleted": (live.LOCATIONS,),
     "location.shot_linked": (live.LOCATIONS,),
     "location.shot_unlinked": (live.LOCATIONS,),
+    "location.shot_links_set": (live.LOCATIONS,),
     "permit.deleted": (live.PERMITS,),
     "comment.created": (live.COMMENTS,),
     "thread.reopened": (live.COMMENTS,),
@@ -275,7 +277,8 @@ def _split_actor(raw: str) -> str:
 
 def _entity(action: str, target: str | None, slug: str, detail: dict[str, Any]) -> dict[str, Any]:
     kind = _ENTITY.get(action.split(".", 1)[0], "project")
-    if "batch" in detail:  # a batch entry follows a generation but is about the project
+    # a batch entry follows a generation, and relinked shots no single location: the project
+    if "batch" in detail or action == "location.shot_links_set":
         kind = "project"
     ref = target or slug
     if target and target.startswith(f"{slug}/"):

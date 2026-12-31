@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_api.providers import AppSettings
 from lightwake_domain import exchange, project_templates
-from lightwake_domain.enums import ChecklistKind, PermitStatus, RealityStatus
+from lightwake_domain.enums import ChecklistKind
 from lightwake_domain.schemas import (
     DocumentIn,
     LocationIn,
@@ -30,6 +30,7 @@ from lightwake_domain.schemas import (
 )
 from lightwake_domain.services import canvas, guide_export, proposals, snapshots
 from lightwake_domain.services import deletes as deletes_svc
+from lightwake_domain.services import pending as pending_svc
 from lightwake_domain.services import project_templates as templates_svc
 from lightwake_domain.services import projects as svc
 from lightwake_domain.services import settings as settings_svc
@@ -202,19 +203,7 @@ async def post_checklist(ref: str, data: ChecklistIn, actor: CurrentActor, db: D
 
 @router.get("/projects/{ref}/pending")
 async def pending(ref: str, actor: CurrentActor, db: Db) -> dict:
-    doc = await exchange.export_project(db, actor, ref)
-    coords = {loc["name"] for loc in doc["locations"] if loc["lat"] is not None}
-    return {
-        "to_check": [
-            s["code"] for s in doc["shots"] if s["reality"]["status"] == RealityStatus.TO_CHECK
-        ],
-        "no_coords": [s["code"] for s in doc["shots"] if not (set(s["locations"]) & coords)],
-        "permits_not_requested": [
-            p["entity"] for p in doc["permits"] if p["status"] == PermitStatus.NOT_REQUESTED
-        ],
-        "no_frame": [s["code"] for s in doc["shots"] if not s["frame"]],
-        "not_shot": [s["code"] for s in doc["shots"] if s["shoot_status"] == "pending"],
-    }
+    return await pending_svc.pending(db, actor, ref)
 
 
 # ── Deletes (ADR-036): automatic snapshot first, then delete, one transaction ──

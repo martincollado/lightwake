@@ -30,6 +30,9 @@ _REALITY = {
 }
 
 
+_SETTING = {"enum": ["interior", "exterior"], "description": "Indoors or out, if known."}
+
+
 def _tool(
     name: str, description: str, props: dict[str, Any], required: list[str]
 ) -> dict[str, Any]:
@@ -89,6 +92,7 @@ TOOLS: Final[list[dict[str, Any]]] = [
             "lat": {"type": "number"},
             "lon": {"type": "number"},
             "notes": {"type": "string"},
+            "setting": _SETTING,
         },
         ["name"],
     ),
@@ -105,12 +109,14 @@ TOOLS: Final[list[dict[str, Any]]] = [
     ),
     _tool(
         "update_location",
-        "Change the notes of a location that already exists (by its name). It can never state "
+        "Change the notes, or say whether it is indoors or out, of a location that already exists "
+        "(by its name). It can never state "
         "coordinates, access, public/private, a tide station or a time zone: the user checks "
         "and fills those in.",
         {
             "name": {"type": "string", "description": "Exact name of the existing location."},
             "notes": {"type": "string"},
+            "setting": _SETTING,
         },
         ["name"],
     ),

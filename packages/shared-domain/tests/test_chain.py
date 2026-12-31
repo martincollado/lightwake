@@ -139,7 +139,7 @@ def test_reality_blocks_on_to_check_but_coordinates_are_advice():
             shot("1.1", reality=RealityStatus.TO_CHECK),
             shot("2.1", reality=RealityStatus.CHANGED),
         ),
-        locations=(LocationFact("Sitio", False),),
+        locations=(LocationFact("Sitio", False), LocationFact("Piso", False, interior=True)),
         permits=(PermitFact("Ayto", True),),
     )
     r = stage(compute_chain(f), Stage.REALITY)
@@ -149,6 +149,8 @@ def test_reality_blocks_on_to_check_but_coordinates_are_advice():
         ItemKey.REALITY_PERMIT_NOT_REQUESTED,
     ]
     assert {s.key.value: s.value for s in r.stats}["reality_to_check"] == 1
+    # the indoor one is neither an item above nor part of the count
+    assert [s.total for s in r.stats if s.key.value == "locations_with_coords"] == [1]
     safe = tuple(replace(s, reality=RealityStatus.SAFE) for s in f.shots)
     assert stage(compute_chain(replace(f, shots=safe)), Stage.REALITY).status == StageStatus.DONE
 

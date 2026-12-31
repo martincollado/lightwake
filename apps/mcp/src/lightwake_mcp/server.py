@@ -37,8 +37,6 @@ from lightwake_domain.enums import (
     AssetKind,
     ChecklistKind,
     GenerationKind,
-    PermitStatus,
-    RealityStatus,
     Role,
 )
 from lightwake_domain.errors import (
@@ -96,6 +94,7 @@ from lightwake_domain.services import gear as gear_svc
 from lightwake_domain.services import gear_models as gear_models_svc
 from lightwake_domain.services import locations as locations_svc
 from lightwake_domain.services import notes as notes_svc
+from lightwake_domain.services import pending as pending_svc
 from lightwake_domain.services import projects as svc
 from lightwake_domain.services import settings as settings_svc
 from lightwake_domain.services import studio as studio_svc
@@ -170,6 +169,7 @@ class McpEntitlement(Middleware):
 
 def _dump(obj: Any, **extra: Any) -> dict[str, Any]:
     data = {c.key: getattr(obj, c.key) for c in obj.__table__.columns}
+    data.pop("place_id", None)  # a member's private place: never sent to anyone
     if "cover_asset_id" in data:  # a project: the cover as the URLs the API serves
         data["cover"] = cover_of(data["cover_asset_id"])
     data.update(extra)
@@ -327,25 +327,16 @@ def build_server(
 
     @mcp.tool(tags=READ_ONLY)
     async def pending(project: str) -> dict[str, Any]:
-        """What is left to resolve: shots to check, without coordinates or frame, permits unasked."""
+        """What is left to resolve: shots to check, with no location (`no_site`), without
+        coordinates (indoor locations never need them) or frame, permits unasked."""
         async with scoped() as (s, a):
-            doc = await exchange.export_project(s, a, project)
-        by_name = {x["name"]: x for x in doc["locations"]}
-
-        def has_coords(shot: dict[str, Any]) -> bool:
-            primary = by_name.get(shot["locations"][0]) if shot["locations"] else None
-            return bool(primary and primary["lat"] is not None and primary["lon"] is not None)
-
-        shots = doc["shots"]
+            out = await pending_svc.pending(s, a, project)
         return {
-            "to_check": [
-                x["code"] for x in shots if x["reality"]["status"] == RealityStatus.TO_CHECK
-            ],
-            "without_coordinates": [x["code"] for x in shots if not has_coords(x)],
-            "permits_not_requested": [
-                x["entity"] for x in doc["permits"] if x["status"] == PermitStatus.NOT_REQUESTED
-            ],
-            "without_frame": [x["code"] for x in shots if x["frame"] is None],
+            "to_check": out["to_check"],
+            "no_site": out["no_site"],
+            "without_coordinates": out["no_coords"],
+            "permits_not_requested": out["permits_not_requested"],
+            "without_frame": out["no_frame"],
         }
 
     @mcp.tool(tags=READ_ONLY)
