@@ -443,3 +443,23 @@ async def test_another_workspaces_ids_are_refused(client):
     r = await client.post("/v1/gear/documents", json={"kind": "other", "item_id": str(other_item)})
     assert r.status_code == 404
     assert (await client.get(f"/v1/assets/{other_asset}")).status_code == 404
+
+
+async def test_gear_for_many_shots_and_its_undo(client):
+    slug = await _project(client, "Bulk gear")
+    piece = await _item(client, "Bulk slider")
+    url = f"/v1/projects/{slug}/shots/gear"
+    body = {"codes": ["1.1", "1.2"], "item_ids": [piece["id"]]}
+    r = await client.put(url, json=body)
+    assert r.status_code == 200, r.text
+    added = r.json()["added"]
+    assert [x["code"] for x in added] == ["1.1", "1.2"]
+    assert (await client.put(url, json=body)).json() == {"added": []}
+    viewer = await _member(client, "viewer")
+    assert (await client.put(url, json=body, headers=viewer)).status_code in (403, 404)
+    r = await client.put(url, json={**body, "codes": ["1.1", "9.9"]})
+    assert r.status_code == 404
+    r = await client.request("DELETE", url, json={"items": added})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"removed": added}
+    assert (await client.get(f"/v1/projects/{slug}/shots/1.1/gear")).json() == []

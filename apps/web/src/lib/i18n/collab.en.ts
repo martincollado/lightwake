@@ -281,6 +281,8 @@ export const collabEn: typeof collabEs = {
       'shot.gear_set': '{name} changed the gear of {label}',
       'shot.gear_kit': '{name} added a kit to {label}',
       'shot.gear_added': '{name} added gear to {label}',
+      'shots.gear_added': '{name} added gear to shots {shot}',
+      'shots.gear_removed': '{name} removed gear from shots {shot}',
       'shots.upserted': '{name} saved shots',
       'frame.added': '{name} added a vignette to {label}',
       'frame.activated': '{name} activated another vignette of {label}',

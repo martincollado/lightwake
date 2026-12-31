@@ -25,6 +25,8 @@ from lightwake_domain.schemas import (
     GearMaintenanceIn,
     GearModelReviewIn,
     ShotGearIn,
+    ShotsGearIn,
+    ShotsGearRemoveIn,
 )
 from lightwake_domain.services import gear as svc
 from lightwake_domain.services import gear_models as models_svc
@@ -359,6 +361,20 @@ async def remove_photo(item_id: uuid.UUID, actor: CurrentActor, db: Db) -> dict:
 
 
 # ── The gear of a shot and of a project ──────────────────────────────────────
+
+
+@router.put("/projects/{ref}/shots/gear")
+async def add_gear_to_shots(ref: str, data: ShotsGearIn, actor: CurrentActor, db: Db) -> dict:
+    """Add pieces to many shots, all or nothing (project editor or above)."""
+    return await svc.add_gear_to_shots(db, actor, ref, data)
+
+
+@router.delete("/projects/{ref}/shots/gear")
+async def remove_gear_from_shots(
+    ref: str, data: ShotsGearRemoveIn, actor: CurrentActor, db: Db
+) -> dict:
+    """Take exactly these pieces off these shots, all or nothing: undoes a bulk add."""
+    return await svc.remove_gear_from_shots(db, actor, ref, data)
 
 
 @router.get("/projects/{ref}/shots/{code}/gear")
