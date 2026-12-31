@@ -371,6 +371,21 @@ def build_server(
             return await dump(s, await svc.update_project(s, a, project, patch))
 
     @mcp.tool(tags=WRITES)
+    async def set_project_narrator(project: str, narrator_id: uuid.UUID | None) -> dict[str, Any]:
+        """Set who narrates the whole project (video only), or clear it with narrator_id=null.
+        It applies to every block and cue without a narrator of its own, new ones too, and writes
+        nothing on them: the cue's narrator, else the block's, else this one. Set a narrator on a
+        block (upsert_voice_blocks `narrator_id`) only where it differs. A block's `author` is who
+        wrote the text and is never touched. Narrator ids are in view_audio `narrators`; view_audio
+        and studio_view show `voice_narrator` and `narrator_source` (cue, block, project).
+        Idempotent; an archived narrator cannot be picked."""
+        async with scoped() as (s, a):
+            row, narrator = await svc.set_default_narrator(s, a, project, narrator_id)
+            return to_jsonable_python(
+                {"project": row.slug, "default_narrator": narrator, "updated_at": row.updated_at}
+            )
+
+    @mcp.tool(tags=WRITES)
     async def set_project_cover(project: str, asset_id: uuid.UUID | None) -> dict[str, Any]:
         """Set the project's cover (the image on its card in the projects list), or clear it with
         asset_id=null. The image must already be used by the project: a storyboard frame of one of

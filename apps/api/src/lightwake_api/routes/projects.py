@@ -20,6 +20,7 @@ from lightwake_domain.schemas import (
     PermitIn,
     ProjectCoverIn,
     ProjectIn,
+    ProjectNarratorIn,
     ProjectPatch,
     ProjectSummary,
     ProposalIn,
@@ -112,6 +113,19 @@ async def get_project_v0(ref: str, actor: CurrentActor, db: Db) -> dict:
 @router.patch("/projects/{ref}")
 async def patch_project(ref: str, data: ProjectPatch, actor: CurrentActor, db: Db) -> dict:
     return _summary(await svc.update_project(db, actor, ref, data))
+
+
+@router.put("/projects/{ref}/narrator")
+async def put_narrator(ref: str, data: ProjectNarratorIn, actor: CurrentActor, db: Db) -> dict:
+    """Who narrates the whole project (ADR-058); `narrator_id: null` clears it."""
+    project, narrator = await svc.set_default_narrator(
+        db, actor, ref, data.narrator_id, expected_updated_at=data.expected_updated_at
+    )
+    return {
+        **_summary(project),
+        "default_narrator": narrator,
+        "updated_at": project.updated_at.isoformat(),
+    }
 
 
 @router.put("/projects/{ref}/cover")
