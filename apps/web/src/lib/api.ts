@@ -85,10 +85,11 @@ import type {
   ScoutingPhoto,
   ScoutingUploadItem,
   SettingsSection,
-  ShotLinks,
   ShotPatch,
   ShotsPlaceBody,
   ShotsPlaced,
+  ShotsUndo,
+  ShotsUndone,
   SiteLocation,
   SiteWrite,
   Snapshot,
@@ -468,8 +469,8 @@ export function createApi(options: ApiOptions) {
     putShotsPlace: (ref: string, body: ShotsPlaceBody) =>
       json<ShotsPlaced>(`/v1/projects/${seg(ref)}/shots/place`, send('PUT', body)),
     /** Exactly these sites for these shots; a 409 `stale` if they are not as `expected`. */
-    setShotLocations: (ref: string, body: { items: ShotLinks[]; expected: ShotLinks[] }) =>
-      json<{ changed: string[] }>(`/v1/projects/${seg(ref)}/shots/locations`, send('PUT', body)),
+    setShotLocations: (ref: string, body: ShotsUndo) =>
+      json<ShotsUndone>(`/v1/projects/${seg(ref)}/shots/locations`, send('PUT', body)),
     linkShot: (ref: string, key: string, code: string, role: 'primary' | 'alternative') =>
       json<SiteLocation>(
         `/v1/projects/${seg(ref)}/locations/${seg(key)}/shots/${seg(code)}`,

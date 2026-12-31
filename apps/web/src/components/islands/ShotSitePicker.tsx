@@ -18,9 +18,9 @@ import {
   pickerList,
   type Role,
 } from '../../lib/places.ts';
-import { orderedLinks, type ShotSites, sitesOfShot } from '../../lib/shotSites.ts';
+import { orderedLinks, type ShotSites, sitesOfShot, undoOf } from '../../lib/shotSites.ts';
 import { staleFrom } from '../../lib/stale.ts';
-import type { Place, ShotLinks, ShotPlaceBody, SiteLocation } from '../../lib/types.ts';
+import type { Place, ShotPlaceBody, ShotsUndo, SiteLocation } from '../../lib/types.ts';
 import PlaceCombobox from '../places/PlaceCombobox.tsx';
 import { SettingIcon } from '../places/SettingToggle.tsx';
 import { Button } from '../ui/button.tsx';
@@ -117,13 +117,15 @@ export default function ShotSitePicker({
   const [placesFailed, setPlacesFailed] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(
+    null,
+  );
   const [changed, setChanged] = useState(false);
   const [mode, setMode] = useState<Mode>('view');
   /** The site whose address is being written, as it was read when the dialog opened. */
   const [addressOf, setAddressOf] = useState<SiteLocation | null>(null);
   /** How the last change is undone: what the shot had, and what it has now. */
-  const [undo, setUndo] = useState<{ items: ShotLinks[]; expected: ShotLinks[] } | null>(null);
+  const [undo, setUndo] = useState<ShotsUndo | null>(null);
   /** Where the focus goes once the screen has caught up with a change. */
   const [focus, setFocus] = useState<'change' | 'planB' | 'heading' | null>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
@@ -180,9 +182,10 @@ export default function ShotSitePicker({
     return error instanceof ApiError ? (copy.errors[error.kind] ?? t.failed) : t.failed;
   };
 
-  /** One change; the lists are re-read either way, so what shows is what the server has. */
+  /** One change; the lists are re-read either way, so what shows is what the server has. What the
+   * action answers is something the person must read. */
   async function run(
-    action: (api: ReturnType<typeof browserApi>) => Promise<void>,
+    action: (api: ReturnType<typeof browserApi>) => Promise<unknown>,
     then?: 'change' | 'planB' | 'heading',
     done = t.saved,
   ) {
@@ -190,8 +193,9 @@ export default function ShotSitePicker({
     setMessage(null);
     setUndo(null);
     let failed: string | null = null;
+    let warning: unknown;
     try {
-      await action(browserApi());
+      warning = await action(browserApi());
     } catch (error) {
       failed = failure(error);
     }
@@ -201,7 +205,9 @@ export default function ShotSitePicker({
       setMessage({ tone: 'error', text: failed });
       return;
     }
-    setMessage({ tone: 'ok', text: done });
+    setMessage(
+      typeof warning === 'string' ? { tone: 'warn', text: warning } : { tone: 'ok', text: done },
+    );
     setChanged(true);
     setMode('view');
     if (then) setFocus(then);
@@ -212,7 +218,7 @@ export default function ShotSitePicker({
     void run(
       async (api) => {
         const out = await api.putShotsPlace(slug, { ...body, codes: [code] });
-        if (out.previous.length > 0) setUndo({ items: out.previous, expected: out.current });
+        setUndo(undoOf(out));
       },
       body.role === 'primary' ? 'change' : 'planB',
     );
@@ -235,7 +241,8 @@ export default function ShotSitePicker({
     if (!undo) return;
     void run(
       async (api) => {
-        await api.setShotLocations(slug, undo);
+        const out = await api.setShotLocations(slug, undo);
+        return out.kept.length > 0 ? t.undoKept : undefined;
       },
       'heading',
       t.undone,
@@ -420,8 +427,11 @@ export default function ShotSitePicker({
       <p role="status" className="sr-only">
         {message?.tone === 'ok' ? message.text : ''}
       </p>
-      {message?.tone === 'error' ? (
-        <p role="alert" className="mt-3 text-sm text-destructive">
+      {message && message.tone !== 'ok' ? (
+        <p
+          role="alert"
+          className={`mt-3 text-sm ${message.tone === 'warn' ? 'text-warn' : 'text-destructive'}`}
+        >
           {message.text}
         </p>
       ) : null}
