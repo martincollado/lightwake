@@ -13,8 +13,9 @@ Create Date: 2026-12-31 12:00:00
   two apart, so what a deleted project spent stays the owner's and is not shown to everyone.
 - `projects.archived_from`: the status a project had when it was archived, so that recovering it
   puts back the one it had. NULL on a project archived before this.
+- `projects.archived_at`: when, for the list of archived projects.
 
-Both columns are nullable with no default: no table rewrite. No new table: `generations` and
+The three columns are nullable with no default: no table rewrite. No new table: `generations` and
 `projects` keep their RLS. The downgrade drops the columns and restores the cascade (the generations
 of projects already deleted stay, with no project).
 """
@@ -47,6 +48,7 @@ def upgrade() -> None:
     # everyone queue behind us); a timeout fails the migration job, which retries.
     op.execute("SET LOCAL lock_timeout = '5s'")
     op.add_column("projects", sa.Column("archived_from", sa.String(16), nullable=True))
+    op.add_column("projects", sa.Column("archived_at", sa.DateTime(timezone=True), nullable=True))
     op.add_column("generations", sa.Column("deleted_project_title", sa.String(300), nullable=True))
     _project_fk("SET NULL")
 
@@ -55,4 +57,5 @@ def downgrade() -> None:
     op.execute("SET LOCAL lock_timeout = '5s'")
     _project_fk("CASCADE")
     op.drop_column("generations", "deleted_project_title")
+    op.drop_column("projects", "archived_at")
     op.drop_column("projects", "archived_from")
