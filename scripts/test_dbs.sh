@@ -31,6 +31,7 @@ DBS=(
   lightwake_test_api_narrators
   lightwake_test_api_gear
   lightwake_test_api_deletes
+  lightwake_test_api_documents
   lightwake_test_api_sitios
   lightwake_test_api_runner
   lightwake_test_api_live

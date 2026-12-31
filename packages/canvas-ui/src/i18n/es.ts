@@ -270,7 +270,7 @@ export const es: Messages = {
     shots: "Planos",
     places: "Sitios",
     voice: "Voz",
-    visionValue: "ángulo y {n} contrastes",
+    visionValue: "idea en una frase y {n} contrastes",
     partsValue: "{n} · {time}",
     placesValue: "{n}, por comprobar",
     voiceValue: "{n} huecos, sin texto",

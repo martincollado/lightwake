@@ -19,7 +19,7 @@ export const deliveryEn: typeof deliveryEs = {
   workerHint: 'The worker is preparing it.',
   dossier: {
     title: 'PDF dossier',
-    body: 'Cover, angle, parts with their frames, places with coordinates and sun light, permits and people. No internal notes, contacts or costs.',
+    body: 'Cover, the idea in one sentence, parts with their frames, places with coordinates and sun light, permits and people. No internal notes, contacts or costs.',
     dates: 'Shoot dates',
     datesNote:
       'Used to compute the sun. Without dates the project shoot window is used, if it has one.',

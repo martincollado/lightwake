@@ -135,7 +135,7 @@ export const onboardingEs = {
       brief: {
         title: 'Escribir el brief',
         explain:
-          'Cuenta de qué trata y qué cambia: el ángulo y los contrastes. Con eso el asistente y la cadena guiada saben qué proponerte.',
+          'Cuenta de qué trata el proyecto: la idea en una frase. Con eso el asistente y la cadena guiada saben qué proponerte.',
         action: 'Escribir el brief',
         assistant: 'Adaptar con el asistente',
       },
