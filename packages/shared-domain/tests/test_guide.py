@@ -106,7 +106,13 @@ async def test_guide_carries_the_forecast_snapshot_with_its_age_and_the_disclaim
         project = await svc_weather.get_project(s, owner, doc["project"]["slug"])
         # one provider call fills the cache; the guide itself only reads it
         london = (
-            (await s.execute(select(Location).where(Location.project_id == project.id)))
+            (
+                await s.execute(
+                    select(Location)
+                    .where(Location.project_id == project.id, Location.lat.is_not(None))
+                    .order_by(Location.name)
+                )
+            )
             .scalars()
             .first()
         )
