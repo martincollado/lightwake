@@ -15,6 +15,7 @@ import BoardSidebar from '../components/layout/BoardSidebar.astro';
 import Sidebar from '../components/layout/Sidebar.astro';
 import AgentNoticeMount from '../components/live/AgentNoticeMount';
 import LiveBar from '../components/live/LiveBar';
+import ProjectGone from '../components/projects/ProjectGone';
 import type { NavKey } from '../lib/nav.ts';
 import { shellCopy } from '../lib/shell.ts';
 import Base from './Base.astro';
@@ -127,6 +128,15 @@ const shell = shellCopy(locale);
       {
         project && active && (
           <AgentNoticeMount client:load slug={project.slug} copy={t.live} nav={t.nav} className="mx-6 mt-4" />
+        )
+      }
+      {
+        project && active && (
+          <ProjectGone
+            client:idle
+            slug={project.slug}
+            copy={{ projectDeletion: t.projectDeletion, common: t.common, errors: t.errors }}
+          />
         )
       }
       <main class="page-body @container min-w-0 flex-1 px-6 py-8 md:px-10"><slot /></main>

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E101a–E101d, M101 · Project settings: the frame style of the project.
 import FrameStyleSettings from '../../../components/projectSettings/FrameStyleSettings';
+import ArchiveOrDelete from '../../../components/projects/ArchiveOrDelete';
 import Project from '../../../layouts/Project.astro';
 import type { FrameStylePreset } from '../../../lib/frameStyles.ts';
 import { presetOf } from '../../../lib/frameStyles.ts';
@@ -49,6 +50,17 @@ const project = doc?.project;
             errors: t.errors,
           }}
         />
+        {canEdit && (
+          <ArchiveOrDelete
+            client:load
+            slug={slug}
+            title={project.title}
+            archived={project.status === 'archived'}
+            owner={me?.role === 'owner'}
+            locale={locale}
+            copy={{ projectDeletion: t.projectDeletion, common: t.common, errors: t.errors }}
+          />
+        )}
       </div>
     ) : null
   }
