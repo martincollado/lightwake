@@ -67,9 +67,14 @@ export interface AudioVoice {
   active_take_id: string | null;
   takes: AudioTake[];
   clips?: AudioVoiceClip[];
-  /** Free-text author (the narrator's name when one is linked). Optional: an older API omits it. */
+  /** Who wrote the text, not who speaks it (ADR-058). Optional: an older API omits it. */
   author?: string | null;
   narrator?: NarratorBrief | null;
+  /** The narrator that applies (its own, else the project's) and where it comes from (ADR-058). */
+  voice_narrator?: NarratorBrief | null;
+  narrator_source?: 'cue' | 'block' | 'project' | null;
+  /** The takes of this block that have a narrator of their own. */
+  cue_narrators?: { code: string; narrator: NarratorBrief }[];
 }
 
 export interface AudioDuck {
@@ -236,6 +241,9 @@ export interface AudioTimeline {
   to_record: ToRecord[];
   /** The live narrators a picker offers; absent on an older API. */
   narrators?: NarratorBrief[];
+  /** Who narrates what no block or take names, and the revision its write is guarded with. */
+  default_narrator?: NarratorBrief | null;
+  project_updated_at?: string;
 }
 
 export interface CuePatch {

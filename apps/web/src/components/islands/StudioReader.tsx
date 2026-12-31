@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, assetUrl } from '../../lib/api.ts';
 import { formatDateTime } from '../../lib/format.ts';
 import { fmt, type Locale } from '../../lib/i18n/index.ts';
+import { takeVoice } from '../../lib/narratorVoice.ts';
 import {
   beepTimes,
   markLive,
@@ -186,7 +187,7 @@ export default function StudioReader({
   copy: StudioCopy;
   locale: Locale;
   canEdit: boolean;
-  /** Who is at the microphone: the take's voice when neither the cue nor its block names one. */
+  /** Who is at the microphone: the take's voice when nothing else names one. */
   recordist?: string;
 }) {
   const t = copy.studio;
@@ -512,8 +513,7 @@ export default function StudioReader({
       cueCode: c.code,
       holeStart: b.hole?.start_s ?? 0,
       holeDuration: b.hole ? b.hole.end_s - b.hole.start_s : 0,
-      // `||`: an empty speaker or author falls through (the API refuses an empty voice)
-      voice: mother?.voice || c.speaker || b.author || recordist,
+      voice: takeVoice(mother?.voice, c, b.author, recordist),
       takeNumber: number,
     };
     session.current = s;

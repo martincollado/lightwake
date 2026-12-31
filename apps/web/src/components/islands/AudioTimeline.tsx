@@ -44,6 +44,7 @@ import {
 import { followScroll, formatTransport, seekTime } from '../../lib/audioPlayback.ts';
 import { formatDuration, formatNumber } from '../../lib/format.ts';
 import { fmt, type Locale } from '../../lib/i18n/index.ts';
+import { withProjectNarrator } from '../../lib/narratorVoice.ts';
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
 import {
@@ -59,6 +60,7 @@ import { AudioTransport } from './AudioTransport.tsx';
 import { CueVersionsCard, MusicVersionsCard } from './AudioVersions.tsx';
 import { Waveform } from './AudioWaveform.tsx';
 import GenerateAudio, { type GeneratedOutcome } from './GenerateAudio.tsx';
+import ProjectNarratorRow from './ProjectNarratorRow.tsx';
 import { type ClockSubscribe, SoundMonitor } from './SoundMonitor.tsx';
 import { SoundScript } from './SoundScript.tsx';
 import { useAudioPlayer } from './useAudioPlayer.ts';
@@ -380,6 +382,20 @@ export default function AudioTimeline({
   const hasScript = view.voice.some((v) => !v.alternative_of && v.text.trim() !== '');
   return (
     <div className="@container/sound grid gap-4">
+      {copy.narrator && view.narrators !== undefined ? (
+        <ProjectNarratorRow
+          slug={slug}
+          locale={locale}
+          narrator={view.default_narrator ?? null}
+          updatedAt={view.project_updated_at}
+          options={view.narrators}
+          voice={view.voice}
+          canEdit={canEdit}
+          onSaved={(saved) => setView((v) => withProjectNarrator(v, saved))}
+          onReload={async () => setView(await browserApi().audio(slug))}
+          copy={{ narrator: copy.narrator, common: copy.common, errors: copy.errors }}
+        />
+      ) : null}
       <div className="@container flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
         <div className="order-3 flex flex-wrap items-center gap-2 px-4 py-3 @3xl:order-1 @3xl:pb-0">
           <p className="data-mono text-xs text-fg-muted">
@@ -960,6 +976,7 @@ export default function AudioTimeline({
                 run(() => browserApi().setActiveTake(slug, voice.code, takeId))
               }
               narrators={view.narrators}
+              defaultNarrator={view.default_narrator ?? null}
               onNarrator={(narratorId) =>
                 run(() => browserApi().setBlockNarrator(slug, voice.code, narratorId))
               }
