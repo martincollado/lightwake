@@ -50,7 +50,7 @@ const s = t.siteSheet;
 const canEdit = me?.role === 'owner' || me?.role === 'editor';
 const copy = { siteSheet: s, sitesMap: t.sitesMap, common: t.common };
 const editCopy = { sitesEdit: t.sitesEdit, common: t.common, errors: t.errors, live: t.live };
-const shotsCopy = { sitesEdit: t.sitesEdit, siteSheet: s, enums: t.enums, common: t.common, errors: t.errors };
+const shotsCopy = { sitesEdit: t.sitesEdit, places: t.places, siteSheet: s, enums: t.enums, common: t.common, errors: t.errors };
 // Every shot of the project with the places it is at, for the «add a shot» picker.
 const projectShots = (doc?.shots ?? []).map((shot) => ({
   code: shot.code,
@@ -70,44 +70,38 @@ const projectShots = (doc?.shots ?? []).map((shot) => ({
     { label: location?.name ?? key },
   ]}
 >
+  {/* Hidden once the site has left the project with its last shot (`SiteShots`), until «Undo». */}
   {
     location && (
-      <a
-        slot="actions"
-        class="border-control-border hover:bg-surface-2 inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"
-        href={`${base}/sitios?sel=${encodeURIComponent(location.id)}`}
-      >
-        <MapIcon className="size-4" aria-hidden="true" />
-        {s.openInMap}
-      </a>
-    )
-  }
-  {
-    location && canEdit && (
-      <SiteEditButton
-        slot="actions"
-        client:load
-        slug={slug}
-        location={location}
-        copy={editCopy}
-        locale={locale}
-        cloud={cloudGeocode(me)}
-      />
-    )
-  }
-  {
-    location && (
-      <DeleteRows
-        slot="actions"
-        client:only="react"
-        slug={slug}
-        kind="locations"
-        refs={[location.id]}
-        name={location.name}
-        redirect={`${base}/sitios`}
-        canEdit={canEdit}
-        copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
-      />
+      <div slot="actions" class="contents in-data-[site-gone]:hidden">
+        <a
+          class="border-control-border hover:bg-surface-2 inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"
+          href={`${base}/sitios?sel=${encodeURIComponent(location.id)}`}
+        >
+          <MapIcon className="size-4" aria-hidden="true" />
+          {s.openInMap}
+        </a>
+        {canEdit && (
+          <SiteEditButton
+            client:load
+            slug={slug}
+            location={location}
+            copy={editCopy}
+            locale={locale}
+            cloud={cloudGeocode(me)}
+          />
+        )}
+        <DeleteRows
+          client:only="react"
+          slug={slug}
+          kind="locations"
+          refs={[location.id]}
+          name={location.name}
+          redirect={`${base}/sitios`}
+          canEdit={canEdit}
+          copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
+        />
+      </div>
     )
   }
   {
@@ -153,7 +147,8 @@ const projectShots = (doc?.shots ?? []).map((shot) => ({
         </div>
 
         {/* Below xl the columns stack: the sheet's identity comes first, then the map and the sun. */}
-        <div class="order-first min-w-0 space-y-6 @3xl:order-none">
+        {/* A flex gap, not `space-y`: islands are `display: contents`, so a child margin is lost on them. */}
+        <div class="order-first flex min-w-0 flex-col gap-6 @3xl:order-none">
           <header class="space-y-2">
             <p class="label-mono text-[0.6875rem]">{s.kicker}</p>
             <h1 class="font-display text-3xl">{location.name}</h1>
@@ -183,19 +178,21 @@ const projectShots = (doc?.shots ?? []).map((shot) => ({
 
           {
             me && (
-              <SiteSheetThreads
-                client:only="react"
-                slug={slug}
-                siteName={location.name}
-                copy={t.collab}
-                viewer={{ memberId: me.member_id ?? null, role: me.role }}
-                locale={locale}
-                fields={[
-                  { key: 'access', label: s.access, value: location.access },
-                  { key: 'notes', label: t.sitesEdit.fields.notes, value: location.notes },
-                  { key: 'map_query', label: t.sitesEdit.fields.mapQuery, value: location.map_query },
-                ]}
-              />
+              <div class="contents in-data-[site-gone]:hidden">
+                <SiteSheetThreads
+                  client:only="react"
+                  slug={slug}
+                  siteName={location.name}
+                  copy={t.collab}
+                  viewer={{ memberId: me.member_id ?? null, role: me.role }}
+                  locale={locale}
+                  fields={[
+                    { key: 'access', label: s.access, value: location.access },
+                    { key: 'notes', label: t.sitesEdit.fields.notes, value: location.notes },
+                    { key: 'map_query', label: t.sitesEdit.fields.mapQuery, value: location.map_query },
+                  ]}
+                />
+              </div>
             )
           }
 

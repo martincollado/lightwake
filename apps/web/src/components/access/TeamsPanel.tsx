@@ -14,14 +14,19 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { PROJECT_ROLES } from '../../lib/access.ts';
 import { ApiError, browserApi } from '../../lib/api.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
+import { requiredName } from '../../lib/autosaveFields.ts';
 import { fmt, type Messages, plural } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave, useLeaveGuard } from '../../lib/leaveGuard.ts';
 import { loadTeamsData, type TeamsData } from '../../lib/teamsData.ts';
 import type { Role, Team } from '../../lib/types.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
 import { cn } from '../../lib/utils.ts';
 import { StatusBadge } from '../StatusBadge.tsx';
+import AutosaveBar, { FieldError } from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
 import { Input, Select } from '../ui/input.tsx';
 import { AvatarStack, PersonAvatar, TeamTile } from './Avatar.tsx';
@@ -57,7 +62,10 @@ export default function TeamsPanel({
 
   const team = data.teams.find((entry) => entry.id === selected) ?? null;
 
-  const select = useCallback((id: string | null) => {
+  const leaving: LeaveRef = useRef(null);
+  // a name being typed is saved before its team leaves the screen
+  const select = useCallback(async (id: string | null) => {
+    if (!(await mayLeave(leaving))) return;
     setSelected(id);
     setMessage(null);
     const url = new URL(window.location.href);
@@ -86,7 +94,7 @@ export default function TeamsPanel({
 
   const onCreated = (id: string, partial: boolean) => {
     void reload().then(() => {
-      select(id);
+      void select(id);
       setMessage({ tone: partial ? 'error' : 'ok', text: partial ? t.partial : t.created });
     });
   };
@@ -133,7 +141,7 @@ export default function TeamsPanel({
                       type="button"
                       aria-label={fmt(t.open, { name: entry.name })}
                       aria-current={active ? 'true' : undefined}
-                      onClick={() => select(entry.id)}
+                      onClick={() => void select(entry.id)}
                       className={cn(
                         'focus-visible:ring-accent flex min-h-11 w-full items-center gap-3 px-4 py-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset',
                         active
@@ -191,8 +199,10 @@ export default function TeamsPanel({
             locale={locale}
             busy={busy}
             run={run}
-            onBack={() => select(null)}
-            onDeleted={() => select(null)}
+            leaving={leaving}
+            onRenamed={() => void reload()}
+            onBack={() => void select(null)}
+            onDeleted={() => void select(null)}
           />
         ) : null}
       </div>
@@ -229,6 +239,8 @@ function TeamDetail({
   run,
   onBack,
   onDeleted,
+  leaving,
+  onRenamed,
 }: {
   team: Team;
   data: TeamsData;
@@ -238,10 +250,11 @@ function TeamDetail({
   run: (action: () => Promise<void>) => Promise<void>;
   onBack: () => void;
   onDeleted: () => void;
+  leaving: LeaveRef;
+  onRenamed: () => void;
 }) {
   const t = copy.access.teams;
   const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(team.name);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [grant, setGrant] = useState(false);
@@ -269,27 +282,13 @@ function TeamDetail({
         <TeamTile size={48} />
         <div className="min-w-0 flex-1">
           {renaming ? (
-            <form
-              className="flex gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(async () => {
-                  await api.renameTeam(team.id, name.trim());
-                  setRenaming(false);
-                });
-              }}
-            >
-              <Input
-                aria-label={t.renameLabel}
-                value={name}
-                maxLength={120}
-                onChange={(event) => setName(event.target.value)}
-                autoFocus
-              />
-              <Button type="submit" disabled={busy || name.trim() === ''}>
-                {t.renameSave}
-              </Button>
-            </form>
+            <RenameTeam
+              team={team}
+              copy={copy}
+              leaving={leaving}
+              onSaved={onRenamed}
+              onClose={() => setRenaming(false)}
+            />
           ) : (
             <h3 className="font-display truncate text-2xl">{team.name}</h3>
           )}
@@ -531,5 +530,79 @@ function TeamDetail({
         </ul>
       )}
     </section>
+  );
+}
+
+/** The team's name, saved when the field is left or «Done»: never half-typed, others see it. */
+function RenameTeam({
+  team,
+  copy,
+  leaving,
+  onSaved,
+  onClose,
+}: {
+  team: Team;
+  copy: AccessCopy;
+  leaving: LeaveRef;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
+  const t = copy.access.teams;
+  const stored = useRef({ name: team.name });
+  const auto = useAutosave<{ name: string }, { name: string }, { name?: string }>({
+    row: stored.current,
+    draftOf: (row) => ({ ...row }),
+    patchOf: (_field, draft, row) => {
+      const made = requiredName(draft.name, row.name);
+      return made.ok ? made : { ok: false, message: t.nameRequired };
+    },
+    revisionOf: () => undefined,
+    save: async ({ name = stored.current.name }) => {
+      await browserApi().renameTeam(team.id, name);
+      stored.current = { name };
+      return stored.current;
+    },
+    reload: async () => stored.current,
+    describe: describeSave(copy.errors, t.saveFailed),
+    onSaved,
+  });
+  const { controller } = auto;
+  const guard = useLeaveGuard(controller, leaving);
+  return (
+    <form
+      className="flex flex-col gap-2"
+      noValidate
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (await guard.leave()) onClose();
+      }}
+    >
+      <Input
+        aria-label={t.renameLabel}
+        aria-invalid={auto.invalid.name ? true : undefined}
+        value={auto.draft.name}
+        maxLength={120}
+        onChange={(event) => controller.set('name', event.target.value, 'blur')}
+        onBlur={() => void controller.flush()}
+        autoFocus
+      />
+      <FieldError message={auto.invalid.name} />
+      <AutosaveBar
+        auto={auto}
+        copy={copy.common.autosave}
+        onDiscard={
+          guard.unsaved
+            ? () => {
+                guard.discard();
+                onClose();
+              }
+            : undefined
+        }
+      >
+        <Button type="submit" variant="outline">
+          {copy.common.done}
+        </Button>
+      </AutosaveBar>
+    </form>
   );
 }

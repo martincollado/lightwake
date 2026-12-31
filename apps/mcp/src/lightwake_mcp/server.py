@@ -37,8 +37,6 @@ from lightwake_domain.enums import (
     AssetKind,
     ChecklistKind,
     GenerationKind,
-    PermitStatus,
-    RealityStatus,
     Role,
 )
 from lightwake_domain.errors import (
@@ -96,6 +94,7 @@ from lightwake_domain.services import gear as gear_svc
 from lightwake_domain.services import gear_models as gear_models_svc
 from lightwake_domain.services import locations as locations_svc
 from lightwake_domain.services import notes as notes_svc
+from lightwake_domain.services import pending as pending_svc
 from lightwake_domain.services import projects as svc
 from lightwake_domain.services import settings as settings_svc
 from lightwake_domain.services import studio as studio_svc
@@ -170,6 +169,7 @@ class McpEntitlement(Middleware):
 
 def _dump(obj: Any, **extra: Any) -> dict[str, Any]:
     data = {c.key: getattr(obj, c.key) for c in obj.__table__.columns}
+    data.pop("place_id", None)  # a member's private place: never sent to anyone
     if "cover_asset_id" in data:  # a project: the cover as the URLs the API serves
         data["cover"] = cover_of(data["cover_asset_id"])
     data.update(extra)
@@ -236,7 +236,8 @@ def build_server(
             "craft questions from an open-licence cinematography corpus, with citations. Gear: "
             "list_gear, view_gear, gear_catalog, gear_alerts, gear_checklist and drone_check read the "
             "workspace catalogue; upsert_gear creates or updates pieces (idempotent). Gear can be "
-            "assigned to a shot directly (set_shot_gear replaces, add_gear_to_shot adds) or left "
+            "assigned to a shot directly (set_shot_gear replaces, add_gear_to_shot adds; add_gear_to_shots for many) "
+            "or left "
             "for the owner to accept (propose_gear); kits, papers and maintenance have their own "
             "tools. Never invent specs, serials or registrations. Spec sheets: list_gear_models "
             "shows the instance's catalogue; propose_gear_model leaves a sheet you researched, every "
@@ -327,25 +328,16 @@ def build_server(
 
     @mcp.tool(tags=READ_ONLY)
     async def pending(project: str) -> dict[str, Any]:
-        """What is left to resolve: shots to check, without coordinates or frame, permits unasked."""
+        """What is left to resolve: shots to check, with no location (`no_site`), without
+        coordinates (indoor locations never need them) or frame, permits unasked."""
         async with scoped() as (s, a):
-            doc = await exchange.export_project(s, a, project)
-        by_name = {x["name"]: x for x in doc["locations"]}
-
-        def has_coords(shot: dict[str, Any]) -> bool:
-            primary = by_name.get(shot["locations"][0]) if shot["locations"] else None
-            return bool(primary and primary["lat"] is not None and primary["lon"] is not None)
-
-        shots = doc["shots"]
+            out = await pending_svc.pending(s, a, project)
         return {
-            "to_check": [
-                x["code"] for x in shots if x["reality"]["status"] == RealityStatus.TO_CHECK
-            ],
-            "without_coordinates": [x["code"] for x in shots if not has_coords(x)],
-            "permits_not_requested": [
-                x["entity"] for x in doc["permits"] if x["status"] == PermitStatus.NOT_REQUESTED
-            ],
-            "without_frame": [x["code"] for x in shots if x["frame"] is None],
+            "to_check": out["to_check"],
+            "no_site": out["no_site"],
+            "without_coordinates": out["no_coords"],
+            "permits_not_requested": out["permits_not_requested"],
+            "without_frame": out["no_frame"],
         }
 
     @mcp.tool(tags=READ_ONLY)
@@ -378,6 +370,21 @@ def build_server(
         `frame_style` as written; it is added to every frame prompt of the project."""
         async with scoped() as (s, a):
             return await dump(s, await svc.update_project(s, a, project, patch))
+
+    @mcp.tool(tags=WRITES)
+    async def set_project_narrator(project: str, narrator_id: uuid.UUID | None) -> dict[str, Any]:
+        """Set who narrates the whole project (video only), or clear it with narrator_id=null.
+        It applies to every block and cue without a narrator of its own, new ones too, and writes
+        nothing on them: the cue's narrator, else the block's, else this one. Set a narrator on a
+        block (upsert_voice_blocks `narrator_id`) only where it differs. A block's `author` is who
+        wrote the text and is never touched. Narrator ids are in view_audio `narrators`; view_audio
+        and studio_view show `voice_narrator` and `narrator_source` (cue, block, project).
+        Idempotent; an archived narrator cannot be picked."""
+        async with scoped() as (s, a):
+            row, narrator = await svc.set_default_narrator(s, a, project, narrator_id)
+            return to_jsonable_python(
+                {"project": row.slug, "default_narrator": narrator, "updated_at": row.updated_at}
+            )
 
     @mcp.tool(tags=WRITES)
     async def set_project_cover(project: str, asset_id: uuid.UUID | None) -> dict[str, Any]:

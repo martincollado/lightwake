@@ -108,7 +108,7 @@ export const accessEn: Shape<typeof accessEs> = {
     back: 'Teams',
     rename: 'Rename',
     renameLabel: 'Team name',
-    renameSave: 'Save name',
+    nameRequired: 'The team needs a name.',
     delete: 'Delete team',
     deleteTitle: 'Delete the team {name}?',
     deleteBody:

@@ -21,6 +21,7 @@ import {
 } from '../../lib/brief.ts';
 import { formatDateTime } from '../../lib/format.ts';
 import { fmt, type Locale, plural } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave } from '../../lib/leaveGuard.ts';
 import type { LibraryReference } from '../../lib/references.ts';
 import { createAssistantClient } from '../assistant/assistantClient.ts';
 import { parseRedacted } from '../assistant/masked.ts';
@@ -81,6 +82,17 @@ export default function BriefPage({
   const [manual, setManual] = useState(false);
   const [proposal, setProposal] = useState<StoredProposal | null>(null);
   const [editing, setEditing] = useState<Block | null>(null);
+  const editorLeaving: LeaveRef = useRef(null);
+  /** The brief as the server last answered: the next write reads its revision from here. */
+  const briefRef = useRef(initial);
+  const paint = useCallback((next: Brief) => {
+    briefRef.current = next;
+    setBrief(next);
+  }, []);
+  /** One editor at a time, and what is typed in it is saved before it closes. */
+  const openBlock = async (next: Block | null) => {
+    if (await mayLeave(editorLeaving)) setEditing(next);
+  };
   const [busy, setBusy] = useState<'save' | 'organize' | 'structure' | 'canvas' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -119,7 +131,7 @@ export default function BriefPage({
   // someone else wrote the brief (the MCP, a second tab): read it again unless I am editing
   useLiveRefresh(slug, ['brief'], () => {
     if (editing) return;
-    api.brief(slug).then(setBrief, () => {});
+    api.brief(slug).then(paint, () => {});
   });
 
   // the price of «Ordenar con el asistente», before anything is sent (it moves with the text length)
@@ -143,13 +155,17 @@ export default function BriefPage({
         })
       : null;
 
-  async function save(patch: BriefPatch, after?: () => void) {
+  async function save(patch: BriefPatch) {
+    // what is typed in an open block goes first, or this write would leave its revision behind
+    if (!(await mayLeave(editorLeaving))) return null;
     setBusy('save');
     setError(null);
     try {
-      const next = await api.patchBrief(slug, { ...patch, expected_updated_at: brief.updated_at });
-      setBrief(next);
-      after?.();
+      const next = await api.patchBrief(slug, {
+        ...patch,
+        expected_updated_at: briefRef.current.updated_at,
+      });
+      paint(next);
       return next;
     } catch (e) {
       setError(errorText(copy, e, 'saveFailed'));
@@ -171,7 +187,7 @@ export default function BriefPage({
 
   async function organize() {
     const text = pasted.trim();
-    if (!text) return;
+    if (!text || !(await mayLeave(editorLeaving))) return;
     setBusy('organize');
     setError(null);
     setNote(null);
@@ -179,9 +195,9 @@ export default function BriefPage({
       // the pasted text is the person's own input: it is kept as the original brief
       const saved = await api.patchBrief(slug, {
         raw_text: text,
-        expected_updated_at: brief.updated_at,
+        expected_updated_at: briefRef.current.updated_at,
       });
-      setBrief(saved);
+      paint(saved);
       const out = await api.organizeBrief(slug, text, locale);
       const fields: BriefFields = out.fields;
       if (proposedBlocks(fields).length === 0) {
@@ -547,10 +563,20 @@ export default function BriefPage({
                           block={b}
                           brief={brief}
                           copy={copy}
-                          busy={busy === 'save'}
+                          key={b}
                           library={library}
-                          onCancel={() => setEditing(null)}
-                          onSave={(patch) => void save(patch, () => setEditing(null))}
+                          leaving={editorLeaving}
+                          onDone={() => setEditing(null)}
+                          onSave={async (patch) => {
+                            const next = await api.patchBrief(slug, patch);
+                            paint(next);
+                            return next;
+                          }}
+                          reload={async () => {
+                            const next = await api.brief(slug);
+                            paint(next);
+                            return next;
+                          }}
                         />
                       ) : (
                         <div className="flex items-start justify-between gap-3">
@@ -584,7 +610,7 @@ export default function BriefPage({
                                 variant="ghost"
                                 size="icon"
                                 aria-label={fmt(t.editField, { field: label(b) })}
-                                onClick={() => setEditing(b)}
+                                onClick={() => void openBlock(b)}
                                 disabled={busy !== null}
                               >
                                 <Pencil aria-hidden="true" />

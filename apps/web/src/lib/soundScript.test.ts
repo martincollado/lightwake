@@ -47,7 +47,11 @@ describe('scriptBlocks', () => {
   it('orders an unplaced block by its hole and jumps there', () => {
     const blocks = scriptBlocks([
       { ...block('V2', 'Dos.', [40, 50]) },
-      { ...block('V1', 'Uno.', null), hole: { start_s: 12, end_s: 30 }, author: 'Narradora' },
+      {
+        ...block('V1', 'Uno.', null),
+        hole: { start_s: 12, end_s: 30 },
+        voice_narrator: { name: 'Narradora' },
+      },
     ]);
     assert.deepEqual(
       blocks.map((b) => [b.code, b.at, b.who]),

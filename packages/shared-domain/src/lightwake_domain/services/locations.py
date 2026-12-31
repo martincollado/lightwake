@@ -20,17 +20,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import live, sun
 from lightwake_domain.auth import Actor
-from lightwake_domain.enums import LocationRole, RealityStatus, Role
+from lightwake_domain.enums import LocationRole, RealityStatus, Role, Setting
 from lightwake_domain.errors import ConflictError, NotFoundError, ValidationError
 from lightwake_domain.persistence.models import (
     Frame,
     Location,
     Part,
+    Place,
+    Project,
     Shot,
     ShotLocation,
 )
 from lightwake_domain.schemas import GUARD_KEYS, Guarded, LocationIn
-from lightwake_domain.services import deletes
+from lightwake_domain.services import access, deletes, site_copies
 from lightwake_domain.services.common import (
     audit,
     get_project,
@@ -119,6 +121,7 @@ async def list_locations(session: AsyncSession, actor: Actor, ref: str) -> list[
                 "frame_asset": str(asset) if asset else None,
             }
         )
+    mine = await _own_places(session, actor, {x.place_id for x in locations if x.place_id})
     slugs = _slugs(locations)
     out = []
     for loc in locations:
@@ -136,12 +139,27 @@ async def list_locations(session: AsyncSession, actor: Actor, ref: str) -> list[
                 "public": loc.public,
                 "access": loc.access,
                 "has_tide_source": bool(loc.tide_station),
+                "setting": loc.setting,
+                # only ever says «this is one of YOUR places», never which or whose
+                "place_linked": loc.place_id in mine,
                 "notes": loc.notes,
                 "reality": worst_reality([s["reality"] for s in shots]),
                 "shots": shots,
             }
         )
     return out
+
+
+async def _own_places(session: AsyncSession, actor: Actor, ids: set[uuid.UUID]) -> set[uuid.UUID]:
+    """Which of these places are the actor's own."""
+    if not ids or (owner := await access.member_id(session, actor)) is None:
+        return set()
+    stmt = select(Place.id).where(
+        Place.workspace_id == actor.workspace_id,
+        Place.owner_member_id == owner,
+        Place.id.in_(ids),
+    )
+    return set((await session.execute(stmt)).scalars())
 
 
 async def get_location(session: AsyncSession, actor: Actor, ref: str, key: str) -> dict[str, Any]:
@@ -259,6 +277,7 @@ class LocationPatch(Guarded):
     access: str | None = None
     tide_station: str | None = None
     notes: str | None = None
+    setting: Setting | None = None
 
 
 def _check_timezone(name: str) -> None:
@@ -387,6 +406,50 @@ async def _renumber(session: AsyncSession, shot_id: uuid.UUID) -> None:
     await session.flush()
 
 
+async def set_link(
+    session: AsyncSession,
+    actor: Actor,
+    shot_id: uuid.UUID,
+    location_id: uuid.UUID,
+    role: LocationRole,
+) -> None:
+    """Writes the link of one shot as `link_shot` describes, without audit or live event: the
+    caller has checked access and says what it did."""
+    existing = (
+        (
+            await session.execute(
+                select(ShotLocation)
+                .where(ShotLocation.shot_id == shot_id)
+                .order_by(ShotLocation.order)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    mine = next((link for link in existing if link.location_id == location_id), None)
+    if mine is not None:
+        await session.delete(mine)
+        await session.flush()
+    others = [link for link in existing if link is not mine]
+    if role == LocationRole.PRIMARY:
+        for link in others:
+            link.order += 1
+        new_order = 0
+    else:
+        new_order = len(others)
+    session.add(
+        ShotLocation(
+            workspace_id=actor.workspace_id,
+            shot_id=shot_id,
+            location_id=location_id,
+            role=role,
+            order=new_order,
+        )
+    )
+    await session.flush()
+    await _renumber(session, shot_id)
+
+
 async def link_shot(
     session: AsyncSession,
     actor: Actor,
@@ -401,39 +464,7 @@ async def link_shot(
     actor.write()
     project, loc = await _row(session, actor, ref, key, Role.EDITOR)
     shot = await get_shot_by_code(session, project, code)
-    existing = (
-        (
-            await session.execute(
-                select(ShotLocation)
-                .where(ShotLocation.shot_id == shot.id)
-                .order_by(ShotLocation.order)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    mine = next((link for link in existing if link.location_id == loc.id), None)
-    if mine is not None:
-        await session.delete(mine)
-        await session.flush()
-    others = [link for link in existing if link is not mine]
-    if role == LocationRole.PRIMARY:
-        for link in others:
-            link.order += 1
-        new_order = 0
-    else:
-        new_order = len(others)
-    session.add(
-        ShotLocation(
-            workspace_id=actor.workspace_id,
-            shot_id=shot.id,
-            location_id=loc.id,
-            role=role,
-            order=new_order,
-        )
-    )
-    await session.flush()
-    await _renumber(session, shot.id)
+    await set_link(session, actor, shot.id, loc.id, role)
     audit(session, actor, "location.shot_linked", project.slug, location=loc.name, shot=code)
     await live.emit(session, project.id, live.LOCATIONS, [loc.id], actor)
     return await get_location(session, actor, ref, str(loc.id))
@@ -442,16 +473,34 @@ async def link_shot(
 async def unlink_shot(
     session: AsyncSession, actor: Actor, ref: str, key: str, code: str
 ) -> dict[str, Any]:
-    """Take a shot off this place (the shot stays); its remaining places are renumbered."""
+    """Take a shot off this place (the shot stays); its remaining places are renumbered.
+
+    A site left at no shot also leaves the project when it is an untouched copy of the actor's
+    (`site_copies.drop_unused`): `dropped_sites` says so. `previous` and `current` are the shot's
+    links around the call, for `set_shot_locations` to undo it. The answer is the location as it
+    was left, read before it goes."""
     actor.write()
-    project, loc = await _row(session, actor, ref, key, Role.EDITOR)
+    project = await get_project(session, actor, ref, need=Role.EDITOR)
+    # the same lock as the other writers: two unlinks must not both see the site still in use
+    await session.execute(
+        select(Project.id).where(Project.id == project.id).with_for_update(key_share=True)
+    )
+    _, loc = await _row(session, actor, ref, key, Role.EDITOR)
     shot = await get_shot_by_code(session, project, code)
     link = await session.get(ShotLocation, (shot.id, loc.id))
     if link is None:
         raise NotFoundError("the shot is not at this location", code=code, location=loc.name)
+    before = (await site_copies.links(session, [shot.id]))[shot.id]
     await session.delete(link)
     await session.flush()
     await _renumber(session, shot.id)
+    after = (await site_copies.links(session, [shot.id]))[shot.id]
     audit(session, actor, "location.shot_unlinked", project.slug, location=loc.name, shot=code)
     await live.emit(session, project.id, live.LOCATIONS, [loc.id], actor)
-    return await get_location(session, actor, ref, str(loc.id))
+    out = await get_location(session, actor, ref, str(loc.id))
+    return {
+        **out,
+        "previous": [site_copies.shot_links(code, before)],
+        "current": [site_copies.shot_links(code, after)],
+        "dropped_sites": await site_copies.drop_unused(session, actor, project, [loc.id]),
+    }

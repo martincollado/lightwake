@@ -45,6 +45,9 @@ export const settingsEs = {
     tokens: 'Conexiones MCP',
   },
   narrators: {
+    nameRequired: 'El nombre no puede quedar vacío.',
+    voiceRequired: 'Pega el ID de voz para usar una voz de IA.',
+    voiceRemoved: 'Ahora es una persona: se ha quitado el ID de voz.',
     title: 'Narradores',
     body: 'Las voces que doblan tus proyectos: personas que graban en la cabina y voces de IA. Se eligen en cada bloque de voz y, si hace falta, en cada take.',
     add: 'Nuevo narrador',
@@ -79,7 +82,6 @@ export const settingsEs = {
     archive: 'Archivar',
     unarchive: 'Recuperar',
     cancel: 'Cancelar',
-    save: 'Guardar',
     create: 'Crear narrador',
     saved: 'Guardado.',
     archivedDone: 'Archivado. Los bloques que lo usaban lo conservan.',
@@ -90,6 +92,8 @@ export const settingsEs = {
     edit: 'Editar {name}',
   },
   checklists: {
+    removedRow: 'Línea quitada',
+    tooLong: 'Una línea pasa de 300 caracteres.',
     title: 'Listas plantilla',
     body: 'Las líneas con las que arranca cada proyecto nuevo. Una línea por fila. Se pueden aplicar también a un proyecto ya creado.',
     beforeLeaving: 'Antes de salir',
@@ -100,13 +104,9 @@ export const settingsEs = {
     rowLabel: '{list}, línea {n}',
     removeRow: 'Quitar la línea «{text}»',
     addLine: 'Añadir una línea',
-    save: 'Guardar listas',
     applyTitle: 'Aplicar la plantilla a un proyecto ya creado',
     applyBody:
       'Añade al proyecto elegido las líneas de la plantilla guardada que le faltan. No duplica las que ya tiene.',
-    applyHint: 'Se aplica la plantilla tal como está guardada, no los cambios en pantalla.',
-    unsaved: 'Tienes cambios sin guardar en las listas.',
-    applyUnsaved: 'Guarda los cambios para poder aplicar la plantilla.',
     empty: {
       before_leaving: 'Baterías, tarjetas, filtros ND…',
       sounds: 'Ambiente del sitio, room tone, voces…',
@@ -120,6 +120,7 @@ export const settingsEs = {
     appliedNone: 'El proyecto ya tenía todas las líneas.',
   },
   sun: {
+    restored: 'Franjas restablecidas',
     title: 'Sol',
     body: 'Alturas del sol, en grados sobre el horizonte, que separan las franjas de luz. Cada una tiene que ser mayor que la anterior.',
     night: 'Noche por debajo de',
@@ -137,7 +138,6 @@ export const settingsEs = {
       day: 'Día',
     },
     rule: 'Rango válido de −30° a 60°. Tienen que ir de menor a mayor: noche, azul, dorada, rasante.',
-    save: 'Guardar franjas',
     howTitle: 'Cómo se usan',
     howBody1:
       'Cada plano con hora prevista toma la franja que el sol tendrá en ese momento y en ese sitio.',
@@ -186,7 +186,6 @@ export const settingsEs = {
     capsTitle: 'Usos al día por especialista',
     uses: 'usos',
     asAll: 'como «Todos»',
-    save: 'Guardar topes',
     default: 'Todos (por defecto)',
     perDay: 'usos al día',
     specialists: {

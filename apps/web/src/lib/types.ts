@@ -127,6 +127,8 @@ export interface Shot {
 
 export type ShotPatch = Partial<Omit<Shot, 'reality' | 'frame' | 'updated_at'>> & {
   code: string;
+  /** Written whole: status, note and the day it was checked. */
+  reality?: Reality;
   /** The shot's shoot window: `dates` (ISO days) and the `light` it asks for (day plan). */
   window?: { dates?: string[]; light?: string[] };
   /** The `updated_at` the sheet read: a newer row answers 409 `stale`. */
@@ -134,6 +136,8 @@ export type ShotPatch = Partial<Omit<Shot, 'reality' | 'frame' | 'updated_at'>> 
 };
 
 export interface VoiceBlock {
+  /** The revision read; a guarded write sends it back as `expected_updated_at`. */
+  updated_at?: string;
   code: string;
   text: string;
   author: string | null;
@@ -162,6 +166,9 @@ export interface Permit {
 }
 
 export interface ProjectDocument {
+  id: string;
+  /** The revision read: sent back as `expected_updated_at`. */
+  updated_at: string;
   kind: string;
   title: string;
   body_md: string;
@@ -212,6 +219,7 @@ export interface ProjectDoc {
 
 export interface Pending {
   to_check: string[];
+  no_site: string[];
   no_coords: string[];
   permits_not_requested: string[];
   no_frame: string[];
@@ -715,6 +723,93 @@ export interface SiteShot {
   frame_asset: string | null;
 }
 
+export type SiteSetting = 'interior' | 'exterior';
+
+/** A place of «My sites» (`/v1/places`): the person's own, not tied to a project. */
+export interface Place {
+  id: string;
+  name: string;
+  setting: SiteSetting;
+  map_query: string | null;
+  lat: number | null;
+  lon: number | null;
+  timezone: string | null;
+  access: string | null;
+  tide_station: string | null;
+  notes: string | null;
+  project_count: number;
+  updated_at: string;
+}
+
+export type PlaceWrite = Pick<
+  Place,
+  'name' | 'setting' | 'map_query' | 'lat' | 'lon' | 'timezone' | 'access' | 'notes'
+>;
+
+/** `PUT /v1/projects/{ref}/shots/{code}/place`: exactly one of `place_id` and `new`. */
+export interface ShotPlaceBody {
+  role: 'primary' | 'alternative';
+  replace?: boolean;
+  place_id?: string;
+  location_id?: string;
+  new?: { name: string; setting: SiteSetting };
+}
+
+/** Pieces of one shot: what a bulk add really added, and what its undo takes off. */
+export interface ShotGearLinks {
+  code: string;
+  item_ids: string[];
+}
+
+/** The same choice for some shots (`PUT …/shots/place`); `location_id` is a project's own site. */
+export interface ShotsPlaceBody extends ShotPlaceBody {
+  codes: string[];
+}
+
+/** The sites of one shot, in order: the first is the primary. */
+export interface ShotLinks {
+  code: string;
+  links: { location_id: string; role: 'primary' | 'alternative' }[];
+}
+
+/** The site used, with the sites of the shots it changed before and after; `created` when this
+ * call copied it into the project. */
+export type ShotsPlaced = SiteLocation & {
+  previous: ShotLinks[];
+  current: ShotLinks[];
+  created: boolean;
+  /** Sites the call left at no shot and so removed from the project (absent on an older API). */
+  dropped_sites?: DroppedSite[];
+};
+
+export interface DroppedSite {
+  id: string;
+  name: string;
+}
+
+/** What taking a shot off a site answers: the site as it was left, the shot's sites around the
+ * call, and the site itself in `dropped_sites` when it left the project. An older API sends only
+ * the site. */
+export type ShotUnlinked = SiteLocation & {
+  previous?: ShotLinks[];
+  current?: ShotLinks[];
+  dropped_sites?: DroppedSite[];
+};
+
+/** What `PUT shots/locations` takes: the links wanted, the ones expected now, and the copies the
+ * undone call made, to remove if nothing else uses them. */
+export interface ShotsUndo {
+  items: ShotLinks[];
+  expected: ShotLinks[];
+  drop?: string[];
+}
+
+export interface ShotsUndone {
+  changed: string[];
+  dropped: string[];
+  kept: { location_id: string; reason: 'not_created' | 'edited' | 'linked' | 'referenced' }[];
+}
+
 /** What the web writes of a site (`POST` whole, `PATCH` any subset). */
 export interface SiteWrite {
   name: string;
@@ -725,6 +820,8 @@ export interface SiteWrite {
   access: string | null;
   notes: string | null;
   map_query: string | null;
+  /** Absent: not said (unknown). */
+  setting?: SiteSetting | null;
 }
 
 /** A location with its id, a derived slug and its derived status (the worst of its shots). */
@@ -744,6 +841,10 @@ export interface SiteLocation {
   notes: string | null;
   reality: RealityStatus;
   shots: SiteShot[];
+  /** Indoors or outdoors; null or absent when nobody has said. */
+  setting?: SiteSetting | null;
+  /** The site comes from a place of «My sites». */
+  place_linked?: boolean;
 }
 
 /** One hourly sample of the sun: local wall-clock `time`, degrees, and the light window it is in. */

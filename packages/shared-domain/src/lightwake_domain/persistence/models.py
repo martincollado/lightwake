@@ -501,6 +501,19 @@ class Project(IdMixin, TimestampMixin, WorkspaceMixin, Base):
         nullable=True,
         index=True,
     )
+    # The narrator every voice block inherits unless the block or a cue has its own. `use_alter`
+    # as above: narrators.sample_asset_id points at assets, which point back at projects.
+    default_narrator_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "narrators.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_projects_default_narrator_id_narrators",
+        ),
+        nullable=True,
+        index=True,
+    )
 
     parts: Mapped[list[Part]] = relationship(
         back_populates="project", order_by="Part.order", cascade="all, delete-orphan"
@@ -595,9 +608,46 @@ class Shot(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     part: Mapped[Part] = relationship(back_populates="shots")
 
 
+class Place(IdMixin, TimestampMixin, WorkspaceMixin, Base):
+    """A member's own reusable place («Mis sitios»). A project location made from it is a COPY that
+    points back with `Location.place_id`: editing one never changes the other. Private to
+    `owner_member_id`: RLS isolates the workspace and the service enforces the owner."""
+
+    __tablename__ = "places"
+    __table_args__ = (
+        CheckConstraint("setting IN ('interior', 'exterior')", name="setting"),
+        Index(
+            "uq_places_owner_name",
+            "workspace_id",
+            "owner_member_id",
+            text("lower(name)"),
+            unique=True,
+        ),
+    )
+    owner_member_id: Mapped[uuid.UUID] = fk("members")
+    name: Mapped[str] = mapped_column(String(300))
+    setting: Mapped[str] = mapped_column(
+        String(8), default="interior", server_default=text("'interior'")
+    )
+    map_query: Mapped[str | None] = mapped_column(Text)
+    lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    lon: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    timezone: Mapped[str] = mapped_column(String(64), default="Europe/Madrid")
+    access: Mapped[str | None] = mapped_column(Text)
+    tide_station: Mapped[str | None] = mapped_column(String(120))
+    notes: Mapped[str | None] = mapped_column(Text)
+    #: reserved for a later sharing feature: nothing sets or reads it yet
+    shared: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
+
+
 class Location(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     __tablename__ = "locations"
+    __table_args__ = (CheckConstraint("setting IN ('interior', 'exterior')", name="setting"),)
     project_id: Mapped[uuid.UUID] = fk("projects")
+    #: the owner's place this one was copied from, if any
+    place_id: Mapped[uuid.UUID | None] = fk("places", nullable=True, ondelete="SET NULL")
+    #: 'interior' | 'exterior'; NULL = not said
+    setting: Mapped[str | None] = mapped_column(String(8))
     name: Mapped[str] = mapped_column(String(300))
     map_query: Mapped[str | None] = mapped_column(Text)
     lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))

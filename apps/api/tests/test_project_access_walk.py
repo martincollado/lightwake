@@ -72,6 +72,7 @@ ALLOWLIST: dict[str, str] = {
 UNRELATED_PARAMS = {
     "item_id": "gear piece (workspace library)",
     "kit_id": "gear kit (workspace library)",
+    "place_id": "a private place of the member (library; owner only, test_places.py)",
     "narrator_id": "a narrator of the workspace (library; editors write it)",
     "doc_id": "gear paper (workspace library)",
     "model_id": "gear model sheet (workspace library)",
@@ -319,6 +320,7 @@ def _path_value(path: str, name: str, t: dict) -> str | None:
         "share_id": ids["share"],
         "sid": ids["snapshot"],
         "location_id": ids["location_id"],
+        "document_id": ids["document"],
         "entry_id": ids["member_entry"],
     }
     if name in fixed:

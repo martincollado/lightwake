@@ -11,9 +11,11 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { browserApi } from '../../lib/api.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
+import { kitPatch } from '../../lib/autosaveGear.ts';
 import {
   addablePieces,
   checklistText,
@@ -26,11 +28,14 @@ import {
   specLine,
 } from '../../lib/gear.ts';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave, useLeaveGuard } from '../../lib/leaveGuard.ts';
 import type { ProjectSummary, Shot } from '../../lib/types.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
 import { cn } from '../../lib/utils.ts';
 import { Feedback, type FeedbackMessage } from '../gear/Feedback.tsx';
 import { CategoryIcon } from '../gear/GearBadges.tsx';
 import { errorText } from '../gear/gearUi.ts';
+import AutosaveBar, { FieldError } from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog.tsx';
 import { Input, Label, Select, Textarea } from '../ui/input.tsx';
@@ -198,19 +203,24 @@ export default function GearKits({
                       {kit.items.map((piece, index) => {
                         const line = specLine(piece, g.inventory);
                         return (
-                          <li key={piece.id} className="flex items-center gap-3 px-3 py-2.5">
+                          <li
+                            key={piece.id}
+                            className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5"
+                          >
                             <CategoryIcon category={piece.category} className="text-fg-muted" />
-                            <a
-                              href={`/material/${encodeURIComponent(piece.id)}`}
-                              className="min-w-0 flex-1 truncate text-sm hover:underline"
-                            >
-                              {piece.name}
-                            </a>
-                            <span className="data-mono shrink-0 text-xs text-fg-muted">
-                              {line.text || g.inventory.noValue}
+                            <span className="flex min-w-0 flex-1 basis-44 flex-wrap items-center gap-x-3 gap-y-1">
+                              <a
+                                href={`/material/${encodeURIComponent(piece.id)}`}
+                                className="min-w-0 flex-1 basis-40 text-sm [overflow-wrap:anywhere] hover:underline pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                              >
+                                {piece.name}
+                              </a>
+                              <span className="data-mono text-xs text-fg-muted">
+                                {line.text || g.inventory.noValue}
+                              </span>
                             </span>
                             {canEdit ? (
-                              <span className="flex shrink-0 items-center">
+                              <span className="ml-auto flex shrink-0 items-center">
                                 <Button
                                   variant="ghost"
                                   size="icon"
@@ -295,10 +305,18 @@ export default function GearKits({
         </div>
       )}
 
+      {modal === 'edit' && kit ? (
+        <KitEditDialog
+          key={kit.id}
+          kit={kit}
+          copy={copy}
+          onChange={replace}
+          onClose={() => setModal(null)}
+        />
+      ) : null}
+
       <KitFormDialog
-        open={modal === 'new' || modal === 'edit'}
-        mode={modal === 'edit' ? 'edit' : 'new'}
-        kit={modal === 'edit' ? kit : null}
+        open={modal === 'new'}
         copy={copy}
         onClose={() => setModal(null)}
         onSaved={(saved) => {
@@ -373,19 +391,109 @@ export default function GearKits({
   );
 }
 
-// ── New / edit ───────────────────────────────────────────────────────────────
+// ── Edit ─────────────────────────────────────────────────────────────────────
+
+/** Name and description save themselves; the name once the field is left, as others see it. */
+function KitEditDialog({
+  kit,
+  copy,
+  onChange,
+  onClose,
+}: {
+  kit: GearKit;
+  copy: GearKitsCopy;
+  onChange: (kit: GearKit) => void;
+  onClose: () => void;
+}) {
+  const g = copy.gear;
+  const t = g.kits;
+  const leaving: LeaveRef = useRef(null);
+  const auto = useAutosave<
+    { name: string; description: string },
+    GearKit,
+    { name?: string; description?: string | null }
+  >({
+    row: kit,
+    draftOf: (row) => ({ name: row.name, description: row.description ?? '' }),
+    patchOf: (field, draft, row) => {
+      const made = kitPatch(field, draft, row);
+      return made.ok ? made : { ok: false, message: g.sheet.problem.name };
+    },
+    revisionOf: () => undefined,
+    save: (patch) => browserApi().patchGearKit(kit.id, patch),
+    reload: async () => kit,
+    describe: describeSave(copy.errors, t.failed),
+    onSaved: onChange,
+  });
+  const { controller } = auto;
+  const guard = useLeaveGuard(controller, leaving);
+  const done = async () => {
+    if (await mayLeave(leaving)) onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && void done()}>
+      <DialogContent closeLabel={copy.common.close}>
+        <DialogTitle>{t.edit}</DialogTitle>
+        <form
+          noValidate
+          onBlur={() => void controller.flush()}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void done();
+          }}
+          className="mt-5 flex flex-col gap-4"
+        >
+          <div>
+            <Label htmlFor="kit-name">{t.name}</Label>
+            <Input
+              id="kit-name"
+              required
+              maxLength={200}
+              aria-invalid={auto.invalid.name ? true : undefined}
+              value={auto.draft.name}
+              onChange={(e) => controller.set('name', e.target.value, 'blur')}
+            />
+            <FieldError message={auto.invalid.name} />
+          </div>
+          <div>
+            <Label htmlFor="kit-desc">{t.description}</Label>
+            <Textarea
+              id="kit-desc"
+              value={auto.draft.description}
+              onChange={(e) => controller.set('description', e.target.value)}
+            />
+          </div>
+          <AutosaveBar
+            auto={auto}
+            copy={copy.common.autosave}
+            onDiscard={
+              guard.unsaved
+                ? () => {
+                    guard.discard();
+                    onClose();
+                  }
+                : undefined
+            }
+          >
+            <Button type="submit" variant="outline">
+              {copy.common.done}
+            </Button>
+          </AutosaveBar>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ── New ──────────────────────────────────────────────────────────────────────
 
 function KitFormDialog({
   open,
-  mode,
-  kit,
   copy,
   onClose,
   onSaved,
 }: {
   open: boolean;
-  mode: 'new' | 'edit';
-  kit: GearKit | null;
   copy: GearKitsCopy;
   onClose: () => void;
   onSaved: (kit: GearKit) => void;
@@ -398,24 +506,19 @@ function KitFormDialog({
 
   useEffect(() => {
     if (open) {
-      setName(mode === 'edit' ? (kit?.name ?? '') : '');
-      setDescription(mode === 'edit' ? (kit?.description ?? '') : '');
+      setName('');
+      setDescription('');
       setMessage(null);
     }
-  }, [open, mode, kit]);
+  }, [open]);
 
   async function submit(event: React.SyntheticEvent) {
     event.preventDefault();
     setBusy(true);
     setMessage(null);
     try {
-      const api = browserApi();
       const body = { name: name.trim(), description: description.trim() || null };
-      onSaved(
-        mode === 'edit' && kit
-          ? await api.patchGearKit(kit.id, body)
-          : await api.createGearKit(body),
-      );
+      onSaved(await browserApi().createGearKit(body));
     } catch (error) {
       setMessage({ tone: 'error', text: errorText(copy.errors, error, t.failed) });
     } finally {
@@ -426,7 +529,7 @@ function KitFormDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent closeLabel={copy.common.close}>
-        <DialogTitle>{mode === 'edit' ? t.edit : t.newTitle}</DialogTitle>
+        <DialogTitle>{t.newTitle}</DialogTitle>
         <form onSubmit={submit} className="mt-5 flex flex-col gap-4">
           <div>
             <Label htmlFor="kit-name">{t.name}</Label>
@@ -446,7 +549,7 @@ function KitFormDialog({
               {copy.common.cancel}
             </Button>
             <Button type="submit" disabled={busy || name.trim() === ''}>
-              {mode === 'edit' ? t.save : busy ? t.creating : t.create}
+              {busy ? t.creating : t.create}
             </Button>
           </div>
         </form>

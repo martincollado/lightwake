@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E61 · Sheet of one piece (ADR-031): photo, editable facts, the regime of a drone crossed with
-// the papers, history, kits, shots and papers. The two header buttons are rendered into the
-// app bar through a portal (`#gear-actions`), so the sheet keeps the design's top bar.
+// the papers, history, kits, shots and papers. The facts save themselves. The header button is
+// rendered into the app bar through a portal (`#gear-actions`), keeping the design's top bar.
 // Everything computed (regime, alerts) comes from the API; here it is only laid out.
 import {
-  Check,
   CircleAlert,
   CircleCheck,
   CircleX,
@@ -23,6 +22,8 @@ import {
 import { type DragEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { browserApi } from '../../lib/api.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
+import { type GearForm, gearForm, gearPatch } from '../../lib/autosaveGear.ts';
 import { formatDay } from '../../lib/format.ts';
 import {
   crossRequirements,
@@ -37,7 +38,6 @@ import {
   type GearItemDetail,
   type GearItemPatchBody,
   type GearStatus,
-  intOrNull,
   isPhotoJobFinished,
   type MaintenanceKind,
   maskNumber,
@@ -48,76 +48,24 @@ import {
   photoProblem,
   photoSrc,
   type RequirementState,
-  rebaseEdits,
   specRows,
 } from '../../lib/gear.ts';
 import type { GearModelSheet } from '../../lib/gearEnrich.ts';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
 import { cn } from '../../lib/utils.ts';
 import { Feedback, type FeedbackMessage } from '../gear/Feedback.tsx';
 import { DocStateBadge, StatusBadge } from '../gear/GearBadges.tsx';
 import GearFirmware from '../gear/GearFirmware.tsx';
 import { errorText } from '../gear/gearUi.ts';
+import AutosaveBar, { FieldError } from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
+import DateInput from '../ui/DateInput.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog.tsx';
 import { Input, Label, Select, Textarea } from '../ui/input.tsx';
 import GearMaintenanceDialog from './GearMaintenanceDialog.tsx';
 
 export type GearSheetCopy = Pick<Messages, 'gear' | 'common' | 'errors'>;
-
-interface Form {
-  name: string;
-  brand: string;
-  model: string;
-  serial: string;
-  registration: string;
-  droneClass: DroneClass | '';
-  weight: string;
-  nextService: string;
-  cycles: string;
-  cycleLimit: string;
-  status: GearStatus;
-  purchased: string;
-  notes: string;
-}
-
-const toForm = (item: GearItemDetail): Form => ({
-  name: item.name,
-  brand: item.brand ?? '',
-  model: item.model ?? '',
-  serial: item.serial_number ?? '',
-  registration: item.aircraft_registration ?? '',
-  droneClass: item.drone_class ?? '',
-  weight: item.weight_g != null ? String(item.weight_g) : '',
-  nextService: item.next_service_on ?? '',
-  cycles: item.charge_cycles != null ? String(item.charge_cycles) : '',
-  cycleLimit: item.cycle_limit != null ? String(item.cycle_limit) : '',
-  status: item.status,
-  purchased: item.purchased_on ?? '',
-  notes: item.notes ?? '',
-});
-
-const orNull = (value: string) => (value.trim() === '' ? null : value.trim());
-
-/** Only the fields that changed travel; the API validates the rest. */
-function diff(before: Form, after: Form): GearItemPatchBody {
-  const out: GearItemPatchBody = {};
-  if (after.name.trim() !== '' && after.name !== before.name) out.name = after.name.trim();
-  if (after.brand !== before.brand) out.brand = orNull(after.brand);
-  if (after.model !== before.model) out.model = orNull(after.model);
-  if (after.serial !== before.serial) out.serial_number = orNull(after.serial);
-  if (after.registration !== before.registration)
-    out.aircraft_registration = orNull(after.registration);
-  if (after.droneClass !== before.droneClass) out.drone_class = after.droneClass || null;
-  if (after.weight !== before.weight) out.weight_g = intOrNull(after.weight) || null;
-  if (after.nextService !== before.nextService) out.next_service_on = after.nextService || null;
-  if (after.cycles !== before.cycles) out.charge_cycles = intOrNull(after.cycles);
-  if (after.cycleLimit !== before.cycleLimit) out.cycle_limit = intOrNull(after.cycleLimit) || null;
-  if (after.status !== before.status) out.status = after.status;
-  if (after.purchased !== before.purchased) out.purchased_on = after.purchased || null;
-  if (after.notes !== before.notes) out.notes = orNull(after.notes);
-  return out;
-}
 
 const REQ_ICON: Record<RequirementState, typeof CircleCheck> = {
   ok: CircleCheck,
@@ -180,7 +128,6 @@ export default function GearItemSheet({
   const [item, setItem] = useState<GearItemDetail>(initial);
   const photo = photoSrc(item, GEAR_MEDIUM_WIDTH);
   const thumb = photoSrc(item, GEAR_THUMB_WIDTH);
-  const [form, setForm] = useState<Form>(() => toForm(initial));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -196,37 +143,37 @@ export default function GearItemSheet({
     setSlot(document.getElementById('gear-actions'));
   }, []);
 
-  const set = <K extends keyof Form>(key: K, value: Form[K]) =>
-    setForm((current) => ({ ...current, [key]: value }));
-  const patch = diff(toForm(item), form);
-  const dirty = Object.keys(patch).length > 0;
+  const auto = useAutosave<GearForm, GearItemDetail, GearItemPatchBody>({
+    row: initial,
+    draftOf: gearForm,
+    patchOf: (field, draft, row) => {
+      const made = gearPatch(field, draft, row);
+      return made.ok ? made : { ok: false, message: t.problem[made.problem] };
+    },
+    revisionOf: () => undefined,
+    save: async (patch) => {
+      const api = browserApi();
+      await api.patchGear(initial.id, patch);
+      return api.gearItem(initial.id);
+    },
+    reload: () => browserApi().gearItem(initial.id),
+    describe: describeSave(copy.errors, t.saveFailed),
+    onSaved: setItem,
+  });
+  const { controller, draft: form } = auto;
+  /** `how`: a choice saves at once, a figure or a name when the field is left. */
+  const set = <K extends keyof GearForm>(key: K, value: GearForm[K], how?: boolean | 'blur') =>
+    controller.set(key, value, how);
   const isDrone = item.category === 'drone';
   const staleFirmware = item.alerts.some(
     (a) => a.kind === 'firmware_stale' || a.kind === 'firmware_outdated',
   );
 
-  /** Re-reads the piece. `keepEdits`: what the user typed and has not saved survives the reload. */
-  async function reload(keepEdits = false) {
+  /** Re-reads the piece after something else wrote it; what is being typed stays. */
+  async function reload() {
     const fresh = await browserApi().gearItem(item.id);
-    const freshForm = toForm(fresh);
-    const before = toForm(item);
-    setForm((current) => (keepEdits ? rebaseEdits(before, current, freshForm) : freshForm));
+    controller.adopt(fresh);
     setItem(fresh);
-  }
-
-  async function save() {
-    if (!dirty) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      await browserApi().patchGear(item.id, patch);
-      await reload();
-      setMessage({ tone: 'ok', text: t.saved });
-    } catch (error) {
-      setMessage({ tone: 'error', text: errorText(copy.errors, error, t.saveFailed) });
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function upload(file: File | undefined) {
@@ -267,7 +214,7 @@ export default function GearItemSheet({
         job = await api.gearPhotoJob(item.id, job.id);
       }
       if (job.status === 'done') {
-        await reload(true);
+        await reload();
         setLink('');
         setLinkOpen(false);
       } else {
@@ -306,6 +253,8 @@ export default function GearItemSheet({
 
   async function remove() {
     setBusy(true);
+    // nothing is saved on the way out of a piece that is being deleted
+    controller.discard();
     try {
       await browserApi().deleteGear(item.id);
       window.location.assign('/material');
@@ -341,6 +290,7 @@ export default function GearItemSheet({
       <Input
         id={`f-${key}`}
         autoComplete="off"
+        maxLength={key === 'serial' ? 120 : 60}
         className={FACT_INPUT}
         value={form[key]}
         onChange={(e) => set(key, e.target.value)}
@@ -351,13 +301,17 @@ export default function GearItemSheet({
       label,
       `f-${key}`,
       form[key] ? `${form[key]}${suffix}` : none,
-      <Input
-        id={`f-${key}`}
-        inputMode="numeric"
-        className={FACT_INPUT}
-        value={form[key]}
-        onChange={(e) => set(key, e.target.value)}
-      />,
+      <>
+        <Input
+          id={`f-${key}`}
+          inputMode="numeric"
+          aria-invalid={auto.invalid[key] ? true : undefined}
+          className={FACT_INPUT}
+          value={form[key]}
+          onChange={(e) => set(key, e.target.value, 'blur')}
+        />
+        <FieldError message={auto.invalid[key]} />
+      </>,
     );
   const firmwareText = item.firmware_version
     ? item.firmware_checked_on
@@ -486,16 +440,10 @@ export default function GearItemSheet({
     <>
       {slot && canEdit
         ? createPortal(
-            <>
-              <Button variant="outline" onClick={() => setMaintenanceOpen(true)}>
-                <Wrench aria-hidden="true" />
-                {g.actions.logMaintenance}
-              </Button>
-              <Button onClick={save} disabled={!dirty || busy}>
-                <Check aria-hidden="true" />
-                {g.actions.saveChanges}
-              </Button>
-            </>,
+            <Button variant="outline" onClick={() => setMaintenanceOpen(true)}>
+              <Wrench aria-hidden="true" />
+              {g.actions.logMaintenance}
+            </Button>,
             slot,
           )
         : null}
@@ -654,20 +602,29 @@ export default function GearItemSheet({
             <section
               className="rounded-lg border border-border bg-surface"
               aria-label={t.detailsTitle}
+              onBlur={() => void controller.flush()}
             >
-              <h2 className="label-mono border-b border-border px-4 py-3">{t.detailsTitle}</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+                <h2 className="label-mono">{t.detailsTitle}</h2>
+                {canEdit ? <AutosaveBar auto={auto} copy={copy.common.autosave} /> : null}
+              </div>
               <dl className="grid gap-x-4 gap-y-4 p-4 @lg:grid-cols-2">
                 {canEdit
                   ? factRow(
                       t.facts.name,
                       'f-name',
                       item.name,
-                      <Input
-                        id="f-name"
-                        className={FACT_INPUT}
-                        value={form.name}
-                        onChange={(e) => set('name', e.target.value)}
-                      />,
+                      <>
+                        <Input
+                          id="f-name"
+                          maxLength={200}
+                          aria-invalid={auto.invalid.name ? true : undefined}
+                          className={FACT_INPUT}
+                          value={form.name}
+                          onChange={(e) => set('name', e.target.value, 'blur')}
+                        />
+                        <FieldError message={auto.invalid.name} />
+                      </>,
                     )
                   : null}
                 {canEdit
@@ -677,6 +634,7 @@ export default function GearItemSheet({
                       item.brand ?? none,
                       <Input
                         id="f-brand"
+                        maxLength={100}
                         className={FACT_INPUT}
                         value={form.brand}
                         onChange={(e) => set('brand', e.target.value)}
@@ -690,6 +648,7 @@ export default function GearItemSheet({
                       item.model ?? none,
                       <Input
                         id="f-model"
+                        maxLength={200}
                         className={FACT_INPUT}
                         value={form.model}
                         onChange={(e) => set('model', e.target.value)}
@@ -707,7 +666,7 @@ export default function GearItemSheet({
                         id="f-class"
                         className={FACT_INPUT}
                         value={form.droneClass}
-                        onChange={(e) => set('droneClass', e.target.value as DroneClass | '')}
+                        onChange={(e) => set('droneClass', e.target.value as DroneClass | '', true)}
                       >
                         <option value="">{g.add.noClass}</option>
                         {DRONE_CLASSES.map((value) => (
@@ -736,13 +695,15 @@ export default function GearItemSheet({
                   t.facts.nextService,
                   'f-next',
                   item.next_service_on ? formatDay(locale, item.next_service_on) : none,
-                  <Input
-                    id="f-next"
-                    type="date"
-                    className={FACT_INPUT}
-                    value={form.nextService}
-                    onChange={(e) => set('nextService', e.target.value)}
-                  />,
+                  <>
+                    <DateInput
+                      id="f-next"
+                      className={FACT_INPUT}
+                      value={form.nextService}
+                      onValue={(value) => set('nextService', value)}
+                    />
+                    <FieldError message={auto.invalid.nextService} />
+                  </>,
                 )}
                 {item.category === 'battery' ? numberRow('cycles', t.facts.cycles) : null}
                 {item.category === 'battery' ? numberRow('cycleLimit', t.facts.cycleLimit) : null}
@@ -755,7 +716,7 @@ export default function GearItemSheet({
                         id="f-status"
                         className={FACT_INPUT}
                         value={form.status}
-                        onChange={(e) => set('status', e.target.value as GearStatus)}
+                        onChange={(e) => set('status', e.target.value as GearStatus, true)}
                       >
                         {GEAR_STATUSES.map((value) => (
                           <option key={value} value={value}>
@@ -770,13 +731,15 @@ export default function GearItemSheet({
                       t.facts.purchased,
                       'f-purchased',
                       item.purchased_on ? formatDay(locale, item.purchased_on) : none,
-                      <Input
-                        id="f-purchased"
-                        type="date"
-                        className={FACT_INPUT}
-                        value={form.purchased}
-                        onChange={(e) => set('purchased', e.target.value)}
-                      />,
+                      <>
+                        <DateInput
+                          id="f-purchased"
+                          className={FACT_INPUT}
+                          value={form.purchased}
+                          onValue={(value) => set('purchased', value)}
+                        />
+                        <FieldError message={auto.invalid.purchased} />
+                      </>,
                     )
                   : null}
               </dl>
@@ -791,7 +754,7 @@ export default function GearItemSheet({
                     locale={locale}
                     gear={g}
                     noValue={copy.common.noValue}
-                    onChecked={() => reload(true)}
+                    onChecked={() => reload()}
                   />
                 ) : null}
                 {canEdit || item.notes ? (
@@ -1010,7 +973,7 @@ export default function GearItemSheet({
         initialKind={openMaintenance ?? 'service'}
         copy={copy}
         onLogged={() => {
-          reload(true).catch(() => setMessage({ tone: 'error', text: t.loadFailed }));
+          reload().catch(() => setMessage({ tone: 'error', text: t.loadFailed }));
         }}
       />
 

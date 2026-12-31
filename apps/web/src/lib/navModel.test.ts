@@ -101,7 +101,7 @@ test('without a project only workspace items remain', () => {
   const sections = buildNavSections(NAV_GROUPS, null, label, groupLabel);
   assert.deepEqual(
     sections.flatMap((g) => g.items.map((i) => i.key)),
-    ['references', 'craft', 'gear', 'settings', 'help'],
+    ['references', 'places', 'craft', 'gear', 'settings', 'help'],
   );
 });
 

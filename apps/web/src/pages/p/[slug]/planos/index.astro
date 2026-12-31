@@ -9,7 +9,7 @@ import { fmt } from '../../../../lib/i18n/index.ts';
 import { load } from '../../../../lib/server-api.ts';
 
 const { slug = '' } = Astro.params;
-const { t, api, me } = Astro.locals;
+const { t, locale, api, me } = Astro.locals;
 const { data: doc, error } = await load(() => api.project(slug));
 const canEdit = me?.role === 'owner' || me?.role === 'editor';
 const shots = doc?.shots ?? [];
@@ -43,7 +43,10 @@ const heading = fmt(t.shots.breadcrumb, { n: shots.length, duration: formatDurat
           slug={slug}
           initialShots={shots}
           parts={doc.parts}
-          copy={{ shots: t.shots, enums: t.enums, common: t.common, assistant: t.assistant, deletes: t.deletes, errors: t.errors, onboarding: t.onboarding }}
+          copy={{ shots: t.shots, enums: t.enums, common: t.common, assistant: t.assistant, deletes: t.deletes, errors: t.errors, onboarding: t.onboarding, bulk: t.bulk, shotSites: t.shotSites, places: t.places, sitesEdit: t.sitesEdit }}
+          initialPermits={doc.permits}
+          timeZone={doc.project.timezone as string | null | undefined}
+          locale={locale}
           canEdit={canEdit}
           initialReality={Astro.url.searchParams.get('reality')}
           initialShoot={Astro.url.searchParams.get('shoot')}
@@ -51,5 +54,4 @@ const heading = fmt(t.shots.breadcrumb, { n: shots.length, duration: formatDurat
       )
     )
   }
-  <p class="text-fg-muted mt-6 text-xs md:hidden">{t.common.readOnlyMobile}</p>
 </Project>

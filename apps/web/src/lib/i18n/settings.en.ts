@@ -45,6 +45,9 @@ export const settingsEn: typeof settingsEs = {
     tokens: 'MCP connections',
   },
   narrators: {
+    nameRequired: 'The name cannot be empty.',
+    voiceRequired: 'Paste the voice ID to use an AI voice.',
+    voiceRemoved: 'Now a person: the voice ID was removed.',
     title: 'Narrators',
     body: 'The voices that dub your projects: people who record in the booth and AI voices. Pick one for each voice block and, when needed, for each take.',
     add: 'New narrator',
@@ -78,7 +81,6 @@ export const settingsEn: typeof settingsEs = {
     archive: 'Archive',
     unarchive: 'Restore',
     cancel: 'Cancel',
-    save: 'Save',
     create: 'Create narrator',
     saved: 'Saved.',
     archivedDone: 'Archived. Blocks that used it keep it.',
@@ -89,6 +91,8 @@ export const settingsEn: typeof settingsEs = {
     edit: 'Edit {name}',
   },
   checklists: {
+    removedRow: 'Line removed',
+    tooLong: 'A line is longer than 300 characters.',
     title: 'Template lists',
     body: 'The lines every new project starts with. One line per row. They can also be applied to a project that already exists.',
     beforeLeaving: 'Before leaving',
@@ -99,13 +103,9 @@ export const settingsEn: typeof settingsEs = {
     rowLabel: '{list}, line {n}',
     removeRow: 'Remove the line “{text}”',
     addLine: 'Add a line',
-    save: 'Save lists',
     applyTitle: 'Apply the template to a project that already exists',
     applyBody:
       'Adds the lines from the saved template that the chosen project is missing. It does not duplicate the ones it already has.',
-    applyHint: 'The template is applied as it is saved, not the changes on screen.',
-    unsaved: 'You have unsaved changes in the lists.',
-    applyUnsaved: 'Save your changes to apply the template.',
     empty: {
       before_leaving: 'Batteries, cards, ND filters…',
       sounds: 'Site ambience, room tone, voices…',
@@ -119,6 +119,7 @@ export const settingsEn: typeof settingsEs = {
     appliedNone: 'The project already had every line.',
   },
   sun: {
+    restored: 'Bands restored to defaults',
     title: 'Sun',
     body: 'Sun heights, in degrees above the horizon, that separate the light windows. Each must be higher than the one before.',
     night: 'Night below',
@@ -136,7 +137,6 @@ export const settingsEn: typeof settingsEs = {
       day: 'Day',
     },
     rule: 'Valid range −30° to 60°. They must go from lowest to highest: night, blue, golden, raking.',
-    save: 'Save bands',
     howTitle: 'How they are used',
     howBody1:
       'Each shot with a planned time takes the band the sun will be in at that moment and place.',
@@ -185,7 +185,6 @@ export const settingsEn: typeof settingsEs = {
     capsTitle: 'Daily uses per specialist',
     uses: 'uses',
     asAll: 'as “All”',
-    save: 'Save caps',
     default: 'Everyone (default)',
     perDay: 'uses a day',
     specialists: {

@@ -40,11 +40,24 @@ import {
   type RecordSource,
   summarize,
 } from '../../lib/audioRecord.ts';
+import {
+  type CueDraft,
+  cueDraft,
+  cuePatch,
+  type SegmentDraft,
+  segmentDraft,
+  segmentPatch,
+  within,
+} from '../../lib/autosaveAudio.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
 import { formatDateTime, formatDuration, formatNumber } from '../../lib/format.ts';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
+import { type LeaveRef, useLeaveGuard } from '../../lib/leaveGuard.ts';
 import { mixWarnings } from '../../lib/mixWarnings.ts';
 import { formatClip } from '../../lib/studio-api.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
 import { cn } from '../../lib/utils.ts';
+import AutosaveBar from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
 import { Input, Label, Select, Textarea } from '../ui/input.tsx';
 import NarratorPicker from './NarratorPicker.tsx';
@@ -165,6 +178,7 @@ function Field({
   disabled,
   step = '0.1',
   min,
+  onBlur,
 }: {
   id: string;
   label: string;
@@ -173,6 +187,7 @@ function Field({
   disabled: boolean;
   step?: string;
   min?: string;
+  onBlur?: () => void;
 }) {
   return (
     <div>
@@ -187,35 +202,52 @@ function Field({
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
       />
     </div>
   );
 }
-
-const toNumber = (value: string): number | null => {
-  if (value.trim() === '') return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-};
 
 // ── Cue ─────────────────────────────────────────────────────────────────────
 
 export function CuePanel({
   cue,
   onSave,
+  reload,
+  leaving,
   ...p
-}: PanelProps & { cue: AudioCue; onSave: (patch: CuePatch) => Promise<boolean> }) {
+}: PanelProps & {
+  cue: AudioCue;
+  /** Saves and repaints the timeline; answers with the cue as it is now. */
+  onSave: (patch: CuePatch) => Promise<AudioCue>;
+  reload: () => Promise<AudioCue>;
+  leaving: LeaveRef;
+}) {
   const t = p.copy.audio;
-  const [target, setTarget] = useState(String(cue.target_lufs));
-  const [cap, setCap] = useState(String(cue.max_gain_db));
-  const [fadeIn, setFadeIn] = useState(String(cue.fade_in_s));
-  const [fadeOut, setFadeOut] = useState(String(cue.fade_out_s));
-  const [record, setRecord] = useState(cue.record_real);
-  const [note, setNote] = useState(cue.note ?? '');
-  const [invalid, setInvalid] = useState(false);
+  const auto = useAutosave<CueDraft, AudioCue, CuePatch>({
+    row: cue,
+    draftOf: cueDraft,
+    patchOf: (field, draft, row) => {
+      const made = cuePatch(field, draft, row);
+      if (made.ok) return made;
+      return {
+        ok: false,
+        message: made.problem === 'fades' ? t.cue.fadesTooLong : t.invalidNumbers,
+      };
+    },
+    revisionOf: () => undefined,
+    save: onSave,
+    reload,
+    describe: describeSave(p.copy.errors, t.failed),
+  });
+  const { controller, draft } = auto;
+  const guard = useLeaveGuard(controller, leaving);
+  useEffect(() => controller.adopt(cue), [controller, cue]);
+  const flush = () => void controller.flush();
+  const problem = Object.values(auto.invalid)[0];
 
-  const targetN = toNumber(target);
-  const capN = toNumber(cap);
+  const targetN = within(draft.target);
+  const capN = within(draft.cap);
   const preview =
     cue.measured_lufs !== null && targetN !== null && capN !== null
       ? {
@@ -223,28 +255,6 @@ export function CuePanel({
           capped: targetN - cue.measured_lufs > capN,
         }
       : null;
-
-  async function submit(event: React.SyntheticEvent) {
-    event.preventDefault();
-    const values = [targetN, capN, toNumber(fadeIn), toNumber(fadeOut)];
-    if (
-      values.some((v) => v === null) ||
-      (toNumber(fadeIn) ?? 0) < 0 ||
-      (toNumber(fadeOut) ?? 0) < 0
-    ) {
-      setInvalid(true);
-      return;
-    }
-    setInvalid(false);
-    await onSave({
-      target_lufs: targetN as number,
-      max_gain_db: capN as number,
-      fade_in_s: toNumber(fadeIn) as number,
-      fade_out_s: toNumber(fadeOut) as number,
-      record_real: record,
-      note: note.trim() === '' ? null : note.trim(),
-    });
-  }
 
   return (
     <PanelShell
@@ -274,35 +284,46 @@ export function CuePanel({
           </>
         ) : null}
       </dl>
-      <form onSubmit={submit} className="grid grid-cols-2 gap-3">
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          flush();
+        }}
+        className="grid grid-cols-2 gap-3"
+      >
         <Field
           id="cue-target"
           label={t.cue.target}
-          value={target}
-          onChange={setTarget}
+          value={draft.target}
+          onChange={(value) => controller.set('target', value, 'blur')}
+          onBlur={flush}
           disabled={!p.canEdit}
         />
         <Field
           id="cue-cap"
           label={t.cue.cap}
-          value={cap}
-          onChange={setCap}
+          value={draft.cap}
+          onChange={(value) => controller.set('cap', value, 'blur')}
+          onBlur={flush}
           disabled={!p.canEdit}
           min="0"
         />
         <Field
           id="cue-fade-in"
           label={t.cue.fadeIn}
-          value={fadeIn}
-          onChange={setFadeIn}
+          value={draft.fades.in}
+          onChange={(value) => controller.set('fades', { ...draft.fades, in: value }, 'blur')}
+          onBlur={flush}
           disabled={!p.canEdit}
           min="0"
         />
         <Field
           id="cue-fade-out"
           label={t.cue.fadeOut}
-          value={fadeOut}
-          onChange={setFadeOut}
+          value={draft.fades.out}
+          onChange={(value) => controller.set('fades', { ...draft.fades, out: value }, 'blur')}
+          onBlur={flush}
           disabled={!p.canEdit}
           min="0"
         />
@@ -338,9 +359,9 @@ export function CuePanel({
           <input
             type="checkbox"
             className="size-4 accent-[var(--accent)]"
-            checked={record}
+            checked={draft.record}
             disabled={!p.canEdit}
-            onChange={(event) => setRecord(event.target.checked)}
+            onChange={(event) => controller.set('record', event.target.checked, true)}
           />
           {t.cue.record}
         </label>
@@ -349,21 +370,32 @@ export function CuePanel({
           <Textarea
             id="cue-note"
             className="min-h-16"
-            value={note}
+            value={draft.note}
             disabled={!p.canEdit}
-            onChange={(event) => setNote(event.target.value)}
+            onChange={(event) => controller.set('note', event.target.value)}
+            onBlur={flush}
           />
         </div>
-        {invalid ? (
+        {problem ? (
           <p className="col-span-2 flex items-center gap-2 text-sm text-destructive" role="alert">
             <TriangleAlert className="size-4" aria-hidden="true" />
-            {t.invalidNumbers}
+            {problem}
           </p>
         ) : null}
         {p.canEdit ? (
-          <Button type="submit" className="col-span-2" disabled={p.busy}>
-            {p.busy ? p.copy.common.saving : t.cue.save}
-          </Button>
+          <AutosaveBar
+            className="col-span-2"
+            auto={auto}
+            copy={p.copy.common.autosave}
+            onDiscard={
+              guard.unsaved
+                ? () => {
+                    guard.discard();
+                    p.onClose();
+                  }
+                : undefined
+            }
+          />
         ) : null}
       </form>
     </PanelShell>
@@ -377,6 +409,7 @@ export function VoicePanel({
   mixDuckDb,
   onActivate,
   narrators,
+  defaultNarrator,
   onNarrator,
   ...p
 }: PanelProps & {
@@ -385,6 +418,8 @@ export function VoicePanel({
   onActivate: (takeId: string) => Promise<boolean>;
   /** The live narrators of the workspace (absent on an older API: no picker then). */
   narrators?: NarratorBrief[];
+  /** The project's narrator: what a block without its own inherits. */
+  defaultNarrator?: NarratorBrief | null;
   onNarrator?: (narratorId: string | null) => Promise<boolean>;
 }) {
   const t = p.copy.audio;
@@ -410,7 +445,8 @@ export function VoicePanel({
         <div className="mb-3">
           <NarratorPicker
             current={block.narrator ?? null}
-            freeText={block.author}
+            inherited={defaultNarrator}
+            inheritedFrom="project"
             options={narrators}
             onPick={onNarrator}
             copy={p.copy.narrator}
@@ -418,6 +454,11 @@ export function VoicePanel({
           />
           <p className="text-fg-muted mt-1.5 text-xs leading-snug">{p.copy.narrator.help}</p>
         </div>
+      ) : null}
+      {p.copy.narrator && block.author ? (
+        <p className="text-fg-muted mb-3 text-xs">
+          {fmt(p.copy.narrator.writtenBy, { name: block.author })}
+        </p>
       ) : null}
       <dl className="data-mono mb-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-fg-muted">
         <dt>{t.voice.shots}</dt>
@@ -509,84 +550,155 @@ export function VoicePanel({
 
 // ── Music segment ───────────────────────────────────────────────────────────
 
-interface SegDraft {
-  start: string;
-  srcStart: string;
-  srcEnd: string;
-  gain: string;
-  fadeIn: string;
-  fadeOut: string;
-  note: string;
-}
-
-const draftOf = (s: AudioSegment | null, at: number): SegDraft => ({
-  start: String(s?.start_s ?? at),
-  srcStart: String(s?.source_start_s ?? 0),
-  srcEnd: String(s?.source_end_s ?? at + 30),
-  gain: String(s?.gain_db ?? 0),
-  fadeIn: String(s?.fade_in_s ?? 0),
-  fadeOut: String(s?.fade_out_s ?? 0),
-  note: s?.note ?? '',
-});
-
-export function SegmentPanel({
-  segment,
-  pieces,
-  onSave,
-  onCreate,
-  onDelete,
-  ...p
-}: PanelProps & {
+type SegmentProps = PanelProps & {
   segment: AudioSegment | null; // null = new
   pieces: AudioTimeline['pieces'];
-  onSave: (patch: SegmentPatch) => Promise<boolean>;
+  onSave: (patch: SegmentPatch) => Promise<AudioSegment>;
+  reload: () => Promise<AudioSegment>;
+  leaving: LeaveRef;
   onCreate: (body: SegmentBody) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
+};
+
+export function SegmentPanel(props: SegmentProps) {
+  return props.segment ? (
+    <ExistingSegment {...props} segment={props.segment} />
+  ) : (
+    <NewSegment {...props} />
+  );
+}
+
+/** The six figures and the note of a segment. */
+function SegmentFields({
+  draft,
+  change,
+  onBlur,
+  p,
+}: {
+  draft: SegmentDraft;
+  change: <K extends keyof SegmentDraft>(key: K, value: SegmentDraft[K], typed?: boolean) => void;
+  onBlur?: () => void;
+  p: PanelProps;
 }) {
   const t = p.copy.audio;
-  const [d, setD] = useState<SegDraft>(() => draftOf(segment, 0));
-  const [pieceId, setPieceId] = useState(pieces[0]?.id ?? '');
-  const [invalid, setInvalid] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const set = (key: keyof SegDraft) => (value: string) =>
-    setD((prev) => ({ ...prev, [key]: value }));
+  const cut = (key: keyof SegmentDraft['cut']) => (value: string) =>
+    change('cut', { ...draft.cut, [key]: value });
+  const shared = { disabled: !p.canEdit, ...(onBlur ? { onBlur } : {}) };
+  return (
+    <>
+      <Field
+        id="seg-start"
+        label={t.segment.start}
+        value={draft.start}
+        onChange={(value) => change('start', value)}
+        min="0"
+        {...shared}
+      />
+      <Field
+        id="seg-gain"
+        label={t.segment.gain}
+        value={draft.gain}
+        onChange={(value) => change('gain', value)}
+        {...shared}
+      />
+      <Field
+        id="seg-src-start"
+        label={t.segment.sourceStart}
+        value={draft.cut.from}
+        onChange={cut('from')}
+        min="0"
+        {...shared}
+      />
+      <Field
+        id="seg-src-end"
+        label={t.segment.sourceEnd}
+        value={draft.cut.to}
+        onChange={cut('to')}
+        min="0"
+        {...shared}
+      />
+      <Field
+        id="seg-fade-in"
+        label={t.segment.fadeIn}
+        value={draft.cut.fadeIn}
+        onChange={cut('fadeIn')}
+        min="0"
+        {...shared}
+      />
+      <Field
+        id="seg-fade-out"
+        label={t.segment.fadeOut}
+        value={draft.cut.fadeOut}
+        onChange={cut('fadeOut')}
+        min="0"
+        {...shared}
+      />
+      <div className="col-span-2">
+        <Label htmlFor="seg-note">{t.segment.note}</Label>
+        <Textarea
+          id="seg-note"
+          className="min-h-16"
+          value={draft.note}
+          disabled={!p.canEdit}
+          onChange={(e) => change('note', e.target.value, true)}
+          onBlur={onBlur}
+        />
+      </div>
+    </>
+  );
+}
 
-  async function submit(event: React.SyntheticEvent) {
-    event.preventDefault();
-    const n = {
-      start_s: toNumber(d.start),
-      source_start_s: toNumber(d.srcStart),
-      source_end_s: toNumber(d.srcEnd),
-      gain_db: toNumber(d.gain),
-      fade_in_s: toNumber(d.fadeIn),
-      fade_out_s: toNumber(d.fadeOut),
-    };
-    const values = Object.values(n);
-    if (
-      values.some((v) => v === null) ||
-      (n.source_end_s as number) <= (n.source_start_s as number) ||
-      [n.start_s, n.source_start_s, n.fade_in_s, n.fade_out_s].some((v) => (v as number) < 0)
-    ) {
-      setInvalid(true);
-      return;
-    }
-    setInvalid(false);
-    const body = {
-      ...(n as Required<{ [K in keyof typeof n]: number }>),
-      note: d.note.trim() || null,
-    };
-    if (segment) await onSave(body);
-    else await onCreate({ ...body, ...(pieceId ? { piece_id: pieceId } : {}) });
-  }
+function Problem({ message }: { message: string | undefined }) {
+  return message ? (
+    <p className="col-span-2 flex items-center gap-2 text-sm text-destructive" role="alert">
+      <TriangleAlert className="size-4" aria-hidden="true" />
+      {message}
+    </p>
+  ) : null;
+}
+
+/** A segment already on the timeline saves itself; removing it is still asked for. */
+function ExistingSegment({
+  segment,
+  onSave,
+  reload,
+  leaving,
+  onDelete,
+  onCreate: _onCreate,
+  pieces: _pieces,
+  ...p
+}: SegmentProps & { segment: AudioSegment }) {
+  const t = p.copy.audio;
+  const [confirm, setConfirm] = useState(false);
+  const auto = useAutosave<SegmentDraft, AudioSegment, SegmentPatch>({
+    row: segment,
+    draftOf: segmentDraft,
+    patchOf: (field, draft, row) => {
+      const made = segmentPatch(field, draft, row);
+      if (made.ok) return made;
+      return {
+        ok: false,
+        message: made.problem === 'fades' ? t.segment.fadesTooLong : t.segment.invalid,
+      };
+    },
+    revisionOf: () => undefined,
+    save: onSave,
+    reload,
+    describe: describeSave(p.copy.errors, t.failed),
+  });
+  const { controller } = auto;
+  const guard = useLeaveGuard(controller, leaving);
+  useEffect(() => controller.adopt(segment), [controller, segment]);
+  const flush = () => void controller.flush();
 
   return (
     <PanelShell
-      title={segment ? t.segment.title : t.segment.newTitle}
-      code={segment ? segment.piece : undefined}
+      title={t.segment.title}
+      code={segment.piece}
       onClose={p.onClose}
       closeLabel={p.copy.common.close}
       actions={
-        segment && p.listen ? (
+        p.listen ? (
           <ListenButton
             what={{ kind: 'segment', id: segment.id }}
             listen={p.listen}
@@ -595,8 +707,104 @@ export function SegmentPanel({
         ) : null
       }
     >
-      <form onSubmit={submit} className="grid grid-cols-2 gap-3">
-        {!segment && pieces.length > 1 ? (
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          flush();
+        }}
+        className="grid grid-cols-2 gap-3"
+      >
+        <SegmentFields
+          p={p}
+          draft={auto.draft}
+          onBlur={flush}
+          change={(key, value, typed) => controller.set(key, value, typed ? false : 'blur')}
+        />
+        <Problem message={Object.values(auto.invalid)[0]} />
+        {p.canEdit ? (
+          <>
+            <AutosaveBar
+              className="col-span-2"
+              auto={auto}
+              copy={p.copy.common.autosave}
+              onDiscard={
+                guard.unsaved
+                  ? () => {
+                      guard.discard();
+                      p.onClose();
+                    }
+                  : undefined
+              }
+            />
+            {confirm ? (
+              <div className="col-span-2 flex flex-wrap items-center gap-2" role="alert">
+                <span className="text-sm text-destructive">{t.segment.confirmDelete}</span>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={p.busy}
+                  onClick={() => {
+                    // nothing is saved on the way out of what is being removed
+                    controller.discard();
+                    void onDelete();
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
+                  {t.segment.delete}
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setConfirm(false)}>
+                  {p.copy.common.cancel}
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                className="col-span-2"
+                onClick={() => setConfirm(true)}
+              >
+                <Trash2 aria-hidden="true" />
+                {t.segment.delete}
+              </Button>
+            )}
+          </>
+        ) : null}
+      </form>
+    </PanelShell>
+  );
+}
+
+/** A new segment: nothing exists until «Create». */
+function NewSegment({ pieces, onCreate, ...p }: SegmentProps) {
+  const t = p.copy.audio;
+  const [draft, setDraft] = useState<SegmentDraft>(() => segmentDraft(null));
+  const [pieceId, setPieceId] = useState(pieces[0]?.id ?? '');
+  const [problem, setProblem] = useState<string>();
+
+  async function submit(event: React.SyntheticEvent) {
+    event.preventDefault();
+    let body: Record<string, unknown> = {};
+    for (const field of ['start', 'gain', 'cut', 'note'] as const) {
+      const made = segmentPatch(field, draft, {});
+      if (!made.ok) {
+        setProblem(made.problem === 'fades' ? t.segment.fadesTooLong : t.segment.invalid);
+        return;
+      }
+      body = { ...body, ...made.patch };
+    }
+    setProblem(undefined);
+    await onCreate({
+      ...(body as unknown as SegmentBody),
+      ...(pieceId ? { piece_id: pieceId } : {}),
+    });
+  }
+
+  return (
+    <PanelShell title={t.segment.newTitle} onClose={p.onClose} closeLabel={p.copy.common.close}>
+      <form noValidate onSubmit={submit} className="grid grid-cols-2 gap-3">
+        {pieces.length > 1 ? (
           <div className="col-span-2">
             <Label htmlFor="seg-piece">{t.segment.piece}</Label>
             <Select
@@ -613,105 +821,16 @@ export function SegmentPanel({
             </Select>
           </div>
         ) : null}
-        <Field
-          id="seg-start"
-          label={t.segment.start}
-          value={d.start}
-          onChange={set('start')}
-          disabled={!p.canEdit}
-          min="0"
+        <SegmentFields
+          p={p}
+          draft={draft}
+          change={(key, value) => setDraft((current) => ({ ...current, [key]: value }))}
         />
-        <Field
-          id="seg-gain"
-          label={t.segment.gain}
-          value={d.gain}
-          onChange={set('gain')}
-          disabled={!p.canEdit}
-        />
-        <Field
-          id="seg-src-start"
-          label={t.segment.sourceStart}
-          value={d.srcStart}
-          onChange={set('srcStart')}
-          disabled={!p.canEdit}
-          min="0"
-        />
-        <Field
-          id="seg-src-end"
-          label={t.segment.sourceEnd}
-          value={d.srcEnd}
-          onChange={set('srcEnd')}
-          disabled={!p.canEdit}
-          min="0"
-        />
-        <Field
-          id="seg-fade-in"
-          label={t.segment.fadeIn}
-          value={d.fadeIn}
-          onChange={set('fadeIn')}
-          disabled={!p.canEdit}
-          min="0"
-        />
-        <Field
-          id="seg-fade-out"
-          label={t.segment.fadeOut}
-          value={d.fadeOut}
-          onChange={set('fadeOut')}
-          disabled={!p.canEdit}
-          min="0"
-        />
-        <div className="col-span-2">
-          <Label htmlFor="seg-note">{t.segment.note}</Label>
-          <Textarea
-            id="seg-note"
-            className="min-h-16"
-            value={d.note}
-            disabled={!p.canEdit}
-            onChange={(e) => set('note')(e.target.value)}
-          />
-        </div>
-        {invalid ? (
-          <p className="col-span-2 flex items-center gap-2 text-sm text-destructive" role="alert">
-            <TriangleAlert className="size-4" aria-hidden="true" />
-            {t.segment.invalid}
-          </p>
-        ) : null}
+        <Problem message={problem} />
         {p.canEdit ? (
-          <>
-            <Button type="submit" className="col-span-2" disabled={p.busy}>
-              {p.busy ? p.copy.common.saving : segment ? t.segment.save : t.segment.create}
-            </Button>
-            {segment ? (
-              confirm ? (
-                <div className="col-span-2 flex flex-wrap items-center gap-2" role="alert">
-                  <span className="text-sm text-destructive">{t.segment.confirmDelete}</span>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    disabled={p.busy}
-                    onClick={() => void onDelete()}
-                  >
-                    <Trash2 aria-hidden="true" />
-                    {t.segment.delete}
-                  </Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setConfirm(false)}>
-                    {p.copy.common.cancel}
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="col-span-2"
-                  onClick={() => setConfirm(true)}
-                >
-                  <Trash2 aria-hidden="true" />
-                  {t.segment.delete}
-                </Button>
-              )
-            ) : null}
-          </>
+          <Button type="submit" className="col-span-2" disabled={p.busy}>
+            {p.busy ? p.copy.common.saving : t.segment.create}
+          </Button>
         ) : null}
       </form>
     </PanelShell>

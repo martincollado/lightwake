@@ -3,9 +3,12 @@
 // beside it, the sheet of the one being edited. Narrow: the list as cards; picking one (or «Nuevo
 // narrador») swaps the list for the sheet, with a way back. Archived, never deleted.
 import { ChevronLeft, ChevronRight, Mic, Plus, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
+import { type NarratorDraft, narratorDraft, narratorPatch } from '../../lib/autosaveNarrator.ts';
 import { type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave, useLeaveGuard } from '../../lib/leaveGuard.ts';
 import {
   AI_MODELS,
   modelLabel,
@@ -15,10 +18,13 @@ import {
   validVoiceId,
   voiceLine,
 } from '../../lib/narrators.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
 import { cn } from '../../lib/utils.ts';
+import AutosaveBar, { FieldError } from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
 import { Input, Textarea } from '../ui/input.tsx';
 import { Select } from '../ui/select.tsx';
+import UndoToast from '../ui/UndoToast.tsx';
 import { Feedback, type Message } from './shared.tsx';
 
 type Copy = Messages['settings']['narrators'];
@@ -28,7 +34,7 @@ type Props = {
   /** Open the empty sheet straight away (`?nuevo=1`, from a picker's «Nuevo narrador…»). */
   startNew?: boolean;
   locale: Locale;
-  copy: { narrators: Copy; errors: Messages['errors'] };
+  copy: { narrators: Copy; common: Messages['common']; errors: Messages['errors'] };
 };
 
 const NEW = 'new';
@@ -57,6 +63,13 @@ export default function NarratorsPanel({ initial, canEdit, startNew, locale, cop
   const [message, setMessage] = useState<Message>(null);
   const words = { human: c.human, ai: c.ai, booth: c.booth, provider: c.provider };
   const editing = open && open !== NEW ? (rows.find((r) => r.id === open) ?? null) : null;
+  const leaving: LeaveRef = useRef(null);
+  /** Another sheet (or none): what the open one has waiting is saved first. */
+  async function show(next: string | null) {
+    if (next === open || !(await mayLeave(leaving))) return;
+    setOpen(next);
+    setMessage(null);
+  }
 
   const used = (n: Narrator) =>
     n.archived ? c.archived : n.projects ? plural(locale, c.used, n.projects) : c.unused;
@@ -82,8 +95,7 @@ export default function NarratorsPanel({ initial, canEdit, startNew, locale, cop
               className="mb-4 w-full @xl:w-auto"
               variant="outline"
               onClick={() => {
-                setOpen(NEW);
-                setMessage(null);
+                void show(NEW);
               }}
             >
               <Plus aria-hidden="true" />
@@ -136,8 +148,7 @@ export default function NarratorsPanel({ initial, canEdit, startNew, locale, cop
                               size="icon"
                               aria-label={c.edit.replace('{name}', n.name)}
                               onClick={() => {
-                                setOpen(n.id);
-                                setMessage(null);
+                                void show(n.id);
                               }}
                             >
                               <ChevronRight aria-hidden="true" />
@@ -173,8 +184,7 @@ export default function NarratorsPanel({ initial, canEdit, startNew, locale, cop
                           className="hover:bg-surface-2/60 focus-visible:ring-accent flex min-h-14 w-full items-center gap-3 px-3.5 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset"
                           aria-label={c.edit.replace('{name}', n.name)}
                           onClick={() => {
-                            setOpen(n.id);
-                            setMessage(null);
+                            void show(n.id);
                           }}
                         >
                           {body}
@@ -199,80 +209,98 @@ export default function NarratorsPanel({ initial, canEdit, startNew, locale, cop
           </p>
         </div>
         {sheetOpen && canEdit ? (
-          <NarratorSheet
-            key={open}
-            narrator={editing}
-            copy={copy}
-            onClose={() => setOpen(null)}
-            onSaved={(saved, text) => {
-              put(saved);
-              setMessage({ tone: 'ok', text });
-              setOpen(null);
-            }}
-          />
+          editing ? (
+            <NarratorEditSheet
+              key={editing.id}
+              narrator={editing}
+              copy={copy}
+              leaving={leaving}
+              onChange={put}
+              onClose={() => setOpen(null)}
+              onArchived={(saved, text) => {
+                put(saved);
+                setMessage({ tone: 'ok', text });
+                setOpen(null);
+              }}
+            />
+          ) : (
+            <NarratorSheet
+              key={NEW}
+              copy={copy}
+              onClose={() => setOpen(null)}
+              onSaved={(saved, text) => {
+                put(saved);
+                setMessage({ tone: 'ok', text });
+                setOpen(null);
+              }}
+            />
+          )
         ) : null}
       </div>
     </div>
   );
 }
 
-function NarratorSheet({
-  narrator,
-  copy,
-  onClose,
-  onSaved,
+const LABEL = 'text-fg-muted mb-1.5 block font-mono text-[0.6875rem] tracking-[0.12em] uppercase';
+
+/** The frame both sheets share: the way back on a phone and the title. */
+function Sheet({
+  title,
+  back,
+  onBack,
+  children,
 }: {
-  narrator: Narrator | null;
-  copy: Props['copy'];
-  onClose: () => void;
-  onSaved: (n: Narrator, text: string) => void;
+  title: string;
+  back: string;
+  onBack: () => void;
+  children: React.ReactNode;
 }) {
-  const c = copy.narrators;
-  const [name, setName] = useState(narrator?.name ?? '');
-  const [kind, setKind] = useState<NarratorKind>(narrator?.kind ?? 'human');
-  const [voice, setVoice] = useState(narrator?.ai_voice_id ?? '');
-  const [model, setModel] = useState(narrator?.ai_model ?? '');
-  const [notes, setNotes] = useState(narrator?.notes ?? '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  return (
+    <section
+      aria-labelledby="narrator-sheet-title"
+      className="bg-surface border-border w-full rounded-[var(--radius)] border p-5 @3xl:w-[360px] @3xl:shrink-0"
+    >
+      <button
+        type="button"
+        onClick={onBack}
+        className="text-fg-muted hover:text-fg mb-3 -ml-1 inline-flex min-h-11 items-center gap-1 text-sm @3xl:hidden"
+      >
+        <ChevronLeft className="size-4" aria-hidden="true" />
+        {back}
+      </button>
+      <h3 id="narrator-sheet-title" className="font-display mb-4 text-xl break-words">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** Name, kind, voice and notes. `change` says whether the value is a choice or typed text. */
+function NarratorFields({
+  draft,
+  copy: c,
+  invalid,
+  change,
+}: {
+  draft: NarratorDraft;
+  copy: Copy;
+  invalid?: Partial<Record<keyof NarratorDraft, string>>;
+  change: <K extends keyof NarratorDraft>(
+    key: K,
+    value: NarratorDraft[K],
+    how?: boolean | 'blur',
+  ) => void;
+}) {
+  const { kind, voice, model } = draft.speech;
   const voiceBad = kind === 'ai' && voice.trim() !== '' && !validVoiceId(voice);
-  const ready = name.trim() !== '' && (kind === 'human' || (voice.trim() !== '' && !voiceBad));
-
-  async function run(task: () => Promise<Narrator>, text: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      onSaved(await task(), text);
-    } catch (e) {
-      const err = e instanceof ApiError ? e : null;
-      if (err?.status === 409) setError(c.nameTaken);
-      else setError(copy.errors[err?.kind ?? 'unknown'] ?? copy.errors.unknown);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function submit() {
-    const body: NarratorBody = {
-      name: name.trim(),
-      kind,
-      ai_voice_id: kind === 'ai' ? voice.trim() : null,
-      ai_model: kind === 'ai' ? model || null : null,
-      notes: notes.trim() || null,
-    };
-    const api = browserApi();
-    void run(
-      () => (narrator ? api.patchNarrator(narrator.id, body) : api.createNarrator(body)),
-      c.saved,
-    );
-  }
-
-  const label = 'text-fg-muted mb-1.5 block font-mono text-[0.6875rem] tracking-[0.12em] uppercase';
+  const speech = (over: Partial<NarratorDraft['speech']>, how?: boolean | 'blur') =>
+    change('speech', { ...draft.speech, ...over }, how);
   const segment = (value: NarratorKind, text: string) => (
     <button
       type="button"
       aria-pressed={kind === value}
-      onClick={() => setKind(value)}
+      onClick={() => speech({ kind: value }, true)}
       className={cn(
         'focus-visible:ring-accent h-9 rounded-[5px] px-3.5 text-sm outline-none focus-visible:ring-2 pointer-coarse:h-11',
         kind === value ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:text-fg',
@@ -281,134 +309,300 @@ function NarratorSheet({
       {text}
     </button>
   );
+  return (
+    <>
+      <div>
+        <label htmlFor="narrator-name" className={LABEL}>
+          {c.name}
+        </label>
+        <Input
+          id="narrator-name"
+          value={draft.name}
+          maxLength={200}
+          placeholder={c.namePlaceholder}
+          aria-invalid={invalid?.name ? true : undefined}
+          onChange={(e) => change('name', e.target.value, 'blur')}
+          required
+        />
+        <FieldError message={invalid?.name} />
+      </div>
+      <fieldset>
+        <legend className={LABEL}>{c.kind}</legend>
+        <div className="border-control-border inline-flex gap-1 rounded-md border p-0.5">
+          {segment('human', c.kindHuman)}
+          {segment('ai', c.kindAi)}
+        </div>
+      </fieldset>
+      {kind === 'ai' && (
+        <>
+          <div>
+            <label htmlFor="narrator-voice" className={LABEL}>
+              {c.voiceId}
+            </label>
+            <Input
+              id="narrator-voice"
+              value={voice}
+              className="data-mono"
+              placeholder={c.voiceIdPlaceholder}
+              aria-invalid={voiceBad || invalid?.speech ? true : undefined}
+              aria-describedby="narrator-voice-hint"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => speech({ voice: e.target.value }, 'blur')}
+            />
+            <p
+              id="narrator-voice-hint"
+              className={cn('mt-1.5 text-xs', voiceBad ? 'text-destructive' : 'text-fg-muted')}
+            >
+              {voiceBad ? c.voiceIdInvalid : c.voiceIdHint}
+            </p>
+            {voiceBad ? null : <FieldError message={invalid?.speech} />}
+          </div>
+          <div>
+            <label htmlFor="narrator-model" className={LABEL}>
+              {c.model}
+            </label>
+            <Select
+              id="narrator-model"
+              value={model}
+              onChange={(e) => speech({ model: e.target.value }, true)}
+            >
+              <option value="">{c.modelDefault}</option>
+              {AI_MODELS.map((m) => (
+                <option key={m} value={m}>
+                  {modelLabel(m)}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </>
+      )}
+      <div>
+        <label htmlFor="narrator-notes" className={LABEL}>
+          {c.notes}
+        </label>
+        <Textarea
+          id="narrator-notes"
+          value={draft.notes}
+          maxLength={2000}
+          rows={3}
+          placeholder={c.notesPlaceholder}
+          onChange={(e) => change('notes', e.target.value)}
+        />
+      </div>
+    </>
+  );
+}
+
+/** An existing narrator: every field saves itself. Archiving stays a button. */
+function NarratorEditSheet({
+  narrator,
+  copy,
+  leaving,
+  onChange,
+  onClose,
+  onArchived,
+}: {
+  narrator: Narrator;
+  copy: Props['copy'];
+  leaving: LeaveRef;
+  onChange: (n: Narrator) => void;
+  onClose: () => void;
+  onArchived: (n: Narrator, text: string) => void;
+}) {
+  const c = copy.narrators;
+  const auto = useAutosave<NarratorDraft, Narrator, Partial<NarratorBody>>({
+    row: narrator,
+    draftOf: narratorDraft,
+    patchOf: (field, draft, row) => {
+      const made = narratorPatch(field, draft, row);
+      if (made.ok) return made;
+      const message = {
+        name: c.nameRequired,
+        voiceMissing: c.voiceRequired,
+        voiceInvalid: c.voiceIdInvalid,
+      }[made.problem];
+      return { ok: false, message };
+    },
+    revisionOf: () => undefined,
+    save: (patch) => browserApi().patchNarrator(narrator.id, patch),
+    reload: async () => {
+      const found = (await browserApi().narrators()).find((n) => n.id === narrator.id);
+      if (!found) throw new ApiError({ status: 404, title: 'not found' });
+      return found;
+    },
+    describe: describeSave(copy.errors, copy.errors.unknown, c.nameTaken),
+    onSaved: onChange,
+  });
+  const { controller } = auto;
+  const guard = useLeaveGuard(controller, leaving);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** The voice that becoming «a person» dropped, to take it back. */
+  const [dropped, setDropped] = useState<NarratorDraft['speech'] | null>(null);
+  const closeUndo = useCallback(() => setDropped(null), []);
+  const done = async () => {
+    if (await guard.leave()) onClose();
+  };
+
+  async function archive() {
+    setBusy(true);
+    setError(null);
+    try {
+      if (!(await guard.leave())) return;
+      const saved = await browserApi().patchNarrator(narrator.id, {
+        archived: !narrator.archived,
+      });
+      onArchived(saved, narrator.archived ? c.restored : c.archivedDone);
+    } catch (failure) {
+      setError(describeSave(copy.errors, copy.errors.unknown, c.nameTaken)(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
-    <section
-      aria-labelledby="narrator-sheet-title"
-      className="bg-surface border-border w-full rounded-[var(--radius)] border p-5 @3xl:w-[360px] @3xl:shrink-0"
-    >
-      <button
-        type="button"
-        onClick={onClose}
-        className="text-fg-muted hover:text-fg mb-3 -ml-1 inline-flex min-h-11 items-center gap-1 text-sm @3xl:hidden"
-      >
-        <ChevronLeft className="size-4" aria-hidden="true" />
-        {c.title}
-      </button>
-      <h3 id="narrator-sheet-title" className="font-display mb-4 text-xl">
-        {narrator ? narrator.name : c.newTitle}
-      </h3>
+    <Sheet title={narrator.name} back={c.title} onBack={() => void done()}>
       <form
         className="flex flex-col gap-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ready && !busy) submit();
+        noValidate
+        onBlur={() => void controller.flush()}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void controller.flush();
         }}
       >
-        <div>
-          <label htmlFor="narrator-name" className={label}>
-            {c.name}
-          </label>
-          <Input
-            id="narrator-name"
-            value={name}
-            maxLength={200}
-            placeholder={c.namePlaceholder}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
-        </div>
-        <fieldset>
-          <legend className={label}>{c.kind}</legend>
-          <div className="border-control-border inline-flex gap-1 rounded-md border p-0.5">
-            {segment('human', c.kindHuman)}
-            {segment('ai', c.kindAi)}
-          </div>
-        </fieldset>
-        {kind === 'ai' && (
-          <>
-            <div>
-              <label htmlFor="narrator-voice" className={label}>
-                {c.voiceId}
-              </label>
-              <Input
-                id="narrator-voice"
-                value={voice}
-                className="data-mono"
-                placeholder={c.voiceIdPlaceholder}
-                aria-invalid={voiceBad || undefined}
-                aria-describedby="narrator-voice-hint"
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(e) => setVoice(e.target.value)}
-              />
-              <p
-                id="narrator-voice-hint"
-                className={cn('mt-1.5 text-xs', voiceBad ? 'text-destructive' : 'text-fg-muted')}
-              >
-                {voiceBad ? c.voiceIdInvalid : c.voiceIdHint}
-              </p>
-            </div>
-            <div>
-              <label htmlFor="narrator-model" className={label}>
-                {c.model}
-              </label>
-              <Select id="narrator-model" value={model} onChange={(e) => setModel(e.target.value)}>
-                <option value="">{c.modelDefault}</option>
-                {AI_MODELS.map((m) => (
-                  <option key={m} value={m}>
-                    {modelLabel(m)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </>
-        )}
-        <div>
-          <label htmlFor="narrator-notes" className={label}>
-            {c.notes}
-          </label>
-          <Textarea
-            id="narrator-notes"
-            value={notes}
-            maxLength={2000}
-            rows={3}
-            placeholder={c.notesPlaceholder}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </div>
+        <NarratorFields
+          draft={auto.draft}
+          copy={c}
+          invalid={auto.invalid}
+          change={(key, value, how) => {
+            if (key === 'speech') {
+              const before = controller.snapshot().draft.speech;
+              const next = value as NarratorDraft['speech'];
+              if (next.kind === 'human' && before.kind === 'ai' && before.voice) {
+                setDropped(before);
+              }
+            }
+            controller.set(key, value, how);
+          }}
+        />
         {error ? (
           <p role="alert" className="text-destructive text-sm">
             {error}
           </p>
         ) : null}
-        <div className="flex flex-wrap items-center gap-2">
-          {narrator ? (
-            <Button
-              type="button"
-              variant="link"
-              className={cn('mr-auto px-0', !narrator.archived && 'text-destructive')}
-              disabled={busy}
-              onClick={() =>
-                void run(
-                  () => browserApi().patchNarrator(narrator.id, { archived: !narrator.archived }),
-                  narrator.archived ? c.restored : c.archivedDone,
-                )
-              }
-            >
-              {narrator.archived ? c.unarchive : c.archive}
-            </Button>
-          ) : (
-            <span className="mr-auto" />
-          )}
+        <AutosaveBar
+          auto={auto}
+          copy={copy.common.autosave}
+          onDiscard={
+            guard.unsaved
+              ? () => {
+                  guard.discard();
+                  onClose();
+                }
+              : undefined
+          }
+        >
+          <Button type="button" variant="outline" onClick={() => void done()}>
+            {copy.common.done}
+          </Button>
+        </AutosaveBar>
+        <Button
+          type="button"
+          variant="link"
+          className={cn('self-start px-0', !narrator.archived && 'text-destructive')}
+          disabled={busy}
+          onClick={() => void archive()}
+        >
+          {narrator.archived ? c.unarchive : c.archive}
+        </Button>
+      </form>
+      {dropped ? (
+        <UndoToast
+          message={c.voiceRemoved}
+          undoLabel={copy.common.undo}
+          closeLabel={copy.common.close}
+          onUndo={() => {
+            controller.set('speech', dropped, true);
+            setDropped(null);
+          }}
+          onClose={closeUndo}
+        />
+      ) : null}
+    </Sheet>
+  );
+}
+
+/** A new narrator: nothing exists until «Create». */
+function NarratorSheet({
+  copy,
+  onClose,
+  onSaved,
+}: {
+  copy: Props['copy'];
+  onClose: () => void;
+  onSaved: (n: Narrator, text: string) => void;
+}) {
+  const c = copy.narrators;
+  const [draft, setDraft] = useState<NarratorDraft>({
+    name: '',
+    speech: { kind: 'human', voice: '', model: '' },
+    notes: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { kind, voice, model } = draft.speech;
+  const ready =
+    draft.name.trim() !== '' && (kind === 'human' || (voice.trim() !== '' && validVoiceId(voice)));
+
+  async function submit() {
+    const body: NarratorBody = {
+      name: draft.name.trim(),
+      kind,
+      ai_voice_id: kind === 'ai' ? voice.trim() : null,
+      ai_model: kind === 'ai' ? model || null : null,
+      notes: draft.notes.trim() || null,
+    };
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await browserApi().createNarrator(body), c.saved);
+    } catch (e) {
+      setError(describeSave(copy.errors, copy.errors.unknown, c.nameTaken)(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet title={c.newTitle} back={c.title} onBack={onClose}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready && !busy) void submit();
+        }}
+      >
+        <NarratorFields
+          draft={draft}
+          copy={c}
+          change={(key, value) => setDraft((current) => ({ ...current, [key]: value }))}
+        />
+        {error ? (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             {c.cancel}
           </Button>
           <Button type="submit" disabled={!ready || busy}>
-            {narrator ? c.save : c.create}
+            {c.create}
           </Button>
         </div>
       </form>
-    </section>
+    </Sheet>
   );
 }

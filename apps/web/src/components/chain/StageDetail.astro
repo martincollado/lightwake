@@ -93,13 +93,17 @@ const TONE: Partial<Record<StatKey, string>> = {
         <ul class="border-border bg-surface mt-3 overflow-hidden rounded-lg border">
           {advice.map((item) => (
             <li class="border-border border-b last:border-b-0">
-              <a
-                href={`${base}/${item.link}`}
-                class="hover:bg-surface-2 flex items-center gap-4 px-4 py-3 text-sm"
-              >
-                <span class="text-fg-muted flex-1">{itemText(t, item)}</span>
-                <ChevronRight className="text-fg-muted size-4" aria-hidden="true" />
-              </a>
+              {item.link ? (
+                <a
+                  href={`${base}/${item.link}`}
+                  class="hover:bg-surface-2 flex items-center gap-4 px-4 py-3 text-sm"
+                >
+                  <span class="text-fg-muted flex-1">{itemText(t, item)}</span>
+                  <ChevronRight className="text-fg-muted size-4" aria-hidden="true" />
+                </a>
+              ) : (
+                <p class="text-fg-muted px-4 py-3 text-sm">{itemText(t, item)}</p>
+              )}
             </li>
           ))}
         </ul>
@@ -153,7 +157,7 @@ const TONE: Partial<Record<StatKey, string>> = {
         {t.chain.continueHere}
       </a>
     ) : (
-      <a href={`${base}/cadena`} class="text-accent text-sm hover:underline">
+      <a href={`${base}/cadena`} class="text-accent text-sm hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
         {t.chain.detail.backToChain}
       </a>
     )}

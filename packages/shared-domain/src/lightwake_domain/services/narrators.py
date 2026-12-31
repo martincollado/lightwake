@@ -5,12 +5,16 @@ Everyone in the workspace reads the registry; editors and owners write it. A nar
 never deleted: blocks and cues that point at it keep it, and an archived one cannot be picked again
 until it comes back. The name is unique per workspace among the live ones (case-insensitive).
 
-Linking is by `narrator_id` on a voice block (the block's narrator) and on a cue (an override for
-that take). The free-text `author` / `speaker` columns stay the name every other reader uses (the
-booth's take naming, spend labels, the texts page, exports, the worker), so the rule is one:
-linking writes the narrator's name there, renaming rewrites it on every linked row, and unlinking
-clears it only when it still is that narrator's name (a cue then falls back to its block). Takes
-already recorded keep the name they were recorded with."""
+Who narrates (ADR-058) is resolved on every read, never copied into rows: the cue's own
+`narrator_id`, else the block's, else the project's `default_narrator_id`. An archived narrator
+keeps resolving wherever it is linked (flagged `archived`); it only cannot be picked again.
+
+A block's `author` is who wrote the text, not who speaks it: linking or unlinking a narrator never
+writes it. Older links copied the narrator's name there, so a rename still follows the rows whose
+author is exactly the old name. A cue's `speaker` is who speaks, the same thing as its narrator, so
+there the two stay coupled: linking writes the name, renaming rewrites it, unlinking clears it when
+it still is that name, and writing another name unlinks. The name a take or a label gets is
+`speaker_name`. Takes already recorded keep the name they were recorded with."""
 
 from datetime import UTC, datetime
 from typing import Any
@@ -24,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lightwake_domain.ai import voice_models
 from lightwake_domain.auth import Actor
 from lightwake_domain.errors import ConflictError, NotFoundError, ValidationError
-from lightwake_domain.persistence.models import Narrator, VoiceBlock, VoiceCue
+from lightwake_domain.persistence.models import Narrator, Project, VoiceBlock, VoiceCue
 from lightwake_domain.schemas import NarratorIn, NarratorPatch
 from lightwake_domain.services.common import audit
 
@@ -58,8 +62,34 @@ def brief(n: Narrator | None) -> dict[str, Any] | None:
     }
 
 
+def resolve[T](cue: T | None, block: T | None, project: T | None) -> tuple[T | None, str | None]:
+    """The narrator that applies and where it comes from: `cue`, `block` or `project`."""
+    for value, source in ((cue, "cue"), (block, "block"), (project, "project")):
+        if value is not None:
+            return value, source
+    return None, None
+
+
+def speaker_name(
+    cue_speaker: str | None, narrator: Narrator | None, author: str | None
+) -> str | None:
+    """The name a take or a label gets: the cue's speaker, else the narrator that applies, else
+    the block's author (a name written by hand before anything was linked)."""
+    return cue_speaker or (narrator.name if narrator else None) or author or None
+
+
+async def narrator_for(
+    session: AsyncSession, project: Project, block: VoiceBlock, cue: VoiceCue | None
+) -> Narrator | None:
+    """The narrator that applies to a cue (or, without one, to the whole block)."""
+    nid, _ = resolve(
+        cue.narrator_id if cue else None, block.narrator_id, project.default_narrator_id
+    )
+    return await session.get(Narrator, nid) if nid else None
+
+
 async def _usage(session: AsyncSession, actor: Actor) -> dict[uuid.UUID, int]:
-    """Projects each narrator is linked in, through a block or a cue."""
+    """Projects each narrator is linked in: as their default, or through a block or a cue."""
     links = union_all(
         select(VoiceBlock.narrator_id.label("nid"), VoiceBlock.project_id.label("pid")).where(
             VoiceBlock.workspace_id == actor.workspace_id, VoiceBlock.narrator_id.is_not(None)
@@ -67,6 +97,9 @@ async def _usage(session: AsyncSession, actor: Actor) -> dict[uuid.UUID, int]:
         select(VoiceCue.narrator_id.label("nid"), VoiceBlock.project_id.label("pid"))
         .join(VoiceBlock, VoiceBlock.id == VoiceCue.block_id)
         .where(VoiceCue.workspace_id == actor.workspace_id, VoiceCue.narrator_id.is_not(None)),
+        select(Project.default_narrator_id.label("nid"), Project.id.label("pid")).where(
+            Project.workspace_id == actor.workspace_id, Project.default_narrator_id.is_not(None)
+        ),
     ).subquery()
     rows = await session.execute(
         select(links.c.nid, func.count(func.distinct(links.c.pid))).group_by(links.c.nid)
@@ -217,10 +250,14 @@ async def update(
         row.archived_at = None
     row.updated_at = datetime.now(UTC)
     if name != old_name:
-        # the linked rows carry the name every other reader uses
+        # cues carry the speaker's name; a block's author follows only where it is the old name
         await session.execute(
             sql_update(VoiceBlock)
-            .where(VoiceBlock.workspace_id == actor.workspace_id, VoiceBlock.narrator_id == row.id)
+            .where(
+                VoiceBlock.workspace_id == actor.workspace_id,
+                VoiceBlock.narrator_id == row.id,
+                VoiceBlock.author == old_name,
+            )
             .values(author=name)
         )
         await session.execute(
@@ -235,24 +272,13 @@ async def update(
 
 
 async def link_block(
-    session: AsyncSession,
-    actor: Actor,
-    block: VoiceBlock,
-    narrator_id: uuid.UUID | None,
-    *,
-    clear_text: bool = False,
+    session: AsyncSession, actor: Actor, block: VoiceBlock, narrator_id: uuid.UUID | None
 ) -> None:
-    """Sets (or clears) a block's narrator, keeping `author` in step. Cleared, the author goes
-    when it still is that narrator's name, or always with `clear_text` (the picker's «none»)."""
-    old = await session.get(Narrator, block.narrator_id) if block.narrator_id else None
-    if narrator_id is None:
-        if clear_text or (old is not None and block.author == old.name):
-            block.author = None
-        block.narrator_id = None
-        return
-    row = await pickable(session, actor, narrator_id)
-    block.narrator_id = row.id
-    block.author = row.name
+    """Sets (or clears) a block's own narrator; cleared, the block falls back to the project's.
+    The author is left as written."""
+    if narrator_id is not None:
+        narrator_id = (await pickable(session, actor, narrator_id)).id
+    block.narrator_id = narrator_id
 
 
 async def link_cue(
@@ -270,13 +296,11 @@ async def link_cue(
     cue.speaker = row.name
 
 
-async def unlink_if_renamed(
-    session: AsyncSession, row: VoiceBlock | VoiceCue, text: str | None
-) -> None:
-    """A hand-written author/speaker that is not the linked narrator's name unlinks it: the view,
-    the readers and a later rename must never disagree about who narrates."""
-    if row.narrator_id is None:
+async def unlink_if_renamed(session: AsyncSession, cue: VoiceCue) -> None:
+    """A hand-written speaker that is not the linked narrator's name unlinks it: the view, the
+    readers and a later rename must never disagree about who speaks."""
+    if cue.narrator_id is None:
         return
-    n = await session.get(Narrator, row.narrator_id)
-    if n is None or (text or None) != n.name:
-        row.narrator_id = None
+    n = await session.get(Narrator, cue.narrator_id)
+    if n is None or cue.speaker != n.name:
+        cue.narrator_id = None

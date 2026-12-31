@@ -15,20 +15,36 @@ export const sitesEditEs = {
     place: 'Coordenadas o enlace del mapa',
     placeHelp:
       'Pega «43.7623, -3.8100» o un enlace de Google Maps u OpenStreetMap, o toca el mapa para poner el pin. Aquí no hay buscador de direcciones: nada se adivina.',
+    placeHelpCloudEdit:
+      'Escribe una dirección o un lugar y pulsa Enter para buscarlo; también valen las coordenadas o un enlace del mapa.',
     placeHelpCloud:
       'Pega «43.7623, -3.8100» o un enlace de Google Maps u OpenStreetMap, o toca el mapa. Si buscas un lugar, solo es una propuesta: no se guarda nada hasta que pulses Guardar.',
     placePlaceholder: '43.7623, -3.8100',
     timezone: 'Zona horaria',
     timezoneHelp: 'Zona IANA, por ejemplo Europe/Madrid. De ella salen las horas del sol.',
-    visibility: 'Quién puede estar',
-    public: 'Público',
-    private: 'Privado',
+    setting: 'Interior o exterior',
+    interior: 'Interior',
+    exterior: 'Exterior',
+    visibility: 'Tipo de acceso al lugar',
+    public: 'Acceso público',
+    private: 'Acceso privado',
+    visibilityHelp:
+      'Si cualquiera puede entrar o alguien tiene que abrir. No publica ni comparte nada.',
     access: 'Acceso y permisos de paso',
     accessHelp: 'Cómo se llega, quién abre, horarios. Solo lo que sepas.',
     notes: 'Notas y aparcamiento',
     notesHelp: 'Dónde dejar el coche, plan B, avisos.',
     mapQuery: 'Búsqueda del mapa',
     mapQueryHelp: 'El texto con el que se busca en el mapa cuando faltan coordenadas.',
+  },
+  autosave: {
+    saving: 'Guardando…',
+    saved: 'Guardado',
+    retry: 'Reintentar',
+    stale: 'Alguien ha cambiado esto mientras editabas. No se ha sobrescrito nada.',
+    keepMine: 'Guardar lo mío',
+    useTheirs: 'Usar lo suyo',
+    discard: 'Cerrar sin guardar',
   },
   errors: {
     name: 'Ponle un nombre al sitio.',
@@ -56,6 +72,7 @@ export const sitesEditEs = {
     searching: 'Buscando…',
     found: 'Propuesta: {name}',
     foundHint: 'Mira el pin en el mapa. Se guarda con el sitio, cuando pulses Guardar.',
+    foundHintEdit: 'Comprueba que es ese sitio y pulsa «Usar este punto»; si no, sigue como está.',
     notThis: 'No es este',
     pickTitle: 'Elige el que es',
     pickHint: 'Hay varios. Al elegir uno, el pin va al mapa y puedes ajustarlo.',
@@ -127,6 +144,7 @@ export const sitesEditEs = {
     otherPlace: 'También en: {places}',
   },
   reality: {
+    dateDropped: 'El estado nuevo pide su propia fecha.',
     edit: 'Cambiar realidad',
     title: 'Realidad del plano {code}',
     status: 'Estado',
@@ -135,10 +153,6 @@ export const sitesEditEs = {
     checkedOn: 'Comprobado el',
     unverified:
       'Sin comprobar no se anota fuente ni fecha: «por comprobar» no afirma nada y nada se inventa.',
-    save: 'Guardar realidad',
-    saving: 'Guardando…',
-    cancel: 'Cancelar',
-    saved: 'Realidad del plano {code} guardada.',
     failed: 'No se pudo guardar la realidad.',
     errors: {
       source: 'Anota de dónde sale: una visita, una llamada, una web.',

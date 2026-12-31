@@ -30,6 +30,7 @@ const ALL_KEYS: NavKey[] = [
   'spend',
   'settings',
   'references',
+  'places',
   'craft',
   'gear',
   'help',
@@ -72,7 +73,7 @@ test('groups are ordered board, project, after, bottom', () => {
 
 test('the bottom group is the workspace: gear before settings, help last', () => {
   const bottom = NAV_GROUPS[3]?.items.map((i) => i.key);
-  assert.deepEqual(bottom, ['references', 'craft', 'gear', 'settings', 'help']);
+  assert.deepEqual(bottom, ['references', 'places', 'craft', 'gear', 'settings', 'help']);
   const help = items.find((i) => i.key === 'help');
   assert.ok(help);
   assert.equal(help.scope, 'global');

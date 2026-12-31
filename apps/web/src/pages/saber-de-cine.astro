@@ -9,5 +9,5 @@ const { t, locale } = Astro.locals;
 ---
 
 <App title={t.craft.title} active="craft" project={null} crumbs={[{ label: t.craft.breadcrumb }]}>
-  <CinePanel client:only="react" locale={locale} copy={{ craft: t.craft, errors: t.errors }} />
+  <CinePanel client:only="react" locale={locale} copy={{ craft: t.craft, errors: t.errors, common: t.common }} />
 </App>

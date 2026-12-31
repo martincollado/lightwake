@@ -14,8 +14,8 @@ export interface ScriptBlockIn {
   alternative_of: string | null;
   /** The clips that sound (one per cue, punch-ins over the mother); silence between them is not said. */
   clips?: readonly { start_s: number; end_s: number; asset_id: string | null }[];
-  author?: string | null;
-  narrator?: { name: string } | null;
+  /** The narrator that applies to the block: who speaks, never who wrote (ADR-058). */
+  voice_narrator?: { name: string } | null;
 }
 
 export interface ScriptSentence {
@@ -77,7 +77,7 @@ export function scriptBlocks(voice: readonly ScriptBlockIn[]): ScriptBlock[] {
         return { text: p, from, to: chars / total };
       });
       const at = v.placed?.start_s ?? v.hole?.start_s ?? null;
-      const who = v.narrator?.name ?? v.author ?? null;
+      const who = v.voice_narrator?.name ?? null;
       const spans = v.placed ? soundingSpans(v) : [];
       return { id: v.id, code: v.code, placed: v.placed, at, who, spans, sentences };
     })

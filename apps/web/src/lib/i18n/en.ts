@@ -9,6 +9,7 @@ import { audioPlayEn } from './audioPlay.en.ts';
 import { batchEn } from './batch.en.ts';
 import { blogEn } from './blog.en.ts';
 import { briefEn } from './brief.en.ts';
+import { bulkEn } from './bulk.en.ts';
 import { collabEn } from './collab.en.ts';
 import { deletesEn } from './deletes.en.ts';
 import { droneBriefingEn } from './droneBriefing.en.ts';
@@ -19,7 +20,10 @@ import { legalEn } from './legal.en.ts';
 import { liveEn } from './live.en.ts';
 import type { Messages } from './messages';
 import { narratorEn } from './narrator.en.ts';
+import { notesEn } from './notes.en.ts';
 import { onboardingEn } from './onboarding.en.ts';
+import { pasteScriptEn } from './pasteScript.en.ts';
+import { placesPageEn } from './places.en.ts';
 import { projectSettingsEn } from './projectSettings.en.ts';
 import { qualityEn } from './quality.en.ts';
 import { scoutingEn } from './scouting.en.ts';
@@ -34,6 +38,17 @@ import { suspendedEn } from './suspended.en.ts';
 
 export const en: Messages = {
   common: {
+    done: 'Done',
+    undo: 'Undo',
+    autosave: {
+      saving: 'Saving…',
+      saved: 'Saved',
+      retry: 'Retry',
+      stale: 'Someone else changed this. Your change is not saved yet.',
+      keepMine: 'Keep mine',
+      useTheirs: 'Use theirs',
+      discard: 'Close without saving',
+    },
     copyByHand: 'Copy it by hand',
     appName: 'Lightwake',
     breadcrumb: 'Breadcrumb',
@@ -89,9 +104,35 @@ export const en: Messages = {
     activity: 'Activity',
     projects: 'Projects',
     help: 'Help',
+    places: 'My sites',
   },
   enums: {
     kind: { video: 'Video', photo: 'Photo' },
+    shotSize: {
+      extreme_wide: 'Extreme wide',
+      wide: 'Wide',
+      full: 'Full',
+      medium: 'Medium',
+      close_up: 'Close-up',
+      detail: 'Detail',
+    },
+    movement: {
+      static: 'Static',
+      pan: 'Pan',
+      tilt: 'Tilt',
+      tracking: 'Tracking',
+      orbit: 'Orbit',
+      top_down: 'Top-down',
+      handheld: 'Handheld',
+    },
+    rig: {
+      handheld: 'Handheld',
+      tripod: 'Tripod',
+      gimbal: 'Gimbal',
+      drone: 'Drone',
+      car: 'Car',
+      action_cam: 'Action cam',
+    },
     orientation: { landscape: 'Landscape', portrait: 'Portrait', square: 'Square' },
     deliveryTarget: {
       web: 'Web',
@@ -130,6 +171,7 @@ export const en: Messages = {
       rhythm_map: 'Rhythm map',
       source: 'Source',
       note: 'Note',
+      voice_direction: 'Voice direction',
     },
     stage: {
       vision: 'Idea and vision',
@@ -229,21 +271,11 @@ export const en: Messages = {
     partsCount: { one: '{n} part', other: '{n} parts' },
     shotsCount: { one: '{n} shot', other: '{n} shots' },
     voiceCount: { one: '{n} voice block', other: '{n} voice blocks' },
-    angle: 'Angle',
-    noAngle: 'No angle yet. Define what the project is about in “Idea and vision”.',
+    angle: 'The idea in one sentence',
+    noAngle: 'The idea in one sentence is missing. Write it in “Texts”.',
     partsStrip: 'Parts',
     noParts: 'No parts yet.',
     noFrame: 'No frame',
-    pending: 'Pending',
-    pendingEmpty: 'Nothing pending.',
-    toCheck: { one: '{n} shot to check', other: '{n} shots to check' },
-    noCoords: { one: '{n} shot without coordinates', other: '{n} shots without coordinates' },
-    permitsNotRequested: {
-      one: '{n} permit not requested',
-      other: '{n} permits not requested',
-    },
-    noFrameCount: { one: '{n} shot without a frame', other: '{n} shots without a frame' },
-    unshot: { one: '{n} shot not yet shot', other: '{n} shots not yet shot' },
     sun: 'Sun',
     sunSubtitle: '{date} · {place}',
     sunNoCoords: 'Without coordinates there is no exact sun. Resolve the coordinates of a site.',
@@ -351,8 +383,9 @@ export const en: Messages = {
     realityNotePlaceholder: 'What was checked, where and when. If unknown, leave it as “to check”.',
     realityChecked: 'Checked on {date}',
     realityNeverChecked: 'No check date',
-    realityUpdate: 'Save reality',
-    realitySaved: 'Reality saved',
+    realityToday: 'Checked today',
+    realityUpdated: 'Reality updated',
+    takesInvalid: 'From 1 to 99.',
     edit: 'Edit the sheet',
     saveFailed: 'Could not save',
     conflict: 'Someone changed this shot while you were editing. Reload the page.',
@@ -472,14 +505,13 @@ export const en: Messages = {
     disclaimer:
       'The app cites what is on record. It does not grant permits or say “you can shoot”.',
   },
+  pasteScript: pasteScriptEn,
+  projectNotes: notesEn,
+  bulk: bulkEn,
   texts: {
     title: 'Texts',
     breadcrumb: 'Texts and documents',
-    documents: 'Documents',
-    voiceScript: 'Voice script',
     voiceBlocks: { one: '{n} block', other: '{n} blocks' },
-    emptyDocs: 'No documents yet. The vision and the visual bible come out of the guided chain.',
-    emptyDocsAction: 'Go to “Idea and vision”',
     emptyVoice: 'No voice blocks yet.',
     author: 'Author',
     note: 'Note',
@@ -1307,12 +1339,13 @@ export const en: Messages = {
     },
     stages: {
       vision: {
-        description: 'What the project is about and the contrasts that hold it up.',
+        description: 'What the project is about, said in one sentence.',
         enters: 'The idea of the project, in your own words.',
-        outputs: 'The angle, the contrasts and the vision document.',
-        readyWhen: 'There is an angle and at least one contrast.',
+        outputs:
+          'The idea in one sentence and, if you want, the contrasts and the vision document.',
+        readyWhen: 'The idea in one sentence is written.',
         claude: 'Asks what is missing and writes the director’s vision.',
-        done: 'Angle and contrasts defined',
+        done: 'Idea in one sentence written',
       },
       style: {
         description: 'How the project looks: the visual bible and the style of the frames.',
@@ -1400,12 +1433,13 @@ export const en: Messages = {
       },
     },
     items: {
-      vision_no_angle: 'The project angle is missing.',
-      vision_no_contrasts: 'The project contrasts are missing.',
+      vision_no_angle: 'The idea in one sentence is missing.',
+      vision_no_contrasts: 'No contrasts yet. They are optional: you can ask Claude for them.',
       style_no_frame_style: 'The frame style is missing.',
       style_no_visual_bible: 'There is no visual bible yet (optional).',
       texts_no_voice_blocks: 'There are no voice blocks yet.',
-      texts_voice_block_incomplete: 'Block {code} has no text or no author.',
+      texts_voice_block_incomplete: 'Block {code} has no text.',
+      texts_voice_block_without_author: 'Block {code} has no author.',
       parts_no_parts: 'There are no parts yet.',
       parts_part_without_start: 'Part {part} has no start time.',
       parts_no_target_duration: 'The target duration of the project is missing.',
@@ -1449,7 +1483,7 @@ export const en: Messages = {
     },
     prompts: {
       prompt_vision:
-        'Help me with the vision of “{title}”: ask me what it is about, define the angle and the contrasts, and save them in the project.',
+        'Help me with the vision of “{title}”: ask me what it is about, sum up the idea in one sentence, suggest contrasts and save it in the project.',
       prompt_style:
         'Propose the frame style for “{title}” from the vision and test it on one or two frames before saving it. Tell me the cost before generating anything paid.',
       prompt_texts:
@@ -2098,6 +2132,7 @@ export const en: Messages = {
       unplaced: 'Blocks outside the timeline',
     },
     cue: {
+      fadesTooLong: 'The two fades are longer than the cue.',
       title: 'Sound cue',
       kind: 'Type',
       lane: 'Track',
@@ -2114,10 +2149,10 @@ export const en: Messages = {
       capped: 'The cap limits the boost.',
       record: 'Goes into «Sounds to record»',
       note: 'Note',
-      save: 'Save the cue',
       clipLabel: 'Cue {code}, {name}, from {start} to {end}',
     },
     segment: {
+      fadesTooLong: 'The two fades are longer than the segment.',
       title: 'Music segment',
       newTitle: 'New segment',
       add: 'Add segment',
@@ -2131,7 +2166,6 @@ export const en: Messages = {
       fadeOut: 'Fade out (s)',
       note: 'Note',
       invalid: 'Check the times: the source end comes after its start and nothing is negative.',
-      save: 'Save the segment',
       create: 'Create the segment',
       delete: 'Delete the segment',
       confirmDelete: 'Delete this segment?',
@@ -2201,6 +2235,7 @@ export const en: Messages = {
   aersetBrief: aersetBriefEn,
   spaceKeys: spaceKeysEn,
   droneBriefing: droneBriefingEn,
+  places: placesPageEn,
   shotSites: shotSitesEn,
   scouting: scoutingEn,
   studio: studioEn,

@@ -41,6 +41,7 @@ from lightwake_domain.persistence.models import (
     ShotPermit,
 )
 from lightwake_domain.schemas import (
+    SHOT_GEAR_MAX,
     GearDocumentIn,
     GearFromCatalogIn,
     GearImportIn,
@@ -50,9 +51,17 @@ from lightwake_domain.schemas import (
     GearKitPatch,
     GearMaintenanceIn,
     ShotGearIn,
+    ShotsGearIn,
+    ShotsGearRemoveIn,
 )
 from lightwake_domain.services import access, gear_models
-from lightwake_domain.services.common import audit, get_project, get_shot_by_code, shot_code
+from lightwake_domain.services.common import (
+    audit,
+    get_project,
+    get_shot_by_code,
+    shot_code,
+    shots_by_code,
+)
 
 _CATEGORY_ORDER = {c.value: n for n, c in enumerate(GearCategory)}
 _PRIVATE_KEYS = ("serial_number", "aircraft_registration", "notes", "external_key")
@@ -1070,6 +1079,95 @@ async def add_to_shot(
     audit(session, actor, "shot.gear_added", f"{project.slug}/{code}", count=len(resolved))
     await live.emit(session, project.id, live.GEAR, [shot.id], actor)
     return await _out_for_shot(session, actor, shot)
+
+
+async def _locked_project(session: AsyncSession, actor: Actor, ref: str) -> Project:
+    """The project for a bulk gear write (editor or above), one such write at a time: a retry
+    that overlaps the first call must not add the same link twice."""
+    actor.write()
+    project = await get_project(session, actor, ref, need=Role.EDITOR)
+    await session.execute(
+        select(Project.id).where(Project.id == project.id).with_for_update(key_share=True)
+    )
+    return project
+
+
+async def add_gear_to_shots(
+    session: AsyncSession, actor: Actor, ref: str, data: ShotsGearIn
+) -> dict[str, Any]:
+    """Appends pieces to many shots, all or nothing (project editor or above). A shot keeps the
+    pieces it has, so repeating the call adds nothing. `added` names what was really added, per
+    shot: `remove_gear_from_shots(items=added)` undoes exactly that."""
+    project = await _locked_project(session, actor, ref)
+    shots = await shots_by_code(session, project, data.codes)
+    items = await _items(session, actor, data.item_ids)
+    have = await gear_by_shot_ids(session, actor.workspace_id, list(shots))
+    last: dict[uuid.UUID, int] = dict(
+        (
+            await session.execute(
+                select(ShotGear.shot_id, func.max(ShotGear.order))
+                .where(ShotGear.shot_id.in_(list(shots)))
+                .group_by(ShotGear.shot_id)
+            )
+        ).all()
+    )
+    changed: dict[uuid.UUID, str] = {}
+    added: list[dict[str, Any]] = []
+    for shot_id, code in shots.items():
+        mine = {item.id for item in have.get(shot_id, [])}
+        new = [item.id for item in items if item.id not in mine]
+        if not new:
+            continue
+        if len(mine) + len(new) > SHOT_GEAR_MAX:
+            raise ValidationError("a shot holds too many pieces", code=code, max=SHOT_GEAR_MAX)
+        for order, item_id in enumerate(new, start=last.get(shot_id, -1) + 1):
+            session.add(
+                ShotGear(
+                    workspace_id=actor.workspace_id,
+                    shot_id=shot_id,
+                    item_id=item_id,
+                    order=order,
+                )
+            )
+        changed[shot_id] = code
+        added.append({"code": code, "item_ids": [str(i) for i in new]})
+    pieces = sum(len(x["item_ids"]) for x in added)
+    if changed:  # nothing changed, nothing said
+        codes = ", ".join(changed.values())
+        audit(session, actor, "shots.gear_added", project.slug, shot=codes, count=pieces)
+        await session.flush()
+        await live.emit(session, project.id, live.GEAR, list(changed), actor)
+    return {"added": added}
+
+
+async def remove_gear_from_shots(
+    session: AsyncSession, actor: Actor, ref: str, data: ShotsGearRemoveIn
+) -> dict[str, Any]:
+    """Takes exactly the named pieces off each shot, all or nothing (project editor or above).
+    A piece a shot no longer has is skipped, so repeating the call removes nothing."""
+    project = await _locked_project(session, actor, ref)
+    shots = await shots_by_code(session, project, [item.code for item in data.items])
+    changed: dict[uuid.UUID, str] = {}
+    removed: list[dict[str, Any]] = []
+    for (shot_id, code), item in zip(shots.items(), data.items, strict=True):
+        gone = (
+            await session.execute(
+                delete(ShotGear)
+                .where(ShotGear.shot_id == shot_id, ShotGear.item_id.in_(item.item_ids))
+                .returning(ShotGear.item_id)
+            )
+        ).scalars()
+        ids = [str(i) for i in gone]
+        if ids:
+            changed[shot_id] = code
+            removed.append({"code": code, "item_ids": ids})
+    pieces = sum(len(x["item_ids"]) for x in removed)
+    if changed:  # nothing changed, nothing said
+        codes = ", ".join(changed.values())
+        audit(session, actor, "shots.gear_removed", project.slug, shot=codes, count=pieces)
+        await session.flush()
+        await live.emit(session, project.id, live.GEAR, list(changed), actor)
+    return {"removed": removed}
 
 
 async def relink_from_export(

@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any, Literal
 import uuid
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from lightwake_domain.enums import (
     TAKES_MAX,
@@ -31,6 +31,7 @@ from lightwake_domain.enums import (
     Privacy,
     ProjectKind,
     RealityStatus,
+    Setting,
     ShootStatus,
     SoundCueKind,
 )
@@ -135,6 +136,7 @@ class ProjectSummary(Out):
     privacy: str
     status: str
     current_stage: str
+    default_narrator_id: uuid.UUID | None = None
     angle: str | None
     # Not stored: set on read by `projects.attach_list_stats` for the project list. `duration_s` is
     # the end of the last shot, else the target duration.
@@ -241,6 +243,111 @@ class LocationIn(Guarded):
     tide_station: str | None = None
     notes: str | None = None
     external_key: str | None = None
+    setting: Setting | None = Field(
+        default=None, description="interior or exterior; null when nobody has said."
+    )
+
+
+# ── Places (the member's own reusable library) ──────────────────────────────
+
+
+class PlaceIn(In):
+    name: str = Field(min_length=1, max_length=300)
+    setting: Setting = Setting.INTERIOR
+    map_query: str | None = None
+    lat: Decimal | None = Field(default=None, ge=-90, le=90)
+    lon: Decimal | None = Field(default=None, ge=-180, le=180)
+    timezone: str = "Europe/Madrid"
+    access: str | None = None
+    tide_station: str | None = None
+    notes: str | None = None
+
+
+class PlacePatch(Guarded):
+    """What changes. Absent keeps; an explicit null clears the optional fields."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=300)
+    setting: Setting | None = None
+    map_query: str | None = None
+    lat: Decimal | None = Field(default=None, ge=-90, le=90)
+    lon: Decimal | None = Field(default=None, ge=-180, le=180)
+    timezone: str | None = None
+    access: str | None = None
+    tide_station: str | None = None
+    notes: str | None = None
+
+
+class NewPlaceIn(In):
+    """The quick creation of a place while picking one for a shot."""
+
+    name: str = Field(min_length=1, max_length=300)
+    setting: Setting = Setting.INTERIOR
+
+
+class _SiteChoice(In):
+    new: NewPlaceIn | None = None
+    place_id: uuid.UUID | None = None
+    role: LocationRole = LocationRole.PRIMARY
+    #: with `primary`, the place that was first leaves the shot instead of becoming plan B
+    replace: bool = False
+
+
+class UsePlaceIn(_SiteChoice):
+    """Put one of your places at a shot: exactly one of `place_id` or `new`."""
+
+
+class UsePlaceOnShotsIn(_SiteChoice):
+    """The same place for many shots: exactly one of `place_id`, `location_id` or `new`."""
+
+    codes: list[str] = Field(min_length=1, max_length=500)
+    #: a location the project already has
+    location_id: uuid.UUID | None = None
+
+    @field_validator("codes")
+    @classmethod
+    def _distinct(cls, codes: list[str]) -> list[str]:
+        if len(set(codes)) != len(codes):
+            raise ValueError("shot codes must be distinct")
+        return codes
+
+
+class ShotLink(In):
+    location_id: uuid.UUID
+    role: LocationRole
+
+
+class ShotLinks(In):
+    """The locations of one shot, in order: the first is `primary`, the rest `alternative`."""
+
+    code: str
+    links: list[ShotLink] = Field(max_length=100)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> ShotLinks:
+        if len({link.location_id for link in self.links}) != len(self.links):
+            raise ValueError("a location appears twice in one shot")
+        primary = [link.role == LocationRole.PRIMARY for link in self.links]
+        if primary != [i == 0 for i in range(len(self.links))]:
+            raise ValueError("the first link is primary and the rest are alternative")
+        return self
+
+
+class SetShotLocationsIn(In):
+    """Exact links for some shots. `expected` is what the caller believes they have now; `drop` are
+    locations the call being undone created, to remove if nothing else uses them."""
+
+    items: list[ShotLinks] = Field(min_length=1, max_length=500)
+    expected: list[ShotLinks] | None = Field(default=None, max_length=500)
+    drop: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def _codes(self) -> SetShotLocationsIn:
+        codes = [item.code for item in self.items]
+        if len(set(codes)) != len(codes):
+            raise ValueError("shot codes must be distinct")
+        if self.expected is not None and sorted(x.code for x in self.expected) != sorted(codes):
+            raise ValueError("expected must name the same shots as items")
+        return self
 
 
 class PermitIn(Guarded):
@@ -268,6 +375,30 @@ class DocumentIn(Guarded):
     body_md: str = ""
     source: dict | None = None
     order: int = 0
+
+
+#: Bounds of the by-id document writes (the title column is `String(300)`).
+DOCUMENT_TITLE_MAX = 300
+DOCUMENT_BODY_MAX = 500_000
+
+
+class DocumentCreate(In):
+    kind: DocumentKind = DocumentKind.NOTE
+    title: str = Field(min_length=1, max_length=DOCUMENT_TITLE_MAX)
+    body_md: str = Field(default="", max_length=DOCUMENT_BODY_MAX)
+
+
+class DocumentPatch(Guarded):
+    """Absent fields keep what the document has. The kind of a document never changes."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=DOCUMENT_TITLE_MAX)
+    body_md: str | None = Field(default=None, max_length=DOCUMENT_BODY_MAX)
+
+
+class ProjectNarratorIn(Guarded):
+    narrator_id: uuid.UUID | None = Field(
+        description="A live narrator of the workspace, or null to clear the project's default."
+    )
 
 
 class VoiceBlockIn(Guarded):
@@ -546,6 +677,41 @@ class ShotGearIn(In):
     """Replaces the gear of a shot (order = list order)."""
 
     item_ids: list[uuid.UUID] = Field(default=[], max_length=60)
+
+
+#: The most pieces one shot holds (also the bound of `ShotGearIn.item_ids`).
+SHOT_GEAR_MAX = 60
+
+
+class ShotsGearIn(In):
+    """Pieces to add to many shots at once."""
+
+    codes: list[str] = Field(min_length=1, max_length=500)
+    item_ids: list[uuid.UUID] = Field(min_length=1, max_length=SHOT_GEAR_MAX)
+
+    @field_validator("codes", "item_ids")
+    @classmethod
+    def _distinct(cls, values: list) -> list:
+        if len(set(values)) != len(values):
+            raise ValueError("shot codes and piece ids must be distinct")
+        return values
+
+
+class ShotGearLinks(In):
+    code: str
+    item_ids: list[uuid.UUID] = Field(max_length=SHOT_GEAR_MAX)
+
+
+class ShotsGearRemoveIn(In):
+    """Exactly the pieces to take off each shot: the `added` of a bulk add, to undo it."""
+
+    items: list[ShotGearLinks] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def _codes(self) -> ShotsGearRemoveIn:
+        if len({item.code for item in self.items}) != len(self.items):
+            raise ValueError("shot codes must be distinct")
+        return self
 
 
 class GearAssignIn(In):

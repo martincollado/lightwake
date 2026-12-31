@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, assetUrl } from '../../lib/api.ts';
 import { formatDateTime } from '../../lib/format.ts';
 import { fmt, type Locale } from '../../lib/i18n/index.ts';
+import { takeVoice } from '../../lib/narratorVoice.ts';
 import {
   beepTimes,
   markLive,
@@ -152,6 +153,27 @@ function useReducedMotion() {
   return reduced;
 }
 
+/** How far the dock reaches up from the bottom of the window, so the assistant badge
+ *  (layouts/Studio.astro) rides above it: its height changes when it wraps. */
+function trackDock(dock: HTMLDivElement) {
+  const root = document.documentElement;
+  const update = () => {
+    const reach = Math.max(0, window.innerHeight - dock.getBoundingClientRect().top);
+    root.style.setProperty('--studio-dock', `${Math.round(reach)}px`);
+  };
+  const observer = new ResizeObserver(update);
+  observer.observe(dock);
+  observer.observe(document.body);
+  window.addEventListener('resize', update);
+  window.addEventListener('scroll', update, { passive: true });
+  return () => {
+    observer.disconnect();
+    window.removeEventListener('resize', update);
+    window.removeEventListener('scroll', update);
+    root.style.removeProperty('--studio-dock');
+  };
+}
+
 export default function StudioReader({
   slug,
   initial,
@@ -165,7 +187,7 @@ export default function StudioReader({
   copy: StudioCopy;
   locale: Locale;
   canEdit: boolean;
-  /** Who is at the microphone: the take's voice when neither the cue nor its block names one. */
+  /** Who is at the microphone: the take's voice when nothing else names one. */
   recordist?: string;
 }) {
   const t = copy.studio;
@@ -491,8 +513,7 @@ export default function StudioReader({
       cueCode: c.code,
       holeStart: b.hole?.start_s ?? 0,
       holeDuration: b.hole ? b.hole.end_s - b.hole.start_s : 0,
-      // `||`: an empty speaker or author falls through (the API refuses an empty voice)
-      voice: mother?.voice || c.speaker || b.author || recordist,
+      voice: takeVoice(mother?.voice, c, b.author, recordist),
       takeNumber: number,
     };
     session.current = s;
@@ -952,8 +973,8 @@ export default function StudioReader({
           {tramoBar}
           <div className="flex flex-wrap items-center justify-between gap-3">
             {paceSwitch}
-            <div className="flex w-full items-center gap-3 sm:w-auto">
-              {recordButton}
+            <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+              <div className="flex-1 sm:flex-none">{recordButton}</div>
               <button
                 type="button"
                 onClick={() => setBooth(false)}
@@ -1130,13 +1151,16 @@ export default function StudioReader({
       </div>
 
       {/* The dock: pace, countdown, level and the record button. It clears the assistant badge. */}
-      <div className="border-border bg-surface sticky bottom-0 z-30 border-t px-4 py-3 sm:px-6">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 lg:flex-nowrap">
-          <div className="flex min-w-0 flex-1 items-center justify-between gap-4 lg:flex-none lg:justify-start">
+      <div
+        ref={trackDock}
+        className="border-border bg-surface @container sticky bottom-0 z-30 border-t px-4 py-3 sm:px-6"
+      >
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 @5xl:flex-nowrap">
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-4 @5xl:flex-none @5xl:justify-start">
             {paceSwitch}
           </div>
           <div className="max-w-full shrink-0 overflow-x-auto">{countdownToggle}</div>
-          <div className="order-last min-w-0 basis-full lg:order-none lg:basis-auto lg:flex-1">
+          <div className="order-last min-w-0 basis-full @5xl:order-none @5xl:basis-auto @5xl:flex-1">
             <div className="flex items-center gap-3">
               {mic.state === 'ready' ? (
                 <p className="label-mono hidden shrink-0 xl:block">

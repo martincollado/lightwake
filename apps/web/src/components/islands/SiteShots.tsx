@@ -4,26 +4,34 @@
 // worst of its shots, so it is shown here and never typed in. Reality follows «no inventar datos»:
 // «por comprobar» claims nothing; any other state asks for a source and a date.
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ApiError, assetUrl, browserApi } from '../../lib/api.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
 import { formatDate, formatRange, todayIn } from '../../lib/format.ts';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave, useLeaveGuard } from '../../lib/leaveGuard.ts';
+import { leftProjectText, undoRefusedText } from '../../lib/places.ts';
 import { REALITY_STATUSES } from '../../lib/reality.ts';
 import {
-  checkReality,
   type RealityDraft,
   type RealityError,
-  realityBody,
+  type realityBody,
+  siteRealityPatch,
+  withStatus,
 } from '../../lib/siteForm.ts';
-import type { RealityStatus, SiteLocation, SiteShot } from '../../lib/types.ts';
+import type { RealityStatus, ShotsUndo, SiteLocation, SiteShot } from '../../lib/types.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
 import { RealityBadge } from '../RealityBadge.tsx';
+import AutosaveBar, { FieldError } from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
+import DateInput from '../ui/DateInput.tsx';
 import FrameImage from '../ui/FrameImage.tsx';
-import { Input, Label, Select, Textarea } from '../ui/input.tsx';
+import { Label, Select, Textarea } from '../ui/input.tsx';
+import UndoToast from '../ui/UndoToast.tsx';
 
 export type SiteShotsCopy = Pick<
   Messages,
-  'sitesEdit' | 'siteSheet' | 'enums' | 'common' | 'errors'
+  'sitesEdit' | 'siteSheet' | 'places' | 'enums' | 'common' | 'errors'
 >;
 
 /** A shot of the project, as the picker needs it. */
@@ -62,6 +70,23 @@ export default function SiteShots({
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const leaving: LeaveRef = useRef(null);
+  /** Opens a shot's reality (or closes it) once what the open one has waiting is saved. */
+  async function edit(code: string | null) {
+    if (await mayLeave(leaving)) setEditing(code);
+  }
+  /** Set once the site has left the project with its last shot; `back` undoes it. */
+  const [gone, setGone] = useState<{ code: string; text: string; back: ShotsUndo | null } | null>(
+    null,
+  );
+  const [toast, setToast] = useState(false);
+  // The sheet around this island is server rendered: its controls act on a site that is not there.
+  const isGone = gone !== null;
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-site-gone', isGone);
+    return () => document.documentElement.removeAttribute('data-site-gone');
+  }, [isGone]);
+  const closeToast = useCallback(() => setToast(false), []);
   const [pick, setPick] = useState('');
   const [role, setRole] = useState<'primary' | 'alternative'>('alternative');
   const pickId = useId();
@@ -111,6 +136,14 @@ export default function SiteShots({
     try {
       const next = await browserApi().unlinkShot(slug, location.id, code);
       apply(next, code, fmt(t.sheet.unlinked, { code }));
+      const left = leftProjectText(locale, copy.places, next.dropped_sites);
+      if (left) {
+        const { previous, current } = next;
+        const back = previous && current ? { items: previous, expected: current } : null;
+        setGone({ code, text: `${fmt(t.sheet.unlinked, { code })} ${left}`, back });
+        setMessage(null);
+        setToast(back !== null);
+      }
       setEditing((now) => (now === code ? null : now));
     } catch (error) {
       fail(error, t.sheet.failed);
@@ -119,19 +152,20 @@ export default function SiteShots({
     }
   }
 
-  async function saveReality(code: string, draft: RealityDraft) {
-    setBusy(code);
-    setMessage(null);
+  /** Puts the shot back; the site returns to the project under the same id. */
+  async function restore() {
+    if (!gone?.back) return;
+    setBusy(gone.code);
     try {
-      const api = browserApi();
-      await api.putReality(slug, code, realityBody(draft));
-      const next = await api.location(slug, location.id);
-      setLocation(next);
-      setEditing(null);
-      setMessage({ tone: 'ok', text: fmt(t.reality.saved, { code }) });
-      announce(next);
+      await browserApi().setShotLocations(slug, gone.back);
+      const back = await browserApi().location(slug, location.id);
+      apply(back, gone.code, fmt(t.sheet.linked, { code: gone.code }));
+      setGone(null);
+      setToast(false);
     } catch (error) {
-      fail(error, t.reality.failed);
+      const refused = undoRefusedText(copy.places, error);
+      if (refused) setMessage({ tone: 'error', text: refused });
+      else fail(error, t.sheet.failed);
     } finally {
       setBusy(null);
     }
@@ -150,6 +184,25 @@ export default function SiteShots({
         ) : null}
       </p>
 
+      {gone ? (
+        <p role="status" className="text-sm text-warn">
+          {gone.text}{' '}
+          <a className="underline" href={`/p/${encodeURIComponent(slug)}/sitios`}>
+            {copy.places.seeSites}
+          </a>
+        </p>
+      ) : null}
+      {gone && toast ? (
+        <UndoToast
+          message={gone.text}
+          undoLabel={copy.common.undo}
+          closeLabel={copy.common.close}
+          busy={busy !== null}
+          onUndo={() => void restore()}
+          onClose={closeToast}
+        />
+      ) : null}
+
       {location.shots.length === 0 ? (
         <p className="text-fg-muted text-sm">{copy.siteSheet.noShots}</p>
       ) : (
@@ -167,7 +220,7 @@ export default function SiteShots({
                   locale={locale}
                   copy={copy}
                   editing={editing === shot.code}
-                  onEdit={() => setEditing(editing === shot.code ? null : shot.code)}
+                  onEdit={() => void edit(editing === shot.code ? null : shot.code)}
                   onUnlink={() => void unlink(shot.code)}
                   onSwap={() =>
                     void link(
@@ -179,11 +232,17 @@ export default function SiteShots({
                 />
                 {editing === shot.code ? (
                   <RealityForm
+                    key={shot.code}
+                    slug={slug}
+                    locationId={location.id}
                     shot={shot}
-                    saving={busy === shot.code}
+                    leaving={leaving}
                     copy={copy}
-                    onCancel={() => setEditing(null)}
-                    onSave={(draft) => void saveReality(shot.code, draft)}
+                    onSaved={(next) => {
+                      setLocation(next);
+                      announce(next);
+                    }}
+                    onClose={() => setEditing(null)}
                   />
                 ) : null}
               </li>
@@ -192,7 +251,7 @@ export default function SiteShots({
         </ul>
       )}
 
-      {canEdit ? (
+      {canEdit && !gone ? (
         <form
           className="border-border space-y-3 rounded-lg border border-dashed p-3"
           onSubmit={(event) => {
@@ -342,38 +401,84 @@ function ShotRow({
   );
 }
 
+/** The reality of one shot: it saves itself once it says where it comes from and from when. */
 function RealityForm({
+  slug,
+  locationId,
   shot,
-  saving,
+  leaving,
   copy,
-  onCancel,
-  onSave,
+  onSaved,
+  onClose,
 }: {
+  slug: string;
+  locationId: string;
   shot: SiteShot;
-  saving: boolean;
+  leaving: LeaveRef;
   copy: SiteShotsCopy;
-  onCancel: () => void;
-  onSave: (draft: RealityDraft) => void;
+  onSaved: (location: SiteLocation) => void;
+  onClose: () => void;
 }) {
   const t = copy.sitesEdit.reality;
   const id = useId();
   const today = todayIn();
-  const [draft, setDraft] = useState<RealityDraft>({
-    status: shot.reality,
-    note: shot.reality_note ?? '',
-    checkedOn: shot.reality_checked_on ?? '',
+  const fresh = useRef<SiteLocation | null>(null);
+  const read = async () => {
+    const next = await browserApi().location(slug, locationId);
+    fresh.current = next;
+    const found = next.shots.find((s) => s.code === shot.code);
+    if (!found) throw new ApiError({ status: 404, title: 'not found' });
+    return found;
+  };
+  const stored = (row: SiteShot): RealityDraft => ({
+    status: row.reality,
+    note: row.reality_note ?? '',
+    checkedOn: row.reality_checked_on ?? '',
   });
-  const [errors, setErrors] = useState<RealityError[]>([]);
+  const auto = useAutosave<
+    { reality: RealityDraft },
+    SiteShot,
+    Partial<ReturnType<typeof realityBody>>
+  >({
+    row: shot,
+    draftOf: (row) => ({ reality: stored(row) }),
+    patchOf: (_field, draft, row) => {
+      const made = siteRealityPatch(draft.reality, stored(row), today);
+      return made.ok ? made : { ok: false, message: made.errors.join(' ') };
+    },
+    revisionOf: () => undefined,
+    save: async (patch) => {
+      await browserApi().putReality(slug, shot.code, patch as ReturnType<typeof realityBody>);
+      return read();
+    },
+    reload: read,
+    describe: describeSave(copy.errors, t.failed),
+    onSaved: () => {
+      if (fresh.current) onSaved(fresh.current);
+    },
+  });
+  const { controller } = auto;
+  const guard = useLeaveGuard(controller, leaving);
+  const draft = auto.draft.reality;
+  const errors = (auto.invalid.reality?.split(' ') ?? []) as RealityError[];
+  const dateError = errors.includes('date') || errors.includes('future');
   const verified = draft.status !== 'to_check';
+  /** The check a change of state took the day from, to put it back. */
+  const [previous, setPrevious] = useState<RealityDraft | null>(null);
+  const closeUndo = useCallback(() => setPrevious(null), []);
+  const set = (next: RealityDraft, how?: boolean | 'blur') => controller.set('reality', next, how);
 
   return (
     <form
+      noValidate
       className="border-border mt-3 space-y-3 border-t pt-3"
+      onBlur={(event) => {
+        // only once the form is left: moving between its own fields is not finishing
+        if (!event.currentTarget.contains(event.relatedTarget)) void controller.flush();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
-        const found = checkReality(draft, today);
-        setErrors(found);
-        if (found.length === 0) onSave(draft);
+        void controller.flush();
       }}
     >
       <h3 className="font-medium text-sm">{fmt(t.title, { code: shot.code })}</h3>
@@ -383,8 +488,12 @@ function RealityForm({
           id={`${id}-status`}
           value={draft.status}
           onChange={(e) => {
-            setErrors([]);
-            setDraft({ ...draft, status: e.target.value as RealityStatus });
+            const status = e.target.value as RealityStatus;
+            const saved = stored(shot);
+            const next = withStatus(draft, status, saved);
+            setPrevious(saved.checkedOn && !next.checkedOn ? saved : null);
+            // «to check» says it all by itself; the rest waits for its day
+            set(next, status === 'to_check' ? true : 'blur');
           }}
         >
           {REALITY_STATUSES.map((status) => (
@@ -404,45 +513,72 @@ function RealityForm({
               placeholder={t.sourcePlaceholder}
               aria-invalid={errors.includes('source') || undefined}
               aria-describedby={errors.includes('source') ? `${id}-source-err` : undefined}
-              onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+              onChange={(e) => set({ ...draft, note: e.target.value })}
             />
-            {errors.includes('source') ? (
-              <p id={`${id}-source-err`} role="alert" className="text-destructive mt-1 text-sm">
-                {t.errors.source}
-              </p>
-            ) : null}
+            <FieldError
+              id={`${id}-source-err`}
+              message={errors.includes('source') ? t.errors.source : undefined}
+            />
           </div>
           <div>
             <Label htmlFor={`${id}-date`}>{t.checkedOn}</Label>
-            <Input
+            <DateInput
               id={`${id}-date`}
-              type="date"
               max={today}
               value={draft.checkedOn}
-              aria-invalid={errors.includes('date') || errors.includes('future') || undefined}
-              aria-describedby={
-                errors.includes('date') || errors.includes('future') ? `${id}-date-err` : undefined
-              }
-              onChange={(e) => setDraft({ ...draft, checkedOn: e.target.value })}
+              aria-invalid={dateError || undefined}
+              aria-describedby={dateError ? `${id}-date-err` : undefined}
+              onValue={(checkedOn) => set({ ...draft, checkedOn })}
             />
-            {errors.includes('date') || errors.includes('future') ? (
-              <p id={`${id}-date-err`} role="alert" className="text-destructive mt-1 text-sm">
-                {errors.includes('date') ? t.errors.date : t.errors.future}
-              </p>
-            ) : null}
+            <FieldError
+              id={`${id}-date-err`}
+              message={
+                errors.includes('date')
+                  ? t.errors.date
+                  : errors.includes('future')
+                    ? t.errors.future
+                    : undefined
+              }
+            />
           </div>
         </>
       ) : (
         <p className="text-fg-muted text-sm">{t.unverified}</p>
       )}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          {t.cancel}
+      <AutosaveBar
+        auto={auto}
+        copy={copy.common.autosave}
+        onDiscard={
+          guard.unsaved
+            ? () => {
+                guard.discard();
+                onClose();
+              }
+            : undefined
+        }
+      >
+        <Button
+          type="button"
+          variant="outline"
+          onClick={async () => {
+            if (await guard.leave()) onClose();
+          }}
+        >
+          {copy.common.done}
         </Button>
-        <Button type="submit" disabled={saving}>
-          {saving ? t.saving : t.save}
-        </Button>
-      </div>
+      </AutosaveBar>
+      {previous ? (
+        <UndoToast
+          message={t.dateDropped}
+          undoLabel={copy.common.undo}
+          closeLabel={copy.common.close}
+          onUndo={() => {
+            set(previous, true);
+            setPrevious(null);
+          }}
+          onClose={closeUndo}
+        />
+      ) : null}
     </form>
   );
 }

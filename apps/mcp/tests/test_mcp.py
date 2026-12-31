@@ -87,7 +87,13 @@ async def test_scenario_create_shots_propose_accept(connect):
 
         pend = (await c.call_tool("pending", {"project": slug})).data
         assert pend["to_check"] == ["1.1"]
-        assert pend["without_coordinates"] == ["1.1"]
+        assert pend["no_site"] == ["1.1"] and pend["without_coordinates"] == []
+        await c.call_tool("upsert_locations", {"project": slug, "locations": [{"name": "Cliff"}]})
+        await c.call_tool(
+            "upsert_shots", {"project": slug, "shots": [{"code": "1.1", "locations": ["Cliff"]}]}
+        )
+        pend = (await c.call_tool("pending", {"project": slug})).data
+        assert pend["no_site"] == [] and pend["without_coordinates"] == ["1.1"]
 
         prop = (
             await c.call_tool(

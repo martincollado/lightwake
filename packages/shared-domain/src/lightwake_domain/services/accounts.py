@@ -84,6 +84,7 @@ USER_COLUMNS: dict[str, str] = {
     "team_members.member_id": "cascade",
     "project_members.member_id": "cascade",
     "notification_prefs.member_id": "cascade",
+    "places.owner_member_id": "cascade",
     "notifications.recipient": "cascade",
     "comments.author": "set_null",
     "comments.mentions": "scrub",

@@ -3,24 +3,31 @@
 // its expiry, plus the fleet and what each regime asks for. An undated paper never counts as in
 // force. The regime copy names the subcategory; it never grants permission.
 import { Info, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { browserApi } from '../../lib/api.ts';
+import { ApiError, browserApi } from '../../lib/api.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
+import { type PaperForm, paperBody, paperForm, paperPatch } from '../../lib/autosaveGear.ts';
 import { formatDay } from '../../lib/format.ts';
 import {
   DOCUMENT_KINDS,
   type DocumentKind,
   type DroneProfile,
   type GearDocument,
+  type GearDocumentBody,
   maskNumber,
   subcategoryLabel,
 } from '../../lib/gear.ts';
 import type { Locale, Messages } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave, useLeaveGuard } from '../../lib/leaveGuard.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
 import { cn } from '../../lib/utils.ts';
 import { Feedback, type FeedbackMessage } from '../gear/Feedback.tsx';
 import { DocStateBadge } from '../gear/GearBadges.tsx';
 import { errorText } from '../gear/gearUi.ts';
+import AutosaveBar, { FieldError } from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
+import DateInput from '../ui/DateInput.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog.tsx';
 import { Input, Label, Select, Textarea } from '../ui/input.tsx';
 
@@ -35,17 +42,7 @@ export interface PaperItem {
   profile: DroneProfile | null;
 }
 
-interface Form {
-  kind: DocumentKind;
-  holder: string;
-  number: string;
-  issuer: string;
-  validUntil: string;
-  itemId: string;
-  notes: string;
-}
-
-const EMPTY: Form = {
+const EMPTY: PaperForm = {
   kind: 'operator_registration',
   holder: '',
   number: '',
@@ -54,18 +51,6 @@ const EMPTY: Form = {
   itemId: '',
   notes: '',
 };
-
-const toForm = (doc: GearDocument): Form => ({
-  kind: doc.kind,
-  holder: doc.holder ?? '',
-  number: doc.number ?? '',
-  issuer: doc.issuer ?? '',
-  validUntil: doc.valid_until ?? '',
-  itemId: doc.item_id ?? '',
-  notes: doc.notes ?? '',
-});
-
-const orNull = (v: string) => (v.trim() === '' ? null : v.trim());
 
 export default function GearDocuments({
   initialDocuments,
@@ -228,6 +213,9 @@ export default function GearDocuments({
         items={items}
         copy={copy}
         onClose={() => setEditing(null)}
+        onSaved={(saved) =>
+          setDocs((current) => current.map((doc) => (doc.id === saved.id ? saved : doc)))
+        }
         onChanged={async () => {
           setEditing(null);
           setDocs(await browserApi().gearDocuments());
@@ -242,51 +230,195 @@ function PaperDialog({
   items,
   copy,
   onClose,
+  onSaved,
   onChanged,
 }: {
   target: GearDocument | 'new' | null;
   items: PaperItem[];
   copy: GearDocumentsCopy;
   onClose: () => void;
+  onSaved: (doc: GearDocument) => void;
   onChanged: () => Promise<void>;
+}) {
+  const t = copy.gear.papers;
+  const leaving: LeaveRef = useRef(null);
+  const existing = target !== null && target !== 'new' ? target : null;
+  const close = async () => {
+    if (await mayLeave(leaving)) onClose();
+  };
+  return (
+    <Dialog open={target !== null} onOpenChange={(o) => !o && void close()}>
+      <DialogContent closeLabel={copy.common.close} className="max-h-[90dvh] overflow-y-auto">
+        <DialogTitle>{existing ? t.editTitle : t.addTitle}</DialogTitle>
+        {existing ? (
+          <EditPaper
+            key={existing.id}
+            doc={existing}
+            items={items}
+            copy={copy}
+            leaving={leaving}
+            onClose={onClose}
+            onSaved={onSaved}
+            onChanged={onChanged}
+          />
+        ) : target === 'new' ? (
+          <NewPaper items={items} copy={copy} onClose={onClose} onChanged={onChanged} />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The seven fields of a paper. `typed` marks text, a choice saves at once. */
+function PaperFields({
+  form,
+  items,
+  copy,
+  dateError,
+  set,
+}: {
+  form: PaperForm;
+  items: PaperItem[];
+  copy: GearDocumentsCopy;
+  dateError?: string | undefined;
+  set: <K extends keyof PaperForm>(key: K, value: PaperForm[K], choice?: boolean) => void;
 }) {
   const g = copy.gear;
   const t = g.papers;
-  const [form, setForm] = useState<Form>(EMPTY);
-  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="doc-kind">{t.kind}</Label>
+          <Select
+            id="doc-kind"
+            value={form.kind}
+            onChange={(e) => set('kind', e.target.value as DocumentKind, true)}
+          >
+            {DOCUMENT_KINDS.map((value) => (
+              <option key={value} value={value}>
+                {g.docKind[value]}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div>
+          <Label htmlFor="doc-valid">{t.validUntil}</Label>
+          <DateInput
+            id="doc-valid"
+            value={form.validUntil}
+            onValue={(value) => set('validUntil', value)}
+          />
+          <FieldError message={dateError} />
+        </div>
+        <div>
+          <Label htmlFor="doc-holder">{t.holder}</Label>
+          <Input
+            id="doc-holder"
+            maxLength={200}
+            value={form.holder}
+            onChange={(e) => set('holder', e.target.value)}
+          />
+        </div>
+        <div>
+          <Label htmlFor="doc-number">{t.number}</Label>
+          <Input
+            id="doc-number"
+            autoComplete="off"
+            maxLength={120}
+            value={form.number}
+            onChange={(e) => set('number', e.target.value)}
+          />
+        </div>
+        <div>
+          <Label htmlFor="doc-issuer">{t.issuer}</Label>
+          <Input
+            id="doc-issuer"
+            maxLength={200}
+            value={form.issuer}
+            onChange={(e) => set('issuer', e.target.value)}
+          />
+        </div>
+        <div>
+          <Label htmlFor="doc-covers">{t.covers}</Label>
+          <Select
+            id="doc-covers"
+            value={form.itemId}
+            onChange={(e) => set('itemId', e.target.value, true)}
+          >
+            <option value="">{t.coversAll}</option>
+            {items.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+      <div>
+        <Label htmlFor="doc-notes">{t.notes}</Label>
+        <Textarea
+          id="doc-notes"
+          value={form.notes}
+          onChange={(e) => set('notes', e.target.value)}
+        />
+      </div>
+    </>
+  );
+}
+
+/** A stored paper saves itself; deleting it is still asked for. */
+function EditPaper({
+  doc,
+  items,
+  copy,
+  leaving,
+  onClose,
+  onSaved,
+  onChanged,
+}: {
+  doc: GearDocument;
+  items: PaperItem[];
+  copy: GearDocumentsCopy;
+  leaving: LeaveRef;
+  onClose: () => void;
+  onSaved: (doc: GearDocument) => void;
+  onChanged: () => Promise<void>;
+}) {
+  const t = copy.gear.papers;
+  const stored = async () => {
+    const found = (await browserApi().gearDocuments()).find((d) => d.id === doc.id);
+    if (!found) throw new ApiError({ status: 404, title: 'not found' });
+    return found;
+  };
+  const auto = useAutosave<PaperForm, GearDocument, Partial<GearDocumentBody>>({
+    row: doc,
+    draftOf: paperForm,
+    patchOf: (field, draft, row) => {
+      const made = paperPatch(field, draft, row);
+      return made.ok ? made : { ok: false, message: copy.gear.sheet.problem.date };
+    },
+    revisionOf: () => undefined,
+    // the API takes the whole paper: what changed is laid over the paper as it is stored now
+    save: async (patch) => {
+      const body = { ...paperBody(paperForm(await stored())), ...patch };
+      return browserApi().updateGearDocument(doc.id, body);
+    },
+    reload: stored,
+    describe: describeSave(copy.errors, t.failed),
+    onSaved,
+  });
+  const { controller } = auto;
+  const guard = useLeaveGuard(controller, leaving);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
-  const open = target !== null;
-  const existing = target !== null && target !== 'new' ? target : null;
 
-  useEffect(() => {
-    if (target === null) return;
-    setForm(target === 'new' ? EMPTY : toForm(target));
-    setMessage(null);
-    setConfirmDelete(false);
-  }, [target]);
-
-  const set = <K extends keyof Form>(key: K, value: Form[K]) =>
-    setForm((cur) => ({ ...cur, [key]: value }));
-
-  async function submit(event: React.SyntheticEvent) {
-    event.preventDefault();
+  async function remove() {
     setBusy(true);
-    setMessage(null);
-    // A full body, both for create and for update: the API validates `kind` every time.
-    const body = {
-      kind: form.kind,
-      holder: orNull(form.holder),
-      number: orNull(form.number),
-      issuer: orNull(form.issuer),
-      valid_until: form.validUntil || null,
-      item_id: form.itemId || null,
-      notes: orNull(form.notes),
-    };
+    controller.discard();
     try {
-      const api = browserApi();
-      if (existing) await api.updateGearDocument(existing.id, body);
-      else await api.createGearDocument(body);
+      await browserApi().deleteGearDocument(doc.id);
       await onChanged();
     } catch (error) {
       setMessage({ tone: 'error', text: errorText(copy.errors, error, t.failed) });
@@ -295,11 +427,114 @@ function PaperDialog({
     }
   }
 
-  async function remove() {
-    if (!existing) return;
+  if (confirmDelete) {
+    return (
+      <>
+        <DialogDescription>{t.deleteBody}</DialogDescription>
+        <Feedback message={message} />
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
+            {copy.common.cancel}
+          </Button>
+          <Button variant="destructive" disabled={busy} onClick={remove}>
+            {t.deleteConfirm}
+          </Button>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <FormShell onBlur={() => void controller.flush()} onSubmit={() => void controller.flush()}>
+      <PaperFields
+        form={auto.draft}
+        items={items}
+        copy={copy}
+        dateError={auto.invalid.validUntil}
+        set={(key, value, choice) => controller.set(key, value, choice)}
+      />
+      <AutosaveBar
+        auto={auto}
+        copy={copy.common.autosave}
+        onDiscard={
+          guard.unsaved
+            ? () => {
+                guard.discard();
+                onClose();
+              }
+            : undefined
+        }
+      >
+        <Button
+          type="button"
+          variant="outline"
+          onClick={async () => {
+            if (await guard.leave()) onClose();
+          }}
+        >
+          {copy.common.done}
+        </Button>
+      </AutosaveBar>
+      <Button
+        type="button"
+        variant="destructive"
+        className="self-start"
+        onClick={() => setConfirmDelete(true)}
+      >
+        <Trash2 aria-hidden="true" />
+        {t.delete}
+      </Button>
+    </FormShell>
+  );
+}
+
+function FormShell({
+  children,
+  onSubmit,
+  onBlur,
+}: {
+  children: ReactNode;
+  onSubmit: () => void;
+  onBlur?: () => void;
+}) {
+  return (
+    <form
+      noValidate
+      onBlur={onBlur}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+      className="mt-5 flex flex-col gap-4"
+    >
+      {children}
+    </form>
+  );
+}
+
+/** A new paper: nothing exists until «Save». */
+function NewPaper({
+  items,
+  copy,
+  onClose,
+  onChanged,
+}: {
+  items: PaperItem[];
+  copy: GearDocumentsCopy;
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+}) {
+  const t = copy.gear.papers;
+  const [form, setForm] = useState<PaperForm>(EMPTY);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+
+  async function submit() {
+    if (busy) return;
     setBusy(true);
+    setMessage(null);
     try {
-      await browserApi().deleteGearDocument(existing.id);
+      await browserApi().createGearDocument(paperBody(form));
       await onChanged();
     } catch (error) {
       setMessage({ tone: 'error', text: errorText(copy.errors, error, t.failed) });
@@ -309,118 +544,22 @@ function PaperDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent closeLabel={copy.common.close} className="max-h-[90dvh] overflow-y-auto">
-        <DialogTitle>{existing ? t.editTitle : t.addTitle}</DialogTitle>
-        {confirmDelete ? (
-          <>
-            <DialogDescription>{t.deleteBody}</DialogDescription>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
-                {copy.common.cancel}
-              </Button>
-              <Button variant="destructive" disabled={busy} onClick={remove}>
-                {t.deleteConfirm}
-              </Button>
-            </div>
-          </>
-        ) : (
-          <form onSubmit={submit} className="mt-5 flex flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="doc-kind">{t.kind}</Label>
-                <Select
-                  id="doc-kind"
-                  value={form.kind}
-                  onChange={(e) => set('kind', e.target.value as DocumentKind)}
-                >
-                  {DOCUMENT_KINDS.map((value) => (
-                    <option key={value} value={value}>
-                      {g.docKind[value]}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="doc-valid">{t.validUntil}</Label>
-                <Input
-                  id="doc-valid"
-                  type="date"
-                  value={form.validUntil}
-                  onChange={(e) => set('validUntil', e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="doc-holder">{t.holder}</Label>
-                <Input
-                  id="doc-holder"
-                  value={form.holder}
-                  onChange={(e) => set('holder', e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="doc-number">{t.number}</Label>
-                <Input
-                  id="doc-number"
-                  autoComplete="off"
-                  value={form.number}
-                  onChange={(e) => set('number', e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="doc-issuer">{t.issuer}</Label>
-                <Input
-                  id="doc-issuer"
-                  value={form.issuer}
-                  onChange={(e) => set('issuer', e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="doc-covers">{t.covers}</Label>
-                <Select
-                  id="doc-covers"
-                  value={form.itemId}
-                  onChange={(e) => set('itemId', e.target.value)}
-                >
-                  <option value="">{t.coversAll}</option>
-                  {items.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            </div>
-            <div>
-              <Label htmlFor="doc-notes">{t.notes}</Label>
-              <Textarea
-                id="doc-notes"
-                value={form.notes}
-                onChange={(e) => set('notes', e.target.value)}
-              />
-            </div>
-            <Feedback message={message} />
-            <div className="flex items-center justify-between gap-2">
-              {existing ? (
-                <Button type="button" variant="destructive" onClick={() => setConfirmDelete(true)}>
-                  <Trash2 aria-hidden="true" />
-                  {t.delete}
-                </Button>
-              ) : (
-                <span />
-              )}
-              <div className="flex gap-2">
-                <Button type="button" variant="ghost" onClick={onClose}>
-                  {copy.common.cancel}
-                </Button>
-                <Button type="submit" disabled={busy}>
-                  {busy ? t.saving : t.save}
-                </Button>
-              </div>
-            </div>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+    <FormShell onSubmit={() => void submit()}>
+      <PaperFields
+        form={form}
+        items={items}
+        copy={copy}
+        set={(key, value) => setForm((current) => ({ ...current, [key]: value }))}
+      />
+      <Feedback message={message} />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onClose}>
+          {copy.common.cancel}
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? t.saving : t.save}
+        </Button>
+      </div>
+    </FormShell>
   );
 }

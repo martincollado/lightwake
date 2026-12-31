@@ -47,7 +47,8 @@ import { useEditingPresence, useLiveRefresher } from '../live/useLive.ts';
 import { RealityBadge } from '../RealityBadge.tsx';
 import { Button } from '../ui/button.tsx';
 import EmptyState from '../ui/EmptyState.tsx';
-import { SiteFormDialog, saveSite } from './SiteForm.tsx';
+import SiteAutosaveDialog from './SiteAutosaveDialog.tsx';
+import { createSite, SiteFormDialog } from './SiteForm.tsx';
 
 export type LocationsMapCopy = Pick<
   Messages,
@@ -95,6 +96,8 @@ interface Editor {
   picking: boolean;
   error: string | null;
   saving: boolean;
+  /** A point chosen on the big map while editing: applied to the self-saving dialog. */
+  picked?: { place: string };
 }
 
 export default function LocationsMap({
@@ -417,10 +420,10 @@ export default function LocationsMap({
     setEditor(null);
   };
 
-  const beginPick = () => {
+  const beginPick = (place = editor?.draft.place ?? '') => {
     if (!editor) return;
-    const point = parsePlace(editor.draft.place);
-    setEditor({ ...editor, picking: true, error: null });
+    const point = parsePlace(place);
+    setEditor({ ...editor, draft: { ...editor.draft, place }, picking: true, error: null });
     if (point) {
       dropPin(point);
       siteMap.current?.map.easeTo({ center: [point.lon, point.lat], zoom: 15 });
@@ -437,21 +440,13 @@ export default function LocationsMap({
         draft: { ...editor.draft, place: before ? draftFromLocation(before).place : '' },
       });
     } else {
-      setEditor({ ...editor, picking: false });
+      // Editing a saved site, the chosen point goes to the self-saving dialog.
+      setEditor({ ...editor, picking: false, picked: { place: editor.draft.place } });
     }
     clearPin();
   };
 
-  const submit = async () => {
-    if (!editor) return;
-    const current = editor.id ? (locations.find((l) => l.id === editor.id) ?? null) : null;
-    setEditor({ ...editor, saving: true, error: null });
-    const result = await saveSite(slug, editor.draft, current, copy);
-    if (!result.ok) {
-      setEditor((cur) => (cur ? { ...cur, saving: false, error: result.message } : null));
-      return;
-    }
-    const saved = result.location;
+  const show = (saved: SiteLocation, current: SiteLocation | null) => {
     setLocations((all) =>
       current ? all.map((l) => (l.id === saved.id ? saved : l)) : [...all, saved],
     );
@@ -460,11 +455,19 @@ export default function LocationsMap({
       siteMap.current?.map.easeTo({ center: [saved.lon, saved.lat], zoom: 14 });
     }
     setSelectedId(saved.id);
-    setNotice(
-      fmt(current ? copy.sitesEdit.notices.saved : copy.sitesEdit.notices.created, {
-        name: saved.name,
-      }),
-    );
+  };
+
+  const submit = async () => {
+    if (!editor) return;
+    setEditor({ ...editor, saving: true, error: null });
+    const result = await createSite(slug, editor.draft, copy);
+    if (!result.ok) {
+      setEditor((cur) => (cur ? { ...cur, saving: false, error: result.message } : null));
+      return;
+    }
+    const saved = result.location;
+    show(saved, null);
+    setNotice(fmt(copy.sitesEdit.notices.created, { name: saved.name }));
     closeEditor();
   };
 
@@ -505,8 +508,10 @@ export default function LocationsMap({
         </p>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] 2xl:grid-cols-[minmax(0,1fr)_32rem]">
-        <div className="border-border bg-surface relative h-[55dvh] min-h-90 overflow-hidden rounded-lg border lg:h-[calc(100dvh-11rem)]">
+      {/* Split by the width of the page box, not the window: the floating sidebar and the
+          assistant panel take up to 280 + 400 px of it (DESIGN.md, «Page body»). */}
+      <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:grid-cols-[minmax(0,1fr)_24rem] @[66rem]:grid-cols-[minmax(0,1fr)_32rem]">
+        <div className="border-border bg-surface relative h-[55dvh] min-h-90 overflow-hidden rounded-lg border md:h-[38dvh] md:min-h-80 @2xl:h-[calc(100dvh-11rem)] @2xl:min-h-90">
           {/* MapLibre's stylesheet makes its container `position: relative`, which would beat an
               `absolute` utility on the same node: the box that fills the panel is a wrapper. */}
           <div className="absolute inset-0">
@@ -550,7 +555,7 @@ export default function LocationsMap({
           {editor?.picking ? (
             <div
               role="status"
-              className="border-accent bg-surface absolute inset-x-3 bottom-4 flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm sm:inset-x-auto sm:left-1/2 sm:w-max sm:max-w-[90%] sm:-translate-x-1/2"
+              className="border-accent bg-surface absolute right-18 bottom-4 left-3 flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm sm:right-auto sm:left-1/2 sm:w-max sm:max-w-[calc(100%-9rem)] sm:-translate-x-1/2"
             >
               <span>
                 {pinned
@@ -576,7 +581,7 @@ export default function LocationsMap({
                   type="button"
                   aria-label={copy.common.close}
                   onClick={() => setSelectedId(null)}
-                  className="text-fg-muted hover:text-fg"
+                  className="text-fg-muted hover:text-fg inline-flex shrink-0 items-center justify-center pointer-coarse:-mt-2.5 pointer-coarse:-mr-2.5 pointer-coarse:size-11"
                 >
                   <X className="size-4" aria-hidden="true" />
                 </button>
@@ -613,14 +618,14 @@ export default function LocationsMap({
           ) : null}
         </div>
 
-        <aside className="flex min-h-0 flex-col gap-3 lg:h-[calc(100dvh-11rem)]">
+        <aside className="flex min-h-0 flex-col gap-3 @2xl:h-[calc(100dvh-11rem)]">
           {canEdit ? (
             <Button onClick={() => openEditor(null)} className="self-start">
               <Plus aria-hidden="true" />
               {copy.sitesEdit.newSite}
             </Button>
           ) : null}
-          <fieldset className="flex flex-wrap gap-2 border-0 p-0">
+          <fieldset className="flex flex-wrap gap-2 border-0 p-0 @2xl:gap-1.5 @3xl:gap-2">
             <legend className="sr-only">{t.filtersLabel}</legend>
             {filters.map(({ key, label }) => (
               <button
@@ -629,7 +634,7 @@ export default function LocationsMap({
                 aria-pressed={filter === key}
                 onClick={() => setFilter(key)}
                 className={cn(
-                  'h-8 rounded-md border px-3 text-[0.8125rem] focus-visible:ring-2 focus-visible:ring-accent outline-none',
+                  'h-8 rounded-md border px-3 @2xl:px-1.5 @3xl:px-3 text-[0.8125rem] focus-visible:ring-2 focus-visible:ring-accent outline-none',
                   filter === key
                     ? 'border-accent bg-accent-soft text-fg'
                     : 'border-control-border text-fg-muted hover:text-fg',
@@ -739,7 +744,7 @@ export default function LocationsMap({
                         </Button>
                       ) : null}
                       <a
-                        className="text-accent text-[0.8125rem] hover:underline"
+                        className="text-accent inline-flex items-center text-[0.8125rem] hover:underline pointer-coarse:min-w-11"
                         href={`/p/${encodeURIComponent(slug)}/sitios/${encodeURIComponent(location.slug)}`}
                       >
                         {t.openSheet}
@@ -748,7 +753,7 @@ export default function LocationsMap({
                         <button
                           type="button"
                           onClick={() => openEditor(location)}
-                          className="text-accent rounded-sm text-[0.8125rem] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent"
+                          className="text-accent rounded-sm text-[0.8125rem] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-w-11"
                         >
                           {copy.sitesEdit.list.edit}
                         </button>
@@ -777,21 +782,38 @@ export default function LocationsMap({
       </div>
 
       <SiteFormDialog
-        open={editor !== null && !editor.picking}
-        location={editingLocation}
+        open={editor !== null && !editor.picking && !editingLocation}
+        location={null}
         draft={editor?.draft ?? emptyDraft()}
         onDraftChange={(draft) => setEditor((cur) => (cur ? { ...cur, draft } : cur))}
         saving={editor?.saving ?? false}
         error={editor?.error ?? null}
         onSubmit={() => void submit()}
         onClose={closeEditor}
-        onPickOnMap={mapFailed ? undefined : beginPick}
+        onPickOnMap={mapFailed ? undefined : () => beginPick()}
         locale={locale}
         cloud={cloud}
         near={centroidOf(locations)}
         sites={locations}
         copy={copy}
       />
+      {editingLocation ? (
+        <SiteAutosaveDialog
+          key={editingLocation.id}
+          slug={slug}
+          location={editingLocation}
+          hidden={editor?.picking ?? false}
+          picked={editor?.picked ?? null}
+          onPickOnMap={mapFailed ? undefined : beginPick}
+          onSaved={(saved) => show(saved, editingLocation)}
+          onClose={closeEditor}
+          locale={locale}
+          cloud={cloud}
+          near={centroidOf(locations)}
+          sites={locations}
+          copy={copy}
+        />
+      ) : null}
     </div>
   );
 }

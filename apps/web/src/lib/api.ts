@@ -46,6 +46,8 @@ import type {
   ModelReviewBody,
 } from './gearEnrich.ts';
 import type { Narrator, NarratorBody } from './narrators.ts';
+import type { ProjectNarratorResult, ProjectNarratorWrite } from './narratorVoice.ts';
+import type { VoiceBlockWrite } from './pasteScript.ts';
 import type { SetOut } from './spendBulk.ts';
 import type { SetQueuedOut } from './spendRun.ts';
 import type {
@@ -70,8 +72,11 @@ import type {
   Member,
   NewProject,
   Pending,
+  Place,
+  PlaceWrite,
   ProjectAccess,
   ProjectDoc,
+  ProjectDocument,
   ProjectSummary,
   ProjectWeather,
   ProviderKeyInfo,
@@ -80,7 +85,13 @@ import type {
   ScoutingPhoto,
   ScoutingUploadItem,
   SettingsSection,
+  ShotGearLinks,
   ShotPatch,
+  ShotsPlaceBody,
+  ShotsPlaced,
+  ShotsUndo,
+  ShotsUndone,
+  ShotUnlinked,
   SiteLocation,
   SiteWrite,
   Snapshot,
@@ -245,6 +256,8 @@ export function createApi(options: ApiOptions) {
     return (await response.json()) as T;
   }
 
+  /** A save of a form that saves itself: it must arrive even if the page is being left. */
+  const leaving = (body: unknown): RequestInit => ({ ...send('PATCH', body), keepalive: true });
   const send = (method: string, body?: unknown): RequestInit => ({
     method,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -289,6 +302,25 @@ export function createApi(options: ApiOptions) {
         send('DELETE'),
       ),
     project: (ref: string) => json<ProjectDoc>(`/v1/projects/${seg(ref)}`),
+    createDocument: (ref: string, body: { kind?: string; title: string; body_md: string }) =>
+      json<ProjectDocument>(`/v1/projects/${seg(ref)}/documents`, send('POST', body)),
+    updateDocument: (
+      ref: string,
+      id: string,
+      patch: { title?: string; body_md?: string; expected_updated_at?: string },
+    ) =>
+      json<ProjectDocument>(`/v1/projects/${seg(ref)}/documents/${seg(id)}`, send('PATCH', patch)),
+    deleteDocument: (ref: string, id: string, expectedUpdatedAt: string) =>
+      json<unknown>(
+        `/v1/projects/${seg(ref)}/documents/${seg(id)}?expected_updated_at=${seg(expectedUpdatedAt)}`,
+        send('DELETE'),
+      ),
+    /** Upserts voice blocks by code; a field left out keeps what the block has. */
+    putVoiceBlocks: (ref: string, items: (VoiceBlockWrite & { author?: string })[]) =>
+      json<{ count: number }>(`/v1/projects/${seg(ref)}/voice-blocks`, send('PUT', items)),
+    /** Who narrates the whole project (ADR-058); `narrator_id: null` clears it. */
+    setProjectNarrator: (ref: string, body: ProjectNarratorWrite) =>
+      json<ProjectNarratorResult>(`/v1/projects/${seg(ref)}/narrator`, send('PUT', body)),
     /** Makes an image the project already uses its cover; `null` clears it. */
     setCover: (ref: string, assetId: string | null) =>
       assetId === null
@@ -423,19 +455,31 @@ export function createApi(options: ApiOptions) {
       ref: string,
       key: string,
       patch: Partial<SiteWrite> & { expected_updated_at?: string },
-    ) => json<SiteLocation>(`/v1/projects/${seg(ref)}/locations/${seg(key)}`, send('PATCH', patch)),
+    ) => json<SiteLocation>(`/v1/projects/${seg(ref)}/locations/${seg(key)}`, leaving(patch)),
     deleteLocation: (ref: string, key: string) =>
       json<{ deleted: string[]; missing: string[]; snapshot_id: string | null }>(
         `/v1/projects/${seg(ref)}/locations/${seg(key)}`,
         send('DELETE'),
       ),
+    /** «My sites»: the person's own places. */
+    places: () => json<Place[]>('/v1/places'),
+    createPlace: (body: Partial<PlaceWrite>) => json<Place>('/v1/places', send('POST', body)),
+    updatePlace: (id: string, patch: Partial<PlaceWrite> & { expected_updated_at?: string }) =>
+      json<Place>(`/v1/places/${seg(id)}`, leaving(patch)),
+    deletePlace: (id: string) => json<void>(`/v1/places/${seg(id)}`, send('DELETE')),
+    /** Puts one site on some shots, all or nothing; answers what each had, for «Undo». */
+    putShotsPlace: (ref: string, body: ShotsPlaceBody) =>
+      json<ShotsPlaced>(`/v1/projects/${seg(ref)}/shots/place`, send('PUT', body)),
+    /** Exactly these sites for these shots; a 409 `stale` if they are not as `expected`. */
+    setShotLocations: (ref: string, body: ShotsUndo) =>
+      json<ShotsUndone>(`/v1/projects/${seg(ref)}/shots/locations`, send('PUT', body)),
     linkShot: (ref: string, key: string, code: string, role: 'primary' | 'alternative') =>
       json<SiteLocation>(
         `/v1/projects/${seg(ref)}/locations/${seg(key)}/shots/${seg(code)}`,
         send('PUT', { role }),
       ),
     unlinkShot: (ref: string, key: string, code: string) =>
-      json<SiteLocation>(
+      json<ShotUnlinked>(
         `/v1/projects/${seg(ref)}/locations/${seg(key)}/shots/${seg(code)}`,
         send('DELETE'),
       ),
@@ -859,6 +903,14 @@ export function createApi(options: ApiOptions) {
     gearPhotoJob: (id: string, jobId: string) =>
       json<GearPhotoJob>(`/v1/gear/${seg(id)}/photo/jobs/${seg(jobId)}`),
     removeGearPhoto: (id: string) => json<GearItem>(`/v1/gear/${seg(id)}/photo`, send('DELETE')),
+    /** Adds pieces to some shots, all or nothing; `added` is what «Undo» takes off again. */
+    addShotsGear: (ref: string, body: { codes: string[]; item_ids: string[] }) =>
+      json<{ added: ShotGearLinks[] }>(`/v1/projects/${seg(ref)}/shots/gear`, send('PUT', body)),
+    removeShotsGear: (ref: string, items: ShotGearLinks[]) =>
+      json<{ removed: ShotGearLinks[] }>(
+        `/v1/projects/${seg(ref)}/shots/gear`,
+        send('DELETE', { items }),
+      ),
     shotGear: (ref: string, code: string) =>
       json<GearItem[]>(`/v1/projects/${seg(ref)}/shots/${seg(code)}/gear`),
     setShotGear: (ref: string, code: string, itemIds: string[]) =>

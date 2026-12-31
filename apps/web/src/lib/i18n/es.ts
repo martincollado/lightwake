@@ -11,6 +11,7 @@ import { audioPlayEs } from './audioPlay.es.ts';
 import { batchEs } from './batch.es.ts';
 import { blogEs } from './blog.es.ts';
 import { briefEs } from './brief.es.ts';
+import { bulkEs } from './bulk.es.ts';
 import { collabEs } from './collab.es.ts';
 import { deletesEs } from './deletes.es.ts';
 import { droneBriefingEs } from './droneBriefing.es.ts';
@@ -20,7 +21,10 @@ import { landingEs } from './landing.es.ts';
 import { legalEs } from './legal.es.ts';
 import { liveEs } from './live.es.ts';
 import { narratorEs } from './narrator.es.ts';
+import { notesEs } from './notes.es.ts';
 import { onboardingEs } from './onboarding.es.ts';
+import { pasteScriptEs } from './pasteScript.es.ts';
+import { placesPageEs } from './places.es.ts';
 import { projectSettingsEs } from './projectSettings.es.ts';
 import { qualityEs } from './quality.es.ts';
 import { scoutingEs } from './scouting.es.ts';
@@ -35,6 +39,17 @@ import { suspendedEs } from './suspended.es.ts';
 
 export const es = {
   common: {
+    done: 'Listo',
+    undo: 'Deshacer',
+    autosave: {
+      saving: 'Guardando…',
+      saved: 'Guardado',
+      retry: 'Reintentar',
+      stale: 'Otra persona lo ha cambiado. Tu cambio no se ha guardado todavía.',
+      keepMine: 'Quedarme con lo mío',
+      useTheirs: 'Usar lo suyo',
+      discard: 'Cerrar sin guardar',
+    },
     copyByHand: 'Cópialo a mano',
     appName: 'Lightwake',
     breadcrumb: 'Miga de pan',
@@ -90,9 +105,35 @@ export const es = {
     activity: 'Actividad',
     projects: 'Proyectos',
     help: 'Ayuda',
+    places: 'Mis sitios',
   },
   enums: {
     kind: { video: 'Vídeo', photo: 'Foto' },
+    shotSize: {
+      extreme_wide: 'Gran plano general',
+      wide: 'Plano general',
+      full: 'Plano entero',
+      medium: 'Plano medio',
+      close_up: 'Primer plano',
+      detail: 'Plano detalle',
+    },
+    movement: {
+      static: 'Fijo',
+      pan: 'Panorámica',
+      tilt: 'Cabeceo',
+      tracking: 'Seguimiento',
+      orbit: 'Órbita',
+      top_down: 'Cenital',
+      handheld: 'A mano',
+    },
+    rig: {
+      handheld: 'A mano',
+      tripod: 'Trípode',
+      gimbal: 'Estabilizador',
+      drone: 'Dron',
+      car: 'Coche',
+      action_cam: 'Cámara de acción',
+    },
     orientation: { landscape: 'Horizontal', portrait: 'Vertical', square: 'Cuadrada' },
     deliveryTarget: {
       web: 'Web',
@@ -131,6 +172,7 @@ export const es = {
       rhythm_map: 'Mapa de ritmo',
       source: 'Fuente',
       note: 'Nota',
+      voice_direction: 'Dirección de voz',
     },
     stage: {
       vision: 'Idea y visión',
@@ -230,21 +272,11 @@ export const es = {
     partsCount: { one: '{n} parte', other: '{n} partes' },
     shotsCount: { one: '{n} plano', other: '{n} planos' },
     voiceCount: { one: '{n} bloque de voz', other: '{n} bloques de voz' },
-    angle: 'Ángulo',
-    noAngle: 'Sin ángulo todavía. Define de qué trata el proyecto en «Idea y visión».',
+    angle: 'La idea en una frase',
+    noAngle: 'Falta la idea en una frase. Escríbela en «Textos».',
     partsStrip: 'Partes',
     noParts: 'Aún no hay partes.',
     noFrame: 'Sin viñeta',
-    pending: 'Pendientes',
-    pendingEmpty: 'Nada pendiente.',
-    toCheck: { one: '{n} plano por comprobar', other: '{n} planos por comprobar' },
-    noCoords: { one: '{n} plano sin coordenadas', other: '{n} planos sin coordenadas' },
-    permitsNotRequested: {
-      one: '{n} permiso sin pedir',
-      other: '{n} permisos sin pedir',
-    },
-    noFrameCount: { one: '{n} plano sin viñeta', other: '{n} planos sin viñeta' },
-    unshot: { one: '{n} plano sin rodar', other: '{n} planos sin rodar' },
     sun: 'Sol',
     sunSubtitle: '{date} · {place}',
     sunNoCoords: 'Sin coordenadas no hay sol exacto. Resuelve las coordenadas de un sitio.',
@@ -353,8 +385,9 @@ export const es = {
       'Qué se comprobó, dónde y cuándo. Si no se sabe, déjalo en «por comprobar».',
     realityChecked: 'Comprobado el {date}',
     realityNeverChecked: 'Sin fecha de comprobación',
-    realityUpdate: 'Guardar la realidad',
-    realitySaved: 'Realidad guardada',
+    realityToday: 'Comprobado hoy',
+    realityUpdated: 'Realidad actualizada',
+    takesInvalid: 'De 1 a 99.',
     edit: 'Editar la ficha',
     saveFailed: 'No se pudo guardar',
     conflict: 'Alguien cambió este plano mientras lo editabas. Recarga la página.',
@@ -472,14 +505,13 @@ export const es = {
     shots: 'Planos afectados',
     disclaimer: 'La app cita lo que hay. No concede permisos ni dice «puedes rodar».',
   },
+  pasteScript: pasteScriptEs,
+  projectNotes: notesEs,
+  bulk: bulkEs,
   texts: {
     title: 'Textos',
     breadcrumb: 'Textos y documentos',
-    documents: 'Documentos',
-    voiceScript: 'Guion de voz',
     voiceBlocks: { one: '{n} bloque', other: '{n} bloques' },
-    emptyDocs: 'Aún no hay documentos. La visión y la biblia visual salen de la cadena guiada.',
-    emptyDocsAction: 'Ir a «Idea y visión»',
     emptyVoice: 'Aún no hay bloques de voz.',
     author: 'Autor',
     note: 'Nota',
@@ -1309,12 +1341,12 @@ export const es = {
     },
     stages: {
       vision: {
-        description: 'De qué trata el proyecto y qué contrastes lo sostienen.',
+        description: 'De qué trata el proyecto, dicho en una frase.',
         enters: 'La idea del proyecto, dicha con tus palabras.',
-        outputs: 'El ángulo, los contrastes y el documento de visión.',
-        readyWhen: 'Hay ángulo y al menos un contraste.',
+        outputs: 'La idea en una frase y, si quieres, los contrastes y el documento de visión.',
+        readyWhen: 'Está escrita la idea en una frase.',
         claude: 'Te pregunta lo que falta y escribe la visión de director.',
-        done: 'Ángulo y contrastes definidos',
+        done: 'Idea en una frase escrita',
       },
       style: {
         description: 'Cómo se ve el proyecto: la biblia visual y el estilo de las viñetas.',
@@ -1402,12 +1434,13 @@ export const es = {
       },
     },
     items: {
-      vision_no_angle: 'Falta el ángulo del proyecto.',
-      vision_no_contrasts: 'Faltan los contrastes del proyecto.',
+      vision_no_angle: 'Falta la idea en una frase.',
+      vision_no_contrasts: 'Sin contrastes todavía. Son opcionales: puedes pedírselos a Claude.',
       style_no_frame_style: 'Falta el estilo de las viñetas.',
       style_no_visual_bible: 'Aún no hay biblia visual (opcional).',
       texts_no_voice_blocks: 'Aún no hay bloques de voz.',
-      texts_voice_block_incomplete: 'El bloque {code} no tiene texto o no tiene autor.',
+      texts_voice_block_incomplete: 'El bloque {code} no tiene texto.',
+      texts_voice_block_without_author: 'El bloque {code} no tiene autor.',
       parts_no_parts: 'Aún no hay partes.',
       parts_part_without_start: 'La parte {part} no tiene tiempo de inicio.',
       parts_no_target_duration: 'Falta la duración objetivo del proyecto.',
@@ -1451,7 +1484,7 @@ export const es = {
     },
     prompts: {
       prompt_vision:
-        'Ayúdame con la visión de «{title}»: pregúntame de qué trata, define el ángulo y los contrastes, y guárdalos en el proyecto.',
+        'Ayúdame con la visión de «{title}»: pregúntame de qué trata, resume la idea en una frase, propón contrastes y guárdalo en el proyecto.',
       prompt_style:
         'Propón el estilo de las viñetas de «{title}» a partir de la visión y pruébalo en una o dos viñetas antes de guardarlo. Antes de generar nada de pago, dime el coste.',
       prompt_texts:
@@ -2111,6 +2144,7 @@ export const es = {
       unplaced: 'Bloques fuera de la línea de tiempo',
     },
     cue: {
+      fadesTooLong: 'Las dos fundidas suman más que el cue.',
       title: 'Cue de sonido',
       kind: 'Tipo',
       lane: 'Pista',
@@ -2127,10 +2161,10 @@ export const es = {
       capped: 'El tope limita la subida.',
       record: 'Entra en «Sonidos que grabar»',
       note: 'Nota',
-      save: 'Guardar el cue',
       clipLabel: 'Cue {code}, {name}, de {start} a {end}',
     },
     segment: {
+      fadesTooLong: 'Las dos fundidas suman más que el segmento.',
       title: 'Segmento de música',
       newTitle: 'Nuevo segmento',
       add: 'Añadir segmento',
@@ -2145,7 +2179,6 @@ export const es = {
       note: 'Nota',
       invalid:
         'Revisa los tiempos: el final del origen va después de su inicio y no hay negativos.',
-      save: 'Guardar el segmento',
       create: 'Crear el segmento',
       delete: 'Borrar el segmento',
       confirmDelete: '¿Borrar este segmento?',
@@ -2215,6 +2248,7 @@ export const es = {
   aersetBrief: aersetBriefEs,
   spaceKeys: spaceKeysEs,
   droneBriefing: droneBriefingEs,
+  places: placesPageEs,
   shotSites: shotSitesEs,
   scouting: scoutingEs,
   studio: studioEs,

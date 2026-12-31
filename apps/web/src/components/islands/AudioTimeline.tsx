@@ -44,6 +44,8 @@ import {
 import { followScroll, formatTransport, seekTime } from '../../lib/audioPlayback.ts';
 import { formatDuration, formatNumber } from '../../lib/format.ts';
 import { fmt, type Locale } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave } from '../../lib/leaveGuard.ts';
+import { withProjectNarrator } from '../../lib/narratorVoice.ts';
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
 import {
@@ -59,6 +61,7 @@ import { AudioTransport } from './AudioTransport.tsx';
 import { CueVersionsCard, MusicVersionsCard } from './AudioVersions.tsx';
 import { Waveform } from './AudioWaveform.tsx';
 import GenerateAudio, { type GeneratedOutcome } from './GenerateAudio.tsx';
+import ProjectNarratorRow from './ProjectNarratorRow.tsx';
 import { type ClockSubscribe, SoundMonitor } from './SoundMonitor.tsx';
 import { SoundScript } from './SoundScript.tsx';
 import { useAudioPlayer } from './useAudioPlayer.ts';
@@ -291,6 +294,20 @@ export default function AudioTimeline({
     }
   }
 
+  /** Repaints the timeline with what a panel saved and answers with its row. */
+  function found<T extends { id: string }>(
+    next: Timeline,
+    pick: (timeline: Timeline) => T[],
+    id: string,
+  ): T {
+    setView(next);
+    const row = pick(next).find((entry) => entry.id === id);
+    if (!row) throw new ApiError({ status: 404, title: 'not found' });
+    return row;
+  }
+  const cuesOf = (timeline: Timeline) => timeline.cues;
+  const segmentsOf = (timeline: Timeline) => timeline.music.segments;
+
   /** A generation finished (or failed): show the new version, and say what happened. */
   async function generated(outcome: GeneratedOutcome) {
     if (!outcome.ok) {
@@ -327,13 +344,17 @@ export default function AudioTimeline({
     }
   }
 
-  const select = (next: Selection, trigger?: HTMLElement) => {
+  // what the open panel has waiting is saved before another takes its place
+  const leaving: LeaveRef = useRef(null);
+  const select = async (next: Selection, trigger?: HTMLElement) => {
+    if (!(await mayLeave(leaving))) return;
     triggerRef.current = trigger ?? null;
     setMessage(null);
     setSelected(next);
   };
   // Closing returns focus to the clip that opened the panel (or the timeline if it is gone).
-  const closePanel = useCallback(() => {
+  const closePanel = useCallback(async () => {
+    if (!(await mayLeave(leaving))) return;
     setSelected(null);
     queueMicrotask(() => {
       const back = triggerRef.current?.isConnected ? triggerRef.current : timelineRef.current;
@@ -380,6 +401,20 @@ export default function AudioTimeline({
   const hasScript = view.voice.some((v) => !v.alternative_of && v.text.trim() !== '');
   return (
     <div className="@container/sound grid gap-4">
+      {copy.narrator && view.narrators !== undefined ? (
+        <ProjectNarratorRow
+          slug={slug}
+          locale={locale}
+          narrator={view.default_narrator ?? null}
+          updatedAt={view.project_updated_at}
+          options={view.narrators}
+          voice={view.voice}
+          canEdit={canEdit}
+          onSaved={(saved) => setView((v) => withProjectNarrator(v, saved))}
+          onReload={async () => setView(await browserApi().audio(slug))}
+          copy={{ narrator: copy.narrator, common: copy.common, errors: copy.errors }}
+        />
+      ) : null}
       <div className="@container flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
         <div className="order-3 flex flex-wrap items-center gap-2 px-4 py-3 @3xl:order-1 @3xl:pb-0">
           <p className="data-mono text-xs text-fg-muted">
@@ -551,7 +586,7 @@ export default function AudioTimeline({
               {/* Markers */}
               <Row labelPx={labelPx} compact={compact} label={t.markersRow} height={28}>
                 {view.markers.length === 0 ? (
-                  <span className="text-fg-muted sticky left-2 top-1.5 text-[0.6875rem]">
+                  <span className="text-fg-muted sticky left-2 top-1.5 text-[0.6875rem] whitespace-nowrap">
                     {t.noMarkers}
                   </span>
                 ) : null}
@@ -604,7 +639,7 @@ export default function AudioTimeline({
               {/* Spans: label chips (icon + text), the bands themselves go behind the lanes */}
               <Row labelPx={labelPx} compact={compact} label={t.spansRow} height={32}>
                 {view.spans.length === 0 ? (
-                  <span className="text-fg-muted sticky left-2 top-2 text-[0.6875rem]">
+                  <span className="text-fg-muted sticky left-2 top-2 text-[0.6875rem] whitespace-nowrap">
                     {t.noSpans}
                   </span>
                 ) : null}
@@ -734,7 +769,7 @@ export default function AudioTimeline({
                                         );
                                       })
                                     : null}
-                                  <ClipLabel>
+                                  <ClipLabel plain={!pb}>
                                     {pb ? null : (
                                       <MicOff className="size-3 shrink-0" aria-hidden="true" />
                                     )}
@@ -930,7 +965,11 @@ export default function AudioTimeline({
                 key={cue.id}
                 {...panelProps}
                 cue={cue}
-                onSave={(patch) => run(() => browserApi().patchCue(slug, cue.id, patch))}
+                leaving={leaving}
+                onSave={async (patch) =>
+                  found(await browserApi().patchCue(slug, cue.id, patch), cuesOf, cue.id)
+                }
+                reload={async () => found(await browserApi().audio(slug), cuesOf, cue.id)}
               />
               {project ? (
                 <CueVersionsCard
@@ -960,6 +999,7 @@ export default function AudioTimeline({
                 run(() => browserApi().setActiveTake(slug, voice.code, takeId))
               }
               narrators={view.narrators}
+              defaultNarrator={view.default_narrator ?? null}
               onNarrator={(narratorId) =>
                 run(() => browserApi().setBlockNarrator(slug, voice.code, narratorId))
               }
@@ -970,8 +1010,16 @@ export default function AudioTimeline({
               {...panelProps}
               segment={segment ?? null}
               pieces={view.pieces}
-              onSave={(patch) =>
-                run(() => browserApi().patchSegment(slug, segment?.id ?? '', patch))
+              leaving={leaving}
+              onSave={async (patch) =>
+                found(
+                  await browserApi().patchSegment(slug, segment?.id ?? '', patch),
+                  segmentsOf,
+                  segment?.id ?? '',
+                )
+              }
+              reload={async () =>
+                found(await browserApi().audio(slug), segmentsOf, segment?.id ?? '')
               }
               onCreate={(body) => run(() => browserApi().addSegment(slug, body), true)}
               onDelete={() => run(() => browserApi().deleteSegment(slug, segment?.id ?? ''), true)}
@@ -1048,9 +1096,15 @@ export default function AudioTimeline({
 }
 
 /** The label of a clip: a dark chip so the code and name read over the waveform. */
-function ClipLabel({ children }: { children: React.ReactNode }) {
+/** `plain`: no dark backing, for a label that sits on the lane itself and not on a clip fill. */
+function ClipLabel({ plain, children }: { plain?: boolean; children: React.ReactNode }) {
   return (
-    <span className="relative z-10 flex min-w-0 flex-1 items-center gap-1 rounded-sm bg-[var(--overlay)] px-1 py-px">
+    <span
+      className={cn(
+        'relative z-10 flex min-w-0 flex-1 items-center gap-1 rounded-sm px-1 py-px',
+        !plain && 'bg-[var(--overlay)]',
+      )}
+    >
       {children}
     </span>
   );

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Projects and their content. Every route is a thin call into lightwake_domain services."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any
 import uuid
 
@@ -12,14 +12,17 @@ from pydantic import BaseModel, Field
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_api.providers import AppSettings
 from lightwake_domain import exchange, project_templates
-from lightwake_domain.enums import ChecklistKind, PermitStatus, RealityStatus
+from lightwake_domain.enums import ChecklistKind
 from lightwake_domain.schemas import (
+    DocumentCreate,
     DocumentIn,
+    DocumentPatch,
     LocationIn,
     PartIn,
     PermitIn,
     ProjectCoverIn,
     ProjectIn,
+    ProjectNarratorIn,
     ProjectPatch,
     ProjectSummary,
     ProposalIn,
@@ -30,6 +33,8 @@ from lightwake_domain.schemas import (
 )
 from lightwake_domain.services import canvas, guide_export, proposals, snapshots
 from lightwake_domain.services import deletes as deletes_svc
+from lightwake_domain.services import documents as documents_svc
+from lightwake_domain.services import pending as pending_svc
 from lightwake_domain.services import project_templates as templates_svc
 from lightwake_domain.services import projects as svc
 from lightwake_domain.services import settings as settings_svc
@@ -113,6 +118,19 @@ async def patch_project(ref: str, data: ProjectPatch, actor: CurrentActor, db: D
     return _summary(await svc.update_project(db, actor, ref, data))
 
 
+@router.put("/projects/{ref}/narrator")
+async def put_narrator(ref: str, data: ProjectNarratorIn, actor: CurrentActor, db: Db) -> dict:
+    """Who narrates the whole project (ADR-058); `narrator_id: null` clears it."""
+    project, narrator = await svc.set_default_narrator(
+        db, actor, ref, data.narrator_id, expected_updated_at=data.expected_updated_at
+    )
+    return {
+        **_summary(project),
+        "default_narrator": narrator,
+        "updated_at": project.updated_at.isoformat(),
+    }
+
+
 @router.put("/projects/{ref}/cover")
 async def put_cover(ref: str, data: ProjectCoverIn, actor: CurrentActor, db: Db) -> dict:
     """Makes an image the project already uses (a frame, a reference or a scouting photo) its cover."""
@@ -177,6 +195,42 @@ async def put_documents(ref: str, items: list[DocumentIn], actor: CurrentActor, 
     return {"count": len(items)}
 
 
+@router.post("/projects/{ref}/documents", status_code=201)
+async def create_document(ref: str, data: DocumentCreate, actor: CurrentActor, db: Db) -> dict:
+    """One new document. A title already used by one of the same kind is a 409."""
+    return await documents_svc.create_document(db, actor, ref, data)
+
+
+@router.patch("/projects/{ref}/documents/{document_id}")
+async def update_document(
+    ref: str, document_id: uuid.UUID, data: DocumentPatch, actor: CurrentActor, db: Db
+) -> dict:
+    """Patch by id, so a rename keeps the row. A newer row than `expected_updated_at` is a 409
+    `stale`."""
+    return await documents_svc.update_document(db, actor, ref, document_id, data)
+
+
+@router.delete("/projects/{ref}/documents/{document_id}")
+async def delete_document(
+    ref: str,
+    document_id: uuid.UUID,
+    actor: CurrentActor,
+    db: Db,
+    settings: AppSettings,
+    expected_updated_at: datetime | None = None,
+) -> dict:
+    """ADR-036: an automatic snapshot first, as the bulk delete."""
+    result = await documents_svc.delete_document(
+        db,
+        actor,
+        ref,
+        document_id,
+        expected_updated_at=expected_updated_at,
+        keep_auto=settings.auto_snapshots_keep,
+    )
+    return result.to_dict()
+
+
 @router.put("/projects/{ref}/voice-blocks")
 async def put_voice(ref: str, items: list[VoiceBlockIn], actor: CurrentActor, db: Db) -> dict:
     await svc.upsert_voice_blocks(db, actor, ref, items)
@@ -202,19 +256,7 @@ async def post_checklist(ref: str, data: ChecklistIn, actor: CurrentActor, db: D
 
 @router.get("/projects/{ref}/pending")
 async def pending(ref: str, actor: CurrentActor, db: Db) -> dict:
-    doc = await exchange.export_project(db, actor, ref)
-    coords = {loc["name"] for loc in doc["locations"] if loc["lat"] is not None}
-    return {
-        "to_check": [
-            s["code"] for s in doc["shots"] if s["reality"]["status"] == RealityStatus.TO_CHECK
-        ],
-        "no_coords": [s["code"] for s in doc["shots"] if not (set(s["locations"]) & coords)],
-        "permits_not_requested": [
-            p["entity"] for p in doc["permits"] if p["status"] == PermitStatus.NOT_REQUESTED
-        ],
-        "no_frame": [s["code"] for s in doc["shots"] if not s["frame"]],
-        "not_shot": [s["code"] for s in doc["shots"] if s["shoot_status"] == "pending"],
-    }
+    return await pending_svc.pending(db, actor, ref)
 
 
 # ── Deletes (ADR-036): automatic snapshot first, then delete, one transaction ──

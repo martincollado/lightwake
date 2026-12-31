@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E90h · Sun bands: the four limits (degrees over the horizon) with a strip that names the five
 // bands they cut, and the rule in words. Only the owner edits.
-import { Check } from 'lucide-react';
-import { useState } from 'react';
-import {
-  parseNumber,
-  SUN_DEFAULTS,
-  SUN_ORDER,
-  type SunLimits,
-  sunProblem,
-} from '../../lib/settings.ts';
+import { useCallback, useState } from 'react';
+import { browserApi } from '../../lib/api.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
+import { parseSun, type SunText, saveSun, sunPatch, sunText } from '../../lib/autosaveSettings.ts';
+import { SUN_DEFAULTS, SUN_ORDER, type SunLimits, sunProblem } from '../../lib/settings.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
+import AutosaveBar from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
 import { Label } from '../ui/input.tsx';
+import UndoToast from '../ui/UndoToast.tsx';
 import { Panel } from './Panel.tsx';
-import { FormFooter, type SettingsCopy, UnitInput, useSave } from './shared.tsx';
+import { type SettingsCopy, UnitInput } from './shared.tsx';
 
 /** The strip is a legend, not a scale: the five bands share the width like in the design. */
 const BANDS = [
@@ -34,27 +33,33 @@ export default function SunForm({
   copy: SettingsCopy;
 }) {
   const t = copy.settings.sun;
-  const show = (limits: SunLimits) =>
-    Object.fromEntries(
-      SUN_ORDER.map((key) => [key, String(limits[key]).replace('.', ',')]),
-    ) as Record<keyof SunLimits, string>;
-  const [saved, setSaved] = useState(initial);
-  const [values, setValues] = useState(show(initial));
-  const { busy, message, setMessage, save } = useSave(copy);
-
-  const parsed = Object.fromEntries(
-    SUN_ORDER.map((key) => [key, parseNumber(values[key])]),
-  ) as Record<keyof SunLimits, number | null>;
-  const problem = sunProblem(parsed);
-  const changed = SUN_ORDER.some((key) => parsed[key] !== saved[key]);
+  const auto = useAutosave<{ limits: SunText }, SunLimits, Partial<SunLimits>>({
+    row: initial,
+    draftOf: (row) => ({ limits: sunText(row) }),
+    patchOf: (_field, draft, row) => {
+      const made = sunPatch(draft.limits, row);
+      return made.ok ? made : { ok: false, message: t.problem[made.problem] };
+    },
+    revisionOf: () => undefined,
+    save: saveSun,
+    reload: async () => (await browserApi().settings()).sun,
+    describe: describeSave(copy.errors, copy.settings.saveFailed),
+  });
+  const { controller } = auto;
+  const values = auto.draft.limits;
+  const problem = sunProblem(parseSun(values));
+  /** What «Restore defaults» overwrote, to take it back. */
+  const [before, setBefore] = useState<SunText | null>(null);
+  const closeUndo = useCallback(() => setBefore(null), []);
+  const isDefault = SUN_ORDER.every((key) => parseSun(values)[key] === SUN_DEFAULTS[key]);
 
   return (
     <form
       className="flex flex-col gap-5"
-      onSubmit={async (event) => {
+      onBlur={() => void controller.flush()}
+      onSubmit={(event) => {
         event.preventDefault();
-        if (problem !== null) return;
-        if (await save('sun', parsed)) setSaved(parsed as SunLimits);
+        void controller.flush();
       }}
     >
       <Panel title={t.bandsTitle}>
@@ -87,10 +92,9 @@ export default function SunForm({
                 aria-invalid={problem !== null ? true : undefined}
                 aria-describedby="sun-rule"
                 value={values[key]}
-                onChange={(event) => {
-                  setValues({ ...values, [key]: event.target.value });
-                  setMessage(null);
-                }}
+                onChange={(event) =>
+                  controller.set('limits', { ...values, [key]: event.target.value })
+                }
               />
             </div>
           ))}
@@ -103,34 +107,35 @@ export default function SunForm({
           {problem ? t.problem[problem] : t.rule}
         </p>
       </Panel>
-      <FormFooter canEdit={canEdit} message={message} ownerOnly={copy.settings.ownerOnly}>
-        <Button
-          type="button"
-          variant="ghost"
-          className="mr-auto"
-          onClick={() => {
-            setValues(show(SUN_DEFAULTS));
-            setMessage(null);
+      {canEdit ? (
+        <AutosaveBar auto={auto} copy={copy.common.autosave}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={isDefault}
+            onClick={() => {
+              setBefore(values);
+              controller.set('limits', sunText(SUN_DEFAULTS), true);
+            }}
+          >
+            {t.defaults}
+          </Button>
+        </AutosaveBar>
+      ) : (
+        <p className="text-fg-muted text-sm">{copy.settings.ownerOnly}</p>
+      )}
+      {before ? (
+        <UndoToast
+          message={t.restored}
+          undoLabel={copy.common.undo}
+          closeLabel={copy.common.close}
+          onUndo={() => {
+            controller.set('limits', before, true);
+            setBefore(null);
           }}
-        >
-          {t.defaults}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={!changed}
-          onClick={() => {
-            setValues(show(saved));
-            setMessage(null);
-          }}
-        >
-          {copy.common.discardChanges}
-        </Button>
-        <Button type="submit" disabled={busy || problem !== null || !changed}>
-          <Check aria-hidden="true" />
-          {busy ? copy.common.saving : t.save}
-        </Button>
-      </FormFooter>
+          onClose={closeUndo}
+        />
+      ) : null}
     </form>
   );
 }

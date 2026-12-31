@@ -196,6 +196,7 @@ async def day_plan(
                 permits=permits,
                 persons=persons,
                 located=loc is not None,
+                interior=loc is not None and loc.setting == "interior",
             )
         )
         meta[code] = {"shot": shot, "scope": scope}

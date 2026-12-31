@@ -72,6 +72,8 @@ NEW_WRITES = {
     "delete_gear_document",
     "set_shot_gear",
     "add_gear_to_shot",
+    "add_gear_to_shots",
+    "remove_gear_from_shots",
     "review_gear_model",
     "reject_gear_model",
     "add_reference",
@@ -299,6 +301,13 @@ async def test_kits_documents_and_shot_gear(connect):
             got = await call(c, "add_gear_to_shot", project=slug, code="1.1", kit="Audio")
             assert [g["name"] for g in got] == ["Prime", "Mic"]
         assert len(await call(c, "shot_gear", project=slug, code="1.1")) == 2
+        many = {"codes": ["1.1"], "item_ids": [lens["id"], mic["id"]]}
+        assert await call(c, "add_gear_to_shots", project=slug, gear=many) == {"added": []}
+        both = [{"code": "1.1", "item_ids": [mic["id"]]}]
+        got = await call(c, "remove_gear_from_shots", project=slug, gear={"items": both})
+        assert got == {"removed": both}
+        got = await call(c, "add_gear_to_shots", project=slug, gear=many)
+        assert got == {"added": both}
         with pytest.raises(ToolError):
             await call(c, "add_gear_to_shot", project=slug, code="1.1", items=["No such piece"])
 

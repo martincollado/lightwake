@@ -42,10 +42,13 @@ ACTION_TYPE: dict[str, str] = {
             "shot.gear_kit",
             "shot.gear_added",
             "shots.upserted",
+            "shots.gear_added",
+            "shots.gear_removed",
             "frame.added",
             "frame.activated",
             "part.deleted",
             "person.deleted",
+            "document.created",
             "document.deleted",
         ),
         "plano",
@@ -57,6 +60,7 @@ ACTION_TYPE: dict[str, str] = {
             "location.deleted",
             "location.shot_linked",
             "location.shot_unlinked",
+            "location.shot_links_set",
             "permit.deleted",
         ),
         "sitio",
@@ -95,6 +99,8 @@ ACTION_TYPE: dict[str, str] = {
             "audio.mix_set",
             "audio.take_activated",
             "audio.block_narrator_set",
+            "project.narrator_set",
+            "project.narrator_cleared",
             "studio.vision_set",
             "studio.take_chosen",
             "studio.cue_updated",
@@ -112,16 +118,20 @@ ACTION_KINDS: dict[str, tuple[str, ...]] = {
     "shot.gear_set": (live.GEAR,),
     "shot.gear_kit": (live.GEAR,),
     "shot.gear_added": (live.GEAR,),
+    "shots.gear_added": (live.GEAR,),
+    "shots.gear_removed": (live.GEAR,),
     "frame.added": (live.FRAMES,),
     "frame.activated": (live.FRAMES,),
     "part.deleted": (live.PARTS,),
     "person.deleted": (live.PEOPLE,),
+    "document.created": (live.DOCUMENTS,),
     "document.deleted": (live.DOCUMENTS,),
     "location.created": (live.LOCATIONS,),
     "location.updated": (live.LOCATIONS,),
     "location.deleted": (live.LOCATIONS,),
     "location.shot_linked": (live.LOCATIONS,),
     "location.shot_unlinked": (live.LOCATIONS,),
+    "location.shot_links_set": (live.LOCATIONS,),
     "permit.deleted": (live.PERMITS,),
     "comment.created": (live.COMMENTS,),
     "thread.reopened": (live.COMMENTS,),
@@ -151,6 +161,8 @@ ACTION_KINDS: dict[str, tuple[str, ...]] = {
     "audio.mix_set": (live.MIX,),
     "audio.take_activated": (live.VOICE,),
     "audio.block_narrator_set": (live.VOICE,),
+    "project.narrator_set": (live.PROJECT, live.VOICE),
+    "project.narrator_cleared": (live.PROJECT, live.VOICE),
     "studio.vision_set": (live.DOCUMENTS,),
     "studio.take_chosen": (live.VOICE,),
     "studio.cue_updated": (live.VOICE,),
@@ -190,6 +202,8 @@ _RASTRO: dict[str, _Spec] = {
     "people.added": _Spec("plano", (live.PEOPLE,)),
     "people.upserted": _Spec("plano", (live.PEOPLE,)),
     "documents.upserted": _Spec("plano", (live.DOCUMENTS,)),
+    # a note saves itself while it is typed
+    "document.updated": _Spec("plano", (live.DOCUMENTS,), False),
     "voice_blocks.upserted": _Spec("proyecto", (live.VOICE,)),
     "cues.added": _Spec("proyecto", (live.CUES,), False),
     "markers.upserted": _Spec("proyecto", (live.MIX,), False),
@@ -275,7 +289,8 @@ def _split_actor(raw: str) -> str:
 
 def _entity(action: str, target: str | None, slug: str, detail: dict[str, Any]) -> dict[str, Any]:
     kind = _ENTITY.get(action.split(".", 1)[0], "project")
-    if "batch" in detail:  # a batch entry follows a generation but is about the project
+    # a batch entry follows a generation, and relinked shots no single location: the project
+    if "batch" in detail or action == "location.shot_links_set":
         kind = "project"
     ref = target or slug
     if target and target.startswith(f"{slug}/"):
