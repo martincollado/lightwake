@@ -85,7 +85,11 @@ while read -r repo count token; do
     # fail with "failed to hardlink file". The runner reads .env at start.
     install -d -o gha -g gha "$dir/_cache"
     printf 'UV_CACHE_DIR=%s\nnpm_config_store_dir=%s\n' "$dir/_cache/uv" "$dir/_cache/pnpm" >> "$dir/.env"
-    chown gha:gha "$dir/.env"
+    # Its own global git config: they all share the user `gha`, and a rule one job writes with
+    # `git config --global` (an insteadOf, say) would break the checkouts of every other project.
+    printf 'GIT_CONFIG_GLOBAL=%s\n' "$dir/.gitconfig" >> "$dir/.env"
+    touch "$dir/.gitconfig"
+    chown gha:gha "$dir/.env" "$dir/.gitconfig"
     (cd "$dir" && ./svc.sh install gha)
     # systemd's default TasksMax (~160) is too low for test suites that spawn threads (ffmpeg, pytest).
     unit=$(cat "$dir/.service")
