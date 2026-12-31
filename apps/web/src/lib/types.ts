@@ -214,6 +214,7 @@ export interface ProjectDoc {
 
 export interface Pending {
   to_check: string[];
+  no_site: string[];
   no_coords: string[];
   permits_not_requested: string[];
   no_frame: string[];
@@ -745,8 +746,23 @@ export interface ShotPlaceBody {
   role: 'primary' | 'alternative';
   replace?: boolean;
   place_id?: string;
+  location_id?: string;
   new?: { name: string; setting: SiteSetting };
 }
+
+/** The same choice for some shots (`PUT …/shots/place`); `location_id` is a project's own site. */
+export interface ShotsPlaceBody extends ShotPlaceBody {
+  codes: string[];
+}
+
+/** The sites of one shot, in order: the first is the primary. */
+export interface ShotLinks {
+  code: string;
+  links: { location_id: string; role: 'primary' | 'alternative' }[];
+}
+
+/** The site used, with the sites of the shots it changed before and after. */
+export type ShotsPlaced = SiteLocation & { previous: ShotLinks[]; current: ShotLinks[] };
 
 /** What the web writes of a site (`POST` whole, `PATCH` any subset). */
 export interface SiteWrite {

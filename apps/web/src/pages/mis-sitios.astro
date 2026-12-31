@@ -6,8 +6,9 @@ import PlacesPage from '../components/islands/PlacesPage';
 import App from '../layouts/App.astro';
 import { load } from '../lib/server-api.ts';
 
-const { t, locale, api } = Astro.locals;
+const { t, locale, api, me } = Astro.locals;
 const places = await load(() => api.places());
+const canEdit = me?.role === 'owner' || me?.role === 'editor';
 ---
 
 <App title={t.places.title} active="places" project={null} crumbs={[{ label: t.places.title }]}>
@@ -15,6 +16,7 @@ const places = await load(() => api.places());
   <PlacesPage
     client:only="react"
     initial={places.data}
+    canEdit={canEdit}
     locale={locale}
     copy={{ places: t.places, sitesEdit: t.sitesEdit, common: t.common, errors: t.errors }}
   >

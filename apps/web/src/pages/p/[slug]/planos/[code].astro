@@ -48,6 +48,10 @@ const part = doc && shot ? doc.parts.find((p) => String(p.order) === shot.code.s
 const locations = doc && shot ? doc.locations.filter((l) => shot.locations.includes(l.name)) : [];
 // An interior site has no sun, weather, tide or drone conditions of its own.
 const sites = locations.length > 0 ? ((await load(() => api.locations(slug))).data ?? []) : [];
+// Using a place of «My sites» copies its notes and access into the project: say so when others
+// see it (if we cannot tell, say it).
+const access = canEdit ? await load(() => api.projectAccess(slug)) : null;
+const shared = access !== null && (access.data?.people.length ?? 2) > 1;
 const outdoor = outdoorOf(locations, sites);
 const indoors = locations.length > 0 && outdoor.length === 0;
 const outdoorNames = new Set(outdoor.map((l) => l.name));
@@ -209,6 +213,7 @@ const partLine = shot
               locale={locale}
               canEdit={canEdit}
               cloud={cloudGeocode(me)}
+              shared={shared}
               kind={doc?.project.kind ?? 'video'}
               essentials={{ essential: doc?.shots.filter((s) => s.essential).length ?? 0, total: doc?.shots.length ?? 0 }}
               collab={me ? { copy: t.collab, viewer: { memberId: me.member_id ?? null, role: me.role } } : undefined}

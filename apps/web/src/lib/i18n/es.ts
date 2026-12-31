@@ -241,6 +241,7 @@ export const es = {
     pending: 'Pendientes',
     pendingEmpty: 'Nada pendiente.',
     toCheck: { one: '{n} plano por comprobar', other: '{n} planos por comprobar' },
+    noSite: { one: '{n} plano sin sitio', other: '{n} planos sin sitio' },
     noCoords: { one: '{n} plano sin coordenadas', other: '{n} planos sin coordenadas' },
     permitsNotRequested: {
       one: '{n} permiso sin pedir',

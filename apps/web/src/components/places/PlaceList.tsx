@@ -21,12 +21,14 @@ export default function PlaceList({
   places,
   copy,
   locale,
+  canEdit = true,
   onEdit,
   onDelete,
 }: {
   places: readonly Place[];
   copy: PlaceListCopy;
   locale: Locale;
+  canEdit?: boolean;
   onEdit: (place: Place) => void;
   onDelete: (place: Place) => void;
 }) {
@@ -57,27 +59,29 @@ export default function PlaceList({
             </div>
             <span className="hidden w-36 shrink-0 text-sm text-fg-muted @2xl:block">{status}</span>
             <span className="hidden w-36 shrink-0 text-sm text-fg-muted @2xl:block">{used}</span>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label={fmt(t.menu, { name: place.name })}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-md outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <Ellipsis className="size-5" aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-44">
-                <DropdownMenuItem className="pointer-coarse:h-11" onSelect={() => onEdit(place)}>
-                  <Pencil aria-hidden="true" />
-                  {t.edit}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="text-destructive pointer-coarse:h-11"
-                  onSelect={() => onDelete(place)}
+            {canEdit ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={fmt(t.menu, { name: place.name })}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-md outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  <Trash2 aria-hidden="true" />
-                  {t.delete}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  <Ellipsis className="size-5" aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-44">
+                  <DropdownMenuItem className="pointer-coarse:h-11" onSelect={() => onEdit(place)}>
+                    <Pencil aria-hidden="true" />
+                    {t.edit}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="text-destructive pointer-coarse:h-11"
+                    onSelect={() => onDelete(place)}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    {t.delete}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </li>
         );
       })}

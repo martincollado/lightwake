@@ -7,11 +7,11 @@ import {
   filterPlaces,
   foldName,
   lacksAddress,
-  newPlaceOps,
+  newPlaceBody,
   outdoorOf,
+  pickBody,
   pickerKey,
   pickerList,
-  pickOps,
   placeBody,
   placeStatus,
 } from './places.ts';
@@ -122,25 +122,20 @@ test('Enter picks the highlight, adds a new name, and never adds a half-typed ex
   assert.deepEqual(pickerKey('ArrowDown', 3, empty), { do: 'highlight', active: 0 });
 });
 
-test('a choice becomes the calls: a primary replaces, a project site uses the link API', () => {
-  const current = sitesOfShot(SITES, '1.1');
+test('a choice becomes the body of the call; a primary replaces the old one', () => {
   const mine = { group: 'mine' as const, id: 'p1', name: 'Sótano', setting: null };
-  assert.deepEqual(pickOps(current, 'primary', mine), [
-    { op: 'place', body: { role: 'primary', replace: true, place_id: 'p1' } },
-  ]);
-  assert.deepEqual(pickOps(current, 'alternative', mine), [
-    { op: 'place', body: { role: 'alternative', place_id: 'p1' } },
-  ]);
-  assert.deepEqual(pickOps(current, 'primary', { ...mine, group: 'project', id: 'b' }), [
-    { op: 'link', siteId: 'b', role: 'primary' },
-    { op: 'unlink', siteId: 'a' },
-  ]);
-  assert.deepEqual(newPlaceOps('primary', ' Patio ', 'exterior'), [
-    {
-      op: 'place',
-      body: { role: 'primary', replace: true, new: { name: 'Patio', setting: 'exterior' } },
-    },
-  ]);
+  assert.deepEqual(pickBody('primary', mine), { role: 'primary', replace: true, place_id: 'p1' });
+  assert.deepEqual(pickBody('alternative', mine), { role: 'alternative', place_id: 'p1' });
+  assert.deepEqual(pickBody('primary', { ...mine, group: 'project', id: 'b' }), {
+    role: 'primary',
+    replace: true,
+    location_id: 'b',
+  });
+  assert.deepEqual(newPlaceBody('primary', ' Patio ', 'exterior'), {
+    role: 'primary',
+    replace: true,
+    new: { name: 'Patio', setting: 'exterior' },
+  });
 });
 
 test('interior sites have no outdoor conditions; unknown keeps them', () => {

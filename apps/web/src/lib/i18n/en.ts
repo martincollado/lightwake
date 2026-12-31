@@ -240,6 +240,7 @@ export const en: Messages = {
     pending: 'Pending',
     pendingEmpty: 'Nothing pending.',
     toCheck: { one: '{n} shot to check', other: '{n} shots to check' },
+    noSite: { one: '{n} shot without a site', other: '{n} shots without a site' },
     noCoords: { one: '{n} shot without coordinates', other: '{n} shots without coordinates' },
     permitsNotRequested: {
       one: '{n} permit not requested',

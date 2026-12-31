@@ -83,8 +83,10 @@ import type {
   ScoutingPhoto,
   ScoutingUploadItem,
   SettingsSection,
+  ShotLinks,
   ShotPatch,
-  ShotPlaceBody,
+  ShotsPlaceBody,
+  ShotsPlaced,
   SiteLocation,
   SiteWrite,
   Snapshot,
@@ -442,9 +444,12 @@ export function createApi(options: ApiOptions) {
     updatePlace: (id: string, patch: Partial<PlaceWrite> & { expected_updated_at?: string }) =>
       json<Place>(`/v1/places/${seg(id)}`, send('PATCH', patch)),
     deletePlace: (id: string) => json<void>(`/v1/places/${seg(id)}`, send('DELETE')),
-    /** Puts a place of «My sites» (or a new one) on a shot, making the project's site as needed. */
-    putShotPlace: (ref: string, code: string, body: ShotPlaceBody) =>
-      json<SiteLocation>(`/v1/projects/${seg(ref)}/shots/${seg(code)}/place`, send('PUT', body)),
+    /** Puts one site on some shots, all or nothing; answers what each had, for «Undo». */
+    putShotsPlace: (ref: string, body: ShotsPlaceBody) =>
+      json<ShotsPlaced>(`/v1/projects/${seg(ref)}/shots/place`, send('PUT', body)),
+    /** Exactly these sites for these shots; a 409 `stale` if they are not as `expected`. */
+    setShotLocations: (ref: string, body: { items: ShotLinks[]; expected: ShotLinks[] }) =>
+      json<{ changed: string[] }>(`/v1/projects/${seg(ref)}/shots/locations`, send('PUT', body)),
     linkShot: (ref: string, key: string, code: string, role: 'primary' | 'alternative') =>
       json<SiteLocation>(
         `/v1/projects/${seg(ref)}/locations/${seg(key)}/shots/${seg(code)}`,

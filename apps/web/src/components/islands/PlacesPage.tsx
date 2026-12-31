@@ -3,32 +3,33 @@
 // editing and deleting them. There is no sharing here: a place reaches a project only when it is
 // put on one of its shots.
 import { Lock, Plus, Search } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
 import {
-  draftFromPlace,
   emptyPlaceDraft,
   filterPlaces,
   type PlaceDraft,
   placeBody,
   type SettingFilter,
 } from '../../lib/places.ts';
-import { guarded, staleFrom } from '../../lib/stale.ts';
 import type { Place } from '../../lib/types.ts';
 import { cn } from '../../lib/utils.ts';
+import PlaceEditDialog from '../places/PlaceEditDialog.tsx';
+import PlaceFields from '../places/PlaceFields.tsx';
 import PlaceList from '../places/PlaceList.tsx';
-import { SettingToggle } from '../places/SettingToggle.tsx';
 import { Button } from '../ui/button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog.tsx';
-import { Input, Label, Textarea } from '../ui/input.tsx';
+import { Input } from '../ui/input.tsx';
 
 export type PlacesPageCopy = Pick<Messages, 'places' | 'sitesEdit' | 'common' | 'errors'>;
 
 interface Props {
   /** null: the server could not read them. */
   initial: Place[] | null;
+  /** A viewer of the workspace reads; adding, editing and deleting are for editors. */
+  canEdit: boolean;
   locale: Locale;
   copy: PlacesPageCopy;
 }
@@ -36,9 +37,8 @@ interface Props {
 /** The dialog that is open: adding (`place: null`), editing or deleting. */
 type Open = { kind: 'form'; place: Place | null } | { kind: 'delete'; place: Place } | null;
 
-export default function PlacesPage({ initial, locale, copy }: Props) {
+export default function PlacesPage({ initial, canEdit, locale, copy }: Props) {
   const t = copy.places;
-  const id = useId();
   const [places, setPlaces] = useState<Place[] | null>(initial);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<SettingFilter>('all');
@@ -65,13 +65,12 @@ export default function PlacesPage({ initial, locale, copy }: Props) {
   }
 
   const openForm = (place: Place | null) => {
-    setDraft(place ? draftFromPlace(place) : emptyPlaceDraft());
+    setDraft(emptyPlaceDraft());
     setError(null);
     setOpen({ kind: 'form', place });
   };
 
   const failure = (caught: unknown, fallback: string) => {
-    if (staleFrom(caught)) return copy.errors.conflict;
     if (!(caught instanceof ApiError)) return fallback;
     if (caught.status === 409) return t.nameTaken;
     return copy.errors[caught.kind] ?? fallback;
@@ -79,7 +78,7 @@ export default function PlacesPage({ initial, locale, copy }: Props) {
 
   async function save() {
     if (open?.kind !== 'form') return;
-    const parsed = placeBody(draft, open.place);
+    const parsed = placeBody(draft, null);
     if (!parsed.ok) {
       const errors = copy.sitesEdit.errors;
       setError(errors[parsed.error]);
@@ -88,18 +87,12 @@ export default function PlacesPage({ initial, locale, copy }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const api = browserApi();
-      if (!open.place) await api.createPlace(parsed.body);
-      else if (Object.keys(parsed.body).length > 0) {
-        await api.updatePlace(open.place.id, guarded(parsed.body, open.place.updated_at));
-      }
+      await browserApi().createPlace(parsed.body);
       await load();
       setNotice(t.saved);
       setOpen(null);
     } catch (caught) {
       setError(failure(caught, t.saveFailed));
-      // Someone else saved it: the list shows it as it is now, and reopening starts from there.
-      if (staleFrom(caught)) void load();
     }
     setBusy(false);
   }
@@ -134,16 +127,11 @@ export default function PlacesPage({ initial, locale, copy }: Props) {
     { value: 'exterior', label: copy.sitesEdit.fields.exterior },
   ];
   const form = open?.kind === 'form' ? open : null;
-  const hasDetails = Boolean(
-    form?.place &&
-      (form.place.map_query || form.place.lat != null || form.place.access || form.place.notes),
-  );
-  const field = (key: keyof PlaceDraft, value: string) => setDraft({ ...draft, [key]: value });
 
   return (
     <div className="flex flex-col gap-4">
       <h1 className="sr-only">{t.title}</h1>
-      {slot && places ? createPortal(addButton(''), slot) : null}
+      {slot && places && canEdit ? createPortal(addButton(''), slot) : null}
       <p role="status" className="sr-only">
         {notice}
       </p>
@@ -169,11 +157,11 @@ export default function PlacesPage({ initial, locale, copy }: Props) {
         <div className="rounded-lg border border-dashed border-control-border p-8 text-center">
           <h2 className="font-display text-xl">{t.emptyTitle}</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-fg-muted">{t.emptyBody}</p>
-          <div className="mt-5 flex justify-center">{addButton('')}</div>
+          {canEdit ? <div className="mt-5 flex justify-center">{addButton('')}</div> : null}
         </div>
       ) : (
         <>
-          {addButton('h-11 md:hidden')}
+          {canEdit ? addButton('h-11 md:hidden') : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
             {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons. */}
             <div role="group" aria-label={t.filterLabel} className="flex gap-2">
@@ -217,6 +205,7 @@ export default function PlacesPage({ initial, locale, copy }: Props) {
               places={shown}
               locale={locale}
               copy={{ places: t, settings: copy.sitesEdit.fields }}
+              canEdit={canEdit}
               onEdit={openForm}
               onDelete={(place) => {
                 setError(null);
@@ -246,14 +235,15 @@ export default function PlacesPage({ initial, locale, copy }: Props) {
         {t.privacy}
       </p>
 
-      <Dialog open={form !== null} onOpenChange={(next) => (next ? undefined : setOpen(null))}>
+      <Dialog
+        open={form !== null && !form.place}
+        onOpenChange={(next) => (next ? undefined : setOpen(null))}
+      >
         <DialogContent
           closeLabel={copy.common.close}
           className="@container max-h-[90dvh] overflow-y-auto"
         >
-          <DialogTitle>
-            {form?.place ? fmt(t.form.editTitle, { name: form.place.name }) : t.form.createTitle}
-          </DialogTitle>
+          <DialogTitle>{t.form.createTitle}</DialogTitle>
           <DialogDescription>{t.form.body}</DialogDescription>
           <form
             className="mt-4 space-y-4"
@@ -263,64 +253,11 @@ export default function PlacesPage({ initial, locale, copy }: Props) {
               void save();
             }}
           >
-            <div>
-              <Label htmlFor={`${id}-name`}>{t.form.name}</Label>
-              <Input
-                id={`${id}-name`}
-                className="text-base md:text-sm"
-                autoComplete="off"
-                maxLength={300}
-                value={draft.name}
-                onChange={(event) => field('name', event.target.value)}
-              />
-            </div>
-            <SettingToggle
-              value={draft.setting}
-              onChange={(setting) => setDraft({ ...draft, setting })}
-              copy={copy.sitesEdit.fields}
+            <PlaceFields
+              draft={draft}
+              onChange={(key, value) => setDraft({ ...draft, [key]: value })}
+              copy={copy}
             />
-            <details open={hasDetails}>
-              <summary className="min-h-11 cursor-pointer content-center rounded-sm text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                {t.form.more}
-              </summary>
-              <div className="space-y-4 pt-2">
-                {(
-                  [
-                    ['mapQuery', t.form.address],
-                    ['place', t.form.place],
-                    ['timezone', t.form.timezone],
-                  ] as const
-                ).map(([key, label]) => (
-                  <div key={key}>
-                    <Label htmlFor={`${id}-${key}`}>{label}</Label>
-                    <Input
-                      id={`${id}-${key}`}
-                      className="text-base md:text-sm"
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={draft[key]}
-                      onChange={(event) => field(key, event.target.value)}
-                    />
-                  </div>
-                ))}
-                {(
-                  [
-                    ['access', t.form.access],
-                    ['notes', t.form.notes],
-                  ] as const
-                ).map(([key, label]) => (
-                  <div key={key}>
-                    <Label htmlFor={`${id}-${key}`}>{label}</Label>
-                    <Textarea
-                      id={`${id}-${key}`}
-                      className="text-base md:text-sm"
-                      value={draft[key]}
-                      onChange={(event) => field(key, event.target.value)}
-                    />
-                  </div>
-                ))}
-              </div>
-            </details>
             <p role="alert" className="min-h-5 text-sm text-destructive">
               {form ? error : null}
             </p>
@@ -335,6 +272,18 @@ export default function PlacesPage({ initial, locale, copy }: Props) {
           </form>
         </DialogContent>
       </Dialog>
+
+      {form?.place ? (
+        <PlaceEditDialog
+          key={form.place.id}
+          place={form.place}
+          copy={copy}
+          onSaved={(saved) =>
+            setPlaces((all) => all?.map((p) => (p.id === saved.id ? saved : p)) ?? null)
+          }
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
 
       <Dialog
         open={open?.kind === 'delete'}

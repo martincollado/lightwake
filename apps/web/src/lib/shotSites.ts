@@ -2,7 +2,7 @@
 // M5 · The site picker of the shot sheet without the screen: where a shot is now (primary and plan
 // B, read from the project's sites), which API calls a choice means, and the reality body with its
 // check date. Pure, so `node --test` covers it.
-import type { RealityStatus, ShotPlaceBody, SiteLocation } from './types.ts';
+import type { RealityStatus, ShotLinks, SiteLocation } from './types.ts';
 
 export interface ShotSites {
   primary: SiteLocation | null;
@@ -24,35 +24,21 @@ export function sitesOfShot(locations: SiteLocation[], code: string): ShotSites 
   return { primary, alternatives };
 }
 
-/** One call of the link API: `PUT` makes (or moves) the link, `DELETE` takes it off. */
-export type LinkOp =
-  | { op: 'link'; siteId: string; role: 'primary' | 'alternative' }
-  | { op: 'unlink'; siteId: string }
-  /** A place of «My sites» (existing or new): the server makes the project's copy and links it. */
-  | { op: 'place'; body: ShotPlaceBody };
-
-/**
- * The calls that make `nextId` the shot's primary site (empty = no site). The server's rule is
- * that linking a primary pushes the old one to plan B; the picker means «change the site», so the
- * old primary is taken off afterwards, and a plan B list only changes when the user changes it.
- */
-export function setPrimaryOps(current: ShotSites, nextId: string): LinkOp[] {
-  const old = current.primary;
-  if (!nextId) return old ? [{ op: 'unlink', siteId: old.id }] : [];
-  if (old?.id === nextId) return [];
-  const ops: LinkOp[] = [{ op: 'link', siteId: nextId, role: 'primary' }];
-  if (old) ops.push({ op: 'unlink', siteId: old.id });
-  return ops;
+/** A shot's sites as the API names them, from the ordered names the project document carries. */
+export function orderedLinks(
+  code: string,
+  names: readonly string[],
+  locations: readonly Pick<SiteLocation, 'id' | 'name'>[],
+): ShotLinks {
+  const ids = new Map(locations.map((l) => [l.name, l.id]));
+  return {
+    code,
+    links: names.flatMap((name, i) => {
+      const id = ids.get(name);
+      return id ? [{ location_id: id, role: i === 0 ? 'primary' : 'alternative' }] : [];
+    }),
+  };
 }
-
-/** Adding a plan B is one link; the primary and the places already linked are not offered. */
-export function addAlternativeOps(current: ShotSites, siteId: string): LinkOp[] {
-  if (!siteId || current.primary?.id === siteId) return [];
-  if (current.alternatives.some((site) => site.id === siteId)) return [];
-  return [{ op: 'link', siteId, role: 'alternative' }];
-}
-
-export const removeOps = (siteId: string): LinkOp[] => [{ op: 'unlink', siteId }];
 
 /**
  * What goes to `PUT …/reality` from the shot sheet. A checked state carries the day it was

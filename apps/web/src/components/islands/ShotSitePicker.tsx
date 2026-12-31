@@ -12,21 +12,21 @@ import { centroidOf } from '../../lib/geocode.ts';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
 import {
   lacksAddress,
-  newPlaceOps,
+  newPlaceBody,
   type PlaceOption,
+  pickBody,
   pickerList,
-  pickOps,
   type Role,
 } from '../../lib/places.ts';
-import { type LinkOp, removeOps, type ShotSites, sitesOfShot } from '../../lib/shotSites.ts';
-import { draftFromLocation, emptyDraft, type SiteDraft } from '../../lib/siteForm.ts';
-import type { Place, SiteLocation } from '../../lib/types.ts';
-import { useEditingPresence } from '../live/useLive.ts';
+import { orderedLinks, type ShotSites, sitesOfShot } from '../../lib/shotSites.ts';
+import { staleFrom } from '../../lib/stale.ts';
+import type { Place, ShotLinks, ShotPlaceBody, SiteLocation } from '../../lib/types.ts';
 import PlaceCombobox from '../places/PlaceCombobox.tsx';
 import { SettingIcon } from '../places/SettingToggle.tsx';
 import { Button } from '../ui/button.tsx';
 import { SectionHeading } from '../ui/SectionHeading.tsx';
-import { SiteFormDialog, saveSite } from './SiteForm.tsx';
+import UndoToast from '../ui/UndoToast.tsx';
+import SiteAutosaveDialog from './SiteAutosaveDialog.tsx';
 
 export type ShotSitePickerCopy = Pick<Messages, 'shotSites' | 'sitesEdit' | 'common' | 'errors'>;
 
@@ -34,6 +34,8 @@ interface Props {
   slug: string;
   code: string;
   canEdit: boolean;
+  /** Others see this project too: what a place of mine says about itself reaches them. */
+  shared?: boolean;
   copy: ShotSitePickerCopy;
   locale: Locale;
   cloud?: { workspaceId: string } | null;
@@ -103,6 +105,7 @@ export default function ShotSitePicker({
   slug,
   code,
   canEdit,
+  shared = false,
   copy,
   locale,
   cloud,
@@ -119,23 +122,23 @@ export default function ShotSitePicker({
   const [mode, setMode] = useState<Mode>('view');
   /** The site whose address is being written, as it was read when the dialog opened. */
   const [addressOf, setAddressOf] = useState<SiteLocation | null>(null);
-  const [draft, setDraft] = useState<SiteDraft>(emptyDraft);
-  const [saving, setSaving] = useState(false);
-  const [dialogError, setDialogError] = useState<string | null>(null);
+  /** How the last change is undone: what the shot had, and what it has now. */
+  const [undo, setUndo] = useState<{ items: ShotLinks[]; expected: ShotLinks[] } | null>(null);
   /** Where the focus goes once the screen has caught up with a change. */
   const [focus, setFocus] = useState<'change' | 'planB' | 'heading' | null>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
   const planBButton = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
-  useEditingPresence(slug, addressOf ? { kind: 'site', id: addressOf.id } : null);
 
   const load = useCallback(async () => {
     try {
       const fresh = await browserApi().locations(slug);
       setLocations(fresh);
       setLoadFailed(false);
+      return fresh;
     } catch {
       setLoadFailed(true);
+      return null;
     }
   }, [slug]);
 
@@ -170,27 +173,27 @@ export default function ShotSitePicker({
     setFocus(null);
   }, [focus, busy]);
 
-  const failure = (error: unknown, op: LinkOp) => {
-    if (!(error instanceof ApiError)) return t.failed;
-    if (error.status === 409 && op.op === 'place' && op.body.new) return t.nameTaken;
-    return copy.errors[error.kind] ?? t.failed;
+  const dismiss = useCallback(() => setUndo(null), []);
+
+  const failure = (error: unknown) => {
+    if (staleFrom(error)) return copy.errors.conflict;
+    return error instanceof ApiError ? (copy.errors[error.kind] ?? t.failed) : t.failed;
   };
 
-  /** Runs the calls in order; the lists are re-read either way, so what shows is what the server has. */
-  async function run(ops: LinkOp[], then?: 'change' | 'planB' | 'heading') {
+  /** One change; the lists are re-read either way, so what shows is what the server has. */
+  async function run(
+    action: (api: ReturnType<typeof browserApi>) => Promise<void>,
+    then?: 'change' | 'planB' | 'heading',
+    done = t.saved,
+  ) {
     setBusy(true);
     setMessage(null);
+    setUndo(null);
     let failed: string | null = null;
-    const api = browserApi();
-    for (const op of ops) {
-      try {
-        if (op.op === 'place') await api.putShotPlace(slug, code, op.body);
-        else if (op.op === 'link') await api.linkShot(slug, op.siteId, code, op.role);
-        else await api.unlinkShot(slug, op.siteId, code);
-      } catch (error) {
-        failed = failure(error, op);
-        break;
-      }
+    try {
+      await action(browserApi());
+    } catch (error) {
+      failed = failure(error);
     }
     await Promise.all([load(), loadPlaces()]);
     setBusy(false);
@@ -198,38 +201,54 @@ export default function ShotSitePicker({
       setMessage({ tone: 'error', text: failed });
       return;
     }
-    if (ops.length > 0) {
-      setMessage({ tone: 'ok', text: t.saved });
-      setChanged(true);
-    }
+    setMessage({ tone: 'ok', text: done });
+    setChanged(true);
     setMode('view');
     if (then) setFocus(then);
   }
 
-  const pick = (role: Role) => (option: PlaceOption) =>
-    void run(pickOps(current, role, option), role === 'primary' ? 'change' : 'planB');
+  /** Puts a site on the shot. The answer says what it had; empty means nothing changed. */
+  const use = (body: ShotPlaceBody) =>
+    void run(
+      async (api) => {
+        const out = await api.putShotsPlace(slug, { ...body, codes: [code] });
+        if (out.previous.length > 0) setUndo({ items: out.previous, expected: out.current });
+      },
+      body.role === 'primary' ? 'change' : 'planB',
+    );
+
+  const remove = (siteId: string) =>
+    void run(async (api) => {
+      // Only the project document keeps the order of a shot's sites.
+      const links = async () => {
+        const doc = await api.project(slug);
+        const shot = doc.shots.find((s) => s.code === code);
+        return orderedLinks(code, shot?.locations ?? [], locations ?? []);
+      };
+      const before = await links().catch(() => null);
+      await api.unlinkShot(slug, siteId, code);
+      const after = before ? await links().catch(() => null) : null;
+      if (before && after) setUndo({ items: [before], expected: [after] });
+    }, 'heading');
+
+  const revert = () => {
+    if (!undo) return;
+    void run(
+      async (api) => {
+        await api.setShotLocations(slug, undo);
+      },
+      'heading',
+      t.undone,
+    );
+  };
+
+  const pick = (role: Role) => (option: PlaceOption) => use(pickBody(role, option));
   const add = (role: Role) => (name: string, setting: 'interior' | 'exterior') =>
-    void run(newPlaceOps(role, name, setting), role === 'primary' ? 'change' : 'planB');
+    use(newPlaceBody(role, name, setting));
   const cancel = (back: 'change' | 'planB') => () => {
     setMode('view');
     setFocus(back);
   };
-
-  async function saveAddress() {
-    if (!addressOf) return;
-    setSaving(true);
-    setDialogError(null);
-    const result = await saveSite(slug, draft, addressOf, copy);
-    setSaving(false);
-    if (!result.ok) {
-      setDialogError(result.message);
-      return;
-    }
-    setAddressOf(null);
-    setMessage({ tone: 'ok', text: t.saved });
-    setChanged(true);
-    await load();
-  }
 
   const combobox = (role: Role, onCancel?: () => void) => (
     <PlaceCombobox
@@ -244,6 +263,7 @@ export default function ShotSitePicker({
       onAdd={add(role)}
       onCancel={onCancel}
       autoFocus={onCancel !== undefined}
+      shared={shared}
       locale={locale}
       copy={{ shotSites: t, settings: copy.sitesEdit.fields }}
     />
@@ -259,7 +279,15 @@ export default function ShotSitePicker({
       aria-label={t.heading}
       aria-busy={busy}
     >
-      <SectionHeading icon={MapPin}>{t.heading}</SectionHeading>
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <SectionHeading icon={MapPin}>{t.heading}</SectionHeading>
+        {/* Beside the heading: the floating list opens under the field and must not cover it. */}
+        {mode === 'planB' || (mode === 'change' && current.primary) ? (
+          <Button variant="ghost" size="sm" onClick={cancel(mode === 'planB' ? 'planB' : 'change')}>
+            {t.cancel}
+          </Button>
+        ) : null}
+      </div>
 
       {locations === null && !loadFailed ? (
         <p role="status" className="mt-2 text-sm text-fg-muted">
@@ -292,14 +320,7 @@ export default function ShotSitePicker({
           ) : !canEdit ? (
             <p className="text-sm text-fg-muted">{t.noneAssigned}</p>
           ) : (
-            <div className="flex flex-col gap-2">
-              {combobox('primary', primary ? cancel('change') : undefined)}
-              {primary ? (
-                <Button variant="ghost" size="sm" className="self-start" onClick={cancel('change')}>
-                  {t.cancel}
-                </Button>
-              ) : null}
-            </div>
+            combobox('primary', primary ? cancel('change') : undefined)
           )}
 
           {alternatives.length > 0 ? (
@@ -326,7 +347,7 @@ export default function ShotSitePicker({
                         className="size-7"
                         disabled={busy}
                         aria-label={fmt(t.removeLabel, { name: site.name })}
-                        onClick={() => void run(removeOps(site.id), 'heading')}
+                        onClick={() => remove(site.id)}
                       >
                         <X aria-hidden="true" />
                       </Button>
@@ -339,14 +360,7 @@ export default function ShotSitePicker({
             </div>
           ) : null}
 
-          {canEdit && mode === 'planB' ? (
-            <div className="flex flex-col gap-2">
-              {combobox('alternative', cancel('planB'))}
-              <Button variant="ghost" size="sm" className="self-start" onClick={cancel('planB')}>
-                {t.cancel}
-              </Button>
-            </div>
-          ) : null}
+          {canEdit && mode === 'planB' ? combobox('alternative', cancel('planB')) : null}
 
           {canEdit && mode === 'view' && (primary || alternatives.length > 0) ? (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-2">
@@ -356,11 +370,7 @@ export default function ShotSitePicker({
                   size="sm"
                   className="-ml-2 px-2 text-fg"
                   disabled={busy}
-                  onClick={() => {
-                    setDraft(draftFromLocation(primary));
-                    setDialogError(null);
-                    setAddressOf(primary);
-                  }}
+                  onClick={() => setAddressOf(primary)}
                 >
                   <MapPin aria-hidden="true" />
                   {t.addAddress}
@@ -383,7 +393,7 @@ export default function ShotSitePicker({
                   size="sm"
                   className="ml-auto px-2"
                   disabled={busy}
-                  onClick={() => void run(removeOps(primary.id), 'heading')}
+                  onClick={() => remove(primary.id)}
                 >
                   <X aria-hidden="true" />
                   {t.unassign}
@@ -414,21 +424,37 @@ export default function ShotSitePicker({
         </Button>
       ) : null}
 
-      <SiteFormDialog
-        open={addressOf !== null}
-        location={addressOf}
-        draft={draft}
-        onDraftChange={setDraft}
-        saving={saving}
-        error={dialogError}
-        onSubmit={() => void saveAddress()}
-        onClose={() => setAddressOf(null)}
-        locale={locale}
-        cloud={cloud}
-        near={centroidOf(locations ?? [])}
-        sites={locations ?? []}
-        copy={copy}
-      />
+      {undo ? (
+        <UndoToast
+          message={t.saved}
+          undoLabel={t.undo}
+          closeLabel={copy.common.close}
+          busy={busy}
+          onUndo={revert}
+          onClose={dismiss}
+        />
+      ) : null}
+
+      {addressOf ? (
+        <SiteAutosaveDialog
+          key={addressOf.id}
+          slug={slug}
+          location={addressOf}
+          onSaved={(saved) => {
+            setLocations((all) => all?.map((l) => (l.id === saved.id ? saved : l)) ?? null);
+            setChanged(true);
+          }}
+          onClose={() => {
+            setAddressOf(null);
+            void load();
+          }}
+          locale={locale}
+          cloud={cloud}
+          near={centroidOf(locations ?? [])}
+          sites={locations ?? []}
+          copy={copy}
+        />
+      ) : null}
     </section>
   );
 }

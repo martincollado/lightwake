@@ -27,6 +27,7 @@ interface PanelProps {
   setting: SiteSetting;
   busy: boolean;
   placesFailed: boolean;
+  shared?: boolean;
   onSetting: (setting: SiteSetting) => void;
   onPick: (option: PlaceOption) => void;
   onAdd: () => void;
@@ -47,6 +48,7 @@ export function PickerPanel({
   setting,
   busy,
   placesFailed,
+  shared = false,
   onSetting,
   onPick,
   onAdd,
@@ -96,7 +98,12 @@ export function PickerPanel({
                 )}
               >
                 <SettingIcon setting={option.setting} className="text-fg-muted" />
-                <span className="min-w-0 flex-1 break-words">{option.name}</span>
+                <span className="min-w-0 flex-1 break-words">
+                  {option.name}
+                  {shared && option.details ? (
+                    <span className="block text-xs text-fg-muted">{t.sharesDetails}</span>
+                  ) : null}
+                </span>
                 {option.setting ? (
                   <span className="shrink-0 text-xs text-fg-muted">
                     {copy.settings[option.setting]}
@@ -165,6 +172,7 @@ interface Props {
   listFor: (query: string) => PickerList;
   busy: boolean;
   placesFailed: boolean;
+  shared?: boolean;
   onRetry: () => void;
   onPick: (option: PlaceOption) => void;
   onAdd: (name: string, setting: SiteSetting) => void;
@@ -182,6 +190,7 @@ export default function PlaceCombobox({
   listFor,
   busy,
   placesFailed,
+  shared,
   onRetry,
   onPick,
   onAdd,
@@ -313,6 +322,7 @@ export default function PlaceCombobox({
           setting={setting}
           busy={busy}
           placesFailed={placesFailed}
+          shared={shared}
           onSetting={setSetting}
           onPick={onPick}
           onAdd={add}

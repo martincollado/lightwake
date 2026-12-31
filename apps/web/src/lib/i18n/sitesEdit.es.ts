@@ -15,6 +15,8 @@ export const sitesEditEs = {
     place: 'Coordenadas o enlace del mapa',
     placeHelp:
       'Pega «43.7623, -3.8100» o un enlace de Google Maps u OpenStreetMap, o toca el mapa para poner el pin. Aquí no hay buscador de direcciones: nada se adivina.',
+    placeHelpCloudEdit:
+      'Escribe una dirección o un lugar y pulsa Enter para buscarlo; también valen las coordenadas o un enlace del mapa.',
     placeHelpCloud:
       'Pega «43.7623, -3.8100» o un enlace de Google Maps u OpenStreetMap, o toca el mapa. Si buscas un lugar, solo es una propuesta: no se guarda nada hasta que pulses Guardar.',
     placePlaceholder: '43.7623, -3.8100',
@@ -34,6 +36,15 @@ export const sitesEditEs = {
     notesHelp: 'Dónde dejar el coche, plan B, avisos.',
     mapQuery: 'Búsqueda del mapa',
     mapQueryHelp: 'El texto con el que se busca en el mapa cuando faltan coordenadas.',
+  },
+  autosave: {
+    saving: 'Guardando…',
+    saved: 'Guardado',
+    retry: 'Reintentar',
+    stale: 'Alguien ha cambiado esto mientras editabas. No se ha sobrescrito nada.',
+    keepMine: 'Guardar lo mío',
+    useTheirs: 'Usar lo suyo',
+    discard: 'Cerrar sin guardar',
   },
   errors: {
     name: 'Ponle un nombre al sitio.',
@@ -61,6 +72,7 @@ export const sitesEditEs = {
     searching: 'Buscando…',
     found: 'Propuesta: {name}',
     foundHint: 'Mira el pin en el mapa. Se guarda con el sitio, cuando pulses Guardar.',
+    foundHintEdit: 'Comprueba que es ese sitio y pulsa «Usar este punto»; si no, sigue como está.',
     notThis: 'No es este',
     pickTitle: 'Elige el que es',
     pickHint: 'Hay varios. Al elegir uno, el pin va al mapa y puedes ajustarlo.',

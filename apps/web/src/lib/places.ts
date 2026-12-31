@@ -2,9 +2,9 @@
 // «My sites» without the screen: the person's own places, how the quick picker of the shot sheet
 // groups and filters them next to the project's sites, which call a choice means, and the body of
 // the add/edit form. Pure, so the unit tests cover it.
-import { addAlternativeOps, type LinkOp, type ShotSites, setPrimaryOps } from './shotSites.ts';
+import type { ShotSites } from './shotSites.ts';
 import { DEFAULT_TIMEZONE, isKnownTimezone, parsePlace } from './siteForm.ts';
-import type { Place, PlaceWrite, SiteLocation, SiteSetting } from './types.ts';
+import type { Place, PlaceWrite, ShotPlaceBody, SiteLocation, SiteSetting } from './types.ts';
 
 /** Lower case, no accents, single spaces: how names are compared while typing. */
 export const foldName = (text: string): string =>
@@ -21,6 +21,8 @@ export interface PlaceOption {
   id: string;
   name: string;
   setting: SiteSetting | null;
+  /** A place of mine with notes or access: using it shows them to the project. */
+  details?: boolean;
 }
 
 export interface PickerList {
@@ -54,7 +56,13 @@ export function pickerList(
   const all: PlaceOption[] = [
     ...places
       .filter((p) => !linkedNames.has(foldName(p.name)))
-      .map((p) => ({ group: 'mine' as const, id: p.id, name: p.name, setting: p.setting })),
+      .map((p) => ({
+        group: 'mine' as const,
+        id: p.id,
+        name: p.name,
+        setting: p.setting,
+        details: Boolean(p.notes?.trim() || p.access?.trim()),
+      })),
     ...locations
       .filter((l) => !usedIds.has(l.id))
       .map((l) => ({
@@ -98,19 +106,17 @@ export function pickerKey(key: PickerKey, active: number, list: PickerList): Pic
   return { do: 'highlight', active: active <= 0 ? n - 1 : active - 1 };
 }
 
-/** The calls that put a chosen row on the shot. A primary replaces the old one (no plan B). */
-export function pickOps(current: ShotSites, role: Role, option: PlaceOption): LinkOp[] {
-  if (option.group === 'project') {
-    return role === 'primary'
-      ? setPrimaryOps(current, option.id)
-      : addAlternativeOps(current, option.id);
-  }
-  return [{ op: 'place', body: { role, ...replacing(role), place_id: option.id } }];
+/** What puts a chosen row on the shot. A primary replaces the old one (no plan B). */
+export function pickBody(role: Role, option: PlaceOption): ShotPlaceBody {
+  const site = option.group === 'mine' ? { place_id: option.id } : { location_id: option.id };
+  return { role, ...replacing(role), ...site };
 }
 
-export function newPlaceOps(role: Role, name: string, setting: SiteSetting): LinkOp[] {
-  return [{ op: 'place', body: { role, ...replacing(role), new: { name: name.trim(), setting } } }];
-}
+export const newPlaceBody = (role: Role, name: string, setting: SiteSetting): ShotPlaceBody => ({
+  role,
+  ...replacing(role),
+  new: { name: name.trim(), setting },
+});
 
 const replacing = (role: Role) => (role === 'primary' ? { replace: true } : {});
 
@@ -196,6 +202,8 @@ export function placeBody(
   };
   const out: Partial<Record<keyof PlaceWrite, unknown>> = {};
   for (const key of Object.keys(next) as (keyof PlaceWrite)[]) {
+    // A place always has a time zone (it cannot be cleared): left blank, it stays as it is.
+    if (key === 'timezone' && next.timezone === null) continue;
     if (before ? next[key] !== (before[key] ?? null) : next[key] !== null) out[key] = next[key];
   }
   // Latitude and longitude travel together (the API refuses half a pair).
