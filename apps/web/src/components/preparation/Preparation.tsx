@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { browserApi } from '../../lib/api.ts';
 import type { GearItem } from '../../lib/gear.ts';
-import { type Locale, plural } from '../../lib/i18n/index.ts';
+import { fmt, type Locale, plural } from '../../lib/i18n/index.ts';
 import {
   emptyPerson,
   parseTab,
@@ -299,7 +299,7 @@ export default function Preparation({
               variant="ghost"
               size="icon"
               className="text-fg size-11"
-              aria-label={addLabel ?? t.lists.placeholder}
+              aria-label={addLabel ?? fmt(t.lists.addTo, { list: t.lists.before_leaving })}
               onClick={addLabel ? add : firstList}
             >
               <Plus className="size-5" aria-hidden="true" />

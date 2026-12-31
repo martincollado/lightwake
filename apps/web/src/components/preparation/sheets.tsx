@@ -115,6 +115,8 @@ function Sheet({
               type="button"
               variant="ghost"
               className="self-start"
+              // Leaving the field would save again and move this button from under the pointer.
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 discard();
                 onClose();
