@@ -47,8 +47,10 @@ const facts = new Map(
 const canCreate = me?.role === 'owner' || me?.role === 'editor';
 const deletionCopy = { projectDeletion: t.projectDeletion, common: t.common, errors: t.errors };
 function archivedLine(at: string): string {
-  if (todayIn(null, new Date(at)) === todayIn()) return t.projectDeletion.archivedToday;
-  return fmt(t.projectDeletion.archivedOn, { date: formatDay(locale, at.slice(0, 10)) });
+  // the same day in both, not the UTC one
+  const day = todayIn(null, new Date(at));
+  if (day === todayIn()) return t.projectDeletion.archivedToday;
+  return fmt(t.projectDeletion.archivedOn, { date: formatDay(locale, day) });
 }
 const firstTime = !error && all.length === 0 && canCreate;
 const firstName = me?.name?.trim().split(/\s+/)[0] ?? '';
