@@ -71,6 +71,8 @@ const shell = shellCopy(locale);
         <slot name="crumb-actions" />
         </div>
         <div class="topbar-controls flex items-center gap-2 md:ml-auto md:min-w-0 md:flex-wrap md:justify-end">
+          {/* A screen's main «add», kept in the phone's bar instead of behind «⋯». */}
+          <slot name="bar-action" />
           {me && <NotificationBell client:load slug={project?.slug ?? null} copy={t.collab} locale={locale} />}
           {/* Phone: the 56px bar keeps menu, title and bell; everything else opens from here. */}
           <button

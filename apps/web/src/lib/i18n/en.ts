@@ -24,6 +24,7 @@ import { notesEn } from './notes.en.ts';
 import { onboardingEn } from './onboarding.en.ts';
 import { pasteScriptEn } from './pasteScript.en.ts';
 import { placesPageEn } from './places.en.ts';
+import { preparationEn } from './preparation.en.ts';
 import { projectSettingsEn } from './projectSettings.en.ts';
 import { qualityEn } from './quality.en.ts';
 import { scoutingEn } from './scouting.en.ts';
@@ -92,7 +93,7 @@ export const en: Messages = {
     day: 'Day plan',
     sound: 'Sound',
     texts: 'Texts',
-    permits: 'Permits',
+    permits: 'Preparation',
     projectSettings: 'Project settings',
     export: 'Export',
     spend: 'Spend',
@@ -464,22 +465,7 @@ export const en: Messages = {
     privateAccess: 'Private',
     notes: 'Notes',
   },
-  permits: {
-    title: 'Permits',
-    breadcrumb: '{n} permits',
-    emptyTitle: 'No permits recorded',
-    emptyBody:
-      'When there are drone shots, private property or people on camera, they will show up here.',
-    entity: 'Entity',
-    scope: 'Scope',
-    kind: 'Type',
-    contact: 'Contact',
-    status: 'Status',
-    notes: 'Notes',
-    shots: 'Affected shots',
-    disclaimer:
-      'The app cites what is on record. It does not grant permits or say “you can shoot”.',
-  },
+  preparation: preparationEn,
   pasteScript: pasteScriptEn,
   projectNotes: notesEn,
   bulk: bulkEn,

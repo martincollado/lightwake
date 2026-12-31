@@ -78,7 +78,7 @@ export const PAGE_KINDS: Record<NavKey, readonly LiveKind[]> = {
   day: [...BASE, 'shots', 'locations', 'gear', 'proposals'],
   sound: [...BASE, 'voice', 'music', 'cues', 'mix', 'shots', 'takes', 'proposals'],
   texts: [...BASE, 'voice', 'documents', 'shots', 'proposals'],
-  permits: [...BASE, 'permits', 'shots', 'documents', 'proposals'],
+  permits: [...BASE, 'permits', 'shots', 'parts', 'people', 'checklist', 'gear', 'proposals'],
   projectSettings: BASE,
   export: [...BASE, 'exports', 'shots', 'frames', 'share', 'proposals'],
   delivery: [...BASE, 'exports', 'shots', 'frames', 'share'],
@@ -130,7 +130,8 @@ export type LiveArea =
   | 'shotsTable'
   | 'sitesMap'
   | 'comments'
-  | 'notifications';
+  | 'notifications'
+  | 'preparation';
 
 const AREA_KINDS: Record<LiveArea, readonly LiveKind[]> = {
   brief: ['brief', 'snapshots'],
@@ -192,6 +193,18 @@ const AREA_KINDS: Record<LiveArea, readonly LiveKind[]> = {
   ],
   // the bell: its own per-person event, and a spend decision settles the requests
   notifications: ['notification', 'generations'],
+  // the Preparation screen: dates, permits, people and lists, with the shots they hang from
+  preparation: [
+    'permits',
+    'people',
+    'checklist',
+    'shots',
+    'parts',
+    'gear',
+    'project',
+    'snapshots',
+    'proposals',
+  ],
 };
 
 export function areaAffected(area: LiveArea, kind: string): boolean {
@@ -202,7 +215,10 @@ export function areaAffected(area: LiveArea, kind: string): boolean {
  * Pages that redraw by themselves: their island refetches on every live event of its area, so the
  * «Hay cambios» pill would only ask to refresh what is already on screen. The canvas is one.
  */
-const REDRAWN_LIVE: Partial<Record<NavKey, LiveArea>> = { canvas: 'canvas' };
+const REDRAWN_LIVE: Partial<Record<NavKey, LiveArea>> = {
+  canvas: 'canvas',
+  permits: 'preparation',
+};
 
 /**
  * Whether a live event should raise the pill on this page: it changes something the page shows
