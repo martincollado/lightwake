@@ -39,7 +39,8 @@ describe('blockPatch', () => {
     assert.deepEqual(blockPatch('budget', { ...draft, amount: '12k' }), { ok: false });
     assert.deepEqual(
       blockPatch('constraints', { ...briefDraft('constraints', brief), maxDuration: 'x' }),
-    , { ok: false });
+      { ok: false },
+    );
     const rows = briefDraft('deliverables', brief).rows.map((r) => ({ ...r, duration: '3s' }));
     assert.deepEqual(blockPatch('deliverables', { ...briefDraft('deliverables', brief), rows }), {
       ok: false,
@@ -53,7 +54,8 @@ describe('blockPatch', () => {
     };
     assert.deepEqual(blockPatch('deliverables', added), blockPatch('deliverables', draft));
     const points = briefDraft('key_points', brief);
-    assert.deepEqual(blockPatch('key_points', { ...points, text: `${points.text}\n` }), 
+    assert.deepEqual(
+      blockPatch('key_points', { ...points, text: `${points.text}\n` }),
       blockPatch('key_points', points),
     );
   });
