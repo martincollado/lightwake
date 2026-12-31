@@ -19,7 +19,6 @@ from lightwake_domain.auth import Actor
 from lightwake_domain.enums import (
     TAKES_MAX,
     TAKES_MIN,
-    ChecklistKind,
     DeliveryTarget,
     Orientation,
     Role,
@@ -328,6 +327,7 @@ async def _load_document(
             shoot_from=p.get("shoot_from"),
             shoot_to=p.get("shoot_to"),
         ),
+        check_dates=False,
     )
     await _restore_cover(session, project, p)
     await svc.upsert_parts(session, actor, str(pid), [PartIn(**x) for x in doc["parts"]])
@@ -339,7 +339,12 @@ async def _load_document(
     await svc.upsert_locations(
         session, actor, str(pid), [LocationIn(**x) for x in doc["locations"]]
     )
-    await svc.upsert_permits(session, actor, str(pid), [PermitIn(**x) for x in doc["permits"]])
+    await svc.upsert_permits(
+        session,
+        actor,
+        str(pid),
+        [PermitIn.model_validate({"requested_on": None, **x}) for x in doc["permits"]],
+    )
     await svc.upsert_documents(
         session, actor, str(pid), [DocumentIn(**d) for d in doc["documents"]]
     )
@@ -352,10 +357,7 @@ async def _load_document(
     await gear_svc.relink_from_export(session, actor, str(pid), doc["shots"])
     if doc.get("sound_cues"):
         await svc.add_cues(session, actor, str(pid), [SoundCueIn(**c) for c in doc["sound_cues"]])
-    for kind in ChecklistKind:
-        texts = [c["text"] for c in doc.get("checklists", []) if c["list"] == kind]
-        if texts:
-            await svc.add_checklist_items(session, actor, str(pid), kind, texts)
+    await svc.restore_checklists(session, actor, str(pid), doc.get("checklists", []))
     for m in doc.get("mix_spans", []):
         session.add(MixSpan(workspace_id=actor.workspace_id, project_id=pid, **m))
     for m in doc.get("markers", []):
@@ -631,6 +633,7 @@ async def _restore_rows(
             shoot_from=p.get("shoot_from"),
             shoot_to=p.get("shoot_to"),
         ),
+        check_dates=False,
     )
     await _restore_cover(session, project, p)
 
@@ -713,6 +716,11 @@ async def _restore_rows(
         return True
 
     await upsert(Location, location_keep, **project_fixed)
+    # a snapshot taken before these columns existed: nothing was ticked and no date was known
+    for raw in of(Permit):
+        raw.setdefault("requested_on", None)
+    for raw in of(ChecklistItem):
+        raw.setdefault("done", False)
     await upsert(Permit, **project_fixed)
     await upsert(Document, **project_fixed)
     await upsert(Person, **project_fixed)

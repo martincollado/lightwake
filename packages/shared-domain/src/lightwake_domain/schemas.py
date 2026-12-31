@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validat
 from lightwake_domain.enums import (
     TAKES_MAX,
     TAKES_MIN,
+    ChecklistKind,
     DeliveryTarget,
     DocumentKind,
     DroneClass,
@@ -19,6 +20,7 @@ from lightwake_domain.enums import (
     GearCategory,
     GearDocumentKind,
     GearStatus,
+    ImageRelease,
     LocationRole,
     MaintenanceKind,
     MarkerKind,
@@ -356,6 +358,7 @@ class PermitIn(Guarded):
     kind: PermitKind = PermitKind.PLACE
     contact: str | None = None
     status: PermitStatus = PermitStatus.NOT_REQUESTED
+    requested_on: date | None = None
     on_date: date | None = None
     notes: str | None = None
 
@@ -367,6 +370,106 @@ class PersonIn(Guarded):
     contact: str | None = None
     notes: str | None = None
     project_level: bool = True  # False: a workspace contact reusable across projects
+    image_release: ImageRelease = ImageRelease.NOT_REQUESTED
+
+
+# ── Preparation: by-id writes of permits, people and checklists ─────────────
+
+PERMIT_ENTITY_MAX = 300
+PERSON_NAME_MAX = 200
+#: The most rows one bulk edit (or its undo) changes.
+BULK_MAX = 500
+
+
+def _refuse_null(model: BaseModel, *names: str) -> None:
+    """In a patch an absent field is left alone; an explicit null only clears a nullable one."""
+    for name in names:
+        if name in model.model_fields_set and getattr(model, name) is None:
+            raise ValueError(f"{name} cannot be null")
+
+
+class PermitCreate(In):
+    entity: str = Field(min_length=1, max_length=PERMIT_ENTITY_MAX)
+    scope: str = ""
+    kind: PermitKind = PermitKind.PLACE
+    contact: str | None = None
+    status: PermitStatus = PermitStatus.NOT_REQUESTED
+    requested_on: date | None = None
+    on_date: date | None = None
+    notes: str | None = None
+    shots: list[str] = Field(default_factory=list, description="Codes of the shots that need it.")
+
+
+class PermitPatch(Guarded):
+    entity: str | None = Field(default=None, min_length=1, max_length=PERMIT_ENTITY_MAX)
+    scope: str | None = None
+    kind: PermitKind | None = None
+    contact: str | None = None
+    status: PermitStatus | None = None
+    requested_on: date | None = None
+    on_date: date | None = None
+    notes: str | None = None
+    shots: list[str] | None = Field(default=None, description="Replaces the shots that need it.")
+
+    @model_validator(mode="after")
+    def _nulls(self) -> PermitPatch:
+        _refuse_null(self, "entity", "scope", "kind", "status", "shots")
+        return self
+
+
+class PermitBulkItem(Guarded):
+    id: uuid.UUID
+    status: PermitStatus | None = None
+    contact: str | None = None
+    requested_on: date | None = None
+
+    @model_validator(mode="after")
+    def _nulls(self) -> PermitBulkItem:
+        _refuse_null(self, "status")
+        return self
+
+
+class PermitBulkIn(In):
+    items: list[PermitBulkItem] = Field(min_length=1, max_length=BULK_MAX)
+
+
+class PersonPatch(Guarded):
+    name: str | None = Field(default=None, min_length=1, max_length=PERSON_NAME_MAX)
+    role: PersonRole | None = None
+    contact: str | None = None
+    notes: str | None = None
+    image_release: ImageRelease | None = None
+    planned: bool | None = None
+    shots: list[str] | None = Field(default=None, description="Replaces the shots they are in.")
+
+    @model_validator(mode="after")
+    def _nulls(self) -> PersonPatch:
+        _refuse_null(self, "name", "role", "image_release", "planned", "shots")
+        return self
+
+
+class PersonBulkItem(Guarded):
+    id: uuid.UUID
+    image_release: ImageRelease
+
+
+class PersonBulkIn(In):
+    items: list[PersonBulkItem] = Field(min_length=1, max_length=BULK_MAX)
+
+
+class ChecklistPatch(In):
+    done: bool | None = None
+    text: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _nulls(self) -> ChecklistPatch:
+        _refuse_null(self, "done", "text")
+        return self
+
+
+class ChecklistOrderIn(In):
+    list: ChecklistKind
+    ids: list[uuid.UUID]
 
 
 class DocumentIn(Guarded):

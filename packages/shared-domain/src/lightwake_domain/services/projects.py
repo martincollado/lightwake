@@ -73,6 +73,7 @@ from lightwake_domain.services.common import (
     record,
     shot_code,
     slugify,
+    stamp_requested_on,
     summary_ids,
 )
 from lightwake_domain.services.concurrency import require_fresh
@@ -109,8 +110,14 @@ async def create_project(session: AsyncSession, actor: Actor, data: ProjectIn) -
 
 
 async def update_project(
-    session: AsyncSession, actor: Actor, ref: str, patch: ProjectPatch
+    session: AsyncSession,
+    actor: Actor,
+    ref: str,
+    patch: ProjectPatch,
+    *,
+    check_dates: bool = True,
 ) -> Project:
+    """`check_dates=False` is for a snapshot restore, which puts back what there was."""
     actor.write()
     project = await get_project(session, actor, ref, need=Role.EDITOR)
     changes = patch.model_dump(exclude_unset=True)
@@ -119,6 +126,15 @@ async def update_project(
         changes["frame_style_preset"] = FrameStylePreset.CUSTOM.value
     if changes.get("frame_style_preset", "") is None:
         del changes["frame_style_preset"]  # never NULL: an explicit null keeps the current one
+    if check_dates and changes.keys() & {"shoot_from", "shoot_to"}:
+        start = changes.get("shoot_from", project.shoot_from)
+        end = changes.get("shoot_to", project.shoot_to)
+        if start and end and end < start:
+            raise ValidationError(
+                "shoot_to is before shoot_from",
+                shoot_from=start.isoformat(),
+                shoot_to=end.isoformat(),
+            )
     archived = ProjectStatus.ARCHIVED.value
     if project.status == archived and changes.get("status", archived) != archived:
         await entitlements.require_project_slot(session, actor)  # reactivating takes a slot
@@ -654,8 +670,11 @@ async def upsert_permits(
             session.add(permit)
         else:
             await require_fresh(session, permit, item.expected_updated_at)
-        for k, v in item.model_dump(exclude_unset=True, exclude=GUARD_KEYS).items():
+        previous = permit.status
+        fields = item.model_dump(exclude_unset=True, exclude=GUARD_KEYS)
+        for k, v in fields.items():
             setattr(permit, k, v)
+        stamp_requested_on(project, permit, previous, fields)
         out.append(permit)
     await session.flush()
     record(
@@ -1024,6 +1043,23 @@ async def add_checklist_items(
         record(session, actor, "checklist.items_added", project.slug, count=added)
         await live.emit(session, project.id, live.CHECKLIST, [x.id for x in out], actor)
     return out
+
+
+async def restore_checklists(
+    session: AsyncSession, actor: Actor, ref: str, lines: list[dict[str, Any]]
+) -> None:
+    """Adds the checklist lines of an exchange document, ticked as they were. One written before
+    lines could be ticked has no `done`."""
+    for kind in ChecklistKind:
+        wanted = [c for c in lines if c["list"] == kind]
+        if not wanted:
+            continue
+        done = {c["text"] for c in wanted if c.get("done")}
+        for item in await add_checklist_items(
+            session, actor, ref, kind, [c["text"] for c in wanted]
+        ):
+            item.done = item.text in done
+    await session.flush()
 
 
 async def voice_block_for(session: AsyncSession, actor: Actor, ref: str, code: str) -> VoiceBlock:

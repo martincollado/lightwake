@@ -230,6 +230,10 @@ BODY_OVERRIDES = {
     ("POST", "/v1/projects/{ref}/montage/conform"): lambda t: {},
     ("PUT", "/v1/projects/{ref}/montage"): lambda t: {"take_ids": [t["ids"]["shot_take"]]},
     ("PUT", "/v1/projects/{ref}/cover"): lambda t: {"asset_id": t["ids"]["frame_asset"]},
+    ("PATCH", "/v1/projects/{ref}/permits"): lambda t: {"items": [{"id": t["ids"]["permit"]}]},
+    ("PATCH", "/v1/projects/{ref}/people"): lambda t: {
+        "items": [{"id": t["ids"]["person"], "image_release": "granted"}]
+    },
     ("POST", "/v1/projects/{ref}/comments"): lambda t: {
         "anchor_kind": "canvas",
         "canvas_x": 1,
@@ -321,10 +325,14 @@ def _path_value(path: str, name: str, t: dict) -> str | None:
         "sid": ids["snapshot"],
         "location_id": ids["location_id"],
         "document_id": ids["document"],
+        "permit_id": ids["permit"],
+        "person_id": ids["person"],
         "entry_id": ids["member_entry"],
     }
     if name in fixed:
         return fixed[name]
+    if name == "item_id" and "/checklists/" in path:
+        return ids["checklist_line"]
     if name == "code":
         return "V1" if "/blocks/" in path else "1.1"
     if name == "thread_id" and "/comments/" in path:
