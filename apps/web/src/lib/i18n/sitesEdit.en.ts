@@ -146,6 +146,7 @@ export const sitesEditEn: typeof sitesEditEs = {
     otherPlace: 'Also at: {places}',
   },
   reality: {
+    dateDropped: 'A new state needs its own date.',
     edit: 'Change reality',
     title: 'Reality of shot {code}',
     status: 'Status',
@@ -154,10 +155,6 @@ export const sitesEditEn: typeof sitesEditEs = {
     checkedOn: 'Checked on',
     unverified:
       'Unchecked has no source or date: «to check» claims nothing, and nothing is invented.',
-    save: 'Save reality',
-    saving: 'Saving…',
-    cancel: 'Cancel',
-    saved: 'Reality of shot {code} saved.',
     failed: 'The reality could not be saved.',
     errors: {
       source: 'Note where it comes from: a visit, a call, a website.',

@@ -223,3 +223,32 @@ export function realityBody(draft: RealityDraft): {
     checked_on: verified && draft.checkedOn ? draft.checkedOn : null,
   };
 }
+
+/** The reality form that saves itself: one change of the three, or why it cannot be saved yet. */
+export function siteRealityPatch(
+  draft: RealityDraft,
+  saved: RealityDraft,
+  today: string,
+):
+  | { ok: true; patch: Partial<ReturnType<typeof realityBody>> }
+  | { ok: false; errors: RealityError[] } {
+  const next = realityBody(draft);
+  const before = realityBody(saved);
+  if (
+    next.status === before.status &&
+    next.note === before.note &&
+    next.checked_on === before.checked_on
+  )
+    return { ok: true, patch: {} };
+  const errors = checkReality(draft, today);
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, patch: next };
+}
+
+/** A new state needs its own day of checking: the old one is kept only by the state it dated. */
+export function withStatus(
+  draft: RealityDraft,
+  status: RealityDraft['status'],
+  saved: RealityDraft,
+): RealityDraft {
+  return { ...draft, status, checkedOn: status === saved.status ? saved.checkedOn : '' };
+}
