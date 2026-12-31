@@ -1092,14 +1092,6 @@ async def _locked_project(session: AsyncSession, actor: Actor, ref: str) -> Proj
     return project
 
 
-async def _bulk_changed(
-    session: AsyncSession, actor: Actor, project: Project, changed: dict[uuid.UUID, str]
-) -> None:
-    """One live event for the whole call, once the rows are written."""
-    await session.flush()
-    await live.emit(session, project.id, live.GEAR, list(changed), actor)
-
-
 async def add_gear_to_shots(
     session: AsyncSession, actor: Actor, ref: str, data: ShotsGearIn
 ) -> dict[str, Any]:
@@ -1143,7 +1135,8 @@ async def add_gear_to_shots(
     if changed:  # nothing changed, nothing said
         codes = ", ".join(changed.values())
         audit(session, actor, "shots.gear_added", project.slug, shot=codes, count=pieces)
-        await _bulk_changed(session, actor, project, changed)
+        await session.flush()
+        await live.emit(session, project.id, live.GEAR, list(changed), actor)
     return {"added": added}
 
 
@@ -1172,7 +1165,8 @@ async def remove_gear_from_shots(
     if changed:  # nothing changed, nothing said
         codes = ", ".join(changed.values())
         audit(session, actor, "shots.gear_removed", project.slug, shot=codes, count=pieces)
-        await _bulk_changed(session, actor, project, changed)
+        await session.flush()
+        await live.emit(session, project.id, live.GEAR, list(changed), actor)
     return {"removed": removed}
 
 
