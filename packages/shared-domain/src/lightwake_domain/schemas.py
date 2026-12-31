@@ -31,6 +31,7 @@ from lightwake_domain.enums import (
     Privacy,
     ProjectKind,
     RealityStatus,
+    Setting,
     ShootStatus,
     SoundCueKind,
 )
@@ -241,6 +242,55 @@ class LocationIn(Guarded):
     tide_station: str | None = None
     notes: str | None = None
     external_key: str | None = None
+    setting: Setting | None = Field(
+        default=None, description="interior or exterior; null when nobody has said."
+    )
+
+
+# ── Places (the member's own reusable library) ──────────────────────────────
+
+
+class PlaceIn(In):
+    name: str = Field(min_length=1, max_length=300)
+    setting: Setting = Setting.INTERIOR
+    map_query: str | None = None
+    lat: Decimal | None = Field(default=None, ge=-90, le=90)
+    lon: Decimal | None = Field(default=None, ge=-180, le=180)
+    timezone: str = "Europe/Madrid"
+    access: str | None = None
+    tide_station: str | None = None
+    notes: str | None = None
+
+
+class PlacePatch(Guarded):
+    """What changes. Absent keeps; an explicit null clears the optional fields."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=300)
+    setting: Setting | None = None
+    map_query: str | None = None
+    lat: Decimal | None = Field(default=None, ge=-90, le=90)
+    lon: Decimal | None = Field(default=None, ge=-180, le=180)
+    timezone: str | None = None
+    access: str | None = None
+    tide_station: str | None = None
+    notes: str | None = None
+
+
+class NewPlaceIn(In):
+    """The quick creation of a place while picking one for a shot."""
+
+    name: str = Field(min_length=1, max_length=300)
+    setting: Setting = Setting.INTERIOR
+
+
+class UsePlaceIn(In):
+    """Put one of your places at a shot: exactly one of `place_id` or `new`."""
+
+    place_id: uuid.UUID | None = None
+    new: NewPlaceIn | None = None
+    role: LocationRole = LocationRole.PRIMARY
+    #: with `primary`, the place that was first leaves the shot instead of becoming plan B
+    replace: bool = False
 
 
 class PermitIn(Guarded):

@@ -447,7 +447,7 @@ def _no_coords(doc: dict[str, Any]) -> list[Finding]:
             entity={"kind": "location", "name": loc["name"]},
         )
         for loc in doc.get("locations") or []
-        if loc.get("lat") is None or loc.get("lon") is None
+        if (loc.get("lat") is None or loc.get("lon") is None) and loc.get("setting") != "interior"
     ]
 
 

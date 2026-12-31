@@ -20,17 +20,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import live, sun
 from lightwake_domain.auth import Actor
-from lightwake_domain.enums import LocationRole, RealityStatus, Role
+from lightwake_domain.enums import LocationRole, RealityStatus, Role, Setting
 from lightwake_domain.errors import ConflictError, NotFoundError, ValidationError
 from lightwake_domain.persistence.models import (
     Frame,
     Location,
     Part,
+    Place,
     Shot,
     ShotLocation,
 )
 from lightwake_domain.schemas import GUARD_KEYS, Guarded, LocationIn
-from lightwake_domain.services import deletes
+from lightwake_domain.services import access, deletes
 from lightwake_domain.services.common import (
     audit,
     get_project,
@@ -119,6 +120,7 @@ async def list_locations(session: AsyncSession, actor: Actor, ref: str) -> list[
                 "frame_asset": str(asset) if asset else None,
             }
         )
+    mine = await _own_places(session, actor, {x.place_id for x in locations if x.place_id})
     slugs = _slugs(locations)
     out = []
     for loc in locations:
@@ -136,12 +138,28 @@ async def list_locations(session: AsyncSession, actor: Actor, ref: str) -> list[
                 "public": loc.public,
                 "access": loc.access,
                 "has_tide_source": bool(loc.tide_station),
+                "setting": loc.setting,
+                # only ever says «this is one of YOUR places», never which or whose
+                "place_linked": loc.place_id in mine,
                 "notes": loc.notes,
                 "reality": worst_reality([s["reality"] for s in shots]),
                 "shots": shots,
             }
         )
     return out
+
+
+async def _own_places(session: AsyncSession, actor: Actor, ids: set[uuid.UUID]) -> set[uuid.UUID]:
+    """Which of these places are the actor's own."""
+    owner = await access.member_id(session, actor)
+    if not ids or owner is None:
+        return set()
+    stmt = select(Place.id).where(
+        Place.workspace_id == actor.workspace_id,
+        Place.owner_member_id == owner,
+        Place.id.in_(ids),
+    )
+    return set((await session.execute(stmt)).scalars())
 
 
 async def get_location(session: AsyncSession, actor: Actor, ref: str, key: str) -> dict[str, Any]:
@@ -259,6 +277,7 @@ class LocationPatch(Guarded):
     access: str | None = None
     tide_station: str | None = None
     notes: str | None = None
+    setting: Setting | None = None
 
 
 def _check_timezone(name: str) -> None:

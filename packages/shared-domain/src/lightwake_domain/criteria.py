@@ -188,13 +188,21 @@ def _site_before_frame(doc: dict[str, Any]) -> list[Finding]:
     return [_finding("site_before_frame", shots)] if shots else []
 
 
-def _is_exterior(s: dict[str, Any]) -> bool:
+def _is_exterior(s: dict[str, Any], settings: dict[str, str]) -> bool:
+    """What the shot's primary location says wins; the words are only guessed when it says
+    nothing."""
+    locations = s.get("locations")
+    if not locations:
+        return False
+    if said := settings.get(locations[0]):
+        return said == "exterior"
     text = " ".join(str(s.get(k) or "") for k in ("site", "light", "what")).lower()
-    return bool(s.get("locations")) and not any(w in text for w in _INTERIOR_WORDS)
+    return not any(w in text for w in _INTERIOR_WORDS)
 
 
 def _light_with_time(doc: dict[str, Any]) -> list[Finding]:
-    shots = [s["code"] for s in doc["shots"] if _is_exterior(s) and not s.get("window")]
+    settings = {x["name"]: x["setting"] for x in doc.get("locations") or [] if x.get("setting")}
+    shots = [s["code"] for s in doc["shots"] if _is_exterior(s, settings) and not s.get("window")]
     return [_finding("light_with_time", shots)] if shots else []
 
 

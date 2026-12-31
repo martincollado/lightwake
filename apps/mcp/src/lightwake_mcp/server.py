@@ -170,6 +170,7 @@ class McpEntitlement(Middleware):
 
 def _dump(obj: Any, **extra: Any) -> dict[str, Any]:
     data = {c.key: getattr(obj, c.key) for c in obj.__table__.columns}
+    data.pop("place_id", None)  # a member's private place: never sent to anyone
     if "cover_asset_id" in data:  # a project: the cover as the URLs the API serves
         data["cover"] = cover_of(data["cover_asset_id"])
     data.update(extra)
