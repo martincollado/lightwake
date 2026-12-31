@@ -66,7 +66,7 @@ async def _guard_payload(session: AsyncSession, actor: Actor, payload: dict[str,
         except ValueError:
             gen = None
         if gen is not None:
-            await access.require_row(session, actor, gen.project_id, Role.EDITOR, what="generation")
+            await access.require_generation(session, actor, gen, Role.EDITOR)
 
 
 async def enqueue(

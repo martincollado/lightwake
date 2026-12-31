@@ -54,7 +54,7 @@ async def request_approval(
     gen = await session.get(Generation, generation_id)
     if gen is None or gen.workspace_id != actor.workspace_id:
         raise NotFoundError("generation not found")
-    await access.require_row(session, actor, gen.project_id, Role.EDITOR, what="generation")
+    await access.require_generation(session, actor, gen, Role.EDITOR)
     if access.sees_everything(actor):
         raise ConflictError("the owner approves directly: there is nobody to ask")
     if gen.status != GenerationStatus.BUDGETED or gen.estimated_cost is None:

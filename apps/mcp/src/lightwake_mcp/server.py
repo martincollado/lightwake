@@ -86,6 +86,7 @@ from lightwake_domain.services import (
     guide_export,
     media,
     preparation,
+    project_deletion,
     proposals,
     runner_packages,
     search,
@@ -733,10 +734,12 @@ def build_server(
 
     @mcp.tool(tags=ADMIN_ONLY)
     async def delete_project(project: str, confirm_title: str) -> dict[str, Any]:
-        """Delete a project and everything in it (owner only, irreversible). confirm_title must
-        equal the project's title exactly."""
+        """Delete a project and everything in it, its files included (owner only, irreversible).
+        confirm_title must equal the project's title. Refused while a paid generation is running.
+        What it spent still counts in its month. To put it away instead, update_project with
+        status 'archived'."""
         async with scoped() as (s, a):
-            await svc.delete_project(s, a, project, confirm_title)
+            await project_deletion.delete_project(s, a, project, confirm_title)
             return {"deleted": project}
 
     # ── Canvas ──────────────────────────────────────────────────────────────

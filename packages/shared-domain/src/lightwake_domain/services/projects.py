@@ -135,15 +135,32 @@ async def update_project(
                 shoot_from=start.isoformat(),
                 shoot_to=end.isoformat(),
             )
-    archived = ProjectStatus.ARCHIVED.value
-    if project.status == archived and changes.get("status", archived) != archived:
-        await entitlements.require_project_slot(session, actor)  # reactivating takes a slot
+    if "status" in changes:
+        await _change_status(session, actor, project, changes["status"])
     for k, v in changes.items():
         setattr(project, k, v)
     audit(session, actor, "project.updated", project.slug)
     await session.flush()  # a caller that refreshes the row (the MCP does) must not drop the edit
     await live.emit(session, project.id, live.PROJECT, [project.id], actor)
     return project
+
+
+async def _change_status(
+    session: AsyncSession, actor: Actor, project: Project, status: str | None
+) -> None:
+    """Checks a new status and remembers the one an archived project had."""
+    if status not in {s.value for s in ProjectStatus}:
+        raise ValidationError("unknown project status", status=status)
+    archived = ProjectStatus.ARCHIVED.value
+    if status == project.status or archived not in (status, project.status):
+        return
+    if status == archived:
+        project.archived_from = project.status
+        audit(session, actor, "project.archived", project.slug)
+        return
+    await entitlements.require_project_slot(session, actor)  # reactivating takes a slot
+    project.archived_from = None
+    audit(session, actor, "project.recovered", project.slug)
 
 
 async def set_default_narrator(
@@ -315,16 +332,6 @@ async def attach_list_stats(session: AsyncSession, projects: list[Project]) -> N
         duration = end if end is not None else project.target_duration_s
         project.shot_count = count  # ty: ignore[missing-attribute]
         project.duration_s = float(duration) if duration is not None else None  # ty: ignore[missing-attribute]
-
-
-async def delete_project(session: AsyncSession, actor: Actor, ref: str, confirm_title: str) -> None:
-    actor.admin()
-    project = await get_project(session, actor, ref)
-    if confirm_title != project.title:
-        raise ValidationError("confirmation title does not match")
-    audit(session, actor, "project.deleted", project.slug)
-    await live.emit(session, project.id, live.PROJECT, [project.id], actor)
-    await session.delete(project)
 
 
 # ── Parts and shots ─────────────────────────────────────────────────────────
