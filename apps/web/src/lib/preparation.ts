@@ -200,6 +200,11 @@ export function moved(ids: readonly string[], from: number, to: number): string[
   return out;
 }
 
+/** The rows with the ones just made; a line that was already there is not repeated. */
+export function withLines<T extends { id: string }>(rows: readonly T[], made: readonly T[]): T[] {
+  return [...rows, ...made.filter((m) => !rows.some((r) => r.id === m.id))];
+}
+
 /** The order after a deleted line comes back under a new id, where it was. */
 export function restoredOrder(before: readonly string[], old: string, now: string): string[] {
   return before.map((id) => (id === old ? now : id));

@@ -15,6 +15,7 @@ import {
   restoredOrder,
   type ShownList,
   shownLists,
+  withLines,
 } from '../../lib/preparation.ts';
 import type { ChecklistRow } from '../../lib/types.ts';
 import { cn } from '../../lib/utils.ts';
@@ -67,6 +68,13 @@ export default function ListsTab({
     setRows((now) => now.map((r) => (r.id === row.id ? { ...r, done } : r)));
     void run(() => ctx.api.updateChecklist(ctx.slug, row.id, { done }));
   };
+
+  // On screen at once: ordering before the next read must already count the new line.
+  const add = (list: ShownList, text: string) =>
+    run(async () => {
+      const { items } = await ctx.api.addChecklist(ctx.slug, list, [text]);
+      setRows((now) => withLines(now, items));
+    });
 
   const reorder = (list: ShownList, from: number, to: number) => {
     const ids = listRows(rows, list).map((r) => r.id);
@@ -159,11 +167,7 @@ export default function ListsTab({
                 ))}
               </ul>
               {ctx.canEdit ? (
-                <AddLine
-                  ctx={ctx}
-                  list={list}
-                  onAdd={(text) => run(() => ctx.api.addChecklist(ctx.slug, list, [text]))}
-                />
+                <AddLine ctx={ctx} list={list} onAdd={(text) => add(list, text)} />
               ) : null}
             </section>
           );
