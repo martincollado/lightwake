@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../lib/api.ts';
 import { describeSave } from '../../lib/autosaveError.ts';
+import { directionPatch, textPatch } from '../../lib/autosaveStudio.ts';
 import { formatDate, formatDateTime } from '../../lib/format.ts';
 import { fmt, type Locale, plural } from '../../lib/i18n/index.ts';
 import { type LeaveRef, mayLeave, useLeaveGuard } from '../../lib/leaveGuard.ts';
@@ -195,10 +196,7 @@ function VisionEditor({
   const auto = useAutosave<{ body: string }, { body: string }, { body?: string }>({
     row: stored.current,
     draftOf: (row) => ({ ...row }),
-    patchOf: (_field, draft, row) => ({
-      ok: true,
-      patch: draft.body === row.body ? {} : { body: draft.body },
-    }),
+    patchOf: (_field, draft, row) => textPatch('body', draft.body, row.body),
     revisionOf: () => undefined,
     save: async ({ body: next = stored.current.body }) => {
       stored.current = { body: await onSave(next) };
@@ -266,10 +264,7 @@ function DirectionField({
   const auto = useAutosave<{ direction: string }, StudioCue, CuePatch>({
     row: cue,
     draftOf: (row) => ({ direction: row.direction ?? '' }),
-    patchOf: (_field, draft, row) => {
-      const next = draft.direction.trim() || null;
-      return { ok: true, patch: next === (row.direction ?? null) ? {} : { direction: next } };
-    },
+    patchOf: (_field, draft, row) => directionPatch(draft.direction, row.direction),
     revisionOf: (row) => row.updated_at ?? undefined,
     save: onSave,
     reload,

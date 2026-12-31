@@ -2,7 +2,7 @@
 // The editors of the eleven blocks. Each one saves what it owns as it is written; «Done» closes it.
 import { Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
-import { type BriefDraft, blockPatch, briefDraft } from '../../lib/autosaveBrief.ts';
+import { type BriefDraft, briefDraft, briefFieldPatch } from '../../lib/autosaveBrief.ts';
 import { describeSave } from '../../lib/autosaveError.ts';
 import type { Block, Brief, BriefPatch, Orientation } from '../../lib/brief.ts';
 import { type LeaveRef, useLeaveGuard } from '../../lib/leaveGuard.ts';
@@ -44,12 +44,9 @@ export default function BlockEditor({
   const auto = useAutosave<BriefDraft, Brief, BriefPatch>({
     row: brief,
     draftOf: (row) => briefDraft(block, row),
-    patchOf: (_field, draft, row) => {
-      const next = blockPatch(block, draft);
-      if (!next.ok) return { ok: false, message: t.invalidNumber };
-      const stored = blockPatch(block, briefDraft(block, row));
-      const same = stored.ok && JSON.stringify(stored.patch) === JSON.stringify(next.patch);
-      return { ok: true, patch: same ? {} : next.patch };
+    patchOf: (field, draft, row) => {
+      const made = briefFieldPatch(block, field, draft, row);
+      return made.ok ? made : { ok: false, message: t.invalidNumber };
     },
     revisionOf: (row) => row.updated_at ?? undefined,
     save: onSave,

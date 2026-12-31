@@ -85,6 +85,8 @@ export default function CineNotes({ locale, copy, noteId, onOpen, leaving }: Pro
 
   // Load the note named by the URL into the editor.
   useEffect(() => {
+    // never reopen on the copy read the last time: it may have been written since
+    setOpened(null);
     if (!noteId) return;
     let live = true;
     setCreating(false);

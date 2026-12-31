@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { blockPatch, briefDraft, readNumber } from './autosaveBrief.ts';
-import type { Brief } from './brief.ts';
+import {
+  type BriefDraft,
+  blockPatch,
+  briefDraft,
+  briefFieldPatch,
+  readNumber,
+} from './autosaveBrief.ts';
+import type { Brief, BriefPatch } from './brief.ts';
+import { Autosave } from './useAutosave.ts';
 
 const brief = {
   client: null,
@@ -36,14 +43,18 @@ describe('blockPatch', () => {
       ok: true,
       patch: { budget_amount: 12, budget_currency: 'USD' },
     });
-    assert.deepEqual(blockPatch('budget', { ...draft, amount: '12k' }), { ok: false });
+    assert.deepEqual(blockPatch('budget', { ...draft, amount: '12k' }), {
+      ok: false,
+      field: 'amount',
+    });
     assert.deepEqual(
       blockPatch('constraints', { ...briefDraft('constraints', brief), maxDuration: 'x' }),
-      { ok: false },
+      { ok: false, field: 'maxDuration' },
     );
     const rows = briefDraft('deliverables', brief).rows.map((r) => ({ ...r, duration: '3s' }));
     assert.deepEqual(blockPatch('deliverables', { ...briefDraft('deliverables', brief), rows }), {
       ok: false,
+      field: 'rows',
     });
   });
   test('an empty new row and a trailing line change nothing', () => {
@@ -59,4 +70,31 @@ describe('blockPatch', () => {
       blockPatch('key_points', points),
     );
   });
+});
+
+test('a number fixed after other changes leaves nothing pending', async () => {
+  const sent: BriefPatch[] = [];
+  const stored = { ...brief };
+  const auto = new Autosave<BriefDraft, Brief, BriefPatch>({
+    row: stored,
+    draftOf: (row) => briefDraft('budget', row),
+    patchOf: (field, draft, row) => {
+      const made = briefFieldPatch('budget', field, draft, row);
+      return made.ok ? made : { ok: false, message: 'bad' };
+    },
+    revisionOf: () => undefined,
+    save: async (patch) => {
+      sent.push(patch);
+      return { ...stored, ...patch } as Brief;
+    },
+    reload: async () => stored,
+    describe: () => 'failed',
+  });
+  auto.set('amount', '12k');
+  auto.set('currency', 'GBP', true);
+  assert.equal(await auto.flush(), false);
+  assert.equal(sent.length, 0);
+  auto.set('amount', '50');
+  assert.equal(await auto.flush(), true);
+  assert.deepEqual(sent, [{ budget_amount: 50, budget_currency: 'GBP' }]);
 });

@@ -79,7 +79,7 @@ export const briefDraft = (block: Block, brief: Brief): BriefDraft => ({
   })),
 });
 
-export type BriefMade = { ok: true; patch: BriefPatch } | { ok: false };
+export type BriefMade = { ok: true; patch: BriefPatch } | { ok: false; field: keyof BriefDraft };
 
 /** The whole of what the block owns, as the server would store it. */
 export function blockPatch(block: Block, draft: BriefDraft): BriefMade {
@@ -103,7 +103,7 @@ export function blockPatch(block: Block, draft: BriefDraft): BriefMade {
       return ok({ due_date: draft.dueDate || null, launch_date: draft.launchDate || null });
     case 'budget': {
       const amount = readNumber(draft.amount, MAX_AMOUNT - 0.01);
-      if (amount === undefined) return { ok: false };
+      if (amount === undefined) return { ok: false, field: 'amount' };
       return ok(
         amount === null
           ? { budget_amount: null, budget_currency: null }
@@ -112,7 +112,7 @@ export function blockPatch(block: Block, draft: BriefDraft): BriefMade {
     }
     case 'constraints': {
       const max = readNumber(draft.maxDuration, MAX_DURATION_S);
-      if (max === undefined) return { ok: false };
+      if (max === undefined) return { ok: false, field: 'maxDuration' };
       return ok({
         constraints: {
           max_duration_s: max,
@@ -128,7 +128,7 @@ export function blockPatch(block: Block, draft: BriefDraft): BriefMade {
       const rows: BriefDeliverable[] = [];
       for (const r of draft.rows) {
         const duration_s = readNumber(r.duration, MAX_DURATION_S);
-        if (duration_s === undefined) return { ok: false };
+        if (duration_s === undefined) return { ok: false, field: 'rows' };
         // a row with nothing written in it yet is not a deliverable
         if (r.name || r.format || duration_s) {
           rows.push({
@@ -142,4 +142,21 @@ export function blockPatch(block: Block, draft: BriefDraft): BriefMade {
       return ok({ deliverables: rows });
     }
   }
+}
+
+/**
+ * What changing `field` means against the stored brief. Only the field that holds the unreadable
+ * number is blamed: the others keep what they say and travel once it is fixed.
+ */
+export function briefFieldPatch(
+  block: Block,
+  field: keyof BriefDraft,
+  draft: BriefDraft,
+  row: Brief,
+): { ok: true; patch: BriefPatch } | { ok: false } {
+  const next = blockPatch(block, draft);
+  if (!next.ok) return next.field === field ? { ok: false } : { ok: true, patch: {} };
+  const stored = blockPatch(block, briefDraft(block, row));
+  const same = stored.ok && JSON.stringify(stored.patch) === JSON.stringify(next.patch);
+  return { ok: true, patch: same ? {} : next.patch };
 }

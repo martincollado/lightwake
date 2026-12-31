@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { describeSave } from '../../lib/autosaveError.ts';
+import { textPatch } from '../../lib/autosaveStudio.ts';
 import { formatNumber } from '../../lib/format.ts';
 import { fmt, type Locale } from '../../lib/i18n/index.ts';
 import { type LeaveRef, mayLeave, useLeaveGuard } from '../../lib/leaveGuard.ts';
@@ -299,10 +300,7 @@ function NotePanel({
   const auto = useAutosave<{ note: string }, { note: string }, { note?: string }>({
     row: stored.current,
     draftOf: (row) => ({ ...row }),
-    patchOf: (_field, draft, row) => ({
-      ok: true,
-      patch: draft.note === row.note ? {} : { note: draft.note },
-    }),
+    patchOf: (_field, draft, row) => textPatch('note', draft.note, row.note),
     revisionOf: () => undefined,
     save: async ({ note = stored.current.note }) => {
       await onSave(note || null);
