@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { orderedLinks, realityPayload, sitesOfShot } from './shotSites.ts';
-import type { SiteLocation } from './types.ts';
+import { orderedLinks, realityPayload, sitesOfShot, undoOf } from './shotSites.ts';
+import type { ShotsPlaced, SiteLocation } from './types.ts';
 
 const site = (id: string, name: string, links: [string, string][] = []): SiteLocation => ({
   id,
@@ -93,4 +93,17 @@ test('the ordered names of a shot become links, the first the primary', () => {
       { location_id: 'a', role: 'alternative' },
     ],
   });
+});
+
+test('undo takes back the copy only when that call made it', () => {
+  const links = [{ code: '1.1', links: [] }];
+  const out = {
+    id: 'loc',
+    previous: links,
+    current: links,
+    created: true,
+  } as unknown as ShotsPlaced;
+  assert.deepEqual(undoOf(out), { items: links, expected: links, drop: ['loc'] });
+  assert.deepEqual(undoOf({ ...out, created: false }), { items: links, expected: links });
+  assert.equal(undoOf({ ...out, previous: [] }), null);
 });

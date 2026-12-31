@@ -31,6 +31,8 @@ export const shotSitesEn: typeof shotSitesEs = {
   placesFailed: 'Your sites could not be loaded.',
   undo: 'Undo',
   undone: 'Change undone.',
+  undoKept:
+    'Removed from the shot, but the site stays in the project’s Sites, where the whole team sees it: it is already in use or somebody has changed it.',
   saved: 'Site saved.',
   failed: 'The site could not be saved.',
   loadFailed: 'The project sites could not be loaded.',
