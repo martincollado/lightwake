@@ -7,7 +7,6 @@ import {
   type BulkApi,
   ChangedMeanwhile,
   putSite,
-  readUntil,
   setReality,
   setShootStatus,
 } from './bulk.ts';
@@ -153,19 +152,4 @@ test('undoing a site takes back the copy that call made', async () => {
       { items: links, expected: links, ...(created ? { drop: ['loc'] } : {}) },
     ]);
   }
-});
-
-test('the list is read again until it shows the write', async () => {
-  const { api, doc } = fake([shot('1.1')]);
-  const before = structuredClone(doc);
-  const done = await setShootStatus(api, 'p', all(doc), 'shot');
-  const reads = [before, before, structuredClone(doc)];
-  let calls = 0;
-  const got = await readUntil(
-    async () => reads[calls++] as ProjectDoc,
-    done?.shows,
-    async () => {},
-  );
-  assert.equal(calls, 3);
-  assert.equal(got.shots[0]?.shoot_status, 'shot');
 });

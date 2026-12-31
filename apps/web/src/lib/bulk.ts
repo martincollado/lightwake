@@ -38,35 +38,20 @@ export class ChangedMeanwhile extends Error {
   }
 }
 
-/** Whether a re-read already shows a write. The API commits just after it answers, so a read sent
- * right behind a write can still be the old one. */
-export type Shows = (doc: ProjectDoc) => boolean;
-
 export interface Applied {
   /** Shots the action really changed. */
   count: number;
-  shows: Shows;
   undo: () => Promise<Undone>;
 }
 
 /** What an undo could not take back: `kept` is true when a copied site stays in the project. */
 export interface Undone {
   kept: boolean;
-  shows: Shows;
 }
 
 type Action = Promise<Applied | null>;
 
 const byCode = (doc: ProjectDoc) => new Map(doc.shots.map((shot) => [shot.code, shot]));
-
-/** Every one of these shots reads differently from how it read before the write. */
-function movedFrom(before: ProjectDoc, codes: readonly string[]): Shows {
-  const was = byCode(before);
-  return (doc) => {
-    const now = byCode(doc);
-    return codes.every((code) => JSON.stringify(now.get(code)) !== JSON.stringify(was.get(code)));
-  };
-}
 
 /** The chosen shots as they are now; throws if one is gone or was edited since it was shown. */
 async function current(api: BulkApi, slug: string, shown: readonly Shot[]) {
@@ -97,7 +82,7 @@ async function patchField<T>(
   same: (a: T, b: T) => boolean,
   canRestore: (doc: ProjectDoc, value: T) => boolean = () => true,
 ): Action {
-  const { doc: read0, shots } = await current(api, slug, shown);
+  const { shots } = await current(api, slug, shown);
   const changes = shots.flatMap((shot) => {
     const value = next(shot);
     return value === undefined ? [] : [{ shot, before: read(shot), after: value }];
@@ -112,10 +97,8 @@ async function patchField<T>(
     slug,
     changes.map((c) => body(c.shot.code, c.after, c.shot.updated_at)),
   );
-  const codes = changes.map((c) => c.shot.code);
   return {
     count: changes.length,
-    shows: movedFrom(read0, codes),
     undo: async () => {
       const doc = await api.project(slug);
       const now = byCode(doc);
@@ -127,7 +110,7 @@ async function patchField<T>(
         return body(c.shot.code, c.before, shot.updated_at);
       });
       await api.putShots(slug, back);
-      return { kept: false, shows: movedFrom(doc, codes) };
+      return { kept: false };
     },
   };
 }
@@ -201,18 +184,15 @@ export async function putSite(
   shown: readonly Shot[],
   site: ShotPlaceBody,
 ): Action {
-  const { doc: before } = await current(api, slug, shown);
+  await current(api, slug, shown);
   const out = await api.putShotsPlace(slug, { ...site, codes: shown.map((s) => s.code) });
   const back = undoOf(out);
   if (!back) return null;
-  const codes = out.previous.map((links) => links.code);
   return {
     count: out.previous.length,
-    shows: movedFrom(before, codes),
     undo: async () => {
-      const applied = await api.project(slug);
       const undone = await api.setShotLocations(slug, back);
-      return { kept: undone.kept.length > 0, shows: movedFrom(applied, codes) };
+      return { kept: undone.kept.length > 0 };
     },
   };
 }
@@ -223,35 +203,17 @@ export async function addGear(
   shown: readonly Shot[],
   itemIds: string[],
 ): Action {
-  const { doc: before } = await current(api, slug, shown);
+  await current(api, slug, shown);
   const { added } = await api.addShotsGear(slug, {
     codes: shown.map((s) => s.code),
     item_ids: itemIds,
   });
   if (added.length === 0) return null;
-  const codes = added.map((links) => links.code);
   return {
     count: added.length,
-    shows: movedFrom(before, codes),
     undo: async () => {
-      const applied = await api.project(slug);
       await api.removeShotsGear(slug, added);
-      return { kept: false, shows: movedFrom(applied, codes) };
+      return { kept: false };
     },
   };
-}
-
-/** Reads until the write shows, a few times at most: if someone else moved it back meanwhile, the
- * last read is what there is. */
-export async function readUntil(
-  read: () => Promise<ProjectDoc>,
-  shows?: Shows,
-  wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
-): Promise<ProjectDoc> {
-  let doc = await read();
-  for (let attempt = 1; shows && !shows(doc) && attempt <= 5; attempt += 1) {
-    await wait(attempt * 100);
-    doc = await read();
-  }
-  return doc;
 }
