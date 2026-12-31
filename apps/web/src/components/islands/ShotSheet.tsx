@@ -25,6 +25,7 @@ import { editorsByField, firstName, onSheet, presenceVar } from '../../lib/prese
 import { isRealityStatus } from '../../lib/reality.ts';
 import {
   DELIVERY_TARGETS,
+  fieldText,
   ORIENTATIONS,
   type RealityDraft,
   realityPatch,
@@ -272,7 +273,7 @@ function ShotSheetInner({
                 <div key={row.key} className="contents">
                   <dt className="label-mono pt-0.5">{t[row.label]}</dt>
                   <dd className="group/field flex items-start justify-between gap-2">
-                    <span className="min-w-0">{value}</span>
+                    <span className="min-w-0">{fieldText(copy.enums, row.key, value)}</span>
                     <FieldMarker field={row.key} />
                   </dd>
                 </div>
