@@ -70,7 +70,7 @@ function Segmented({
     <div
       role="radiogroup"
       aria-label={label}
-      className="border-control-border bg-bg inline-flex shrink-0 gap-0.5 rounded-lg border p-0.5"
+      className="border-control-border bg-bg inline-flex max-w-full flex-wrap gap-0.5 rounded-lg border p-0.5"
     >
       {choices.map((choice, index) => {
         const selected = choice.value === value;
@@ -91,7 +91,7 @@ function Segmented({
             }}
             onKeyDown={(event) => onKeyDown(event, index)}
             className={cn(
-              'focus-visible:ring-accent inline-flex h-9 items-center gap-2 rounded-md px-3.5 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 disabled:opacity-60',
+              'focus-visible:ring-accent inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-medium sm:px-3.5 whitespace-nowrap outline-none transition-colors focus-visible:ring-2 disabled:opacity-60',
               selected ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:text-fg',
             )}
           >

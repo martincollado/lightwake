@@ -198,11 +198,14 @@ export default function GearKits({
                       {kit.items.map((piece, index) => {
                         const line = specLine(piece, g.inventory);
                         return (
-                          <li key={piece.id} className="flex items-center gap-3 px-3 py-2.5">
+                          <li
+                            key={piece.id}
+                            className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5"
+                          >
                             <CategoryIcon category={piece.category} className="text-fg-muted" />
                             <a
                               href={`/material/${encodeURIComponent(piece.id)}`}
-                              className="min-w-0 flex-1 truncate text-sm hover:underline"
+                              className="min-w-0 flex-1 basis-40 text-sm [overflow-wrap:anywhere] hover:underline"
                             >
                               {piece.name}
                             </a>
