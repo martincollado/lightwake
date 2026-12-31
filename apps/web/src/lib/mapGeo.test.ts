@@ -109,6 +109,10 @@ test('filters and their counts: a highlighted location without coordinates is st
   assert.equal(matchesFilter(b, 'no_coords'), true);
   assert.equal(matchesFilter(a, 'to_check'), false);
   assert.deepEqual(countByFilter([a, b, c]), { all: 3, to_check: 2, no_coords: 1 });
+  // Indoors coordinates are never missing.
+  const inside = site('d', { setting: 'interior' });
+  assert.equal(matchesFilter(inside, 'no_coords'), false);
+  assert.equal(countByFilter([a, b, c, inside]).no_coords, 1);
 });
 
 test('parseCoords reads latitude, longitude and refuses anything it would have to guess', () => {

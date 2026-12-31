@@ -47,7 +47,8 @@ import { useEditingPresence, useLiveRefresher } from '../live/useLive.ts';
 import { RealityBadge } from '../RealityBadge.tsx';
 import { Button } from '../ui/button.tsx';
 import EmptyState from '../ui/EmptyState.tsx';
-import { SiteFormDialog, saveSite } from './SiteForm.tsx';
+import SiteAutosaveDialog from './SiteAutosaveDialog.tsx';
+import { createSite, SiteFormDialog } from './SiteForm.tsx';
 
 export type LocationsMapCopy = Pick<
   Messages,
@@ -95,6 +96,8 @@ interface Editor {
   picking: boolean;
   error: string | null;
   saving: boolean;
+  /** A point chosen on the big map while editing: applied to the self-saving dialog. */
+  picked?: { place: string };
 }
 
 export default function LocationsMap({
@@ -417,10 +420,10 @@ export default function LocationsMap({
     setEditor(null);
   };
 
-  const beginPick = () => {
+  const beginPick = (place = editor?.draft.place ?? '') => {
     if (!editor) return;
-    const point = parsePlace(editor.draft.place);
-    setEditor({ ...editor, picking: true, error: null });
+    const point = parsePlace(place);
+    setEditor({ ...editor, draft: { ...editor.draft, place }, picking: true, error: null });
     if (point) {
       dropPin(point);
       siteMap.current?.map.easeTo({ center: [point.lon, point.lat], zoom: 15 });
@@ -437,21 +440,13 @@ export default function LocationsMap({
         draft: { ...editor.draft, place: before ? draftFromLocation(before).place : '' },
       });
     } else {
-      setEditor({ ...editor, picking: false });
+      // Editing a saved site, the chosen point goes to the self-saving dialog.
+      setEditor({ ...editor, picking: false, picked: { place: editor.draft.place } });
     }
     clearPin();
   };
 
-  const submit = async () => {
-    if (!editor) return;
-    const current = editor.id ? (locations.find((l) => l.id === editor.id) ?? null) : null;
-    setEditor({ ...editor, saving: true, error: null });
-    const result = await saveSite(slug, editor.draft, current, copy);
-    if (!result.ok) {
-      setEditor((cur) => (cur ? { ...cur, saving: false, error: result.message } : null));
-      return;
-    }
-    const saved = result.location;
+  const show = (saved: SiteLocation, current: SiteLocation | null) => {
     setLocations((all) =>
       current ? all.map((l) => (l.id === saved.id ? saved : l)) : [...all, saved],
     );
@@ -460,11 +455,19 @@ export default function LocationsMap({
       siteMap.current?.map.easeTo({ center: [saved.lon, saved.lat], zoom: 14 });
     }
     setSelectedId(saved.id);
-    setNotice(
-      fmt(current ? copy.sitesEdit.notices.saved : copy.sitesEdit.notices.created, {
-        name: saved.name,
-      }),
-    );
+  };
+
+  const submit = async () => {
+    if (!editor) return;
+    setEditor({ ...editor, saving: true, error: null });
+    const result = await createSite(slug, editor.draft, copy);
+    if (!result.ok) {
+      setEditor((cur) => (cur ? { ...cur, saving: false, error: result.message } : null));
+      return;
+    }
+    const saved = result.location;
+    show(saved, null);
+    setNotice(fmt(copy.sitesEdit.notices.created, { name: saved.name }));
     closeEditor();
   };
 
@@ -779,21 +782,38 @@ export default function LocationsMap({
       </div>
 
       <SiteFormDialog
-        open={editor !== null && !editor.picking}
-        location={editingLocation}
+        open={editor !== null && !editor.picking && !editingLocation}
+        location={null}
         draft={editor?.draft ?? emptyDraft()}
         onDraftChange={(draft) => setEditor((cur) => (cur ? { ...cur, draft } : cur))}
         saving={editor?.saving ?? false}
         error={editor?.error ?? null}
         onSubmit={() => void submit()}
         onClose={closeEditor}
-        onPickOnMap={mapFailed ? undefined : beginPick}
+        onPickOnMap={mapFailed ? undefined : () => beginPick()}
         locale={locale}
         cloud={cloud}
         near={centroidOf(locations)}
         sites={locations}
         copy={copy}
       />
+      {editingLocation ? (
+        <SiteAutosaveDialog
+          key={editingLocation.id}
+          slug={slug}
+          location={editingLocation}
+          hidden={editor?.picking ?? false}
+          picked={editor?.picked ?? null}
+          onPickOnMap={mapFailed ? undefined : beginPick}
+          onSaved={(saved) => show(saved, editingLocation)}
+          onClose={closeEditor}
+          locale={locale}
+          cloud={cloud}
+          near={centroidOf(locations)}
+          sites={locations}
+          copy={copy}
+        />
+      ) : null}
     </div>
   );
 }
