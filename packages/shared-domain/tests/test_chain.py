@@ -98,11 +98,20 @@ def test_style_bible_is_advice_not_a_blocker():
     assert stage(c, Stage.STYLE).missing_count == 0
 
 
-def test_texts_need_text_and_author_in_every_block():
-    blocks = (VoiceBlockFact("V1", "t", None), VoiceBlockFact("V2", "t", "a"))
+def test_texts_need_text_in_every_block():
+    blocks = (VoiceBlockFact("V1", " ", "a"), VoiceBlockFact("V2", "t", "a"))
     c = compute_chain(replace(full_video(), voice_blocks=blocks))
+    assert keys(c, Stage.TEXTS) == [ItemKey.TEXTS_VOICE_BLOCK_INCOMPLETE]
     assert stage(c, Stage.TEXTS).items[0].params == {"code": "V1"}
     assert stage(c, Stage.TEXTS).status == StageStatus.IN_PROGRESS
+
+
+def test_a_missing_author_is_advice_not_a_blocker():
+    blocks = (VoiceBlockFact("V1", "t", None), VoiceBlockFact("V2", "t", "a"))
+    c = compute_chain(replace(full_video(), voice_blocks=blocks))
+    assert stage(c, Stage.TEXTS).status == StageStatus.DONE
+    assert stage(c, Stage.TEXTS).missing_count == 0
+    assert keys(c, Stage.TEXTS, blocking_only=False) == [ItemKey.TEXTS_VOICE_BLOCK_WITHOUT_AUTHOR]
 
 
 def test_parts_timings_and_target_duration():

@@ -4,7 +4,9 @@
 Writes are batched and idempotent: repeating a call never duplicates (spec §5.1).
 """
 
+from datetime import datetime
 from decimal import Decimal
+from typing import Any
 import uuid
 
 from sqlalchemy import delete, func, select
@@ -126,6 +128,45 @@ async def update_project(
     await session.flush()  # a caller that refreshes the row (the MCP does) must not drop the edit
     await live.emit(session, project.id, live.PROJECT, [project.id], actor)
     return project
+
+
+async def set_default_narrator(
+    session: AsyncSession,
+    actor: Actor,
+    ref: str,
+    narrator_id: uuid.UUID | None,
+    *,
+    expected_updated_at: datetime | None = None,
+) -> tuple[Project, dict[str, Any] | None]:
+    """Sets (or, with None, clears) who narrates the project where no block or cue says otherwise
+    (ADR-058). Video only, editors and above; sending the current value changes nothing, so it
+    works with an archived one too. Returns the project and its default narrator."""
+    actor.write()
+    project = await get_project(session, actor, ref, need=Role.EDITOR)
+    if project.kind != ProjectKind.VIDEO:
+        raise ValidationError("only a video project has a voice", kind=project.kind)
+    await require_fresh(session, project, expected_updated_at)
+    if narrator_id != project.default_narrator_id:
+        if narrator_id is not None:
+            await narrators.pickable(session, actor, narrator_id)
+        project.default_narrator_id = narrator_id
+        action = "project.narrator_set" if narrator_id else "project.narrator_cleared"
+        audit(
+            session,
+            actor,
+            action,
+            project.slug,
+            narrator=str(narrator_id) if narrator_id else None,
+        )
+        await session.flush()
+        await session.refresh(project)
+        await live.emit(session, project.id, live.PROJECT, [project.id], actor)
+        await live.emit(session, project.id, live.VOICE, None, actor)
+    row = None
+    if project.default_narrator_id:
+        rows = await narrators.by_ids(session, actor.workspace_id, {project.default_narrator_id})
+        row = rows.get(project.default_narrator_id)
+    return project, narrators.brief(row)
 
 
 async def owns_image(session: AsyncSession, project: Project, asset: Asset) -> bool:
@@ -784,8 +825,6 @@ async def upsert_voice_blocks(
             setattr(block, k, v)
         if "narrator_id" in item.model_fields_set:
             await narrators.link_block(session, actor, block, item.narrator_id)
-        elif "author" in item.model_fields_set:
-            await narrators.unlink_if_renamed(session, block, block.author)
         out.append(block)
     await session.flush()
     for block in out:
