@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any, Literal
 import uuid
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from lightwake_domain.enums import (
     TAKES_MAX,
@@ -308,6 +308,43 @@ class UsePlaceOnShotsIn(_SiteChoice):
         if len(set(codes)) != len(codes):
             raise ValueError("shot codes must be distinct")
         return codes
+
+
+class ShotLink(In):
+    location_id: uuid.UUID
+    role: LocationRole
+
+
+class ShotLinks(In):
+    """The locations of one shot, in order: the first is `primary`, the rest `alternative`."""
+
+    code: str
+    links: list[ShotLink] = Field(max_length=100)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> ShotLinks:
+        if len({link.location_id for link in self.links}) != len(self.links):
+            raise ValueError("a location appears twice in one shot")
+        primary = [link.role == LocationRole.PRIMARY for link in self.links]
+        if primary != [i == 0 for i in range(len(self.links))]:
+            raise ValueError("the first link is primary and the rest are alternative")
+        return self
+
+
+class SetShotLocationsIn(In):
+    """Exact links for some shots. `expected` is what the caller believes they have now."""
+
+    items: list[ShotLinks] = Field(min_length=1, max_length=500)
+    expected: list[ShotLinks] | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _codes(self) -> SetShotLocationsIn:
+        codes = [item.code for item in self.items]
+        if len(set(codes)) != len(codes):
+            raise ValueError("shot codes must be distinct")
+        if self.expected is not None and sorted(x.code for x in self.expected) != sorted(codes):
+            raise ValueError("expected must name the same shots as items")
+        return self
 
 
 class PermitIn(Guarded):

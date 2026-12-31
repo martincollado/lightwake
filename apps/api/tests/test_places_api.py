@@ -59,6 +59,17 @@ async def test_the_life_of_a_place_over_http(client):
     left = (await client.get(f"/v1/projects/{slug}/pending")).json()
     assert left["no_site"] == [] and left["no_coords"] == []  # the kitchen is indoors
 
+    moved = await client.put(
+        many, json={"codes": ["1.1"], "new": {"name": "Yard"}, "replace": True}
+    )
+    assert [x["code"] for x in moved.json()["previous"]] == ["1.1"], moved.text
+    undo = {"items": moved.json()["previous"], "expected": moved.json()["current"]}
+    exact = f"/v1/projects/{slug}/shots/locations"
+    assert (await client.put(exact, json=undo)).json() == {"changed": ["1.1"]}
+    assert (await client.put(exact, json={"items": []})).status_code == 422
+    yard = f"/v1/places/{next(p['id'] for p in (await client.get('/v1/places')).json() if p['name'] == 'Yard')}"
+    await client.delete(yard)
+
     listed = (await client.get("/v1/places")).json()
     assert [(p["name"], p["project_count"]) for p in listed] == [("Kitchen", 1)]
     patch = f"/v1/places/{place['id']}"
@@ -79,5 +90,5 @@ async def test_the_life_of_a_place_over_http(client):
     gone = await client.delete(patch)
     assert gone.status_code == 200 and gone.json()["deleted"] == ["Kitchen"]
     assert (await client.delete(patch)).status_code == 404
-    (kept,) = (await client.get(f"/v1/projects/{slug}/locations")).json()
-    assert kept["place_linked"] is False
+    kept = (await client.get(f"/v1/projects/{slug}/locations")).json()
+    assert [(x["name"], x["place_linked"]) for x in kept] == [("Kitchen", False), ("Yard", False)]

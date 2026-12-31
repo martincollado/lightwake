@@ -4,7 +4,13 @@
 from fastapi import APIRouter
 
 from lightwake_api.deps import CurrentActor, Db
-from lightwake_domain.schemas import PlaceIn, PlacePatch, UsePlaceIn, UsePlaceOnShotsIn
+from lightwake_domain.schemas import (
+    PlaceIn,
+    PlacePatch,
+    SetShotLocationsIn,
+    UsePlaceIn,
+    UsePlaceOnShotsIn,
+)
 from lightwake_domain.services import places as svc
 
 router = APIRouter(prefix="/v1", tags=["places"])
@@ -41,6 +47,14 @@ async def use_place_on_shots(
 ) -> dict:
     """The same site for many shots, all or nothing (project editor or above)."""
     return await svc.use_place_on_shots(db, actor, ref, data.codes, data)
+
+
+@router.put("/projects/{ref}/shots/locations")
+async def set_shot_locations(
+    ref: str, data: SetShotLocationsIn, actor: CurrentActor, db: Db
+) -> dict:
+    """Exact locations for some shots, all or nothing: undoes a bulk use."""
+    return await svc.set_shot_locations(db, actor, ref, data)
 
 
 @router.put("/projects/{ref}/shots/{code}/place")

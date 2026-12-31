@@ -21,6 +21,7 @@ from lightwake_domain.schemas import (
     PlaceIn,
     PlacePatch,
     ProjectIn,
+    SetShotLocationsIn,
     ShotIn,
     UsePlaceIn,
     UsePlaceOnShotsIn,
@@ -398,7 +399,7 @@ async def test_many_shots_get_one_location_one_entry_and_a_retry_adds_nothing(sc
 
 async def test_an_unknown_code_or_a_bad_choice_changes_nothing(scope, team):
     ana, slug = team["ana"], team["slug"]
-    with pytest.raises(NotFoundError, match=r"9\.9"):
+    with pytest.raises(NotFoundError, match="shot not found"):
         await _use_many(scope, ana, slug, ["1.1", "9.9"], new=NewPlaceIn(name="Kitchen"))
     with pytest.raises(NotFoundError, match="location not found"):
         await _use_many(scope, ana, slug, ["1.1"], location_id=uuid.uuid4())
@@ -443,3 +444,76 @@ async def test_pending_tells_no_site_from_no_coordinates(scope, team):
         out = await pending_svc.pending(s, boss, slug)
     assert out["no_site"] == ["1.5"] and out["no_coords"] == ["1.2"]
     assert {"to_check", "permits_not_requested", "no_frame", "not_shot"} <= set(out)
+
+
+async def test_a_bulk_replace_is_undone_to_the_exact_links_and_order(scope, team):
+    boss, ana, slug = team["boss"], team["ana"], team["slug"]
+    async with scope(boss) as s:
+        await projects_svc.upsert_shots(
+            s,
+            boss,
+            slug,
+            [
+                ShotIn(code="1.1", locations=["Pier", "Cove"]),
+                ShotIn(code="1.2", locations=["Flat"]),
+                ShotIn(code="1.3", what="nowhere yet"),
+            ],
+        )
+
+    async def links() -> dict[str, list[tuple[str, str]]]:
+        async with scope(boss) as s:
+            doc = await exchange.export_project(s, boss, slug)
+        return {x["code"]: x["locations"] for x in doc["shots"]}
+
+    original = await links()
+    done = await _use_many(
+        scope, ana, slug, ["1.1", "1.2", "1.3"], new=NewPlaceIn(name="Yard"), replace=True
+    )
+    assert [x["code"] for x in done["previous"]] == ["1.1", "1.2", "1.3"]
+    assert [len(x["links"]) for x in done["previous"]] == [2, 1, 0]
+    undo = SetShotLocationsIn(items=done["previous"], expected=done["current"])
+    for changed in (["1.1", "1.2", "1.3"], []):  # a retry changes nothing
+        async with scope(ana) as s:
+            assert await places.set_shot_locations(s, ana, slug, undo) == {"changed": changed}
+    assert await links() == original
+    # the location the bulk call made stays, at no shot
+    assert {x["name"]: _at(x) for x in await _locations(scope, ana, slug)}["Yard"] == []
+    async with scope(ana) as s:
+        entries = await s.execute(
+            select(AuditEntry.detail).where(AuditEntry.action == "location.shot_links_set")
+        )
+        assert [d["shot"] for d in entries.scalars()] == ["1.1, 1.2, 1.3"]
+
+    # somebody touches one shot after the next bulk call: nothing is overwritten
+    done = await _use_many(scope, ana, slug, ["1.1", "1.2"], new=NewPlaceIn(name="Yard"))
+    await _use(scope, boss, slug, "1.2", new=NewPlaceIn(name="Roof"), replace=True)
+    touched = await links()
+    stale = SetShotLocationsIn(items=done["previous"], expected=done["current"])
+    with pytest.raises(StaleError) as err:
+        async with scope(ana) as s:
+            await places.set_shot_locations(s, ana, slug, stale)
+    assert [x["code"] for x in err.value.current["items"]] == ["1.2"]
+    assert await links() == touched
+
+    for who, error in ((team["eve"], ForbiddenError),):
+        with pytest.raises(error):
+            async with scope(who) as s:
+                await places.set_shot_locations(s, who, slug, undo)
+    foreign = {"code": "1.1", "links": [{"location_id": str(uuid.uuid4()), "role": "primary"}]}
+    with pytest.raises(NotFoundError):
+        async with scope(ana) as s:
+            await places.set_shot_locations(s, ana, slug, SetShotLocationsIn(items=[foreign]))
+    foreign["links"][0]["role"] = "alternative"
+    with pytest.raises(ValueError):
+        SetShotLocationsIn(items=[foreign])
+
+
+async def test_another_workspace_cannot_use_a_place(engines, scope, team, stranger):
+    place = await _create(scope, team["ana"])
+    other = await add_member(engines[0], stranger.workspace_id, "u-ana-b", Role.OWNER)
+    async with scope(other) as s:
+        slug = (await projects_svc.create_project(s, other, ProjectIn(title="Theirs"))).slug
+        await projects_svc.upsert_shots(s, other, slug, [ShotIn(code="1.1", what="x")])
+    with pytest.raises(NotFoundError, match="place not found"):
+        await _use(scope, other, slug, place_id=place["id"])
+    assert await _locations(scope, other, slug) == []
