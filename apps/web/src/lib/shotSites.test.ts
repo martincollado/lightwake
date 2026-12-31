@@ -1,15 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  addAlternativeOps,
-  alternativeChoices,
-  realityPayload,
-  removeOps,
-  setPrimaryOps,
-  sitesOfShot,
-} from './shotSites.ts';
-import type { SiteLocation } from './types.ts';
+import { orderedLinks, realityPayload, sitesOfShot, undoOf } from './shotSites.ts';
+import type { ShotsPlaced, SiteLocation } from './types.ts';
 
 const site = (id: string, name: string, links: [string, string][] = []): SiteLocation => ({
   id,
@@ -56,36 +49,6 @@ test('sitesOfShot reads the primary and the plan B places of one shot', () => {
   assert.equal(sitesOfShot(SITES, '1.2').primary?.id, 'b');
 });
 
-test('changing the primary links the new one and takes the old one off', () => {
-  const now = sitesOfShot(SITES, '1.1');
-  assert.deepEqual(setPrimaryOps(now, 'c'), [
-    { op: 'link', siteId: 'c', role: 'primary' },
-    { op: 'unlink', siteId: 'a' },
-  ]);
-  assert.deepEqual(setPrimaryOps(now, 'a'), []); // same site: nothing to do
-  assert.deepEqual(setPrimaryOps(now, ''), [{ op: 'unlink', siteId: 'a' }]);
-  const none = sitesOfShot(SITES, '2.1');
-  assert.deepEqual(setPrimaryOps(none, 'c'), [{ op: 'link', siteId: 'c', role: 'primary' }]);
-  assert.deepEqual(setPrimaryOps(none, ''), []);
-});
-
-test('a plan B is added once and never the primary', () => {
-  const now = sitesOfShot(SITES, '1.1');
-  assert.deepEqual(addAlternativeOps(now, 'c'), [{ op: 'link', siteId: 'c', role: 'alternative' }]);
-  assert.deepEqual(addAlternativeOps(now, 'a'), []);
-  assert.deepEqual(addAlternativeOps(now, 'b'), []);
-  assert.deepEqual(addAlternativeOps(now, ''), []);
-  assert.deepEqual(removeOps('b'), [{ op: 'unlink', siteId: 'b' }]);
-});
-
-test('only free sites are offered as plan B', () => {
-  const now = sitesOfShot(SITES, '1.1');
-  assert.deepEqual(
-    alternativeChoices(SITES, now).map((s) => s.id),
-    ['c'],
-  );
-});
-
 test('the reality body carries today for a checked state and nothing for «por comprobar»', () => {
   assert.deepEqual(realityPayload('safe', '  barandilla revisada ', '2026-11-24'), {
     status: 'safe',
@@ -119,4 +82,28 @@ test('a note fixed on an already checked state keeps its check date; a new state
   );
   // going back to «por comprobar» clears the date whatever was saved
   assert.equal(realityPayload('to_check', '', '2026-11-24', saved).checked_on, null);
+});
+
+test('the ordered names of a shot become links, the first the primary', () => {
+  const locations = [site('a', 'Faro'), site('b', 'Muelle')];
+  assert.deepEqual(orderedLinks('1.1', ['Muelle', 'Faro'], locations), {
+    code: '1.1',
+    links: [
+      { location_id: 'b', role: 'primary' },
+      { location_id: 'a', role: 'alternative' },
+    ],
+  });
+});
+
+test('undo takes back the copy only when that call made it', () => {
+  const links = [{ code: '1.1', links: [] }];
+  const out = {
+    id: 'loc',
+    previous: links,
+    current: links,
+    created: true,
+  } as unknown as ShotsPlaced;
+  assert.deepEqual(undoOf(out), { items: links, expected: links, drop: ['loc'] });
+  assert.deepEqual(undoOf({ ...out, created: false }), { items: links, expected: links });
+  assert.equal(undoOf({ ...out, previous: [] }), null);
 });

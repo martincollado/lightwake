@@ -90,6 +90,11 @@ const pendingRows = [
     text: plural(locale, t.overview.toCheck, pending.to_check.length),
     href: `${base}/planos?reality=to_check`,
   },
+  pending && (pending.no_site?.length ?? 0) > 0 && {
+    Icon: MapPinOff,
+    text: plural(locale, t.overview.noSite, pending.no_site.length),
+    href: `${base}/planos`,
+  },
   pending && pending.no_coords.length > 0 && {
     Icon: MapPinOff,
     text: plural(locale, t.overview.noCoords, pending.no_coords.length),

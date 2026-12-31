@@ -97,7 +97,8 @@ export type ListFilter = 'all' | 'to_check' | 'no_coords';
 
 export function matchesFilter(location: SiteLocation, filter: ListFilter): boolean {
   if (filter === 'to_check') return location.reality === 'to_check';
-  if (filter === 'no_coords') return !hasCoords(location);
+  // Indoors nothing is missing.
+  if (filter === 'no_coords') return !hasCoords(location) && location.setting !== 'interior';
   return true;
 }
 

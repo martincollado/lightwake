@@ -14,21 +14,24 @@ from lightwake_domain.assistant import findings
 from lightwake_domain.auth import Actor, system_actor
 from lightwake_domain.enums import LocationRole, Role, Setting
 from lightwake_domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
-from lightwake_domain.persistence.models import AuditEntry, Location, Member, Place
+from lightwake_domain.persistence.models import Asset, AuditEntry, Location, Member, Place
 from lightwake_domain.schemas import (
+    ChangeIn,
     LocationIn,
     NewPlaceIn,
+    NodeIn,
     PlaceIn,
     PlacePatch,
     ProjectIn,
+    ProposalIn,
     SetShotLocationsIn,
     ShotIn,
     UsePlaceIn,
     UsePlaceOnShotsIn,
 )
+from lightwake_domain.services import canvas, comments, places, proposals, snapshots
 from lightwake_domain.services import locations as loc_svc
 from lightwake_domain.services import pending as pending_svc
-from lightwake_domain.services import places, snapshots
 from lightwake_domain.services import projects as projects_svc
 from lightwake_domain.services.concurrency import StaleError
 from lightwake_domain.testing import add_member
@@ -476,7 +479,8 @@ async def test_a_bulk_replace_is_undone_to_the_exact_links_and_order(scope, team
     undo = SetShotLocationsIn(items=done["previous"], expected=done["current"])
     for changed in (["1.1", "1.2", "1.3"], []):  # a retry changes nothing
         async with scope(ana) as s:
-            assert await places.set_shot_locations(s, ana, slug, undo) == {"changed": changed}
+            done_now = await places.set_shot_locations(s, ana, slug, undo)
+            assert done_now == {"changed": changed, "dropped": [], "kept": []}
     assert await links() == original
     # the location the bulk call made stays, at no shot
     assert {x["name"]: _at(x) for x in await _locations(scope, ana, slug)}["Yard"] == []
@@ -519,3 +523,162 @@ async def test_another_workspace_cannot_use_a_place(engines, scope, team, strang
     with pytest.raises(NotFoundError, match="place not found"):
         await _use(scope, other, slug, place_id=place["id"])
     assert await _locations(scope, other, slug) == []
+
+
+# ── «Undo» takes the copy back ──────────────────────────────────────────────
+
+
+async def _put(scope, who: Actor, slug: str, codes: list[str], **data) -> dict:
+    async with scope(who) as s:
+        return await places.use_place_on_shots(
+            s, who, slug, codes, UsePlaceOnShotsIn(codes=codes, **data)
+        )
+
+
+async def _undo(scope, who: Actor, slug: str, done: dict, drop: list[str] | None = None) -> dict:
+    data = SetShotLocationsIn(
+        items=done["previous"],
+        expected=done["current"],
+        drop=[done["id"]] if drop is None else drop,
+    )
+    async with scope(who) as s:
+        return await places.set_shot_locations(s, who, slug, data)
+
+
+def _kept(done: dict, reason: str) -> list[dict]:
+    return [{"location_id": done["id"], "reason": reason}]
+
+
+@pytest.mark.parametrize("role", [LocationRole.PRIMARY, LocationRole.ALTERNATIVE])
+async def test_undo_removes_the_copy_and_keeps_the_place(scope, team, role):
+    ana, bob, slug = team["ana"], team["bob"], team["slug"]
+    place = await _create(scope, ana, notes="key under the mat", access="ring")
+    done = await _put(scope, ana, slug, ["1.1", "1.2"], place_id=place["id"], role=role)
+    assert done["created"] is True
+    again = await _put(scope, ana, slug, ["1.1", "1.2"], place_id=place["id"], role=role)
+    assert again["created"] is False
+
+    out = await _undo(scope, ana, slug, done)
+    assert out == {"changed": ["1.1", "1.2"], "dropped": [done["id"]], "kept": []}
+    assert await _locations(scope, bob, slug) == []
+    assert [(p["id"], p["project_count"]) for p in await _list(scope, ana)] == [(place["id"], 0)]
+    # repeating it is not an error
+    assert await _undo(scope, ana, slug, done) == {
+        "changed": [],
+        "dropped": [done["id"]],
+        "kept": [],
+    }
+
+
+async def test_one_shot_says_it_created_and_undo_takes_a_new_place_back(scope, team):
+    ana, slug = team["ana"], team["slug"]
+    one = await _use(scope, ana, slug, new=NewPlaceIn(name="Kitchen"))
+    assert one["created"] is True
+    assert (await _use(scope, ana, slug, new=NewPlaceIn(name="Kitchen")))["created"] is False
+    async with scope(ana) as s:
+        out = await places.set_shot_locations(
+            s,
+            ana,
+            slug,
+            SetShotLocationsIn(items=[{"code": "1.1", "links": []}], drop=[one["id"]]),
+        )
+    assert out["dropped"] == [one["id"]]
+    assert await _locations(scope, ana, slug) == []
+    assert [p["name"] for p in await _list(scope, ana)] == ["Kitchen"]
+
+
+async def test_undo_never_removes_a_location_that_was_already_there(scope, team):
+    ana, bob, slug = team["ana"], team["bob"], team["slug"]
+    async with scope(ana) as s:
+        await projects_svc.upsert_locations(s, ana, slug, [LocationIn(name="Kitchen")])
+    place = await _create(scope, ana)
+    done = await _put(scope, ana, slug, ["1.1"], place_id=place["id"])  # adopted
+    assert done["created"] is False
+    assert (await _undo(scope, ana, slug, done))["kept"] == _kept(done, "not_created")
+
+    # a copy somebody else made is not yours to take back either
+    other = await _create(scope, bob, "Garage")
+    theirs = await _put(scope, bob, slug, ["1.2"], place_id=other["id"])
+    for who in (ana, team["boss"]):
+        out = await _undo(scope, who, slug, theirs, drop=[theirs["id"]])
+        assert out["kept"] == _kept(theirs, "not_created")
+    assert {x["name"] for x in await _locations(scope, ana, slug)} == {"Kitchen", "Garage"}
+
+
+async def test_undo_keeps_a_copy_somebody_edited(scope, team):
+    ana, slug = team["ana"], team["slug"]
+    done = await _put(scope, ana, slug, ["1.1"], new=NewPlaceIn(name="Kitchen"))
+    async with scope(team["bob"]) as s:
+        await loc_svc.update_location(
+            s, team["bob"], slug, done["id"], loc_svc.LocationPatch(notes="bring a lamp")
+        )
+    assert (await _undo(scope, ana, slug, done))["kept"] == _kept(done, "edited")
+    (loc,) = await _locations(scope, ana, slug)
+    assert loc["notes"] == "bring a lamp" and loc["shots"] == []
+
+
+async def test_undo_keeps_a_copy_used_on_another_shot(scope, team):
+    ana, slug = team["ana"], team["slug"]
+    done = await _put(scope, ana, slug, ["1.1"], new=NewPlaceIn(name="Kitchen"))
+    await _put(scope, team["bob"], slug, ["1.2"], location_id=done["id"])
+    assert (await _undo(scope, ana, slug, done))["kept"] == _kept(done, "linked")
+    (loc,) = await _locations(scope, ana, slug)
+    assert _at(loc) == [("1.2", "primary")]
+
+
+@pytest.mark.parametrize("by", ["comment", "card", "photo", "proposal"])
+async def test_undo_keeps_a_copy_something_points_at(scope, team, by):
+    ana, slug = team["ana"], team["slug"]
+    done = await _put(scope, ana, slug, ["1.1"], new=NewPlaceIn(name="Kitchen"))
+    async with scope(ana) as s:
+        if by == "comment":
+            await comments.create_thread(
+                s, ana, slug, anchor_kind="location", body="?", target_id=uuid.UUID(done["id"])
+            )
+        elif by == "card":
+            await canvas.place_nodes(s, ana, slug, [NodeIn(kind="location", ref=done["id"])])
+        elif by == "photo":
+            project = await s.scalar(select(Location.project_id))
+            s.add(
+                Asset(
+                    workspace_id=ana.workspace_id,
+                    project_id=project,
+                    kind="scouting_photo",
+                    key="x",
+                    exif={"scouting": {"location_id": done["id"]}},
+                )
+            )
+        else:
+            change = ChangeIn(op="update_location", data={"name": "Kitchen", "notes": "n"})
+            await proposals.propose(s, ana, slug, ProposalIn(request="r", changes=[change]))
+    assert (await _undo(scope, ana, slug, done))["kept"] == _kept(done, "referenced")
+    assert len(await _locations(scope, ana, slug)) == 1
+
+
+async def test_who_may_not_edit_cannot_drop_and_a_stale_undo_drops_nothing(
+    engines, scope, team, stranger
+):
+    ana, slug = team["ana"], team["slug"]
+    done = await _put(scope, ana, slug, ["1.1"], new=NewPlaceIn(name="Kitchen"))
+    other = await add_member(engines[0], stranger.workspace_id, "u-ana-b", Role.OWNER)
+    with pytest.raises(ForbiddenError):
+        await _undo(scope, team["eve"], slug, done)
+    with pytest.raises(NotFoundError):
+        await _undo(scope, other, slug, done)
+    # from their own project the id is simply not there
+    async with scope(other) as s:
+        theirs = (await projects_svc.create_project(s, other, ProjectIn(title="Theirs"))).slug
+        await projects_svc.upsert_shots(s, other, theirs, [ShotIn(code="1.1", what="x")])
+    async with scope(other) as s:
+        out = await places.set_shot_locations(
+            s,
+            other,
+            theirs,
+            SetShotLocationsIn(items=[{"code": "1.1", "links": []}], drop=[done["id"]]),
+        )
+    assert out["kept"] == []
+
+    await _put(scope, team["bob"], slug, ["1.1"], new=NewPlaceIn(name="Yard"), replace=True)
+    with pytest.raises(StaleError):
+        await _undo(scope, ana, slug, done)
+    assert {x["name"] for x in await _locations(scope, ana, slug)} == {"Kitchen", "Yard"}
