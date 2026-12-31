@@ -164,6 +164,9 @@ export interface Permit {
 }
 
 export interface ProjectDocument {
+  id: string;
+  /** The revision read: sent back as `expected_updated_at`. */
+  updated_at: string;
   kind: string;
   title: string;
   body_md: string;

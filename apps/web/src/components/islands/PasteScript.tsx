@@ -236,12 +236,11 @@ export default function PasteScript({
 
   return (
     <>
-      <Button ref={trigger} variant="outline" onClick={start} title={t.open}>
+      <Button ref={trigger} variant="outline" onClick={start}>
         <ClipboardPaste aria-hidden="true" />
-        {/* Icon only in a narrow top bar, like the other actions there. */}
-        <span className="tb-label-narrow">{t.open}</span>
+        {t.open}
       </Button>
-      {/* Outside the top bar, which is a closed popover on a phone. */}
+      {/* In the body, so that nothing around the trigger can clip or stack over it. */}
       {mounted &&
         createPortal(
           <p
@@ -266,10 +265,7 @@ export default function PasteScript({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            // On a phone the trigger sits in the closed «more» menu: focus goes to its button.
-            const button = trigger.current;
-            if (button && getComputedStyle(button).visibility !== 'hidden') button.focus();
-            else document.querySelector<HTMLElement>('[popovertarget="topbar-menu"]')?.focus();
+            trigger.current?.focus();
           }}
         >
           <div className="shrink-0 border-b px-4 py-3 pr-12 md:px-6 md:py-4">

@@ -20,6 +20,7 @@ import { landingEs } from './landing.es.ts';
 import { legalEs } from './legal.es.ts';
 import { liveEs } from './live.es.ts';
 import { narratorEs } from './narrator.es.ts';
+import { notesEs } from './notes.es.ts';
 import { onboardingEs } from './onboarding.es.ts';
 import { pasteScriptEs } from './pasteScript.es.ts';
 import { placesPageEs } from './places.es.ts';
@@ -134,6 +135,7 @@ export const es = {
       rhythm_map: 'Mapa de ritmo',
       source: 'Fuente',
       note: 'Nota',
+      voice_direction: 'Dirección de voz',
     },
     stage: {
       vision: 'Idea y visión',
@@ -233,8 +235,8 @@ export const es = {
     partsCount: { one: '{n} parte', other: '{n} partes' },
     shotsCount: { one: '{n} plano', other: '{n} planos' },
     voiceCount: { one: '{n} bloque de voz', other: '{n} bloques de voz' },
-    angle: 'Ángulo',
-    noAngle: 'Sin ángulo todavía. Define de qué trata el proyecto en «Idea y visión».',
+    angle: 'La idea en una frase',
+    noAngle: 'Falta la idea en una frase. Escríbela en «Textos».',
     partsStrip: 'Partes',
     noParts: 'Aún no hay partes.',
     noFrame: 'Sin viñeta',
@@ -477,14 +479,11 @@ export const es = {
     disclaimer: 'La app cita lo que hay. No concede permisos ni dice «puedes rodar».',
   },
   pasteScript: pasteScriptEs,
+  projectNotes: notesEs,
   texts: {
     title: 'Textos',
     breadcrumb: 'Textos y documentos',
-    documents: 'Documentos',
-    voiceScript: 'Guion de voz',
     voiceBlocks: { one: '{n} bloque', other: '{n} bloques' },
-    emptyDocs: 'Aún no hay documentos. La visión y la biblia visual salen de la cadena guiada.',
-    emptyDocsAction: 'Ir a «Idea y visión»',
     emptyVoice: 'Aún no hay bloques de voz.',
     author: 'Autor',
     note: 'Nota',
@@ -1314,12 +1313,12 @@ export const es = {
     },
     stages: {
       vision: {
-        description: 'De qué trata el proyecto y qué contrastes lo sostienen.',
+        description: 'De qué trata el proyecto, dicho en una frase.',
         enters: 'La idea del proyecto, dicha con tus palabras.',
-        outputs: 'El ángulo, los contrastes y el documento de visión.',
-        readyWhen: 'Hay ángulo y al menos un contraste.',
+        outputs: 'La idea en una frase y, si quieres, los contrastes y el documento de visión.',
+        readyWhen: 'Está escrita la idea en una frase.',
         claude: 'Te pregunta lo que falta y escribe la visión de director.',
-        done: 'Ángulo y contrastes definidos',
+        done: 'Idea en una frase escrita',
       },
       style: {
         description: 'Cómo se ve el proyecto: la biblia visual y el estilo de las viñetas.',
@@ -1407,8 +1406,8 @@ export const es = {
       },
     },
     items: {
-      vision_no_angle: 'Falta el ángulo del proyecto.',
-      vision_no_contrasts: 'Faltan los contrastes del proyecto.',
+      vision_no_angle: 'Falta la idea en una frase.',
+      vision_no_contrasts: 'Sin contrastes todavía. Son opcionales: puedes pedírselos a Claude.',
       style_no_frame_style: 'Falta el estilo de las viñetas.',
       style_no_visual_bible: 'Aún no hay biblia visual (opcional).',
       texts_no_voice_blocks: 'Aún no hay bloques de voz.',
@@ -1457,7 +1456,7 @@ export const es = {
     },
     prompts: {
       prompt_vision:
-        'Ayúdame con la visión de «{title}»: pregúntame de qué trata, define el ángulo y los contrastes, y guárdalos en el proyecto.',
+        'Ayúdame con la visión de «{title}»: pregúntame de qué trata, resume la idea en una frase, propón contrastes y guárdalo en el proyecto.',
       prompt_style:
         'Propón el estilo de las viñetas de «{title}» a partir de la visión y pruébalo en una o dos viñetas antes de guardarlo. Antes de generar nada de pago, dime el coste.',
       prompt_texts:

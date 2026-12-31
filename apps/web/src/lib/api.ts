@@ -75,6 +75,7 @@ import type {
   PlaceWrite,
   ProjectAccess,
   ProjectDoc,
+  ProjectDocument,
   ProjectSummary,
   ProjectWeather,
   ProviderKeyInfo,
@@ -297,6 +298,19 @@ export function createApi(options: ApiOptions) {
         send('DELETE'),
       ),
     project: (ref: string) => json<ProjectDoc>(`/v1/projects/${seg(ref)}`),
+    createDocument: (ref: string, body: { kind?: string; title: string; body_md: string }) =>
+      json<ProjectDocument>(`/v1/projects/${seg(ref)}/documents`, send('POST', body)),
+    updateDocument: (
+      ref: string,
+      id: string,
+      patch: { title?: string; body_md?: string; expected_updated_at?: string },
+    ) =>
+      json<ProjectDocument>(`/v1/projects/${seg(ref)}/documents/${seg(id)}`, send('PATCH', patch)),
+    deleteDocument: (ref: string, id: string, expectedUpdatedAt: string) =>
+      json<unknown>(
+        `/v1/projects/${seg(ref)}/documents/${seg(id)}?expected_updated_at=${seg(expectedUpdatedAt)}`,
+        send('DELETE'),
+      ),
     /** Upserts voice blocks by code; a field left out keeps what the block has. */
     putVoiceBlocks: (ref: string, items: VoiceBlockWrite[]) =>
       json<{ count: number }>(`/v1/projects/${seg(ref)}/voice-blocks`, send('PUT', items)),
