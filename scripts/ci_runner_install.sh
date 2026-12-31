@@ -84,7 +84,10 @@ while read -r repo count token; do
     # One cache per runner: uv and pnpm hardlink out of their caches, and two jobs sharing one cache
     # fail with "failed to hardlink file". The runner reads .env at start.
     install -d -o gha -g gha "$dir/_cache"
-    printf 'UV_CACHE_DIR=%s\nnpm_config_store_dir=%s\n' "$dir/_cache/uv" "$dir/_cache/pnpm" >> "$dir/.env"
+    # pnpm 11 reads pnpm_config_*, not npm_config_*. uv's own Pythons are per runner too, so one job
+    # installing or replacing an interpreter cannot break another project's.
+    printf 'UV_CACHE_DIR=%s\nUV_PYTHON_INSTALL_DIR=%s\npnpm_config_store_dir=%s\n' \
+      "$dir/_cache/uv" "$dir/_cache/uv-python" "$dir/_cache/pnpm" >> "$dir/.env"
     # Its own global git config: they all share the user `gha`, and a rule one job writes with
     # `git config --global` (an insteadOf, say) would break the checkouts of every other project.
     printf 'GIT_CONFIG_GLOBAL=%s\n' "$dir/.gitconfig" >> "$dir/.env"
