@@ -4,7 +4,7 @@
 // worst of its shots, so it is shown here and never typed in. Reality follows «no inventar datos»:
 // «por comprobar» claims nothing; any other state asks for a source and a date.
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ApiError, assetUrl, browserApi } from '../../lib/api.ts';
 import { describeSave } from '../../lib/autosaveError.ts';
 import { formatDate, formatRange, todayIn } from '../../lib/format.ts';
@@ -80,6 +80,12 @@ export default function SiteShots({
     null,
   );
   const [toast, setToast] = useState(false);
+  // The sheet around this island is server rendered: its controls act on a site that is not there.
+  const isGone = gone !== null;
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-site-gone', isGone);
+    return () => document.documentElement.removeAttribute('data-site-gone');
+  }, [isGone]);
   const closeToast = useCallback(() => setToast(false), []);
   const [pick, setPick] = useState('');
   const [role, setRole] = useState<'primary' | 'alternative'>('alternative');

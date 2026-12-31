@@ -70,44 +70,38 @@ const projectShots = (doc?.shots ?? []).map((shot) => ({
     { label: location?.name ?? key },
   ]}
 >
+  {/* Hidden once the site has left the project with its last shot (`SiteShots`), until «Undo». */}
   {
     location && (
-      <a
-        slot="actions"
-        class="border-control-border hover:bg-surface-2 inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"
-        href={`${base}/sitios?sel=${encodeURIComponent(location.id)}`}
-      >
-        <MapIcon className="size-4" aria-hidden="true" />
-        {s.openInMap}
-      </a>
-    )
-  }
-  {
-    location && canEdit && (
-      <SiteEditButton
-        slot="actions"
-        client:load
-        slug={slug}
-        location={location}
-        copy={editCopy}
-        locale={locale}
-        cloud={cloudGeocode(me)}
-      />
-    )
-  }
-  {
-    location && (
-      <DeleteRows
-        slot="actions"
-        client:only="react"
-        slug={slug}
-        kind="locations"
-        refs={[location.id]}
-        name={location.name}
-        redirect={`${base}/sitios`}
-        canEdit={canEdit}
-        copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
-      />
+      <div slot="actions" class="contents in-data-[site-gone]:hidden">
+        <a
+          class="border-control-border hover:bg-surface-2 inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"
+          href={`${base}/sitios?sel=${encodeURIComponent(location.id)}`}
+        >
+          <MapIcon className="size-4" aria-hidden="true" />
+          {s.openInMap}
+        </a>
+        {canEdit && (
+          <SiteEditButton
+            client:load
+            slug={slug}
+            location={location}
+            copy={editCopy}
+            locale={locale}
+            cloud={cloudGeocode(me)}
+          />
+        )}
+        <DeleteRows
+          client:only="react"
+          slug={slug}
+          kind="locations"
+          refs={[location.id]}
+          name={location.name}
+          redirect={`${base}/sitios`}
+          canEdit={canEdit}
+          copy={{ deletes: t.deletes, common: t.common, errors: t.errors }}
+        />
+      </div>
     )
   }
   {
@@ -184,19 +178,21 @@ const projectShots = (doc?.shots ?? []).map((shot) => ({
 
           {
             me && (
-              <SiteSheetThreads
-                client:only="react"
-                slug={slug}
-                siteName={location.name}
-                copy={t.collab}
-                viewer={{ memberId: me.member_id ?? null, role: me.role }}
-                locale={locale}
-                fields={[
-                  { key: 'access', label: s.access, value: location.access },
-                  { key: 'notes', label: t.sitesEdit.fields.notes, value: location.notes },
-                  { key: 'map_query', label: t.sitesEdit.fields.mapQuery, value: location.map_query },
-                ]}
-              />
+              <div class="contents in-data-[site-gone]:hidden">
+                <SiteSheetThreads
+                  client:only="react"
+                  slug={slug}
+                  siteName={location.name}
+                  copy={t.collab}
+                  viewer={{ memberId: me.member_id ?? null, role: me.role }}
+                  locale={locale}
+                  fields={[
+                    { key: 'access', label: s.access, value: location.access },
+                    { key: 'notes', label: t.sitesEdit.fields.notes, value: location.notes },
+                    { key: 'map_query', label: t.sitesEdit.fields.mapQuery, value: location.map_query },
+                  ]}
+                />
+              </div>
             )
           }
 
