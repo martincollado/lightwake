@@ -34,7 +34,7 @@ const { group, active } = Astro.props;
         title={label}
         data-board-panel={key === 'sites' || key === 'references' ? key : undefined}
         class:list={[
-          'bsb-item relative flex items-center gap-3 rounded-md px-3 py-2 text-sm whitespace-nowrap hover:bg-surface-2 hover:text-fg',
+          'bsb-item relative flex items-center gap-3 rounded-md pointer-coarse:min-h-[44px] px-3 py-2 text-sm whitespace-nowrap hover:bg-surface-2 hover:text-fg',
           isActive ? 'bg-surface-2 text-fg' : 'text-fg-muted',
         ]}
       >
