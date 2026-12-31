@@ -608,8 +608,10 @@ export default function StudioDirection({
             {picker && copy.narrator ? (
               <div className="max-w-md">
                 <NarratorPicker
+                  take
                   current={cue.narrator ?? null}
-                  inherited={block.narrator ?? null}
+                  inherited={block.voice_narrator ?? null}
+                  inheritedFrom={block.narrator_source === 'project' ? 'project' : 'block'}
                   options={view.narrators}
                   copy={copy.narrator}
                   disabled={!canEdit || busy}

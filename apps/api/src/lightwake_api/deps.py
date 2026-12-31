@@ -56,13 +56,17 @@ SessionUser = Annotated[tuple[str, str], Depends(current_session_user)]
 
 
 async def scoped_session(request: Request, actor: CurrentActor) -> AsyncGenerator[AsyncSession]:
-    """One transaction per request, as the app role, with app.workspace_id set."""
+    """One transaction per request, as the app role, with app.workspace_id set.
+
+    Every session here is depended on with `scope="function"`: the transaction commits BEFORE the
+    response goes out. FastAPI's default (`"request"`) runs the exit code after the response, so a
+    client could read its own write too early, and a failed commit would have answered 200."""
     async with request.app.state.app_factory() as session, session.begin():
         await bind_workspace(session, actor.workspace_id)
         yield session
 
 
-Db = Annotated[AsyncSession, Depends(scoped_session)]
+Db = Annotated[AsyncSession, Depends(scoped_session, scope="function")]
 
 
 async def lenient_scoped_session(
@@ -73,4 +77,4 @@ async def lenient_scoped_session(
         yield session
 
 
-LenientDb = Annotated[AsyncSession, Depends(lenient_scoped_session)]
+LenientDb = Annotated[AsyncSession, Depends(lenient_scoped_session, scope="function")]

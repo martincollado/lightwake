@@ -104,8 +104,9 @@ export interface StudioCue {
   /** This take's own narrator (overrides the block's). */
   narrator_id?: string | null;
   narrator?: NarratorBrief | null;
-  /** Who records it: its own narrator, else the block's. */
+  /** Who records it: its own narrator, else the block's, else the project's (ADR-058). */
   voice_narrator?: NarratorBrief | null;
+  narrator_source?: 'cue' | 'block' | 'project' | null;
   tc_in_s: number | null;
   tc_out_s: number | null;
   tc_estimated: boolean;
@@ -137,6 +138,8 @@ export interface StudioBlock {
   author: string | null;
   narrator_id?: string | null;
   narrator?: NarratorBrief | null;
+  voice_narrator?: NarratorBrief | null;
+  narrator_source?: 'cue' | 'block' | 'project' | null;
   alternative_of: string | null;
   hole: { start_s: number; end_s: number } | null;
   cues: StudioCue[];
