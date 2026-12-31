@@ -39,6 +39,17 @@ import { suspendedEs } from './suspended.es.ts';
 
 export const es = {
   common: {
+    done: 'Listo',
+    undo: 'Deshacer',
+    autosave: {
+      saving: 'Guardando…',
+      saved: 'Guardado',
+      retry: 'Reintentar',
+      stale: 'Otra persona lo ha cambiado. Tu cambio no se ha guardado todavía.',
+      keepMine: 'Quedarme con lo mío',
+      useTheirs: 'Usar lo suyo',
+      discard: 'Cerrar sin guardar',
+    },
     copyByHand: 'Cópialo a mano',
     appName: 'Lightwake',
     breadcrumb: 'Miga de pan',

@@ -38,6 +38,17 @@ import { suspendedEn } from './suspended.en.ts';
 
 export const en: Messages = {
   common: {
+    done: 'Done',
+    undo: 'Undo',
+    autosave: {
+      saving: 'Saving…',
+      saved: 'Saved',
+      retry: 'Retry',
+      stale: 'Someone else changed this. Your change is not saved yet.',
+      keepMine: 'Keep mine',
+      useTheirs: 'Use theirs',
+      discard: 'Close without saving',
+    },
     copyByHand: 'Copy it by hand',
     appName: 'Lightwake',
     breadcrumb: 'Breadcrumb',
