@@ -1,141 +1,78 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The editors of the eleven blocks. Each one keeps its own draft and hands the page a PATCH with
-// only what the block owns; the page does the saving.
+// The editors of the eleven blocks. Each one saves what it owns as it is written; «Done» closes it.
 import { Plus, Trash2 } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
-import {
-  type Block,
-  type Brief,
-  type BriefDeliverable,
-  type BriefPatch,
-  fromLines,
-  type Orientation,
-  toLines,
-} from '../../lib/brief.ts';
+import { useCallback, useEffect, useId, useState } from 'react';
+import { type BriefDraft, blockPatch, briefDraft } from '../../lib/autosaveBrief.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
+import type { Block, Brief, BriefPatch, Orientation } from '../../lib/brief.ts';
+import { type LeaveRef, useLeaveGuard } from '../../lib/leaveGuard.ts';
 import type { LibraryReference } from '../../lib/references.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
+import AutosaveBar, { FieldError } from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
+import DateInput from '../ui/DateInput.tsx';
 import { Input, Label, Select, Textarea } from '../ui/input.tsx';
+import UndoToast from '../ui/UndoToast.tsx';
 import type { BriefCopy } from './BlockView.tsx';
 
 const CURRENCIES = ['EUR', 'USD', 'GBP'];
 const ORIENTATIONS: Orientation[] = ['landscape', 'portrait', 'square'];
-const num = (text: string): number | null => {
-  const n = Number(text.replace(',', '.'));
-  return text.trim() === '' || !Number.isFinite(n) || n < 0 ? null : n;
-};
 
 interface Props {
   block: Block;
   brief: Brief;
   copy: BriefCopy;
-  busy: boolean;
   library: LibraryReference[];
-  onSave: (patch: BriefPatch) => void;
-  onCancel: () => void;
+  leaving: LeaveRef;
+  onSave: (patch: BriefPatch & { expected_updated_at?: string }) => Promise<Brief>;
+  reload: () => Promise<Brief>;
+  onDone: () => void;
 }
 
 export default function BlockEditor({
   block,
   brief,
   copy,
-  busy,
   library,
+  leaving,
   onSave,
-  onCancel,
+  reload,
+  onDone,
 }: Props) {
   const t = copy.brief;
   const id = useId();
-  const [text, setText] = useState(() => {
-    switch (block) {
-      case 'client':
-        return brief.client ?? '';
-      case 'product':
-        return brief.product;
-      case 'piece_type':
-        return brief.piece_type;
-      case 'objective':
-        return brief.objective;
-      case 'audience':
-        return brief.audience;
-      case 'tone':
-        return brief.tone;
-      case 'key_points':
-        return fromLines(brief.key_points);
-      default:
-        return '';
-    }
+  const auto = useAutosave<BriefDraft, Brief, BriefPatch>({
+    row: brief,
+    draftOf: (row) => briefDraft(block, row),
+    patchOf: (_field, draft, row) => {
+      const next = blockPatch(block, draft);
+      if (!next.ok) return { ok: false, message: t.invalidNumber };
+      const stored = blockPatch(block, briefDraft(block, row));
+      const same = stored.ok && JSON.stringify(stored.patch) === JSON.stringify(next.patch);
+      return { ok: true, patch: same ? {} : next.patch };
+    },
+    revisionOf: (row) => row.updated_at ?? undefined,
+    save: onSave,
+    reload,
+    describe: describeSave(copy.errors, copy.brief.errors.saveFailed),
   });
-  const [dueDate, setDueDate] = useState(brief.due_date ?? '');
-  const [launchDate, setLaunchDate] = useState(brief.launch_date ?? '');
-  const [amount, setAmount] = useState(brief.budget_amount?.toString() ?? '');
-  const [currency, setCurrency] = useState(brief.budget_currency ?? 'EUR');
-  const [maxDuration, setMaxDuration] = useState(
-    brief.constraints.max_duration_s?.toString() ?? '',
+  const { controller, draft } = auto;
+  const guard = useLeaveGuard(controller, leaving);
+  useEffect(() => controller.adopt(brief), [controller, brief]);
+  const set = <K extends keyof BriefDraft>(field: K, value: BriefDraft[K], now = false) =>
+    controller.set(field, value, now);
+  const blur = () => void controller.flush();
+  const { text, dueDate, launchDate, amount, currency, maxDuration, formats, mandatory, refs } =
+    draft;
+  const rows = draft.rows;
+  const [removed, setRemoved] = useState<{ row: BriefDraft['rows'][number]; at: number } | null>(
+    null,
   );
-  const [formats, setFormats] = useState(brief.constraints.formats.join(', '));
-  const [mandatory, setMandatory] = useState(fromLines(brief.constraints.mandatory));
-  const [refs, setRefs] = useState<string[]>(brief.reference_ids);
-  const nextKey = useRef(0);
-  const [rows, setRows] = useState<(BriefDeliverable & { key: number })[]>(() =>
-    brief.deliverables.map((d) => ({ ...d, key: nextKey.current++ })),
-  );
-
-  function save() {
-    switch (block) {
-      case 'client':
-        onSave({ client: text.trim() || null, self_initiated: false });
-        return;
-      case 'product':
-        onSave({ product: text });
-        return;
-      case 'piece_type':
-        onSave({ piece_type: text });
-        return;
-      case 'objective':
-        onSave({ objective: text });
-        return;
-      case 'audience':
-        onSave({ audience: text });
-        return;
-      case 'tone':
-        onSave({ tone: text, reference_ids: refs });
-        return;
-      case 'key_points':
-        onSave({ key_points: toLines(text) });
-        return;
-      case 'due':
-        onSave({ due_date: dueDate || null, launch_date: launchDate || null });
-        return;
-      case 'budget': {
-        const value = num(amount);
-        onSave(
-          value === null
-            ? { budget_amount: null, budget_currency: null }
-            : { budget_amount: value, budget_currency: currency },
-        );
-        return;
-      }
-      case 'constraints':
-        onSave({
-          constraints: {
-            max_duration_s: num(maxDuration),
-            formats: formats
-              .split(',')
-              .map((f) => f.trim())
-              .filter(Boolean),
-            mandatory: toLines(mandatory),
-          },
-        });
-        return;
-      case 'deliverables':
-        onSave({
-          deliverables: rows
-            .filter((r) => r.name || r.format || r.duration_s)
-            .map(({ key: _key, ...d }) => d),
-        });
-        return;
-    }
-  }
+  const closeToast = useCallback(() => setRemoved(null), []);
+  const done = async () => {
+    if (await guard.leave()) onDone();
+  };
+  const setRows = (next: BriefDraft['rows'], now = false) => set('rows', next, now);
 
   const area = (label: string, hint?: string, rowsN = 3) => (
     <div>
@@ -147,7 +84,8 @@ export default function BlockEditor({
         rows={rowsN}
         value={text}
         aria-describedby={hint ? `${id}-h` : undefined}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => set('text', e.target.value)}
+        onBlur={blur}
       />
       {hint ? (
         <p id={`${id}-h`} className="text-fg-muted mt-1 text-xs">
@@ -162,7 +100,7 @@ export default function BlockEditor({
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        save();
+        void done();
       }}
     >
       {block === 'client' ? (
@@ -172,7 +110,8 @@ export default function BlockEditor({
             id={`${id}-t`}
             value={text}
             placeholder={t.hints.clientName}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => set('text', e.target.value)}
+            onBlur={blur}
           />
         </div>
       ) : null}
@@ -181,7 +120,12 @@ export default function BlockEditor({
           <Label htmlFor={`${id}-t`} className="sr-only">
             {t.fields[block]}
           </Label>
-          <Input id={`${id}-t`} value={text} onChange={(e) => setText(e.target.value)} />
+          <Input
+            id={`${id}-t`}
+            value={text}
+            onChange={(e) => set('text', e.target.value)}
+            onBlur={blur}
+          />
         </div>
       ) : null}
       {block === 'objective' ? area(t.fields.objective) : null}
@@ -203,8 +147,10 @@ export default function BlockEditor({
                         type="checkbox"
                         checked={refs.includes(r.id)}
                         onChange={(e) =>
-                          setRefs(
+                          set(
+                            'refs',
                             e.target.checked ? [...refs, r.id] : refs.filter((x) => x !== r.id),
+                            true,
                           )
                         }
                       />
@@ -221,21 +167,11 @@ export default function BlockEditor({
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor={`${id}-d`}>{t.labels.dueDate}</Label>
-            <Input
-              id={`${id}-d`}
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-            />
+            <DateInput id={`${id}-d`} value={dueDate} onValue={(v) => set('dueDate', v)} />
           </div>
           <div>
             <Label htmlFor={`${id}-l`}>{t.labels.launchDate}</Label>
-            <Input
-              id={`${id}-l`}
-              type="date"
-              value={launchDate}
-              onChange={(e) => setLaunchDate(e.target.value)}
-            />
+            <DateInput id={`${id}-l`} value={launchDate} onValue={(v) => set('launchDate', v)} />
           </div>
         </div>
       ) : null}
@@ -247,12 +183,19 @@ export default function BlockEditor({
               id={`${id}-a`}
               inputMode="decimal"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              aria-invalid={auto.invalid.amount ? true : undefined}
+              onChange={(e) => set('amount', e.target.value)}
+              onBlur={blur}
             />
+            <FieldError message={auto.invalid.amount} />
           </div>
           <div>
             <Label htmlFor={`${id}-c`}>{t.labels.currency}</Label>
-            <Select id={`${id}-c`} value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            <Select
+              id={`${id}-c`}
+              value={currency}
+              onChange={(e) => set('currency', e.target.value, true)}
+            >
               {[...new Set([...CURRENCIES, currency])].map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -271,8 +214,11 @@ export default function BlockEditor({
                 id={`${id}-m`}
                 inputMode="decimal"
                 value={maxDuration}
-                onChange={(e) => setMaxDuration(e.target.value)}
+                aria-invalid={auto.invalid.maxDuration ? true : undefined}
+                onChange={(e) => set('maxDuration', e.target.value)}
+                onBlur={blur}
               />
+              <FieldError message={auto.invalid.maxDuration} />
             </div>
             <div>
               <Label htmlFor={`${id}-f`}>{t.labels.formats}</Label>
@@ -280,7 +226,8 @@ export default function BlockEditor({
                 id={`${id}-f`}
                 value={formats}
                 aria-describedby={`${id}-fh`}
-                onChange={(e) => setFormats(e.target.value)}
+                onChange={(e) => set('formats', e.target.value)}
+                onBlur={blur}
               />
               <p id={`${id}-fh`} className="text-fg-muted mt-1 text-xs">
                 {t.hints.formatsHelp}
@@ -294,7 +241,8 @@ export default function BlockEditor({
               rows={2}
               value={mandatory}
               aria-describedby={`${id}-oh`}
-              onChange={(e) => setMandatory(e.target.value)}
+              onChange={(e) => set('mandatory', e.target.value)}
+              onBlur={blur}
             />
             <p id={`${id}-oh`} className="text-fg-muted mt-1 text-xs">
               {t.hints.mandatoryHelp}
@@ -314,6 +262,7 @@ export default function BlockEditor({
                 <Input
                   id={`${id}-n${i}`}
                   value={row.name}
+                  onBlur={blur}
                   onChange={(e) =>
                     setRows(rows.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)))
                   }
@@ -324,6 +273,7 @@ export default function BlockEditor({
                 <Input
                   id={`${id}-f${i}`}
                   value={row.format}
+                  onBlur={blur}
                   onChange={(e) =>
                     setRows(rows.map((r, j) => (j === i ? { ...r, format: e.target.value } : r)))
                   }
@@ -334,11 +284,10 @@ export default function BlockEditor({
                 <Input
                   id={`${id}-s${i}`}
                   inputMode="decimal"
-                  value={row.duration_s?.toString() ?? ''}
+                  value={row.duration}
+                  onBlur={blur}
                   onChange={(e) =>
-                    setRows(
-                      rows.map((r, j) => (j === i ? { ...r, duration_s: num(e.target.value) } : r)),
-                    )
+                    setRows(rows.map((r, j) => (j === i ? { ...r, duration: e.target.value } : r)))
                   }
                 />
               </div>
@@ -354,6 +303,7 @@ export default function BlockEditor({
                           ? { ...r, orientation: (e.target.value || null) as Orientation | null }
                           : r,
                       ),
+                      true,
                     )
                   }
                 >
@@ -371,7 +321,13 @@ export default function BlockEditor({
                   variant="ghost"
                   size="icon"
                   aria-label={t.deliverables.remove}
-                  onClick={() => setRows(rows.filter((_, j) => j !== i))}
+                  onClick={() => {
+                    setRemoved({ row, at: i });
+                    setRows(
+                      rows.filter((_, j) => j !== i),
+                      true,
+                    );
+                  }}
                 >
                   <Trash2 aria-hidden="true" />
                 </Button>
@@ -387,10 +343,10 @@ export default function BlockEditor({
                 setRows([
                   ...rows,
                   {
-                    key: nextKey.current++,
+                    key: Math.max(-1, ...rows.map((r) => r.key)) + 1,
                     name: '',
                     format: '',
-                    duration_s: null,
+                    duration: '',
                     orientation: null,
                   },
                 ])
@@ -402,14 +358,38 @@ export default function BlockEditor({
           </div>
         </div>
       ) : null}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
-          {copy.common.cancel}
+      <FieldError message={auto.invalid.rows} />
+      <AutosaveBar
+        auto={auto}
+        copy={copy.common.autosave}
+        onDiscard={
+          guard.unsaved
+            ? () => {
+                guard.discard();
+                onDone();
+              }
+            : undefined
+        }
+      >
+        <Button type="submit" variant="outline" size="sm">
+          {copy.common.done}
         </Button>
-        <Button type="submit" size="sm" disabled={busy}>
-          {busy ? copy.common.saving : copy.common.save}
-        </Button>
-      </div>
+      </AutosaveBar>
+      {removed ? (
+        <UndoToast
+          message={t.deliverables.removed}
+          undoLabel={copy.common.undo}
+          closeLabel={copy.common.close}
+          onClose={closeToast}
+          onUndo={() => {
+            const next = [...rows];
+            const key = Math.max(-1, ...rows.map((r) => r.key)) + 1;
+            next.splice(removed.at, 0, { ...removed.row, key });
+            setRows(next, true);
+            setRemoved(null);
+          }}
+        />
+      ) : null}
     </form>
   );
 }

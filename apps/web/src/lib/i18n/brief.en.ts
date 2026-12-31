@@ -62,9 +62,11 @@ export const briefEn: typeof briefEs = {
     optional: 'optional',
     none: 'none',
   },
+  invalidNumber: 'Write a number, for example 1200 or 30.',
   deliverables: {
     add: 'Add a deliverable',
     remove: 'Remove deliverable',
+    removed: 'Deliverable removed',
     cols: {
       name: 'Deliverable',
       format: 'Format',
