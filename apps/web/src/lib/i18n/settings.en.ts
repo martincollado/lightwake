@@ -45,6 +45,9 @@ export const settingsEn: typeof settingsEs = {
     tokens: 'MCP connections',
   },
   narrators: {
+    nameRequired: 'The name cannot be empty.',
+    voiceRequired: 'Paste the voice ID to use an AI voice.',
+    voiceRemoved: 'Now a person: the voice ID was removed.',
     title: 'Narrators',
     body: 'The voices that dub your projects: people who record in the booth and AI voices. Pick one for each voice block and, when needed, for each take.',
     add: 'New narrator',
@@ -78,7 +81,6 @@ export const settingsEn: typeof settingsEs = {
     archive: 'Archive',
     unarchive: 'Restore',
     cancel: 'Cancel',
-    save: 'Save',
     create: 'Create narrator',
     saved: 'Saved.',
     archivedDone: 'Archived. Blocks that used it keep it.',

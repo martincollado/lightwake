@@ -31,7 +31,7 @@ const { data, error } = await load(() => api.narrators());
           canEdit={canEdit}
           startNew={Astro.url.searchParams.has('nuevo')}
           locale={locale}
-          copy={{ narrators: c, errors: t.errors }}
+          copy={{ narrators: c, common: t.common, errors: t.errors }}
         />
       )
     }

@@ -45,6 +45,9 @@ export const settingsEs = {
     tokens: 'Conexiones MCP',
   },
   narrators: {
+    nameRequired: 'El nombre no puede quedar vacío.',
+    voiceRequired: 'Pega el ID de voz para usar una voz de IA.',
+    voiceRemoved: 'Ahora es una persona: se ha quitado el ID de voz.',
     title: 'Narradores',
     body: 'Las voces que doblan tus proyectos: personas que graban en la cabina y voces de IA. Se eligen en cada bloque de voz y, si hace falta, en cada take.',
     add: 'Nuevo narrador',
@@ -79,7 +82,6 @@ export const settingsEs = {
     archive: 'Archivar',
     unarchive: 'Recuperar',
     cancel: 'Cancelar',
-    save: 'Guardar',
     create: 'Crear narrador',
     saved: 'Guardado.',
     archivedDone: 'Archivado. Los bloques que lo usaban lo conservan.',
