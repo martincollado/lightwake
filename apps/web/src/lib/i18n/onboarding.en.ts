@@ -134,7 +134,7 @@ export const onboardingEn: typeof onboardingEs = {
       brief: {
         title: 'Write the brief',
         explain:
-          'Say what it is about and what changes: the angle and the contrasts. With that the assistant and the guided chain know what to suggest.',
+          'Say what the project is about: the idea in one sentence. With that the assistant and the guided chain know what to suggest.',
         action: 'Write the brief',
         assistant: 'Adapt with the assistant',
       },

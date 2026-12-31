@@ -286,6 +286,8 @@ export const collabEn: typeof collabEs = {
       'frame.activated': '{name} activated another vignette of {label}',
       'part.deleted': '{name} deleted a part',
       'person.deleted': '{name} removed a person from the project',
+      'document.created': '{name} wrote a note',
+      'document.updated': '{name} edited a note',
       'document.deleted': '{name} deleted a text',
       'location.created': '{name} created the site {label}',
       'location.updated': '{name} changed the site {label}',
