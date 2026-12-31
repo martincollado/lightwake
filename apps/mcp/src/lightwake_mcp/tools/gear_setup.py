@@ -23,6 +23,8 @@ from lightwake_domain.schemas import (
     GearMaintenanceIn,
     GearModelReviewIn,
     ShotGearIn,
+    ShotsGearIn,
+    ShotsGearRemoveIn,
 )
 from lightwake_domain.services import gear as gear_svc
 from lightwake_domain.services import gear_models as models_svc
@@ -231,6 +233,21 @@ def register(ctx: Ctx) -> None:
             return to_jsonable_python(
                 await gear_svc.add_to_shot(s, a, project, code, items or [], kit)
             )
+
+    @mcp.tool(tags=WRITES)
+    async def add_gear_to_shots(project: str, gear: ShotsGearIn) -> dict[str, Any]:
+        """ADD pieces (by id) to MANY shots in one all-or-nothing call. Shots keep what they have,
+        so repeating it adds nothing. Answers `added` per shot: only what this call added, which
+        is what remove_gear_from_shots takes to undo it."""
+        async with scoped() as (s, a):
+            return await gear_svc.add_gear_to_shots(s, a, project, gear)
+
+    @mcp.tool(tags=WRITES)
+    async def remove_gear_from_shots(project: str, gear: ShotsGearRemoveIn) -> dict[str, Any]:
+        """Take exactly the listed pieces off each listed shot, all or nothing. Pieces a shot does
+        not have are skipped. Pass the `added` of add_gear_to_shots as `items` to undo it."""
+        async with scoped() as (s, a):
+            return await gear_svc.remove_gear_from_shots(s, a, project, gear)
 
     # ── Spec sheets ─────────────────────────────────────────────────────────
 

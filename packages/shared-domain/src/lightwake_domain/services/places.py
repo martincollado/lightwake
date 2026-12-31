@@ -23,10 +23,8 @@ from lightwake_domain.enums import LocationRole, Role
 from lightwake_domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from lightwake_domain.persistence.models import (
     Location,
-    Part,
     Place,
     Project,
-    Shot,
     ShotLocation,
 )
 from lightwake_domain.schemas import (
@@ -39,7 +37,7 @@ from lightwake_domain.schemas import (
     UsePlaceOnShotsIn,
 )
 from lightwake_domain.services import access, deletes, locations
-from lightwake_domain.services.common import audit, get_project, parse_shot_code
+from lightwake_domain.services.common import audit, get_project, shots_by_code
 from lightwake_domain.services.concurrency import StaleError, require_fresh
 
 DEFAULT_TIMEZONE = "Europe/Madrid"
@@ -338,7 +336,7 @@ async def use_place_on_shots(
     await session.execute(
         select(Project.id).where(Project.id == project.id).with_for_update(key_share=True)
     )
-    shots = await _shots_by_code(session, project, codes)
+    shots = await shots_by_code(session, project, codes)
 
     if location_id is not None:
         loc = (
@@ -410,7 +408,7 @@ async def set_shot_locations(
     await session.execute(
         select(Project.id).where(Project.id == project.id).with_for_update(key_share=True)
     )
-    shots = await _shots_by_code(session, project, [item.code for item in data.items])
+    shots = await shots_by_code(session, project, [item.code for item in data.items])
     wanted = {
         shot_id: [link.location_id for link in item.links]
         for shot_id, item in zip(shots, data.items, strict=True)
@@ -484,24 +482,3 @@ def _role(position: int) -> LocationRole:
 def _shot_links(code: str, location_ids: list[uuid.UUID]) -> dict[str, Any]:
     links = [{"location_id": str(x), "role": _role(i)} for i, x in enumerate(location_ids)]
     return {"code": code, "links": links}
-
-
-async def _shots_by_code(
-    session: AsyncSession, project: Project, codes: list[str]
-) -> dict[uuid.UUID, str]:
-    """Shot id to code, in the order asked. The first code the project lacks fails the call."""
-    rows = await session.execute(
-        select(Part.order, Shot.order, Shot.id)
-        .join(Shot, Shot.part_id == Part.id)
-        .where(Shot.project_id == project.id)
-    )
-    by_position = {(part, order): shot_id for part, order, shot_id in rows}
-    found: dict[uuid.UUID, str] = {}
-    for code in codes:
-        shot_id = by_position.get(parse_shot_code(code))
-        if shot_id is None:
-            raise NotFoundError("shot not found", code=code)
-        if shot_id in found:  # «1.1» and «01.1»
-            raise ValidationError("a shot is named twice", code=code)
-        found[shot_id] = code
-    return found
