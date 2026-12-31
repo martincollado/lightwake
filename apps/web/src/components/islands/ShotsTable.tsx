@@ -150,7 +150,7 @@ function ShotRow({
         <a
           href={`/p/${encodeURIComponent(slug)}/planos/${encodeURIComponent(shot.code)}`}
           aria-label={fmt(t.open, { code: shot.code })}
-          className="hover:text-accent hover:underline"
+          className="hover:text-accent hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center"
         >
           {shot.code}
         </a>
