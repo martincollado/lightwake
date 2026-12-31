@@ -187,7 +187,7 @@ function ShotRow({
           />
         </div>
       </td>
-      <td className="data-mono py-2 pl-3 pr-4 text-sm whitespace-nowrap @xl:pl-0">
+      <td className="data-mono hidden py-2 pr-4 text-sm whitespace-nowrap @xl:table-cell">
         <a
           href={`/p/${encodeURIComponent(slug)}/planos/${encodeURIComponent(shot.code)}`}
           aria-label={fmt(t.open, { code: shot.code })}
@@ -200,6 +200,16 @@ function ShotRow({
         </span>
       </td>
       <td className="max-w-[28rem] py-2 pr-3 text-sm @xl:pr-4">
+        <div className="data-mono flex flex-wrap items-center gap-2 text-xs text-fg-muted @xl:hidden">
+          <a
+            href={`/p/${encodeURIComponent(slug)}/planos/${encodeURIComponent(shot.code)}`}
+            aria-label={fmt(t.open, { code: shot.code })}
+            className="inline-flex min-h-6 min-w-11 items-center hover:text-accent hover:underline"
+          >
+            {shot.code}
+          </a>
+          <AnchorPill entity={`shot:${shot.code}`} copy={copy.assistant} />
+        </div>
         <span className={shot.is_example ? 'text-fg-muted' : undefined}>
           {shot.what || t.notSet}
         </span>
@@ -274,6 +284,7 @@ export default function ShotsTable({
   locale,
 }: Props) {
   const t = copy.shots;
+  const list = useRef<HTMLDivElement>(null);
   const [shots, setShots] = useState<Shot[]>(initialShots);
   const [parts, setParts] = useState<Part[]>(initialParts);
   const [permits, setPermits] = useState<Permit[]>(initialPermits);
@@ -527,7 +538,7 @@ export default function ShotsTable({
   };
 
   return (
-    <div>
+    <div ref={list}>
       {showExampleBanner(exampleCount, canEdit) ? (
         <ExampleBanner
           slug={slug}
@@ -628,7 +639,9 @@ export default function ShotsTable({
               {canEdit ? <td className="w-11" /> : null}
               <td className={cn('hidden w-8', !grouped && '@xl:table-cell')} />
               <td className="w-20 py-3" />
-              <th className="whitespace-nowrap py-3 pl-3 pr-4 font-normal @xl:pl-0">{t.colCode}</th>
+              <th className="whitespace-nowrap hidden py-3 pr-4 font-normal @xl:table-cell">
+                {t.colCode}
+              </th>
               <th className="whitespace-nowrap py-3 pr-4 font-normal">{t.colWhat}</th>
               <th className="whitespace-nowrap hidden py-3 pr-4 font-normal @3xl:table-cell">
                 {t.colPlace}
@@ -701,6 +714,7 @@ export default function ShotsTable({
           onApply={apply}
           onClear={() => pick([])}
           onHeight={setBarHeight}
+          within={list}
           locale={locale}
           copy={copy}
         />

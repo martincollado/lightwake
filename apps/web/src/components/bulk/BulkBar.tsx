@@ -44,12 +44,41 @@ interface Props {
   onApply: (request: BulkRequest) => void;
   onClear: () => void;
   onHeight: (height: number) => void;
+  /** The list the bar belongs to: on a wide screen it stays within it, clear of the sidebar. */
+  within: React.RefObject<HTMLElement | null>;
   locale: Locale;
   copy: BulkBarCopy;
 }
 
 const rowButton =
   'flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-surface-2 disabled:opacity-50';
+
+/** Left and right edges of the list on a wide screen; on a phone the bar takes the whole width. */
+function useEdges(within: Props['within']) {
+  const [edges, setEdges] = useState<{ left: number; right: number } | undefined>();
+  useLayoutEffect(() => {
+    const element = within.current;
+    if (!element) return;
+    const measure = () => {
+      const box = element.getBoundingClientRect();
+      const wide = window.matchMedia('(min-width: 640px)').matches;
+      setEdges(
+        wide
+          ? { left: box.left, right: document.documentElement.clientWidth - box.right }
+          : undefined,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [within]);
+  return edges;
+}
 
 function useLoaded<T>(load: () => Promise<T>) {
   const [data, setData] = useState<T | null>(null);
@@ -226,6 +255,7 @@ export default function BulkBar(props: Props) {
   const root = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const panelId = useId();
+  const edges = useEdges(props.within);
 
   useLayoutEffect(() => {
     const element = root.current;
@@ -251,11 +281,24 @@ export default function BulkBar(props: Props) {
     opener.current?.focus();
   };
 
+  // A choice applies at once and folds the bar back; the focus returns once it can.
+  const refocus = useRef(false);
+  const choose = (request: BulkRequest) => {
+    refocus.current = true;
+    setPanel(null);
+    onApply(request);
+  };
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    opener.current?.focus();
+  }, [busy]);
+
   const trigger = (name: Panel, label: string, icon: React.ReactNode, className?: string) => (
     <Button
       type="button"
       variant={panel === name || (name === 'site' && !panel) ? 'default' : 'outline'}
-      className={cn('min-h-11 min-w-0 flex-1 sm:flex-none', className)}
+      className={cn('min-h-11 min-w-0 flex-auto px-2 @2xl:flex-none @2xl:px-4', className)}
       aria-expanded={panel === name}
       aria-controls={panel === name ? panelId : undefined}
       disabled={busy}
@@ -282,18 +325,19 @@ export default function BulkBar(props: Props) {
       ref={root}
       aria-label={t.label}
       aria-busy={busy}
+      style={edges}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
         event.preventDefault();
         if (panel) close();
         else onClear();
       }}
-      className="fixed inset-x-0 bottom-0 z-30 mx-auto flex max-h-[85dvh] flex-col border-t border-control-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_40px_rgb(0_0_0/0.35)] sm:bottom-3 sm:w-[min(44rem,calc(100%-1.5rem))] sm:rounded-lg sm:border"
+      className="@container fixed inset-x-0 bottom-0 z-30 mx-auto flex max-h-[85dvh] flex-col border-t border-control-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_40px_rgb(0_0_0/0.35)] sm:bottom-3 sm:max-w-[52rem] sm:rounded-lg sm:border"
     >
       {panel ? (
         <div id={panelId} data-panel className="min-h-0 overflow-y-auto border-b border-border p-3">
-          {panel === 'site' ? <SitePanel {...props} /> : null}
-          {panel === 'gear' ? <GearPanel {...props} /> : null}
+          {panel === 'site' ? <SitePanel {...props} onApply={choose} /> : null}
+          {panel === 'gear' ? <GearPanel {...props} onApply={choose} /> : null}
           {panel === 'reality' ? (
             <>
               <ul>
@@ -303,7 +347,7 @@ export default function BulkBar(props: Props) {
                       type="button"
                       className={rowButton}
                       disabled={busy}
-                      onClick={() => onApply({ kind: 'reality', status })}
+                      onClick={() => choose({ kind: 'reality', status })}
                     >
                       <RealityBadge status={status} label={copy.enums.reality[status]} />
                     </button>
@@ -323,7 +367,7 @@ export default function BulkBar(props: Props) {
                         type="button"
                         className={rowButton}
                         disabled={busy}
-                        onClick={() => onApply({ kind: 'permit', entity: permit.entity })}
+                        onClick={() => choose({ kind: 'permit', entity: permit.entity })}
                       >
                         <Stamp className="size-4 shrink-0 text-fg-muted" aria-hidden="true" />
                         <span className="min-w-0 break-words">{permit.entity}</span>
@@ -353,7 +397,7 @@ export default function BulkBar(props: Props) {
                     type="button"
                     className={rowButton}
                     disabled={busy}
-                    onClick={() => onApply({ kind: 'shoot', status })}
+                    onClick={() => choose({ kind: 'shoot', status })}
                   >
                     {copy.enums.shootStatus[status]}
                   </button>
@@ -363,10 +407,10 @@ export default function BulkBar(props: Props) {
           ) : null}
           {panel === 'more' ? (
             <ul>
-              <li className="sm:hidden">
+              <li className="@2xl:hidden">
                 {option('gear', t.gear, <Package className="size-4" aria-hidden="true" />)}
               </li>
-              <li className="sm:hidden">
+              <li className="@2xl:hidden">
                 {option('permit', t.permit, <Stamp className="size-4" aria-hidden="true" />)}
               </li>
               <li>{option('shoot', t.shoot, <Camera className="size-4" aria-hidden="true" />)}</li>
@@ -382,8 +426,8 @@ export default function BulkBar(props: Props) {
           {notice.text}
         </p>
       ) : null}
-      <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
-        <div className="flex items-center justify-between gap-2 sm:mr-auto">
+      <div className="flex flex-col gap-2 p-3 @2xl:flex-row @2xl:items-center">
+        <div className="flex items-center justify-between gap-2 @2xl:mr-auto">
           <p role="status" className="text-sm font-semibold">
             {plural(locale, t.selected, count)}
           </p>
@@ -391,7 +435,7 @@ export default function BulkBar(props: Props) {
             type="button"
             variant="ghost"
             size="icon"
-            className="size-11 sm:hidden"
+            className="size-11 @2xl:hidden"
             aria-label={t.clear}
             onClick={onClear}
           >
@@ -401,14 +445,14 @@ export default function BulkBar(props: Props) {
         <div className="flex gap-2">
           {trigger('site', t.site, <MapPin aria-hidden="true" />)}
           {trigger('reality', t.reality, <CircleCheck aria-hidden="true" />)}
-          {trigger('gear', t.gear, <Package aria-hidden="true" />, 'hidden sm:inline-flex')}
-          {trigger('permit', t.permit, <Stamp aria-hidden="true" />, 'hidden sm:inline-flex')}
+          {trigger('gear', t.gear, <Package aria-hidden="true" />, 'hidden @2xl:inline-flex')}
+          {trigger('permit', t.permit, <Stamp aria-hidden="true" />, 'hidden @2xl:inline-flex')}
           {trigger('more', t.more, <Ellipsis aria-hidden="true" />)}
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="hidden size-11 sm:inline-flex"
+            className="hidden size-11 @2xl:inline-flex"
             aria-label={t.clear}
             onClick={onClear}
           >
