@@ -17,6 +17,7 @@ export const shotSitesEs = {
   typeToAdd: 'Escribe un nombre para añadir otro',
   add: 'Añadir «{name}»',
   addToShot: 'Añadir a este plano',
+  addToShots: { one: 'Añadir a {n} plano', other: 'Añadir a {n} planos' },
   addAsPlanB: 'Añadir como plan B',
   privacy: 'Se guarda en Mis sitios, solo para ti. La dirección y el mapa, cuando quieras.',
   alreadyHere: 'Ese sitio ya está en este plano.',

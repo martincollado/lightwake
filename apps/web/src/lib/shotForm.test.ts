@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { realityPatch, shotDraft, shotPatch } from './shotForm.ts';
+import { en } from './i18n/en.ts';
+import { es } from './i18n/es.ts';
+import { fieldText, realityPatch, shotDraft, shotPatch } from './shotForm.ts';
 import type { Shot } from './types.ts';
 
 const shot = {
@@ -51,4 +53,13 @@ test('a note keeps the check date, a new status dates it today, undo restores it
       .checked_on,
     '2027-03-01',
   );
+});
+
+test('size, movement and support read as names; what is not a known value stays', () => {
+  assert.equal(fieldText(es.enums, 'shot_size', 'close_up'), 'Primer plano');
+  assert.equal(fieldText(es.enums, 'movement', 'static'), 'Fijo');
+  assert.equal(fieldText(en.enums, 'rig', 'tripod'), 'Tripod');
+  assert.equal(fieldText(es.enums, 'movement', 'slow dolly in'), 'slow dolly in');
+  assert.equal(fieldText(es.enums, 'movement', 'constructor'), 'constructor');
+  assert.equal(fieldText(es.enums, 'camera', 'static'), 'static');
 });
