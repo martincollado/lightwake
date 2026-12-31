@@ -5,19 +5,22 @@
 import { Check } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
+import {
+  type Caps,
+  type CapsPatch,
+  capPatch,
+  capText,
+  saveCaps,
+} from '../../lib/autosaveSettings.ts';
 import { CAPS_DEFAULT_KEY, parseCap, parsePrice } from '../../lib/settings.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
+import AutosaveBar from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
 import { Label } from '../ui/input.tsx';
 import { Switch } from '../ui/switch.tsx';
 import { Panel } from './Panel.tsx';
-import {
-  Feedback,
-  FormFooter,
-  type Message,
-  type SettingsCopy,
-  UnitInput,
-  useSave,
-} from './shared.tsx';
+import { Feedback, type Message, type SettingsCopy, UnitInput, useSave } from './shared.tsx';
 
 /** "Asistente activado": flipping it saves at once, and the card says what happened. */
 export function AssistantSwitch({
@@ -98,17 +101,19 @@ export function AssistantCaps({
 }) {
   const t = copy.settings.assistant;
   const keys = [CAPS_DEFAULT_KEY, ...specialists];
-  const fromSaved = (saved: Record<string, number>) =>
-    Object.fromEntries(
-      keys.map((key) => [key, saved[key] === undefined ? '' : String(saved[key])]),
-    );
-  const [saved, setSaved] = useState(initial);
-  const [values, setValues] = useState<Record<string, string>>(fromSaved(initial));
-  const { busy, message, setMessage, save } = useSave(copy);
-
-  const parsed = keys.map((key) => [key, parseCap(values[key] ?? '')] as const);
-  const invalid = parsed.some(([, value]) => value === 'invalid');
-  const changed = keys.some((key) => (values[key] ?? '') !== (fromSaved(saved)[key] ?? ''));
+  const auto = useAutosave<Record<string, string>, Caps, CapsPatch>({
+    row: initial,
+    draftOf: (row) => capText(keys, row),
+    patchOf: (key, draft, row) => {
+      const made = capPatch(key as string, draft[key as string] ?? '', row);
+      return made.ok ? made : { ok: false, message: t.invalid };
+    },
+    revisionOf: () => undefined,
+    save: saveCaps,
+    reload: async () => (await browserApi().settings()).assistant.caps,
+    describe: describeSave(copy.errors, copy.settings.saveFailed),
+  });
+  const { controller, draft: values } = auto;
   const label = (key: string) =>
     key === CAPS_DEFAULT_KEY
       ? t.default
@@ -117,12 +122,10 @@ export function AssistantCaps({
   return (
     <form
       className="flex flex-col gap-5"
-      onSubmit={async (event) => {
+      onBlur={() => void controller.flush()}
+      onSubmit={(event) => {
         event.preventDefault();
-        if (invalid) return;
-        const caps: Record<string, number> = {};
-        for (const [key, value] of parsed) if (typeof value === 'number') caps[key] = value;
-        if (await save('assistant', { caps })) setSaved(caps);
+        void controller.flush();
       }}
     >
       <section className="bg-surface border-border overflow-hidden rounded-[var(--radius)] border">
@@ -149,12 +152,9 @@ export function AssistantCaps({
                     inputMode="numeric"
                     disabled={!canEdit}
                     placeholder={isDefault ? '' : t.asAll}
-                    aria-invalid={invalid ? true : undefined}
+                    aria-invalid={parseCap(values[key] ?? '') === 'invalid' ? true : undefined}
                     value={values[key] ?? ''}
-                    onChange={(event) => {
-                      setValues({ ...values, [key]: event.target.value });
-                      setMessage(null);
-                    }}
+                    onChange={(event) => controller.set(key, event.target.value)}
                   />
                 </div>
               </li>
@@ -162,28 +162,16 @@ export function AssistantCaps({
           })}
         </ul>
       </section>
-      {invalid ? (
+      {Object.keys(auto.invalid).length > 0 ? (
         <p role="alert" className="text-warn text-sm">
           {t.invalid}
         </p>
       ) : null}
-      <FormFooter canEdit={canEdit} message={message} ownerOnly={copy.settings.ownerOnly}>
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={!changed}
-          onClick={() => {
-            setValues(fromSaved(saved));
-            setMessage(null);
-          }}
-        >
-          {copy.common.discardChanges}
-        </Button>
-        <Button type="submit" disabled={busy || invalid || !changed}>
-          <Check aria-hidden="true" />
-          {busy ? copy.common.saving : t.save}
-        </Button>
-      </FormFooter>
+      {canEdit ? (
+        <AutosaveBar auto={auto} copy={copy.common.autosave} />
+      ) : (
+        <p className="text-fg-muted text-sm">{copy.settings.ownerOnly}</p>
+      )}
     </form>
   );
 }

@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// E90g · Template lists: three cards, one row per line (grip, text, remove), "add a line"; then the
-// save actions, which only appear when there is something to save; then, apart, "apply the saved
-// template to a project that already exists". Rows reorder by dragging the grip or with Alt+↑/↓.
-// Only the owner edits; everybody else sees the lines read-only.
-import { Check, GripVertical, ListPlus, Plus, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+// E90g · Template lists: three cards, one row per line (grip, text, remove), "add a line". The lists
+// save themselves (a removed line can be taken back); apart, "apply the saved template to a project
+// that already exists". Rows reorder by dragging the grip or with Alt+↑/↓. Only the owner edits;
+// everybody else sees the lines read-only.
+import { GripVertical, ListPlus, Plus, X } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
+import {
+  type Checklists,
+  checklistPatch,
+  LINE_MAX,
+  saveChecklists,
+} from '../../lib/autosaveSettings.ts';
 import { fmt, plural } from '../../lib/i18n/index.ts';
-import { cleanRows, moveRow, rowsChanged } from '../../lib/settings.ts';
+import { cleanRows, moveRow } from '../../lib/settings.ts';
 import type { WorkspaceSettings } from '../../lib/types.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
 import { cn } from '../../lib/utils.ts';
+import AutosaveBar, { FieldError } from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
 import { Label, Select } from '../ui/input.tsx';
+import UndoToast from '../ui/UndoToast.tsx';
 import { Panel } from './Panel.tsx';
-import { Feedback, type Message, type SettingsCopy, useSave } from './shared.tsx';
+import { Feedback, type Message, type SettingsCopy } from './shared.tsx';
 
 type Key = 'before_leaving' | 'sounds' | 'permits';
 const KEYS: Key[] = ['before_leaving', 'sounds', 'permits'];
@@ -26,6 +36,9 @@ function ListCard({
   copy,
   locale,
   onChange,
+  onRemove,
+  onBlur,
+  invalid,
 }: {
   title: string;
   emptyHint: string;
@@ -34,6 +47,9 @@ function ListCard({
   copy: SettingsCopy;
   locale: 'es' | 'en';
   onChange: (rows: string[]) => void;
+  onRemove: (index: number) => void;
+  onBlur: () => void;
+  invalid: string | undefined;
 }) {
   const t = copy.settings.checklists;
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
@@ -97,6 +113,8 @@ function ListCard({
               value={row}
               disabled={!canEdit}
               placeholder={t.placeholder}
+              maxLength={LINE_MAX}
+              onBlur={onBlur}
               aria-label={fmt(t.rowLabel, { list: title, n: index + 1 })}
               onChange={(event) =>
                 onChange(rows.map((r, i) => (i === index ? event.target.value : r)))
@@ -126,7 +144,7 @@ function ListCard({
                 size="icon"
                 className="size-9"
                 aria-label={fmt(t.removeRow, { text: row || `${index + 1}` })}
-                onClick={() => onChange(rows.filter((_, i) => i !== index))}
+                onClick={() => onRemove(index)}
               >
                 <X aria-hidden="true" />
               </Button>
@@ -152,6 +170,7 @@ function ListCard({
           {t.addLine}
         </Button>
       ) : null}
+      <FieldError message={invalid} />
     </Panel>
   );
 }
@@ -170,13 +189,21 @@ export default function ChecklistsForm({
   copy: SettingsCopy;
 }) {
   const t = copy.settings.checklists;
-  const [saved, setSaved] = useState(initial);
-  const [rows, setRows] = useState<Record<Key, string[]>>({
-    before_leaving: initial.before_leaving,
-    sounds: initial.sounds,
-    permits: initial.permits,
+  const auto = useAutosave<Checklists, Checklists, Partial<Checklists>>({
+    row: initial,
+    draftOf: (row) => ({ ...row }),
+    patchOf: (field, draft, row) => {
+      const made = checklistPatch(field, draft, row);
+      return made.ok ? made : { ok: false, message: t.tooLong };
+    },
+    revisionOf: () => undefined,
+    save: saveChecklists,
+    reload: async () => (await browserApi().settings()).checklists,
+    describe: describeSave(copy.errors, copy.settings.saveFailed),
   });
-  const { busy, message, setMessage, save } = useSave(copy);
+  const { controller, draft: rows } = auto;
+  const [removed, setRemoved] = useState<{ key: Key; index: number; text: string } | null>(null);
+  const closeUndo = useCallback(() => setRemoved(null), []);
   const [slug, setSlug] = useState(projects[0]?.slug ?? '');
   const [applyBusy, setApplyBusy] = useState(false);
   const [applyMessage, setApplyMessage] = useState<Message>(null);
@@ -185,12 +212,31 @@ export default function ChecklistsForm({
     sounds: t.sounds,
     permits: t.permits,
   };
-  const changed = KEYS.some((key) => rowsChanged(rows[key], saved[key]));
+
+  function remove(key: Key, index: number) {
+    const text = rows[key][index] ?? '';
+    if (text.trim()) setRemoved({ key, index, text });
+    controller.set(
+      key,
+      rows[key].filter((_, i) => i !== index),
+      true,
+    );
+  }
+
+  function undo() {
+    if (!removed) return;
+    const next = [...controller.snapshot().draft[removed.key]];
+    next.splice(removed.index, 0, removed.text);
+    controller.set(removed.key, next, true);
+    setRemoved(null);
+  }
 
   async function apply() {
     setApplyBusy(true);
     setApplyMessage(null);
     try {
+      // the template applied is the stored one: what is waiting is saved first
+      if (!(await controller.flush())) return;
       const { added } = await browserApi().applyChecklistTemplate(slug);
       const n = Object.values(added).reduce((sum, value) => sum + value, 0);
       setApplyMessage({ tone: 'ok', text: n === 0 ? t.appliedNone : fmt(t.applied, { n }) });
@@ -203,21 +249,7 @@ export default function ChecklistsForm({
   }
 
   return (
-    <form
-      className="flex flex-col gap-5"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const body = {
-          before_leaving: cleanRows(rows.before_leaving),
-          sounds: cleanRows(rows.sounds),
-          permits: cleanRows(rows.permits),
-        };
-        if (await save('checklists', body)) {
-          setSaved(body);
-          setRows(body);
-        }
-      }}
-    >
+    <div className="flex flex-col gap-5">
       <div className="grid items-start gap-5 @3xl:grid-cols-3">
         {KEYS.map((key) => (
           <ListCard
@@ -228,59 +260,38 @@ export default function ChecklistsForm({
             canEdit={canEdit}
             copy={copy}
             locale={locale}
+            invalid={auto.invalid[key]}
+            onBlur={() => void controller.flush()}
+            onRemove={(index) => remove(key, index)}
             onChange={(next) => {
-              setRows({ ...rows, [key]: next });
-              setMessage(null);
+              if (canEdit) controller.set(key, next);
             }}
           />
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <div className="mr-auto min-w-0">
-          {canEdit ? (
-            changed && !message ? (
-              <p className="text-fg-muted text-sm">{t.unsaved}</p>
-            ) : (
-              <Feedback message={message} />
-            )
-          ) : (
-            <p className="text-fg-muted text-sm">{copy.settings.ownerOnly}</p>
-          )}
-        </div>
-        {canEdit && changed ? (
-          // Nothing to save, nothing to discard: the actions only exist while there are changes.
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setRows({
-                  before_leaving: saved.before_leaving,
-                  sounds: saved.sounds,
-                  permits: saved.permits,
-                });
-                setMessage(null);
-              }}
-            >
-              {copy.common.discardChanges}
-            </Button>
-            <Button type="submit" disabled={busy}>
-              <Check aria-hidden="true" />
-              {busy ? copy.common.saving : t.save}
-            </Button>
-          </>
-        ) : null}
-      </div>
+      {canEdit ? (
+        <AutosaveBar auto={auto} copy={copy.common.autosave} />
+      ) : (
+        <p className="text-fg-muted text-sm">{copy.settings.ownerOnly}</p>
+      )}
+      {removed ? (
+        <UndoToast
+          message={t.removedRow}
+          undoLabel={copy.common.undo}
+          closeLabel={copy.common.close}
+          onUndo={undo}
+          onClose={closeUndo}
+        />
+      ) : null}
 
-      {/* Its own block, after the save action: it works on the SAVED template, not on the edits. */}
+      {/* Its own block, after the save action: it works on the stored template. */}
       <div className="border-border border-t pt-6">
         <Panel>
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
             <div className="min-w-0 flex-1 basis-60">
               <h3 className="font-display text-base font-medium">{t.applyTitle}</h3>
               <p className="text-fg-muted mt-0.5 text-[0.8125rem]">{t.applyBody}</p>
-              <p className="text-fg-muted mt-0.5 text-[0.8125rem]">{t.applyHint}</p>
             </div>
             {projects.length === 0 ? (
               <p className="text-fg-muted text-sm">{t.noProjects}</p>
@@ -305,7 +316,7 @@ export default function ChecklistsForm({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={slug === '' || applyBusy || changed}
+                  disabled={slug === '' || applyBusy || Object.keys(auto.invalid).length > 0}
                   onClick={apply}
                 >
                   <ListPlus aria-hidden="true" />
@@ -314,9 +325,6 @@ export default function ChecklistsForm({
               </div>
             )}
           </div>
-          {changed && projects.length > 0 ? (
-            <p className="text-fg-muted mt-3 text-[0.8125rem]">{t.applyUnsaved}</p>
-          ) : null}
           {applyMessage ? (
             <div className="mt-3">
               <Feedback message={applyMessage} />
@@ -324,6 +332,6 @@ export default function ChecklistsForm({
           ) : null}
         </Panel>
       </div>
-    </form>
+    </div>
   );
 }
