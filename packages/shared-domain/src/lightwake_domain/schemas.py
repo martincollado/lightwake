@@ -375,12 +375,6 @@ class DocumentIn(Guarded):
     order: int = 0
 
 
-class ProjectNarratorIn(Guarded):
-    narrator_id: uuid.UUID | None = Field(
-        description="A live narrator of the workspace, or null to clear the project's default."
-    )
-
-
 #: Bounds of the by-id document writes (the title column is `String(300)`).
 DOCUMENT_TITLE_MAX = 300
 DOCUMENT_BODY_MAX = 500_000
@@ -397,6 +391,12 @@ class DocumentPatch(Guarded):
 
     title: str | None = Field(default=None, min_length=1, max_length=DOCUMENT_TITLE_MAX)
     body_md: str | None = Field(default=None, max_length=DOCUMENT_BODY_MAX)
+
+
+class ProjectNarratorIn(Guarded):
+    narrator_id: uuid.UUID | None = Field(
+        description="A live narrator of the workspace, or null to clear the project's default."
+    )
 
 
 class VoiceBlockIn(Guarded):

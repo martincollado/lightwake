@@ -198,9 +198,12 @@ export default function GearKits({
                       {kit.items.map((piece, index) => {
                         const line = specLine(piece, g.inventory);
                         return (
-                          <li key={piece.id} className="flex items-center gap-3 px-3 py-2.5">
+                          <li
+                            key={piece.id}
+                            className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5"
+                          >
                             <CategoryIcon category={piece.category} className="text-fg-muted" />
-                            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="flex min-w-0 flex-1 basis-44 flex-wrap items-center gap-x-3 gap-y-1">
                               <a
                                 href={`/material/${encodeURIComponent(piece.id)}`}
                                 className="min-w-0 flex-1 basis-40 text-sm [overflow-wrap:anywhere] hover:underline pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
@@ -212,7 +215,7 @@ export default function GearKits({
                               </span>
                             </span>
                             {canEdit ? (
-                              <span className="flex shrink-0 items-center">
+                              <span className="ml-auto flex shrink-0 items-center">
                                 <Button
                                   variant="ghost"
                                   size="icon"

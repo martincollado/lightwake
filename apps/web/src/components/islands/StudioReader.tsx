@@ -973,8 +973,8 @@ export default function StudioReader({
           {tramoBar}
           <div className="flex flex-wrap items-center justify-between gap-3">
             {paceSwitch}
-            <div className="flex w-full items-center gap-3 sm:w-auto">
-              {recordButton}
+            <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+              <div className="flex-1 sm:flex-none">{recordButton}</div>
               <button
                 type="button"
                 onClick={() => setBooth(false)}

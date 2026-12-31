@@ -262,7 +262,7 @@ def _style(f: ChainFacts) -> _Outcome:
     if _blank(f.frame_style):
         out.add(ItemKey.STYLE_NO_FRAME_STYLE, "ajustes")
     if not f.has_visual_bible:
-        out.add(ItemKey.STYLE_NO_VISUAL_BIBLE, "textos", blocking=False)
+        out.add(ItemKey.STYLE_NO_VISUAL_BIBLE, "", blocking=False)
     return out
 
 
