@@ -56,7 +56,7 @@ const shell = shellCopy(locale);
               <>
                 {index > 0 && <ChevronRight className="text-fg-muted size-3.5 shrink-0" aria-hidden="true" />}
                 {crumb.href ? (
-                  <a href={crumb.href} class="text-fg-muted hover:text-fg truncate">
+                  <a href={crumb.href} class="text-fg-muted hover:text-fg truncate pointer-coarse:min-w-11 pointer-coarse:content-center">
                     {crumb.label}
                   </a>
                 ) : (
@@ -70,7 +70,7 @@ const shell = shellCopy(locale);
         </nav>
         <slot name="crumb-actions" />
         </div>
-        <div class="flex items-center gap-2 md:ml-auto md:shrink-0">
+        <div class="flex items-center gap-2 md:ml-auto md:min-w-0 md:flex-wrap md:justify-end">
           {me && <NotificationBell client:load slug={project?.slug ?? null} copy={t.collab} locale={locale} />}
           {/* Phone: the 56px bar keeps menu, title and bell; everything else opens from here. */}
           <button
@@ -103,7 +103,7 @@ const shell = shellCopy(locale);
               />
             </div>
             <ShareMount project={project} />
-            <div class="topbar-actions flex flex-wrap items-center gap-2 md:flex-nowrap"><slot name="actions" /></div>
+            <div class="topbar-actions flex flex-wrap items-center gap-2 md:contents"><slot name="actions" /></div>
           </div>
         </div>
       </header>

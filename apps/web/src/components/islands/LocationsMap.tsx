@@ -505,8 +505,10 @@ export default function LocationsMap({
         </p>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] 2xl:grid-cols-[minmax(0,1fr)_32rem]">
-        <div className="border-border bg-surface relative h-[55dvh] min-h-90 overflow-hidden rounded-lg border lg:h-[calc(100dvh-11rem)]">
+      {/* Split by the width of the page box, not the window: the floating sidebar and the
+          assistant panel take up to 280 + 400 px of it (DESIGN.md, «Page body»). */}
+      <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1fr)_18rem] @3xl:grid-cols-[minmax(0,1fr)_24rem] @[66rem]:grid-cols-[minmax(0,1fr)_32rem]">
+        <div className="border-border bg-surface relative h-[55dvh] min-h-90 overflow-hidden rounded-lg border @2xl:h-[calc(100dvh-11rem)]">
           {/* MapLibre's stylesheet makes its container `position: relative`, which would beat an
               `absolute` utility on the same node: the box that fills the panel is a wrapper. */}
           <div className="absolute inset-0">
@@ -550,7 +552,7 @@ export default function LocationsMap({
           {editor?.picking ? (
             <div
               role="status"
-              className="border-accent bg-surface absolute inset-x-3 bottom-4 flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm sm:inset-x-auto sm:left-1/2 sm:w-max sm:max-w-[90%] sm:-translate-x-1/2"
+              className="border-accent bg-surface absolute right-18 bottom-4 left-3 flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm sm:right-auto sm:left-1/2 sm:w-max sm:max-w-[calc(100%-9rem)] sm:-translate-x-1/2"
             >
               <span>
                 {pinned
@@ -576,7 +578,7 @@ export default function LocationsMap({
                   type="button"
                   aria-label={copy.common.close}
                   onClick={() => setSelectedId(null)}
-                  className="text-fg-muted hover:text-fg"
+                  className="text-fg-muted hover:text-fg inline-flex shrink-0 items-center justify-center pointer-coarse:-mt-2.5 pointer-coarse:-mr-2.5 pointer-coarse:size-11"
                 >
                   <X className="size-4" aria-hidden="true" />
                 </button>
@@ -613,7 +615,7 @@ export default function LocationsMap({
           ) : null}
         </div>
 
-        <aside className="flex min-h-0 flex-col gap-3 lg:h-[calc(100dvh-11rem)]">
+        <aside className="flex min-h-0 flex-col gap-3 @2xl:h-[calc(100dvh-11rem)]">
           {canEdit ? (
             <Button onClick={() => openEditor(null)} className="self-start">
               <Plus aria-hidden="true" />
@@ -739,7 +741,7 @@ export default function LocationsMap({
                         </Button>
                       ) : null}
                       <a
-                        className="text-accent text-[0.8125rem] hover:underline"
+                        className="text-accent inline-flex items-center text-[0.8125rem] hover:underline pointer-coarse:min-w-11"
                         href={`/p/${encodeURIComponent(slug)}/sitios/${encodeURIComponent(location.slug)}`}
                       >
                         {t.openSheet}
@@ -748,7 +750,7 @@ export default function LocationsMap({
                         <button
                           type="button"
                           onClick={() => openEditor(location)}
-                          className="text-accent rounded-sm text-[0.8125rem] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent"
+                          className="text-accent rounded-sm text-[0.8125rem] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-w-11"
                         >
                           {copy.sitesEdit.list.edit}
                         </button>
