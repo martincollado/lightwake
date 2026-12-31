@@ -76,7 +76,7 @@ const switcher = choices.map((p) => ({
   href: p.slug === project?.slug ? pathname : switchHref(pathname, p.slug, NAV_GROUPS),
 }));
 const rowClass = (current: boolean) => [
-  'bsb-item relative flex items-center gap-3 rounded-md px-3 py-2 text-sm whitespace-nowrap hover:bg-surface-2 hover:text-fg',
+  'bsb-item relative flex items-center gap-3 pointer-coarse:min-h-11 rounded-md px-3 py-2 text-sm whitespace-nowrap hover:bg-surface-2 hover:text-fg',
   current ? 'bg-surface-2 text-fg' : 'text-fg-muted',
 ];
 ---
@@ -97,7 +97,7 @@ const rowClass = (current: boolean) => [
   aria-label={shell.sidebarLabel}
 >
   <div class="bsb-head flex items-center justify-between gap-2 px-4 pt-4 pb-3">
-    <a href="/" class="bsb-brand block"><Logo class="h-5 w-auto" /></a>
+    <a href="/" class="bsb-brand block pointer-coarse:py-3"><Logo class="h-5 w-auto" /></a>
     <button
       type="button"
       data-board-toggle
@@ -106,7 +106,7 @@ const rowClass = (current: boolean) => [
       title={`${shell.collapse} (Ctrl+B)`}
       data-label-collapse={shell.collapse}
       data-label-expand={shell.expand}
-      class="text-fg-muted hover:bg-surface-2 hover:text-fg flex size-8 shrink-0 items-center justify-center rounded-md"
+      class="text-fg-muted hover:bg-surface-2 hover:text-fg flex size-8 shrink-0 items-center justify-center rounded-md pointer-coarse:size-11"
     >
       <PanelLeftClose className="bsb-icon-collapse size-4" aria-hidden="true" />
       <PanelLeftOpen className="bsb-icon-expand size-4" aria-hidden="true" />
