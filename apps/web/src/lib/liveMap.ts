@@ -85,6 +85,7 @@ export const PAGE_KINDS: Record<NavKey, readonly LiveKind[]> = {
   spend: [...BASE, 'generations'],
   settings: [],
   references: ['references'],
+  places: [],
   craft: [],
   gear: ['gear'],
   help: [],

@@ -215,6 +215,7 @@ function ShotSheetInner({
   kind = 'video',
   essentials,
   cloud,
+  shared,
 }: {
   slug: string;
   shot: Shot;
@@ -226,6 +227,8 @@ function ShotSheetInner({
   essentials?: { essential: number; total: number };
   /** Cloud only: the address search of the «nuevo sitio» dialog. */
   cloud?: { workspaceId: string } | null;
+  /** More people than the reader see the project. */
+  shared?: boolean;
 }) {
   const photo = kind === 'photo';
   const t = copy.shot;
@@ -730,6 +733,7 @@ function ShotSheetInner({
         slug={slug}
         code={shot.code}
         canEdit={canEdit}
+        shared={shared}
         copy={copy}
         locale={locale}
         cloud={cloud}

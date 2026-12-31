@@ -22,6 +22,7 @@ export type NavKey =
   | 'spend'
   | 'settings'
   | 'references'
+  | 'places'
   | 'craft'
   | 'gear'
   | 'help';
@@ -89,6 +90,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     labelled: false,
     items: [
       { key: 'references', path: '/referencias', icon: 'references', scope: 'global' },
+      { key: 'places', path: '/mis-sitios', icon: 'places', scope: 'global' },
       { key: 'craft', path: '/saber-de-cine', icon: 'craft', scope: 'global' },
       { key: 'gear', path: '/material', icon: 'gear', scope: 'global' },
       { key: 'settings', path: '/ajustes', icon: 'settings', scope: 'global' },

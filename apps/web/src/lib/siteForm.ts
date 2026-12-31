@@ -5,7 +5,7 @@
 // map click, a dragged pin or pasted text. Cloud adds a search (lib/geocode.ts) that only proposes;
 // the proposal lands in `place` like any other text and the user's Save is what confirms it.
 import { type LatLon, parseCoords, round6 } from './mapGeo.ts';
-import type { RealityStatus, SiteLocation, SiteWrite } from './types.ts';
+import type { RealityStatus, SiteLocation, SiteSetting, SiteWrite } from './types.ts';
 
 const NUM = String.raw`[-+]?\d+(?:\.\d+)?`;
 const inRange = (lat: number, lon: number): LatLon | null =>
@@ -88,6 +88,8 @@ export interface SiteDraft {
   place: string;
   timezone: string;
   public: boolean;
+  /** null: nobody has said, and saving the form says nothing about it. */
+  setting: SiteSetting | null;
   access: string;
   notes: string;
   mapQuery: string;
@@ -101,6 +103,7 @@ export const emptyDraft = (): SiteDraft => ({
   place: '',
   timezone: DEFAULT_TIMEZONE,
   public: true,
+  setting: null,
   access: '',
   notes: '',
   mapQuery: '',
@@ -113,6 +116,7 @@ export function draftFromLocation(location: SiteLocation, tideStation = ''): Sit
     place: location.lat != null && location.lon != null ? `${location.lat}, ${location.lon}` : '',
     timezone: location.timezone,
     public: location.public,
+    setting: location.setting ?? null,
     access: location.access ?? '',
     notes: location.notes ?? '',
     mapQuery: location.map_query ?? '',
@@ -152,6 +156,7 @@ export function bodyFromDraft(
       lon: point?.lon ?? null,
       timezone: draft.timezone.trim(),
       public: draft.public,
+      ...(draft.setting ? { setting: draft.setting } : {}),
       access: orNull(draft.access),
       notes: orNull(draft.notes),
       map_query: orNull(draft.mapQuery),
@@ -167,6 +172,7 @@ export function diffBody(location: SiteLocation, body: SiteWrite): Partial<SiteW
     lon: location.lon,
     timezone: location.timezone,
     public: location.public,
+    setting: location.setting ?? null,
     access: location.access,
     notes: location.notes,
     map_query: location.map_query,

@@ -21,6 +21,7 @@ import type { Messages } from './messages';
 import { narratorEn } from './narrator.en.ts';
 import { onboardingEn } from './onboarding.en.ts';
 import { pasteScriptEn } from './pasteScript.en.ts';
+import { placesPageEn } from './places.en.ts';
 import { projectSettingsEn } from './projectSettings.en.ts';
 import { qualityEn } from './quality.en.ts';
 import { scoutingEn } from './scouting.en.ts';
@@ -90,6 +91,7 @@ export const en: Messages = {
     activity: 'Activity',
     projects: 'Projects',
     help: 'Help',
+    places: 'My sites',
   },
   enums: {
     kind: { video: 'Video', photo: 'Photo' },
@@ -238,6 +240,7 @@ export const en: Messages = {
     pending: 'Pending',
     pendingEmpty: 'Nothing pending.',
     toCheck: { one: '{n} shot to check', other: '{n} shots to check' },
+    noSite: { one: '{n} shot without a site', other: '{n} shots without a site' },
     noCoords: { one: '{n} shot without coordinates', other: '{n} shots without coordinates' },
     permitsNotRequested: {
       one: '{n} permit not requested',
@@ -2204,6 +2207,7 @@ export const en: Messages = {
   aersetBrief: aersetBriefEn,
   spaceKeys: spaceKeysEn,
   droneBriefing: droneBriefingEn,
+  places: placesPageEn,
   shotSites: shotSitesEn,
   scouting: scoutingEn,
   studio: studioEn,
