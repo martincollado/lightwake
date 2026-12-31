@@ -680,6 +680,7 @@ class Permit(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     kind: Mapped[str] = mapped_column(String(16), default="place")
     contact: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="not_requested")
+    requested_on: Mapped[date | None] = mapped_column(Date)  # when it was asked for
     on_date: Mapped[date | None] = mapped_column(Date)
     notes: Mapped[str | None] = mapped_column(Text)
 
@@ -1054,6 +1055,7 @@ class ChecklistItem(IdMixin, WorkspaceMixin, Base):
     list: Mapped[str] = mapped_column(String(16))
     text: Mapped[str] = mapped_column(Text)
     order: Mapped[int] = mapped_column(Integer, default=0)
+    done: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
 
 
 # ── Canvas and AI proposals (ADR-008, ADR-019) ──────────────────────────────

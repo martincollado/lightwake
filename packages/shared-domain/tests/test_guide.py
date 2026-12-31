@@ -304,7 +304,7 @@ async def test_guide_has_every_readme_9_1_section_for_the_example_project(scope,
         "guide.sun",
     ):
         assert messages.ES[key] in html, key
-    assert "<li>Room tone</li>" in html and "<li>DNI</li>" in html
+    assert 'data-k="Room tone"> Room tone</label></li>' in html and "<li>DNI</li>" in html
 
 
 async def test_guide_works_at_390px_and_loads_nothing_from_the_network(scope, owner, example_v0):

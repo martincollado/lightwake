@@ -41,5 +41,6 @@ const project = meta
 >
   <slot name="crumb-actions" slot="crumb-actions" />
   <slot name="actions" slot="actions" />
+  <slot name="bar-action" slot="bar-action" />
   {error || !doc ? <StateBox error={error} variant="error" /> : <slot />}
 </App>

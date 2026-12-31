@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Vendored shadcn dropdown menu over radix-ui: keyboard navigation and focus return for free.
+import { Check } from 'lucide-react';
 import { DropdownMenu as DropdownPrimitive } from 'radix-ui';
 import type * as React from 'react';
 import { cn } from '../../lib/utils.ts';
@@ -38,6 +39,29 @@ export function DropdownMenuItem({
       )}
       {...props}
     />
+  );
+}
+
+export function DropdownMenuCheckboxItem({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof DropdownPrimitive.CheckboxItem>) {
+  return (
+    <DropdownPrimitive.CheckboxItem
+      className={cn(
+        'flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-3 py-2 outline-none data-[highlighted]:bg-surface-2',
+        className,
+      )}
+      {...props}
+    >
+      <span className="border-control-border flex size-4 shrink-0 items-center justify-center rounded-sm border">
+        <DropdownPrimitive.ItemIndicator>
+          <Check className="size-3" aria-hidden="true" />
+        </DropdownPrimitive.ItemIndicator>
+      </span>
+      {children}
+    </DropdownPrimitive.CheckboxItem>
   );
 }
 

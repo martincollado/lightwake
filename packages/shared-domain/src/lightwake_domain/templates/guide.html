@@ -178,7 +178,7 @@ dialog nav .mark{background:var(--ink);color:var(--paper);border-color:var(--ink
     <p style="font-size:13px">{{ t["guide.voice_share"].format(voice=data.voice_share.voice, total=data.voice_share.total) }}</p>
     <ul id="moments">{% for m in data.moments %}<li><b>{{ m.when }} · {{ m.name }}</b><br>{{ m.text }}</li>{% endfor %}</ul>{% endif %}
     <h2>{{ t["guide.before_leaving"] }}</h2><ul id="before"></ul>
-    {% if not data.is_photo %}<h2>{{ t["guide.sounds"] }}</h2><ul id="sounds">{% for s in data.sounds %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+    {% if not data.is_photo %}<h2>{{ t["guide.sounds"] }}</h2><ul id="sounds">{% for s in data.sounds %}<li><label><input type="checkbox" data-k="{{ s }}"{% if s in data.sounds_done %} checked{% endif %}> {{ s }}</label></li>{% endfor %}</ul>{% endif %}
     <h2>{{ t["guide.permits"] }}</h2><ul>{% for p in data.permits %}<li>{{ p }}</li>{% endfor %}</ul>
     <button class="export" id="export" type="button">{{ t["guide.export_progress"] }}</button>
   </section>
@@ -363,9 +363,25 @@ $("#missing").onchange = e => { missing = e.target.checked; store.set("missing",
 // Ticks are kept by stable key. Older guides stored positions (numbers): the hand-written lines come
 // first and keep their positions, so a stored number maps onto the same line's key.
 const KEYS = D.before_keys || D.before.map((_, i) => String(i));
-const before = new Set(store.get("before", []).map(v => typeof v === "number" ? KEYS[v] : v));
-$("#before").innerHTML = D.before.map((b, i) => `<li><label><input type="checkbox" data-k="${esc(KEYS[i])}" ${before.has(KEYS[i]) ? "checked" : ""}> ${esc(b)}</label></li>`).join("");
-$("#before").querySelectorAll("input").forEach(c => c.onchange = () => { c.checked ? before.add(c.dataset.k) : before.delete(c.dataset.k); store.set("before", [...before]); });
+// Lines already done when the guide was made are merged in ONCE per guide: after that the phone
+// owns its ticks, so unticking one survives a reload.
+const GUIDE = D.guide_id || "", merged = store.get("merged", []), fresh = !merged.includes(GUIDE);
+function ticks(name, saved, done){
+  const set = new Set(saved);
+  if (fresh) { (done || []).forEach(k => set.add(k)); store.set(name, [...set]); }
+  return set;
+}
+function bind(list, name, set){
+  list.querySelectorAll("input").forEach(c => {
+    c.checked = set.has(c.dataset.k);
+    c.onchange = () => { c.checked ? set.add(c.dataset.k) : set.delete(c.dataset.k); store.set(name, [...set]); };
+  });
+}
+const before = ticks("before", store.get("before", []).map(v => typeof v === "number" ? KEYS[v] : v), D.before_done);
+$("#before").innerHTML = D.before.map((b, i) => `<li><label><input type="checkbox" data-k="${esc(KEYS[i])}"> ${esc(b)}</label></li>`).join("");
+bind($("#before"), "before", before);
+if ($("#sounds")) bind($("#sounds"), "sounds", ticks("sounds", store.get("sounds", []), D.sounds_done));
+if (fresh) store.set("merged", [...merged, GUIDE]);
 $("#export").onclick = () => {
   const blob = new Blob([JSON.stringify({format: "lightwake-progress/2", project: {id: D.project.id, slug: D.project.slug}, exported_at: new Date().toISOString(), shot: [...done]}, null, 2)], {type: "application/json"});
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = K + "progress.json"; a.click();

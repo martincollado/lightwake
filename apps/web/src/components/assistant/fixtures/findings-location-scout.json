@@ -86,7 +86,7 @@
       "severity": "warning",
       "source": "permits.status",
       "source_label": "permit status",
-      "title": "Permit from Autorización de imagen firmada not requested (1 shots use it)",
+      "title": "Permit from Autorización de imagen firmada not requested (shots that use it: 1)",
       "title_key": "finding.permit_not_requested",
       "unit": "shots"
     },
@@ -104,7 +104,7 @@
       "severity": "warning",
       "source": "permits.status",
       "source_label": "permit status",
-      "title": "Permit from Cofradía de pescadores not requested (1 shots use it)",
+      "title": "Permit from Cofradía de pescadores not requested (shots that use it: 1)",
       "title_key": "finding.permit_not_requested",
       "unit": "shots"
     },
@@ -122,7 +122,7 @@
       "severity": "warning",
       "source": "permits.status",
       "source_label": "permit status",
-      "title": "Permit from ENAIRE Drones not requested (1 shots use it)",
+      "title": "Permit from ENAIRE Drones not requested (shots that use it: 1)",
       "title_key": "finding.permit_not_requested",
       "unit": "shots"
     },

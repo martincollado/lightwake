@@ -4,10 +4,12 @@
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
+from datetime import UTC, date, datetime
 import json
 import re
 import unicodedata
 import uuid
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,10 +17,17 @@ import structlog
 
 from lightwake_domain import audit_events
 from lightwake_domain.auth import Actor
-from lightwake_domain.enums import Role
+from lightwake_domain.enums import PermitStatus, Role
 from lightwake_domain.errors import NotFoundError, ValidationError
 from lightwake_domain.extensions import AuditRecord, get_extensions
-from lightwake_domain.persistence.models import AuditEntry, Part, Project, Shot, VoiceBlock
+from lightwake_domain.persistence.models import (
+    AuditEntry,
+    Part,
+    Permit,
+    Project,
+    Shot,
+    VoiceBlock,
+)
 from lightwake_domain.services import access
 
 
@@ -200,3 +209,26 @@ def record(
 def summary_ids(ids: Iterable[object]) -> str:
     """The first few ids joined, for an audit detail (the count says the rest)."""
     return ",".join(str(i) for i in list(ids)[:SUMMARY_IDS])
+
+
+def project_today(project: Project) -> date:
+    """Today where the project is shot; UTC if its zone name is not a known one."""
+    try:
+        return datetime.now(ZoneInfo(project.timezone)).date()
+    except ZoneInfoNotFoundError, ValueError:
+        return datetime.now(UTC).date()
+
+
+def stamp_requested_on(
+    project: Project, permit: Permit, previous: str | None, sent: Iterable[str]
+) -> None:
+    """The `requested_on` rule, after a write that sent the fields `sent` to `permit` (whose status
+    was `previous`; None for a new one). A date sent explicitly always wins. Otherwise moving to
+    `requested` with none stored stamps today, and moving back to `not_requested` clears it."""
+    fields = set(sent)
+    if "requested_on" in fields or "status" not in fields or permit.status == previous:
+        return
+    if permit.status == PermitStatus.REQUESTED:
+        permit.requested_on = permit.requested_on or project_today(project)
+    elif permit.status == PermitStatus.NOT_REQUESTED:
+        permit.requested_on = None

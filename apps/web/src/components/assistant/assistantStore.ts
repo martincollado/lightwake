@@ -183,6 +183,7 @@ export class AssistantController {
   private listeners = new Set<() => void>();
   private hover: EntityRef | null = null;
   private seq = 0;
+  private checks = 0;
   private sendCtl: AbortController | null = null;
   private localId = 0;
   private contextSet = false;
@@ -385,6 +386,34 @@ export class AssistantController {
     }
     if (this.state.override) await this.refreshView(mine);
   }
+
+  /**
+   * The project changed: reads the notices again. It never bumps `seq`, so a chat that is loading
+   * or being answered is left alone; a newer `refresh()` or another `recheck()` wins over it.
+   */
+  recheck = async (): Promise<void> => {
+    const { project, screen, override, locale, status: before } = this.state;
+    if (!project || !before || before.status === 'off') return;
+    const mine = ++this.checks;
+    const seq = this.seq;
+    try {
+      const status = await this.client.status(
+        override ? screenOfSpecialist(override) : screen,
+        project,
+      );
+      const findings = await this.client.findings(project, override ?? status.specialist, locale);
+      if (mine !== this.checks || seq !== this.seq || this.state.override !== override) return;
+      if (override) {
+        const usage = status.usage ?? this.state.viewStatus?.usage ?? null;
+        this.set({ viewStatus: { ...status, usage }, viewFindings: findings ?? [] });
+      } else {
+        const usage = status.usage ?? this.state.status?.usage ?? null;
+        this.set({ status: { ...status, usage }, findings: findings ?? [] });
+      }
+    } catch {
+      // The notices on screen stay until the next change.
+    }
+  };
 
   /** The picked specialist's own status (read through a screen it owns) and findings. */
   private async refreshView(mine: number = ++this.seq): Promise<void> {

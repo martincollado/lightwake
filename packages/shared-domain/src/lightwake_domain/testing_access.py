@@ -14,6 +14,7 @@ from lightwake_domain.auth import system_actor
 from lightwake_domain.db import workspace_scope
 from lightwake_domain.persistence.models import (
     Asset,
+    ChecklistItem,
     Comment,
     CommentThread,
     Document,
@@ -25,6 +26,8 @@ from lightwake_domain.persistence.models import (
     MusicPiece,
     MusicSegment,
     Notification,
+    Permit,
+    Person,
     Proposal,
     Reference,
     Shot,
@@ -178,7 +181,12 @@ async def seed_rows(
             status="budgeted",
         )
         note = Document(workspace_id=ws, project_id=pid, kind="note", title=canary, body_md=canary)
-        s.add_all([seg, take, proposal, gen, note])
+        permit = Permit(workspace_id=ws, project_id=pid, entity=f"{canary} authority")
+        person = Person(workspace_id=ws, project_id=pid, name=f"{canary} person")
+        line = ChecklistItem(
+            workspace_id=ws, project_id=pid, list="before_leaving", text=f"{canary} line"
+        )
+        s.add_all([seg, take, proposal, gen, note, permit, person, line])
         await s.flush()
         ids.update(
             asset=str(pdf.id),
@@ -196,6 +204,9 @@ async def seed_rows(
             external_asset=str(external.id),
             reference=str(reference.id),
             document=str(note.id),
+            permit=str(permit.id),
+            person=str(person.id),
+            checklist_line=str(line.id),
         )
     await engine.dispose()
 

@@ -120,6 +120,8 @@ test('after a gap nobody knows what changed, so every island refetches', () => {
 test('comment threads and the bell refresh on their own events', () => {
   assert.ok(areaAffected('comments', 'comments'));
   assert.ok(areaAffected('comments', 'shots'), 'a deleted shot archives its threads');
+  assert.ok(areaAffected('findings', 'permits'), 'a permit asked for clears its notice');
+  assert.ok(!areaAffected('findings', 'canvas'));
   assert.ok(areaAffected('notifications', 'notification'));
   assert.ok(!areaAffected('notifications', 'canvas'));
   assert.ok(affects('summary', 'comments'));

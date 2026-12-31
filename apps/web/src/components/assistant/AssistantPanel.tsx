@@ -11,6 +11,7 @@ import { ChevronRight } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
 import { cn } from '../../lib/utils.ts';
+import { useLiveRefresh } from '../live/useLive.ts';
 import { sortFindings } from './anchors.ts';
 import {
   type AssistantStatus,
@@ -156,6 +157,9 @@ export default function AssistantPanel({
   const docked = dockedWidthOf(state);
   const overlay = isOverlay(state.viewport);
   const width = panelWidthOf(state);
+
+  // A permit asked for, a site placed: the notices follow, without reloading the page.
+  useLiveRefresh(state.project, ['findings'], () => void assistant.recheck(), 800);
 
   // The saved width and findings fold, and the window size (the width is re-clamped on resize).
   useEffect(() => {

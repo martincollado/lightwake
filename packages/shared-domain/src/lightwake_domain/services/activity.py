@@ -209,6 +209,16 @@ _RASTRO: dict[str, _Spec] = {
     "markers.upserted": _Spec("proyecto", (live.MIX,), False),
     "mix_spans.upserted": _Spec("proyecto", (live.MIX,), False),
     "checklist.items_added": _Spec("proyecto", (live.CHECKLIST,), False),
+    # ticking, renaming and ordering lines: too small to read in the feed
+    "checklist.item_updated": _Spec("proyecto", (live.CHECKLIST,), False),
+    "checklist.item_deleted": _Spec("proyecto", (live.CHECKLIST,), False),
+    "checklist.reordered": _Spec("proyecto", (live.CHECKLIST,), False),
+    "checklist.ticked": _Spec("proyecto", (live.CHECKLIST,), False),
+    "permit.created": _Spec("sitio", (live.PERMITS, live.SHOTS)),
+    "permit.updated": _Spec("sitio", (live.PERMITS, live.SHOTS)),
+    "permits.updated": _Spec("sitio", (live.PERMITS,)),
+    "person.updated": _Spec("plano", (live.PEOPLE,)),
+    "people.updated": _Spec("plano", (live.PEOPLE,)),
     "project.cover_set": _Spec("proyecto", (live.PROJECT,)),
     "project.cover_cleared": _Spec("proyecto", (live.PROJECT,)),
     # audio and studio

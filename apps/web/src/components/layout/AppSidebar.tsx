@@ -105,12 +105,13 @@ export default function AppSidebar(props: Props) {
 
 /**
  * Phone top bar, 56px (DESIGN.md): menu button and the project (or page) title. The bell and the
- * «more» menu are laid over its right end by the app header (layouts/App.astro). `md:hidden`.
+ * «more» menu are laid over its right end by the app header (layouts/App.astro), and a screen's own
+ * «+» next to them, which needs its room too. `md:hidden`.
  */
 function TopBar({ copy, barTitle }: Props) {
   const { setOpenMobile } = useSidebar();
   return (
-    <div className="border-border bg-surface sticky top-0 z-30 flex h-14 items-center gap-1 border-b pr-24 pl-3 md:hidden print:hidden">
+    <div className="border-border bg-surface sticky top-0 z-30 flex h-14 items-center gap-1 border-b pr-24 pl-3 md:hidden print:hidden [body:has(#prep-bar-action_button)_&]:pr-40">
       <button
         type="button"
         onClick={() => setOpenMobile(true)}
