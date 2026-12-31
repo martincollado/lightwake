@@ -165,7 +165,7 @@ export function Segmented<T extends string>({
           <label
             key={option.id}
             className={cn(
-              'has-focus-visible:ring-accent inline-flex min-h-11 flex-auto cursor-pointer items-center justify-center rounded-md border px-3 text-center text-sm whitespace-nowrap has-focus-visible:ring-2 has-disabled:cursor-default',
+              'has-focus-visible:ring-accent inline-flex min-h-11 flex-auto cursor-pointer items-center justify-center rounded-md border px-1 text-center text-sm whitespace-nowrap has-focus-visible:ring-2 has-disabled:cursor-default',
               option.id === value
                 ? 'border-accent bg-accent-soft font-medium'
                 : 'border-border hover:bg-surface-2',
@@ -232,7 +232,7 @@ export function SidePanel({
         side={phone ? 'bottom' : 'right'}
         aria-describedby={undefined}
         tabIndex={-1}
-        className="bg-surface text-fg overflow-y-auto overscroll-contain data-[side=right]:w-full data-[side=right]:max-w-[26rem]"
+        className="bg-surface text-fg overflow-y-auto overscroll-contain data-[side=right]:w-full data-[side=right]:max-w-[29rem]"
         onOpenAutoFocus={(event) => {
           // A field that asked for the focus keeps it; otherwise the sheet itself, not «…».
           event.preventDefault();

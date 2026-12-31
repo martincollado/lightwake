@@ -75,7 +75,7 @@ export const preparationEn: typeof preparationEs = {
       one: '{n} permit: {status}',
       other: '{n} permits: {status}',
     },
-    changedElsewhere: 'Someone else changed this permit. Check how it is and try again.',
+    changedElsewhere: 'Someone else changed this. Check how it is now and try again.',
   },
   panel: {
     newPermit: 'New permit',

@@ -285,6 +285,8 @@ function Line({
       ref={item}
       className={cn(
         'group border-border flex min-h-14 items-center gap-1 border-t px-2',
+        // On a phone the field keeps its width and the line's buttons go underneath.
+        draft !== null && 'max-md:flex-wrap max-md:justify-end max-md:py-1',
         over && 'bg-accent-soft',
       )}
       onBlur={(event) => {
@@ -306,7 +308,7 @@ function Line({
         <>
           <Input
             autoFocus
-            className="h-11 min-w-0 flex-1"
+            className="h-11 min-w-0 flex-1 max-md:basis-[calc(100%-3rem)]"
             aria-label={l.text}
             maxLength={500}
             value={draft}

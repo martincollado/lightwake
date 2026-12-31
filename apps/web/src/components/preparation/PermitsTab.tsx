@@ -32,7 +32,7 @@ import { type Ctx, errorText, StatusIcon, StatusSelect, shotsText } from './shar
 const LONG_PRESS_MS = 500;
 
 const columns =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 md:grid-cols-[2.25rem_minmax(0,1fr)_auto] @xl:grid-cols-[2.25rem_minmax(0,1fr)_auto_2.25rem] @3xl:grid-cols-[2.25rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.9fr)_10.5rem_6rem_2.25rem]';
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 md:grid-cols-[2.25rem_minmax(0,1fr)_auto] @xl:grid-cols-[2.25rem_minmax(0,1fr)_auto_2.25rem] @3xl:grid-cols-[2.25rem_minmax(0,1.7fr)_minmax(0,0.8fr)_minmax(9.5rem,1fr)_11rem_5.5rem_2rem]';
 
 /** A tap that lands on the row itself, not on one of its controls or on a menu drawn elsewhere. */
 const onRow = (event: React.MouseEvent) =>
@@ -208,20 +208,24 @@ export default function PermitsTab({
           <div className="flex flex-wrap items-center gap-x-2">
             <button
               type="button"
-              className="focus-visible:ring-accent min-h-8 rounded-sm text-left font-semibold break-words outline-none focus-visible:ring-2 pointer-coarse:min-h-11"
+              className="focus-visible:ring-accent min-h-8 rounded-sm text-left font-semibold break-words outline-none focus-visible:ring-2 max-@xl:basis-full pointer-coarse:min-h-11"
               aria-label={fmt(t.open, { name: permit.entity })}
               onClick={() => onOpen(permit.id)}
             >
               {permit.entity}
             </button>
-            <span data-anchor-slot>
+            <span data-anchor-slot className="max-@xl:order-2">
               <AnchorPill entity={`permit:${permit.entity}`} copy={ctx.copy.assistant} />
+            </span>
+            {/* On a phone this line sits under the name, with the assistant's mark beside it. */}
+            <span className="text-fg-muted text-sm @xl:hidden">
+              {dateText ?? count ?? permit.scope}
             </span>
           </div>
           {permit.scope ? (
             <p className="text-fg-muted hidden text-sm @xl:block">{permit.scope}</p>
           ) : null}
-          <p className="text-fg-muted text-sm @xl:hidden">{dateText ?? count ?? permit.scope}</p>
+
           <p className="data-mono text-fg-muted hidden text-xs @xl:block @3xl:hidden">
             {[permit.shots.join(' · '), permit.contact, dateText].filter(Boolean).join('  —  ')}
           </p>
@@ -238,7 +242,7 @@ export default function PermitsTab({
             <Button
               type="button"
               variant="ghost"
-              className="-ml-3"
+              className="text-fg-muted -ml-2 h-auto min-h-9 px-2 whitespace-normal"
               onClick={() => onOpen(permit.id, true)}
             >
               <Plus aria-hidden="true" />

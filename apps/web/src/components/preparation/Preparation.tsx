@@ -205,8 +205,8 @@ export default function Preparation({
           label: t.tabs[id],
           count: counts[id] ? (
             <>
-              <span className="@xl:hidden">{counts[id]}</span>
-              <span className="hidden @xl:inline">
+              <span className="font-sans @xl:hidden">{counts[id]}</span>
+              <span className="hidden font-sans @xl:inline">
                 {plural(locale, t.tabNotes[id], counts[id])}
               </span>
             </>

@@ -54,7 +54,8 @@ export default function PeopleTab({
         }),
       );
     } catch (failure) {
-      setError(errorText(ctx.copy, failure));
+      const stale = (failure as { code?: string }).code === 'stale';
+      setError(stale ? t.permits.changedElsewhere : errorText(ctx.copy, failure));
     } finally {
       setBusy((now) => {
         const next = new Set(now);

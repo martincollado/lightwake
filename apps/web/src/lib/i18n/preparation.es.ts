@@ -74,7 +74,7 @@ export const preparationEs = {
       one: '{n} permiso: {status}',
       other: '{n} permisos: {status}',
     },
-    changedElsewhere: 'Otra persona ha cambiado este permiso. Revisa cómo está y repite.',
+    changedElsewhere: 'Otra persona ha cambiado esto. Revisa cómo está y repite.',
   },
   panel: {
     newPermit: 'Permiso nuevo',
