@@ -42,7 +42,9 @@ def _json(value: Any) -> Any:
 def row_json(row: Any, **extra: Any) -> dict[str, Any]:
     """The columns of a row as plain JSON (what the sheet shows), plus derived `extra` keys."""
     cols = {c.key: _json(getattr(row, c.key)) for c in inspect(row).mapper.column_attrs}
-    cols.pop("workspace_id", None)
+    # never sent back: whose a place is, and which place a location was copied from
+    for private in ("workspace_id", "place_id", "owner_member_id", "shared"):
+        cols.pop(private, None)
     return {**cols, **extra}
 
 

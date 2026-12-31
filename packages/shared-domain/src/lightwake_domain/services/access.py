@@ -50,6 +50,11 @@ def _me(actor: Actor) -> Select:
     )
 
 
+async def member_id(session: AsyncSession, actor: Actor) -> uuid.UUID | None:
+    """The actor's own membership; None for actors that are not a person (system, instance key)."""
+    return (await session.execute(_me(actor))).scalar_one_or_none()
+
+
 def _mine(actor: Actor) -> ColumnElement[bool]:
     """A `project_members` row that is the actor's: theirs, or their team's."""
     my_teams = select(TeamMember.team_id).where(

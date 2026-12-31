@@ -29,6 +29,8 @@ This table is the single mapping. New domain terms are added here first.
 | Ordenar con el asistente | `organize` (`assistant/brief.py`) | Propone valores por campo a partir del texto pegado; no escribe hasta que se acepta |
 | Tamaño de plano / movimiento / desde | `shot_size`, `movement`, `rig` | Vocabularies from Aerset storyboard.py |
 | Localización | `Location` | |
+| Mis sitios (sitio de la biblioteca) | `Place` / `places` | ADR-057: private to one member; a location is a copy (`Location.place_id`). Not the shot's free-text `site` |
+| Interior / exterior | `setting` | `interior` \| `exterior`; NULL on a location = not said |
 | Plano–localización | `ShotLocation` (`role`: `primary` \| `alternative`) | |
 | Permiso | `Permit` (`kind`: `place`, `drone`, `image_rights`, `other`; `status`: `not_requested`, `requested`, `granted`, `denied`, `not_needed`) | |
 | Persona | `Person` (`role`: `character`, `contact`, `guide`, `crew`, `client`) | |

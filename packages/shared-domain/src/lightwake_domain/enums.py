@@ -140,6 +140,13 @@ class Rig(StrEnum):
     ACTION_CAM = "action_cam"
 
 
+class Setting(StrEnum):
+    """Whether a place is indoors or out. On a location, NULL means nobody said."""
+
+    INTERIOR = "interior"
+    EXTERIOR = "exterior"
+
+
 class LocationRole(StrEnum):
     PRIMARY = "primary"
     ALTERNATIVE = "alternative"
