@@ -18,7 +18,7 @@ const tabs = [
 ] as const;
 ---
 
-<nav aria-label={t.exportScreens.tabsLabel} class="border-border bg-surface mb-6 inline-flex max-w-full gap-1 overflow-x-auto rounded-lg border p-1">
+<nav aria-label={t.exportScreens.tabsLabel} class="border-border bg-surface mb-6 inline-flex max-w-full flex-wrap gap-1 rounded-lg border p-1">
   {
     tabs.map((tab) => (
       <a

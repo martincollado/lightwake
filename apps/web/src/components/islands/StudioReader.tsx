@@ -152,6 +152,27 @@ function useReducedMotion() {
   return reduced;
 }
 
+/** How far the dock reaches up from the bottom of the window, so the assistant badge
+ *  (layouts/Studio.astro) rides above it: its height changes when it wraps. */
+function trackDock(dock: HTMLDivElement) {
+  const root = document.documentElement;
+  const update = () => {
+    const reach = Math.max(0, window.innerHeight - dock.getBoundingClientRect().top);
+    root.style.setProperty('--studio-dock', `${Math.round(reach)}px`);
+  };
+  const observer = new ResizeObserver(update);
+  observer.observe(dock);
+  observer.observe(document.body);
+  window.addEventListener('resize', update);
+  window.addEventListener('scroll', update, { passive: true });
+  return () => {
+    observer.disconnect();
+    window.removeEventListener('resize', update);
+    window.removeEventListener('scroll', update);
+    root.style.removeProperty('--studio-dock');
+  };
+}
+
 export default function StudioReader({
   slug,
   initial,
@@ -1130,13 +1151,16 @@ export default function StudioReader({
       </div>
 
       {/* The dock: pace, countdown, level and the record button. It clears the assistant badge. */}
-      <div className="border-border bg-surface sticky bottom-0 z-30 border-t px-4 py-3 sm:px-6">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 lg:flex-nowrap">
-          <div className="flex min-w-0 flex-1 items-center justify-between gap-4 lg:flex-none lg:justify-start">
+      <div
+        ref={trackDock}
+        className="border-border bg-surface @container sticky bottom-0 z-30 border-t px-4 py-3 sm:px-6"
+      >
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 @5xl:flex-nowrap">
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-4 @5xl:flex-none @5xl:justify-start">
             {paceSwitch}
           </div>
           <div className="max-w-full shrink-0 overflow-x-auto">{countdownToggle}</div>
-          <div className="order-last min-w-0 basis-full lg:order-none lg:basis-auto lg:flex-1">
+          <div className="order-last min-w-0 basis-full @5xl:order-none @5xl:basis-auto @5xl:flex-1">
             <div className="flex items-center gap-3">
               {mic.state === 'ready' ? (
                 <p className="label-mono hidden shrink-0 xl:block">

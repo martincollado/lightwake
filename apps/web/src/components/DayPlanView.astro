@@ -411,7 +411,7 @@ for (const place of places) {
                                 {place ? (
                                   <span class="inline-flex min-w-0 items-center gap-1.5">
                                     <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
-                                    <a href={`${base}/sitios/${encodeURIComponent(place.id)}`} class="min-w-0 truncate hover:underline">{place.name}</a>
+                                    <a href={`${base}/sitios/${encodeURIComponent(place.id)}`} class="min-w-0 [overflow-wrap:anywhere] hover:underline">{place.name}</a>
                                   </span>
                                 ) : (
                                   <span class="text-warn inline-flex items-center gap-1.5">

@@ -149,160 +149,149 @@ export default function ShotGear({
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Anchor asChild>
-        <section
-          aria-label={plural(locale, t.title, items.length)}
-          className={cn(
-            'rounded-lg border bg-surface p-4',
-            open ? 'border-accent' : 'border-border',
-          )}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <SectionHeading icon={Package}>{plural(locale, t.title, items.length)}</SectionHeading>
-            {canEdit ? (
-              <Button variant="link" size="sm" className="-mr-2" onClick={() => openPicker(true)}>
-                <PackagePlus aria-hidden="true" />
-                {t.applyKit}
-              </Button>
-            ) : null}
-          </div>
-
-          {items.length === 0 ? (
-            <p className="mt-3 text-sm text-fg-muted">{t.empty}</p>
-          ) : (
-            <ul className="mt-3 flex flex-col gap-0.5">
-              {items.map((piece) => {
-                const unavailable = UNAVAILABLE_STATUSES.includes(piece.status);
-                const line = specLine(piece, g.inventory);
-                return (
-                  <li key={piece.id} className="flex items-center gap-3 py-1.5">
-                    <CategoryIcon category={piece.category} className="text-fg-muted" />
-                    <a
-                      href={`/material/${encodeURIComponent(piece.id)}`}
-                      className="min-w-0 flex-1 truncate text-sm hover:underline"
-                      title={fmt(t.openPiece, { name: piece.name })}
-                    >
-                      {piece.name}
-                    </a>
-                    {unavailable ? (
-                      <span
-                        className={cn(
-                          'shrink-0 label-mono',
-                          STATUS_TONE[piece.status].split(' ')[1],
-                        )}
-                      >
-                        {g.status[piece.status]}
-                      </span>
-                    ) : (
-                      <span className="data-mono shrink-0 text-xs text-fg-muted">
-                        {line.text || g.inventory.noValue}
-                      </span>
-                    )}
-                    {canEdit ? (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7"
-                        disabled={busy}
-                        aria-label={fmt(t.remove, { name: piece.name })}
-                        onClick={() => remove(piece)}
-                      >
-                        <X aria-hidden="true" />
-                      </Button>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
+      <section
+        aria-label={plural(locale, t.title, items.length)}
+        className={cn('rounded-lg border bg-surface p-4', open ? 'border-accent' : 'border-border')}
+      >
+        <Popover.Anchor className="flex items-center justify-between gap-3">
+          <SectionHeading icon={Package}>{plural(locale, t.title, items.length)}</SectionHeading>
           {canEdit ? (
-            <Button
-              variant="secondary"
-              className="mt-4"
-              disabled={busy}
-              onClick={() => openPicker(false)}
-            >
-              <Plus aria-hidden="true" />
-              {t.add}
+            <Button variant="link" size="sm" className="-mr-2" onClick={() => openPicker(true)}>
+              <PackagePlus aria-hidden="true" />
+              {t.applyKit}
             </Button>
           ) : null}
+        </Popover.Anchor>
 
-          {error ? (
-            <p role="alert" className="mt-3 text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
-
-          {drone && drone.drones.length > 0 ? (
-            <div className="mt-4 flex flex-col gap-3 border-t border-border pt-4">
-              <h3 className="label-mono">{t.droneTitle}</h3>
-              {drone.drones.map(({ item, profile }) => {
-                const regime =
-                  profile === null
-                    ? t.droneRegimeUnknown
-                    : profile.outside_open
-                      ? t.droneRegimeOutside
-                      : subcategoryLabel(profile, g.regime.or);
-                return (
-                  <div key={item.id} className="text-sm">
-                    <p>
-                      {fmt(t.droneRegime, { name: item.name, regime })}
-                      {profile?.requirements?.length ? (
-                        <span className="mt-0.5 block text-xs text-fg-muted">
-                          {fmt(t.droneRequires, {
-                            list: profile.requirements
-                              .map(
-                                (key) =>
-                                  g.regime.reqShort[key as keyof typeof g.regime.reqShort] ?? key,
-                              )
-                              .join(' · '),
-                          })}
-                        </span>
-                      ) : null}
-                    </p>
-                  </div>
-                );
-              })}
-              {drone.conflicts.length > 0 ? (
-                <ul className="flex flex-col gap-2" aria-label={t.conflictsTitle}>
-                  {drone.conflicts.map((conflict) => {
-                    const Icon = SEVERITY_ICON[conflict.severity];
-                    return (
-                      <li key={conflict.id} className="flex items-start gap-2 text-xs">
-                        <Icon
-                          className={cn(
-                            'mt-0.5 size-3.5 shrink-0',
-                            SEVERITY_TONE[conflict.severity],
-                          )}
-                          aria-hidden="true"
-                        />
-                        <span>{conflictText(conflictCopy, conflict)}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-              <p className="flex items-start gap-2 text-xs text-fg-muted">
-                <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  {t.droneDisclaimer}{' '}
-                  <a href="/material/papeles" className="underline hover:text-fg">
-                    {t.openPapers}
+        {items.length === 0 ? (
+          <p className="mt-3 text-sm text-fg-muted">{t.empty}</p>
+        ) : (
+          <ul className="mt-3 flex flex-col gap-0.5">
+            {items.map((piece) => {
+              const unavailable = UNAVAILABLE_STATUSES.includes(piece.status);
+              const line = specLine(piece, g.inventory);
+              return (
+                <li key={piece.id} className="flex items-center gap-3 py-1.5">
+                  <CategoryIcon category={piece.category} className="text-fg-muted" />
+                  <a
+                    href={`/material/${encodeURIComponent(piece.id)}`}
+                    className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere] hover:underline"
+                    title={fmt(t.openPiece, { name: piece.name })}
+                  >
+                    {piece.name}
                   </a>
-                </span>
-              </p>
-            </div>
-          ) : null}
-        </section>
-      </Popover.Anchor>
+                  {unavailable ? (
+                    <span
+                      className={cn('shrink-0 label-mono', STATUS_TONE[piece.status].split(' ')[1])}
+                    >
+                      {g.status[piece.status]}
+                    </span>
+                  ) : (
+                    <span className="data-mono shrink-0 text-xs text-fg-muted">
+                      {line.text || g.inventory.noValue}
+                    </span>
+                  )}
+                  {canEdit ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7"
+                      disabled={busy}
+                      aria-label={fmt(t.remove, { name: piece.name })}
+                      onClick={() => remove(piece)}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {canEdit ? (
+          <Button
+            variant="secondary"
+            className="mt-4"
+            disabled={busy}
+            onClick={() => openPicker(false)}
+          >
+            <Plus aria-hidden="true" />
+            {t.add}
+          </Button>
+        ) : null}
+
+        {error ? (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+
+        {drone && drone.drones.length > 0 ? (
+          <div className="mt-4 flex flex-col gap-3 border-t border-border pt-4">
+            <h3 className="label-mono">{t.droneTitle}</h3>
+            {drone.drones.map(({ item, profile }) => {
+              const regime =
+                profile === null
+                  ? t.droneRegimeUnknown
+                  : profile.outside_open
+                    ? t.droneRegimeOutside
+                    : subcategoryLabel(profile, g.regime.or);
+              return (
+                <div key={item.id} className="text-sm">
+                  <p>
+                    {fmt(t.droneRegime, { name: item.name, regime })}
+                    {profile?.requirements?.length ? (
+                      <span className="mt-0.5 block text-xs text-fg-muted">
+                        {fmt(t.droneRequires, {
+                          list: profile.requirements
+                            .map(
+                              (key) =>
+                                g.regime.reqShort[key as keyof typeof g.regime.reqShort] ?? key,
+                            )
+                            .join(' · '),
+                        })}
+                      </span>
+                    ) : null}
+                  </p>
+                </div>
+              );
+            })}
+            {drone.conflicts.length > 0 ? (
+              <ul className="flex flex-col gap-2" aria-label={t.conflictsTitle}>
+                {drone.conflicts.map((conflict) => {
+                  const Icon = SEVERITY_ICON[conflict.severity];
+                  return (
+                    <li key={conflict.id} className="flex items-start gap-2 text-xs">
+                      <Icon
+                        className={cn('mt-0.5 size-3.5 shrink-0', SEVERITY_TONE[conflict.severity])}
+                        aria-hidden="true"
+                      />
+                      <span>{conflictText(conflictCopy, conflict)}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            <p className="flex items-start gap-2 text-xs text-fg-muted">
+              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {t.droneDisclaimer}{' '}
+                <a href="/material/papeles" className="underline hover:text-fg">
+                  {t.openPapers}
+                </a>
+              </span>
+            </p>
+          </div>
+        ) : null}
+      </section>
 
       <Popover.Portal>
         <Popover.Content
           align="start"
           sideOffset={6}
           collisionPadding={12}
-          className="z-50 w-[min(26rem,calc(100vw-2rem))] rounded-lg border border-control-border bg-surface shadow-[0_20px_60px_rgb(0_0_0/0.5)]"
+          className="z-50 flex max-h-(--radix-popover-content-available-height) w-[min(26rem,calc(100vw-2rem))] flex-col rounded-lg border border-control-border bg-surface shadow-[0_20px_60px_rgb(0_0_0/0.5)]"
         >
           <div className="relative border-b border-border">
             <Search
@@ -321,7 +310,7 @@ export default function ShotGear({
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <div className="max-h-80 overflow-y-auto py-1">
+          <div className="max-h-80 min-h-0 overflow-y-auto py-1">
             {pieces === null && kits === null && !error ? (
               <p className="px-4 py-3 text-sm text-fg-muted">{copy.common.loading}</p>
             ) : (

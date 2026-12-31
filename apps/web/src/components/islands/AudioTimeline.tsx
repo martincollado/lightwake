@@ -551,7 +551,7 @@ export default function AudioTimeline({
               {/* Markers */}
               <Row labelPx={labelPx} compact={compact} label={t.markersRow} height={28}>
                 {view.markers.length === 0 ? (
-                  <span className="text-fg-muted sticky left-2 top-1.5 text-[0.6875rem]">
+                  <span className="text-fg-muted sticky left-2 top-1.5 text-[0.6875rem] whitespace-nowrap">
                     {t.noMarkers}
                   </span>
                 ) : null}
@@ -604,7 +604,7 @@ export default function AudioTimeline({
               {/* Spans: label chips (icon + text), the bands themselves go behind the lanes */}
               <Row labelPx={labelPx} compact={compact} label={t.spansRow} height={32}>
                 {view.spans.length === 0 ? (
-                  <span className="text-fg-muted sticky left-2 top-2 text-[0.6875rem]">
+                  <span className="text-fg-muted sticky left-2 top-2 text-[0.6875rem] whitespace-nowrap">
                     {t.noSpans}
                   </span>
                 ) : null}
