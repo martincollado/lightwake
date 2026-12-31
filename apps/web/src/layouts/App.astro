@@ -49,7 +49,7 @@ const shell = shellCopy(locale);
       <header
         class="app-topbar border-border bg-bg/95 z-30 flex min-h-15 flex-wrap items-center justify-between gap-3 border-b px-6 py-2 backdrop-blur max-md:fixed max-md:top-0 max-md:right-0 max-md:z-40 max-md:h-14 max-md:min-h-0 max-md:w-auto max-md:flex-nowrap max-md:border-b-0 max-md:bg-transparent max-md:p-0 max-md:pr-2 max-md:backdrop-blur-none md:sticky md:top-0 md:px-7"
       >
-        <div class="flex min-w-0 flex-1 basis-40 items-center gap-3 max-md:hidden">
+        <div class="topbar-lead flex min-w-0 flex-1 basis-40 items-center gap-3 max-md:hidden">
         <nav aria-label={t.common.breadcrumb} class="flex min-w-0 items-center gap-2 text-sm">
           {
             crumbs.map((crumb, index) => (
@@ -70,7 +70,7 @@ const shell = shellCopy(locale);
         </nav>
         <slot name="crumb-actions" />
         </div>
-        <div class="flex items-center gap-2 md:ml-auto md:min-w-0 md:flex-wrap md:justify-end">
+        <div class="topbar-controls flex items-center gap-2 md:ml-auto md:min-w-0 md:flex-wrap md:justify-end">
           {me && <NotificationBell client:load slug={project?.slug ?? null} copy={t.collab} locale={locale} />}
           {/* Phone: the 56px bar keeps menu, title and bell; everything else opens from here. */}
           <button

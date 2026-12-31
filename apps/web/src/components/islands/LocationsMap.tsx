@@ -507,8 +507,8 @@ export default function LocationsMap({
 
       {/* Split by the width of the page box, not the window: the floating sidebar and the
           assistant panel take up to 280 + 400 px of it (DESIGN.md, «Page body»). */}
-      <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1fr)_18rem] @3xl:grid-cols-[minmax(0,1fr)_24rem] @[66rem]:grid-cols-[minmax(0,1fr)_32rem]">
-        <div className="border-border bg-surface relative h-[55dvh] min-h-90 overflow-hidden rounded-lg border @2xl:h-[calc(100dvh-11rem)]">
+      <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:grid-cols-[minmax(0,1fr)_24rem] @[66rem]:grid-cols-[minmax(0,1fr)_32rem]">
+        <div className="border-border bg-surface relative h-[55dvh] min-h-90 overflow-hidden rounded-lg border md:h-[38dvh] md:min-h-80 @2xl:h-[calc(100dvh-11rem)] @2xl:min-h-90">
           {/* MapLibre's stylesheet makes its container `position: relative`, which would beat an
               `absolute` utility on the same node: the box that fills the panel is a wrapper. */}
           <div className="absolute inset-0">
@@ -622,7 +622,7 @@ export default function LocationsMap({
               {copy.sitesEdit.newSite}
             </Button>
           ) : null}
-          <fieldset className="flex flex-wrap gap-2 border-0 p-0">
+          <fieldset className="flex flex-wrap gap-2 border-0 p-0 @2xl:gap-1.5 @3xl:gap-2">
             <legend className="sr-only">{t.filtersLabel}</legend>
             {filters.map(({ key, label }) => (
               <button
@@ -631,7 +631,7 @@ export default function LocationsMap({
                 aria-pressed={filter === key}
                 onClick={() => setFilter(key)}
                 className={cn(
-                  'h-8 rounded-md border px-3 text-[0.8125rem] focus-visible:ring-2 focus-visible:ring-accent outline-none',
+                  'h-8 rounded-md border px-3 @2xl:px-1.5 @3xl:px-3 text-[0.8125rem] focus-visible:ring-2 focus-visible:ring-accent outline-none',
                   filter === key
                     ? 'border-accent bg-accent-soft text-fg'
                     : 'border-control-border text-fg-muted hover:text-fg',

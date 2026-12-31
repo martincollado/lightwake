@@ -153,7 +153,8 @@ const projectShots = (doc?.shots ?? []).map((shot) => ({
         </div>
 
         {/* Below xl the columns stack: the sheet's identity comes first, then the map and the sun. */}
-        <div class="order-first min-w-0 space-y-6 @3xl:order-none">
+        {/* A flex gap, not `space-y`: islands are `display: contents`, so a child margin is lost on them. */}
+        <div class="order-first flex min-w-0 flex-col gap-6 @3xl:order-none">
           <header class="space-y-2">
             <p class="label-mono text-[0.6875rem]">{s.kicker}</p>
             <h1 class="font-display text-3xl">{location.name}</h1>

@@ -514,6 +514,23 @@
       white-space: nowrap;
     }
   }
+  /* A tablet held upright: the controls start on the breadcrumb's row and wrap under themselves,
+     so the bar takes two rows instead of three. A long breadcrumb still gets a row of its own. */
+  @container topbar (max-width: 639.98px) {
+    .topbar-lead {
+      flex: 0 1 auto;
+      align-self: flex-start;
+      min-height: 2.75rem;
+    }
+    .topbar-controls {
+      flex: 1 1 0;
+      min-width: 18.5rem;
+      column-gap: 0.25rem;
+    }
+    .topbar-status {
+      padding-inline: 0;
+    }
+  }
   /* A screen's secondary action keeps its label only when the bar has room for it. */
   @container topbar (max-width: 1279.98px) {
     .tb-label-wide {
