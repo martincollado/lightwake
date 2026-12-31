@@ -49,4 +49,4 @@ async def space_key_session(request: Request, auth: KeyAuth) -> AsyncGenerator[A
         yield session
 
 
-KeyDb = Annotated[AsyncSession, Depends(space_key_session)]
+KeyDb = Annotated[AsyncSession, Depends(space_key_session, scope="function")]

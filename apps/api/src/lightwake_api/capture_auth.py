@@ -129,7 +129,7 @@ async def capture_session(request: Request, actor: CaptureActor) -> AsyncGenerat
         yield session
 
 
-CaptureDb = Annotated[AsyncSession, Depends(capture_session)]
+CaptureDb = Annotated[AsyncSession, Depends(capture_session, scope="function")]
 
 
 async def mobile_session(request: Request, actor: MobileActor) -> AsyncGenerator[AsyncSession]:
@@ -139,4 +139,4 @@ async def mobile_session(request: Request, actor: MobileActor) -> AsyncGenerator
         yield session
 
 
-MobileDb = Annotated[AsyncSession, Depends(mobile_session)]
+MobileDb = Annotated[AsyncSession, Depends(mobile_session, scope="function")]
