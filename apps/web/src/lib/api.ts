@@ -46,6 +46,7 @@ import type {
   ModelReviewBody,
 } from './gearEnrich.ts';
 import type { Narrator, NarratorBody } from './narrators.ts';
+import type { VoiceBlockWrite } from './pasteScript.ts';
 import type { SetOut } from './spendBulk.ts';
 import type { SetQueuedOut } from './spendRun.ts';
 import type {
@@ -289,6 +290,9 @@ export function createApi(options: ApiOptions) {
         send('DELETE'),
       ),
     project: (ref: string) => json<ProjectDoc>(`/v1/projects/${seg(ref)}`),
+    /** Upserts voice blocks by code; a field left out keeps what the block has. */
+    putVoiceBlocks: (ref: string, items: VoiceBlockWrite[]) =>
+      json<{ count: number }>(`/v1/projects/${seg(ref)}/voice-blocks`, send('PUT', items)),
     /** Makes an image the project already uses its cover; `null` clears it. */
     setCover: (ref: string, assetId: string | null) =>
       assetId === null
