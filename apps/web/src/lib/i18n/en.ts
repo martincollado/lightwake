@@ -9,6 +9,7 @@ import { audioPlayEn } from './audioPlay.en.ts';
 import { batchEn } from './batch.en.ts';
 import { blogEn } from './blog.en.ts';
 import { briefEn } from './brief.en.ts';
+import { bulkEn } from './bulk.en.ts';
 import { collabEn } from './collab.en.ts';
 import { deletesEn } from './deletes.en.ts';
 import { droneBriefingEn } from './droneBriefing.en.ts';
@@ -239,17 +240,6 @@ export const en: Messages = {
     partsStrip: 'Parts',
     noParts: 'No parts yet.',
     noFrame: 'No frame',
-    pending: 'Pending',
-    pendingEmpty: 'Nothing pending.',
-    toCheck: { one: '{n} shot to check', other: '{n} shots to check' },
-    noSite: { one: '{n} shot without a site', other: '{n} shots without a site' },
-    noCoords: { one: '{n} shot without coordinates', other: '{n} shots without coordinates' },
-    permitsNotRequested: {
-      one: '{n} permit not requested',
-      other: '{n} permits not requested',
-    },
-    noFrameCount: { one: '{n} shot without a frame', other: '{n} shots without a frame' },
-    unshot: { one: '{n} shot not yet shot', other: '{n} shots not yet shot' },
     sun: 'Sun',
     sunSubtitle: '{date} · {place}',
     sunNoCoords: 'Without coordinates there is no exact sun. Resolve the coordinates of a site.',
@@ -480,6 +470,7 @@ export const en: Messages = {
   },
   pasteScript: pasteScriptEn,
   projectNotes: notesEn,
+  bulk: bulkEn,
   texts: {
     title: 'Texts',
     breadcrumb: 'Texts and documents',

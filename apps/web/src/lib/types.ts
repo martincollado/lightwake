@@ -127,6 +127,8 @@ export interface Shot {
 
 export type ShotPatch = Partial<Omit<Shot, 'reality' | 'frame' | 'updated_at'>> & {
   code: string;
+  /** Written whole: status, note and the day it was checked. */
+  reality?: Reality;
   /** The shot's shoot window: `dates` (ISO days) and the `light` it asks for (day plan). */
   window?: { dates?: string[]; light?: string[] };
   /** The `updated_at` the sheet read: a newer row answers 409 `stale`. */
@@ -751,6 +753,12 @@ export interface ShotPlaceBody {
   place_id?: string;
   location_id?: string;
   new?: { name: string; setting: SiteSetting };
+}
+
+/** Pieces of one shot: what a bulk add really added, and what its undo takes off. */
+export interface ShotGearLinks {
+  code: string;
+  item_ids: string[];
 }
 
 /** The same choice for some shots (`PUT …/shots/place`); `location_id` is a project's own site. */

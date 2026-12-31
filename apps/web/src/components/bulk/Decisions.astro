@@ -1,0 +1,126 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// «Left to decide» (lib/decisions.ts): each row says one decision and leads to where it is taken.
+import {
+  CalendarDays,
+  CircleAlert,
+  Clapperboard,
+  FileText,
+  MapPin,
+  MapPinOff,
+  Mic,
+  Stamp,
+} from 'lucide-react';
+import type { Decision, Decisions } from '../../lib/decisions.ts';
+import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
+
+interface Props {
+  decisions: Decisions;
+  base: string;
+  locale: Locale;
+  copy: Messages['bulk']['decide'];
+}
+
+const { decisions, base, locale, copy: t } = Astro.props;
+
+const list = new Intl.ListFormat(locale, { type: 'conjunction' });
+const icons = {
+  site: MapPin,
+  voice: Mic,
+  script: FileText,
+  permits: Stamp,
+  reality: CircleAlert,
+  coords: MapPinOff,
+  frames: Clapperboard,
+  shoot: CalendarDays,
+};
+const paths = {
+  site: 'planos',
+  voice: 'sonido',
+  script: 'textos',
+  permits: 'permisos',
+  reality: 'planos?reality=to_check',
+  coords: 'sitios',
+  frames: 'planos',
+  shoot: 'planos?shoot=pending',
+};
+
+function help(row: Decision): string {
+  switch (row.kind) {
+    case 'site':
+      return row.places.length === 0
+        ? t.siteHelp
+        : fmt(t.siteMarked, {
+            places: list.format(
+              row.places.map((p) => plural(locale, t.sitePlace, p.n, { label: p.label })),
+            ),
+          });
+    case 'voice':
+      return plural(locale, t.voiceHelp, row.total);
+    case 'script':
+      return fmt(t.scriptHelp, { codes: list.format(row.codes) });
+    case 'permits':
+      return row.shots > 0
+        ? plural(locale, t.permitsHelp, row.shots, { first: row.first })
+        : fmt(t.permitsNoShots, { first: row.first });
+    case 'reality':
+      return t.realityHelp;
+    case 'coords':
+      return t.coordsHelp;
+    case 'frames':
+      return t.framesHelp;
+    case 'shoot':
+      return t.shootHelp;
+  }
+}
+---
+
+<section class="border-border bg-surface @container rounded-lg border">
+  <div class="border-border flex flex-wrap items-baseline justify-between gap-2 border-b px-4 py-4">
+    <h2 class="font-display text-lg">{t.title}</h2>
+    {
+      decisions.rows.length > 0 && (
+        <p class="text-fg-muted text-sm">{plural(locale, t.count, decisions.rows.length)}</p>
+      )
+    }
+  </div>
+  {
+    decisions.rows.length === 0 ? (
+      <p class="text-fg-muted px-4 py-4 text-sm">{t.none}</p>
+    ) : (
+      <ul>
+        {decisions.rows.map((row, i) => {
+          const Icon = icons[row.kind];
+          return (
+            <li class="border-border flex flex-col gap-3 border-b px-4 py-3 last:border-b-0 @xl:flex-row @xl:items-center">
+              <div class="flex min-w-0 flex-1 items-start gap-4">
+                <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                <div class="min-w-0">
+                  <p class="font-medium break-words">{plural(locale, t[row.kind], row.n)}</p>
+                  <p class="text-fg-muted mt-0.5 text-sm break-words">{help(row)}</p>
+                </div>
+              </div>
+              <a
+                href={`${base}/${paths[row.kind]}`}
+                class:list={[
+                  'inline-flex min-h-11 shrink-0 items-center justify-center rounded-md px-4 text-sm font-medium hover:opacity-90',
+                  i === 0 ? 'bg-primary text-primary-fg' : 'bg-surface-2',
+                ]}
+              >
+                {t[`${row.kind}Action`]}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    )
+  }
+</section>
+{
+  decisions.later > 0 && (
+    <p class="text-fg-muted mt-3 flex items-start gap-3 px-1 text-sm">
+      <CalendarDays className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      {plural(locale, t.later, decisions.later)}
+    </p>
+  )
+}

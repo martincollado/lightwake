@@ -3,16 +3,12 @@
 // E3 · Project overview: angle, parts strip, pending, sun card and spend placeholder.
 import {
   ArrowRight,
-  ChevronRight,
-  CircleAlert,
   CircleCheck,
-  Clapperboard,
-  MapPinOff,
   Minus,
   Smartphone,
-  Stamp,
   TriangleAlert,
 } from 'lucide-react';
+import Decisions from '../../../components/bulk/Decisions.astro';
 import RecentActivity from '../../../components/collab/RecentActivity.astro';
 import FirstSteps from '../../../components/islands/FirstSteps';
 import { SunBar } from '../../../components/SunBar';
@@ -20,6 +16,7 @@ import FrameBox from '../../../components/ui/FrameBox.astro';
 import WeatherCard from '../../../components/WeatherCard.astro';
 import Project from '../../../layouts/Project.astro';
 import { assetUrl } from '../../../lib/api.ts';
+import { decisionsOf } from '../../../lib/decisions.ts';
 import { deriveSteps, hiddenKey, inputFrom, isComplete } from '../../../lib/firstSteps.ts';
 import { formatDate, formatDuration, todayIn } from '../../../lib/format.ts';
 import { fmt, plural } from '../../../lib/i18n/index.ts';
@@ -40,7 +37,6 @@ const { data: recent } = await load(() => api.activity(slug, { limit: '5' }));
 const shots = doc?.shots ?? [];
 const parts = doc?.parts ?? [];
 const meta = doc?.project;
-const unshot = shots.filter((s) => s.shoot_status === 'pending').length;
 const lastShot = shots.at(-1);
 const duration = lastShot?.end_s ?? meta?.target_duration_s ?? null;
 
@@ -84,38 +80,20 @@ const firstSteps = deriveSteps(
 const showFirstSteps = Boolean(doc && me && canEdit && !isComplete(firstSteps));
 const examplesLeft = shots.filter((s) => s.is_example === true).length;
 
-const pendingRows = [
-  pending && pending.to_check.length > 0 && {
-    Icon: CircleAlert,
-    text: plural(locale, t.overview.toCheck, pending.to_check.length),
-    href: `${base}/planos?reality=to_check`,
-  },
-  pending && (pending.no_site?.length ?? 0) > 0 && {
-    Icon: MapPinOff,
-    text: plural(locale, t.overview.noSite, pending.no_site.length),
-    href: `${base}/planos`,
-  },
-  pending && pending.no_coords.length > 0 && {
-    Icon: MapPinOff,
-    text: plural(locale, t.overview.noCoords, pending.no_coords.length),
-    href: `${base}/sitios`,
-  },
-  pending && pending.permits_not_requested.length > 0 && {
-    Icon: Stamp,
-    text: plural(locale, t.overview.permitsNotRequested, pending.permits_not_requested.length),
-    href: `${base}/permisos`,
-  },
-  pending && pending.no_frame.length > 0 && {
-    Icon: Clapperboard,
-    text: plural(locale, t.overview.noFrameCount, pending.no_frame.length),
-    href: `${base}/planos`,
-  },
-  unshot > 0 && {
-    Icon: Clapperboard,
-    text: plural(locale, t.overview.unshot, unshot),
-    href: `${base}/planos?shoot=pending`,
-  },
-].filter((row) => row !== false && row !== null && row !== undefined);
+// Who speaks is only in the audio view; a photo project has none.
+const voices =
+  meta?.kind === 'video' && (doc?.voice_blocks.length ?? 0) > 0
+    ? ((await load(() => api.audio(slug))).data?.voice ?? null)
+    : null;
+const decisions = doc
+  ? decisionsOf({
+      shots,
+      pending,
+      chain,
+      voices,
+      shootFrom: meta?.shoot_from as string | null | undefined,
+    })
+  : null;
 ---
 
 <Project
@@ -202,26 +180,13 @@ const pendingRows = [
           )}
         </section>
 
-        <div class="mt-8 grid gap-4 @3xl:grid-cols-2 @4xl:grid-cols-4">
-          <section class="border-border bg-surface rounded-lg border p-5">
-            <h2 class="label-mono">{t.overview.pending}</h2>
-            {pendingRows.length === 0 ? (
-              <p class="text-fg-muted mt-4 text-sm">{t.overview.pendingEmpty}</p>
-            ) : (
-              <ul class="mt-3">
-                {pendingRows.map((row) => (
-                  <li class="border-border border-b last:border-b-0">
-                    <a href={row.href} class="hover:text-accent flex items-center gap-3 py-3 text-sm">
-                      <row.Icon className="text-warn size-4 shrink-0" aria-hidden="true" />
-                      <span class="flex-1">{row.text}</span>
-                      <ChevronRight className="text-fg-muted size-4" aria-hidden="true" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+        {decisions && (
+          <div class="mt-8">
+            <Decisions decisions={decisions} base={base} locale={locale} copy={t.bulk.decide} />
+          </div>
+        )}
 
+        <div class="mt-8 grid gap-4 @3xl:grid-cols-3">
           <section class="border-border bg-surface rounded-lg border p-5">
             <h2 class="label-mono">
               {t.overview.sun}

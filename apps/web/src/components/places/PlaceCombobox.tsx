@@ -33,6 +33,8 @@ interface PanelProps {
   onAdd: () => void;
   onRetry: () => void;
   copy: ComboboxCopy;
+  /** Keep the list in the flow instead of floating it under the field. */
+  inline?: boolean;
 }
 
 export const optionId = (listId: string, option: PlaceOption) =>
@@ -54,6 +56,7 @@ export function PickerPanel({
   onAdd,
   onRetry,
   copy,
+  inline = false,
 }: PanelProps) {
   const t = copy.shotSites;
   const groups = (['mine', 'project'] as const)
@@ -68,7 +71,11 @@ export function PickerPanel({
     // Pressing inside the popup must not take the focus (and the phone's keyboard) off the field.
     // biome-ignore lint/a11y/noStaticElementInteractions: only keeps the focus where it is.
     <div
-      className="mt-2 flex flex-col @min-[360px]:absolute @min-[360px]:inset-x-0 @min-[360px]:top-full @min-[360px]:z-30 @min-[360px]:overflow-hidden @min-[360px]:rounded-md @min-[360px]:border @min-[360px]:border-control-border @min-[360px]:bg-surface @min-[360px]:shadow-[0_20px_60px_rgb(0_0_0/0.5)]"
+      className={cn(
+        'mt-2 flex flex-col',
+        !inline &&
+          '@min-[360px]:absolute @min-[360px]:inset-x-0 @min-[360px]:top-full @min-[360px]:z-30 @min-[360px]:overflow-hidden @min-[360px]:rounded-md @min-[360px]:border @min-[360px]:border-control-border @min-[360px]:bg-surface @min-[360px]:shadow-[0_20px_60px_rgb(0_0_0/0.5)]',
+      )}
       onMouseDown={(event) => event.preventDefault()}
     >
       <div
@@ -182,6 +189,7 @@ interface Props {
   autoFocus?: boolean;
   locale: Locale;
   copy: ComboboxCopy;
+  inline?: boolean;
 }
 
 export default function PlaceCombobox({
@@ -198,6 +206,7 @@ export default function PlaceCombobox({
   autoFocus = false,
   locale,
   copy,
+  inline,
 }: Props) {
   const t = copy.shotSites;
   const id = useId();
@@ -314,6 +323,7 @@ export default function PlaceCombobox({
       </p>
       {open ? (
         <PickerPanel
+          inline={inline}
           id={listId}
           list={list}
           active={active}

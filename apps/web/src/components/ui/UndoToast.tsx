@@ -15,6 +15,7 @@ export default function UndoToast({
   busy,
   onUndo,
   onClose,
+  offset = 0,
 }: {
   message: string;
   undoLabel: string;
@@ -22,6 +23,8 @@ export default function UndoToast({
   busy?: boolean;
   onUndo: () => void;
   onClose: () => void;
+  /** Height of what is already pinned to the bottom, so the two stack. */
+  offset?: number;
 }) {
   const [held, setHeld] = useState(false);
   useEffect(() => {
@@ -33,6 +36,7 @@ export default function UndoToast({
   return createPortal(
     // biome-ignore lint/a11y/noStaticElementInteractions: only pauses the timer while in use.
     <div
+      style={offset ? { bottom: offset + 8 } : undefined}
       className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-2 rounded-md border border-control-border bg-surface py-1.5 pr-1.5 pl-4 text-sm shadow-[0_20px_60px_rgb(0_0_0/0.5)]"
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
