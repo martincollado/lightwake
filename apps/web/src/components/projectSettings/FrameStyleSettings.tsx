@@ -296,25 +296,19 @@ export default function FrameStyleSettings({
                 : t.ownEmptyHint}
             </p>
             {canEdit ? (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!text.trim() || busy !== null || !canImprove}
-                  onClick={improve}
-                >
-                  {busy === 'improve' ? (
-                    <Loader2 className="animate-spin" aria-hidden />
-                  ) : (
-                    <Sparkles aria-hidden />
-                  )}
-                  {busy === 'improve'
-                    ? t.improving
-                    : cost
-                      ? fmt(t.improveCost, { cost })
-                      : t.improve}
-                </Button>
-              </>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!text.trim() || busy !== null || !canImprove}
+                onClick={improve}
+              >
+                {busy === 'improve' ? (
+                  <Loader2 className="animate-spin" aria-hidden />
+                ) : (
+                  <Sparkles aria-hidden />
+                )}
+                {busy === 'improve' ? t.improving : cost ? fmt(t.improveCost, { cost }) : t.improve}
+              </Button>
             ) : null}
           </div>
           {proposal ? (

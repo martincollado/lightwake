@@ -187,10 +187,12 @@ export class Autosave<D extends object, Row, Patch extends object> {
 
   /**
    * After a stale answer that was resolved field by field: stand on `row`, give up the fields in
-   * `drop` and save what is left of mine.
+   * `drop` and save what is left of mine, plus the values in `put` (their change, taken back).
    */
-  rebase(row: Row, revision: string | undefined, drop: (keyof D)[] = []) {
+  rebase(row: Row, revision: string | undefined, drop: (keyof D)[] = [], put: Partial<D> = {}) {
     this.take(row, revision, drop);
+    for (const field of Object.keys(put) as (keyof D)[]) this.pending.add(field);
+    this.emit({ draft: { ...this.state.draft, ...put } });
     this.emit({ status: this.pending.size > 0 ? 'pending' : 'idle', error: null });
     return this.flush();
   }
