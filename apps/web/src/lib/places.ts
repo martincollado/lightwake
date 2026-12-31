@@ -145,6 +145,17 @@ export function leftProjectText(
     : plural(locale, copy.leftProject, dropped?.length ?? 0);
 }
 
+/** The button that adds the typed name: `shots` is how many a bulk choice reaches. */
+export function addLabel(
+  locale: Locale,
+  copy: Messages['shotSites'],
+  role: Role,
+  shots = 1,
+): string {
+  if (role !== 'primary') return copy.addAsPlanB;
+  return shots > 1 ? plural(locale, copy.addToShots, shots) : copy.addToShot;
+}
+
 // «My sites», the page.
 
 export type SettingFilter = 'all' | SiteSetting;
