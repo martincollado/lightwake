@@ -578,7 +578,10 @@ async def import_project(session: AsyncSession, actor: Actor, doc: dict[str, Any
         session,
         actor,
         ref,
-        [PermitIn(**{"requested_on": None, **x}) for x in bare(doc.get("permits", []))],
+        [
+            PermitIn.model_validate({"requested_on": None, **x})
+            for x in bare(doc.get("permits", []))
+        ],
     )
     await svc.upsert_documents(
         session, actor, ref, [DocumentIn(**x) for x in bare(doc.get("documents", []))]

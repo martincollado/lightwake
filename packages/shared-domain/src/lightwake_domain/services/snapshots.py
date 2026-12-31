@@ -340,7 +340,10 @@ async def _load_document(
         session, actor, str(pid), [LocationIn(**x) for x in doc["locations"]]
     )
     await svc.upsert_permits(
-        session, actor, str(pid), [PermitIn(**{"requested_on": None, **x}) for x in doc["permits"]]
+        session,
+        actor,
+        str(pid),
+        [PermitIn.model_validate({"requested_on": None, **x}) for x in doc["permits"]],
     )
     await svc.upsert_documents(
         session, actor, str(pid), [DocumentIn(**d) for d in doc["documents"]]
