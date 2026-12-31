@@ -20,7 +20,7 @@ export const deliveryEs = {
   workerHint: 'El worker la está preparando.',
   dossier: {
     title: 'Dosier PDF',
-    body: 'Portada, enfoque, partes con sus viñetas, sitios con coordenadas y luz del sol, permisos y personas. Sin notas internas, contactos ni costes.',
+    body: 'Portada, la idea en una frase, partes con sus viñetas, sitios con coordenadas y luz del sol, permisos y personas. Sin notas internas, contactos ni costes.',
     dates: 'Fechas de rodaje',
     datesNote: 'Para calcular el sol. Sin fechas se usa el rodaje del proyecto, si lo tiene.',
     addDate: 'Añadir fecha',

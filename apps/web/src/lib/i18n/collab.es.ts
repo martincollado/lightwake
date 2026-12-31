@@ -288,6 +288,8 @@ export const collabEs = {
       'frame.activated': '{name} activó otra viñeta de {label}',
       'part.deleted': '{name} borró una parte',
       'person.deleted': '{name} quitó a una persona del proyecto',
+      'document.created': '{name} escribió una nota',
+      'document.updated': '{name} editó una nota',
       'document.deleted': '{name} borró un texto',
       'location.created': '{name} creó el sitio {label}',
       'location.updated': '{name} cambió el sitio {label}',

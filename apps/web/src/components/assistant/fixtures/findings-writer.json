@@ -47,8 +47,8 @@
       "params": {},
       "severity": "note",
       "source": "project.angle",
-      "source_label": "project angle",
-      "title": "The project has no angle",
+      "source_label": "the idea in one sentence",
+      "title": "The idea in one sentence is missing",
       "title_key": "finding.no_angle",
       "unit": null
     },

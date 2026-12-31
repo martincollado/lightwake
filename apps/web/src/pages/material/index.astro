@@ -231,12 +231,12 @@ const addCopy = { gear: g, common: t.common, errors: t.errors };
                               )}
                             </span>
                             <span class="min-w-0">
-                              <span class="block truncate font-medium">{item.name}</span>
-                              <span class="text-fg-muted block truncate text-xs">
+                              <span class="block [overflow-wrap:anywhere] font-medium">{item.name}</span>
+                              <span class="text-fg-muted block text-xs">
                                 {[item.brand, item.model].filter(Boolean).join(' · ') || g.category[item.category]}
                               </span>
                               {line.text ? (
-                                <span class={`data-mono block truncate text-xs @xl:hidden ${line.tone === 'warn' ? 'text-warn' : 'text-fg-muted'}`}>
+                                <span class={`data-mono block text-xs @xl:hidden ${line.tone === 'warn' ? 'text-warn' : 'text-fg-muted'}`}>
                                   {line.text}
                                 </span>
                               ) : null}

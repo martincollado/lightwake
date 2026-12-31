@@ -29,6 +29,7 @@ export default function DeleteRows({
   className,
   compact = false,
   label,
+  remove,
 }: {
   slug: string;
   kind: DeleteKind;
@@ -45,6 +46,8 @@ export default function DeleteRows({
   compact?: boolean;
   /** Overrides the button's text, e.g. the full «Borrar el plano 1.1» at the end of a sheet. */
   label?: string;
+  /** Deletes and updates the screen itself, instead of the bulk delete and a reload. */
+  remove?: () => Promise<unknown>;
 }) {
   const t = copy.deletes;
   const text = t.kinds[kind];
@@ -62,6 +65,12 @@ export default function DeleteRows({
     setBusy(true);
     setError(null);
     try {
+      if (remove) {
+        await remove();
+        setOpen(false);
+        setBusy(false);
+        return;
+      }
       await browserApi().deleteRows(slug, kind, refs, shotCount > 0);
       if (redirect) window.location.assign(redirect);
       else window.location.reload();
