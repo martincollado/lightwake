@@ -16,6 +16,7 @@ from lightwake_domain.persistence.models import (
     Asset,
     Comment,
     CommentThread,
+    Document,
     Export,
     Frame,
     Generation,
@@ -176,7 +177,8 @@ async def seed_rows(
             estimated_cost=Decimal("0.05"),
             status="budgeted",
         )
-        s.add_all([seg, take, proposal, gen])
+        note = Document(workspace_id=ws, project_id=pid, kind="note", title=canary, body_md=canary)
+        s.add_all([seg, take, proposal, gen, note])
         await s.flush()
         ids.update(
             asset=str(pdf.id),
@@ -193,6 +195,7 @@ async def seed_rows(
             export=str(export.id),
             external_asset=str(external.id),
             reference=str(reference.id),
+            document=str(note.id),
         )
     await engine.dispose()
 

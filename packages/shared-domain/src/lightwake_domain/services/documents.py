@@ -110,7 +110,9 @@ async def update_document(
         setattr(doc, field, value)
     await session.flush()
     await session.refresh(doc)
-    audit(session, actor, "document.updated", project.slug, title=doc.title, fields=",".join(changes))
+    audit(
+        session, actor, "document.updated", project.slug, title=doc.title, fields=",".join(changes)
+    )
     await live.emit(session, project.id, live.DOCUMENTS, [doc.id], actor)
     return row_json(doc)
 

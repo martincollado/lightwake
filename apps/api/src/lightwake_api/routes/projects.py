@@ -31,8 +31,8 @@ from lightwake_domain.schemas import (
     VoiceBlockIn,
 )
 from lightwake_domain.services import canvas, guide_export, proposals, snapshots
-from lightwake_domain.services import documents as documents_svc
 from lightwake_domain.services import deletes as deletes_svc
+from lightwake_domain.services import documents as documents_svc
 from lightwake_domain.services import project_templates as templates_svc
 from lightwake_domain.services import projects as svc
 from lightwake_domain.services import settings as settings_svc
