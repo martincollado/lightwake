@@ -88,7 +88,6 @@ export const gearEn: typeof gearEs = {
     newKit: 'New kit',
     addPaper: 'Add paper',
     logMaintenance: 'Log maintenance',
-    saveChanges: 'Save changes',
     edit: 'Edit',
     delete: 'Delete',
     back: 'Back to the inventory',
@@ -245,6 +244,12 @@ export const gearEn: typeof gearEs = {
     done: { one: '{n} piece added.', other: '{n} pieces added.' },
   },
   sheet: {
+    problem: {
+      name: 'The name cannot be empty.',
+      count: 'Enter a whole number.',
+      positive: 'Enter a whole number above zero.',
+      date: 'Enter a full date.',
+    },
     photo: 'Photo of the piece',
     noPhoto: 'No photo',
     uploadPhoto: 'Upload photo',
@@ -290,7 +295,6 @@ export const gearEn: typeof gearEs = {
     notRegistered: 'not registered',
     firmwareChecked: '{version} · checked {date}',
     firmwareNever: 'never checked',
-    saved: 'Changes saved.',
     saveFailed: 'The changes could not be saved.',
     deleteTitle: 'Delete this piece',
     deleteBody:
@@ -436,7 +440,6 @@ export const gearEn: typeof gearEs = {
     checklistTitle: 'Before leaving with this kit',
     checklistNote: 'Generated from the gear, not stored. In the guide it follows your fixed lines.',
     edit: 'Edit kit',
-    save: 'Save',
     delete: 'Delete kit',
     deleteTitle: 'Delete this kit',
     deleteBody:
