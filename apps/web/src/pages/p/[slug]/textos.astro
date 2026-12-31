@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E14 · Texts and documents (documents + voice script blocks).
 import DeleteRows from '../../../components/islands/DeleteRows';
+import PasteScript from '../../../components/islands/PasteScript';
 import StateBox from '../../../components/layout/StateBox.astro';
 import Project from '../../../layouts/Project.astro';
 import { fmt, plural } from '../../../lib/i18n/index.ts';
@@ -26,6 +27,19 @@ const covers = (code: string) => (doc?.shots ?? []).filter((s) => s.voice_block 
   title={t.texts.title}
   crumbs={[{ label: t.texts.breadcrumb }]}
 >
+  <Fragment slot="actions">
+    {
+      doc && canEdit ? (
+        <PasteScript
+          client:load
+          slug={slug}
+          locale={locale}
+          copy={{ pasteScript: t.pasteScript, common: t.common }}
+        />
+      ) : null
+    }
+  </Fragment>
+
   <div class="grid gap-8 @3xl:grid-cols-2">
     <section>
       <h2 class="label-mono mb-3">{t.texts.documents}</h2>
