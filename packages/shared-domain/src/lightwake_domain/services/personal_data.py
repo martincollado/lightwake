@@ -44,6 +44,7 @@ from lightwake_domain.persistence.models import (
     Member,
     Notification,
     NotificationPref,
+    Place,
     Project,
     ProjectBrief,
     ProjectMember,
@@ -72,6 +73,7 @@ COVERAGE: dict[str, str] = {
     "team_members.member_id": "teams",
     "project_members.member_id": "project_access",
     "notification_prefs.member_id": "notification_prefs",
+    "places.owner_member_id": "places",
     "notifications.recipient": "notifications",
     "comments.author": "comments",
     "comments.mentions": "mentioned_in",
@@ -334,6 +336,29 @@ async def export_personal_data(session: AsyncSession, *, user_id: str) -> dict[s
         }
         for p in await rows(
             select(NotificationPref).where(NotificationPref.member_id.in_(member_ids))
+        )
+    ]
+    out["places"] = [
+        {
+            **_row(
+                p,
+                id="id",
+                name="name",
+                setting="setting",
+                map_query="map_query",
+                lat="lat",
+                lon="lon",
+                timezone="timezone",
+                access="access",
+                tide_station="tide_station",
+                notes="notes",
+                created_at="created_at",
+                updated_at="updated_at",
+            ),
+            "workspace_id": str(p.workspace_id),
+        }
+        for p in await rows(
+            select(Place).where(Place.owner_member_id.in_(member_ids)).order_by(Place.name)
         )
     ]
     out["notifications"] = [
