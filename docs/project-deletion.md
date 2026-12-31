@@ -31,3 +31,9 @@ generations approved or running: they are already paid for.
 Objects are stored once per workspace and content, so two files can share one. The deletion queues
 `purge_project_files` jobs that run an hour later and remove an object only when no file of the
 workspace has its key. Backups keep them until they expire.
+
+## Rolling back the server
+
+Go back by image, never by downgrading the database. A server older than migration 0072 running on
+the new schema deletes a project without writing its title on what it spent, and every member would
+see those rows: do not delete projects while an old image is up.

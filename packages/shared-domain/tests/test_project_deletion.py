@@ -250,6 +250,47 @@ async def test_files_used_elsewhere_stay_and_the_rest_are_queued(scope, owner):
         assert not await project_deletion.unused_key(s, left[0].key)
 
 
+def test_every_link_to_a_file_was_thought_about():
+    """A new column that points at a file must either keep the file when another project or the
+    workspace uses it (`_shared`) or be listed here because it only ever goes with its project."""
+    links = {
+        f"{table.name}.{column.name}"
+        for table in Asset.metadata.sorted_tables
+        for column in table.columns
+        for fk in column.foreign_keys
+        if fk.target_fullname == "assets.id"
+    }
+    with_the_project = {
+        "asset_derivatives.original_asset_id",  # follows its original
+        "asset_derivatives.asset_id",
+        "exports.asset_id",  # every export renders its own file
+    }
+    sql = str(project_deletion._shared(uuid.uuid4()))
+    unclassified = {
+        link
+        for link in links - with_the_project
+        if link not in sql and f'"{link.split(".")[0]}".{link.split(".")[1]}' not in sql
+    }
+    assert not unclassified, f"add to _shared or to with_the_project: {sorted(unclassified)}"
+
+
+async def test_a_result_already_downloaded_goes_and_its_cost_stays(scope, owner):
+    async with scope(owner) as s:
+        p = await _project(s, owner)
+        gen = _gen(owner, p)
+        s.add(gen)
+        await s.flush()
+        result = _asset(owner, p, "d", origin="generated")
+        result.generation_id = gen.id
+        s.add(result)
+        await s.flush()
+        await project_deletion.delete_project(s, owner, p.slug, "Costa")
+    async with scope(owner) as s:
+        assert await _all(s, Asset) == []
+        [row] = [spend.row_dict(r) for r in await spend.list_month(s, owner)]
+        assert row["asset"] is None and row["project_deleted"]
+
+
 async def test_deleting_one_that_is_gone_is_not_found(scope, owner):
     async with scope(owner) as s:
         with pytest.raises(NotFoundError):
