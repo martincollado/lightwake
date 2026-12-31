@@ -12,6 +12,7 @@ export const SITE_FIELDS = [
   'place',
   'timezone',
   'public',
+  'setting',
   'access',
   'notes',
   'mapQuery',

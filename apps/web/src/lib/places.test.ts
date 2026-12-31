@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  draftFromPlace,
+  emptyPlaceDraft,
+  filterPlaces,
+  foldName,
+  lacksAddress,
+  newPlaceOps,
+  outdoorOf,
+  pickerKey,
+  pickerList,
+  pickOps,
+  placeBody,
+  placeStatus,
+} from './places.ts';
+import { sitesOfShot } from './shotSites.ts';
+import type { Place, SiteLocation, SiteSetting } from './types.ts';
+
+const place = (id: string, name: string, setting: SiteSetting = 'interior'): Place => ({
+  id,
+  name,
+  setting,
+  map_query: null,
+  lat: null,
+  lon: null,
+  timezone: 'Europe/Madrid',
+  access: null,
+  tide_station: null,
+  notes: null,
+  project_count: 0,
+  updated_at: '2026-01-01T00:00:00Z',
+});
+
+const site = (
+  id: string,
+  name: string,
+  links: [string, string][] = [],
+  extra: Partial<SiteLocation> = {},
+): SiteLocation => ({
+  id,
+  slug: id,
+  name,
+  map_query: null,
+  lat: null,
+  lon: null,
+  timezone: 'Europe/Madrid',
+  public: true,
+  access: null,
+  has_tide_source: false,
+  notes: null,
+  reality: 'to_check',
+  shots: links.map(([code, role]) => ({
+    code,
+    what: '',
+    start_s: null,
+    end_s: null,
+    reality: 'to_check',
+    role,
+    frame_asset: null,
+  })),
+  ...extra,
+});
+
+const PLACES = [place('p1', 'Sótano'), place('p2', 'Muelle viejo', 'exterior')];
+const SITES = [
+  site('a', 'Faro', [['1.1', 'primary']]),
+  site('b', 'Muelle viejo', [], { place_linked: true, setting: 'exterior' }),
+  site('c', 'Almacén', [['1.1', 'alternative']]),
+];
+
+test('names are compared without case, accents or doubled spaces', () => {
+  assert.equal(foldName('  Sótano   GRANDE '), 'sotano grande');
+});
+
+test('an empty query lists «My sites», then the project, and nothing twice', () => {
+  const list = pickerList(PLACES, SITES, sitesOfShot(SITES, '2.1'), 'primary', '');
+  assert.deepEqual(
+    list.options.map((o) => `${o.group}:${o.name}`),
+    ['mine:Sótano', 'project:Faro', 'project:Muelle viejo', 'project:Almacén'],
+  );
+  assert.equal(list.canAdd, false);
+  assert.equal(list.exact, -1);
+});
+
+test('what the shot already has in that role is not offered', () => {
+  const current = sitesOfShot(SITES, '1.1');
+  assert.ok(!pickerList(PLACES, SITES, current, 'primary', '').options.some((o) => o.id === 'a'));
+  const planB = pickerList(PLACES, SITES, current, 'alternative', '');
+  assert.ok(!planB.options.some((o) => o.id === 'a' || o.id === 'c'));
+  const taken = pickerList(PLACES, SITES, current, 'primary', 'faro');
+  assert.equal(taken.taken, true);
+  assert.equal(taken.canAdd, false);
+});
+
+test('typing filters; «Add» is offered only without an exact match', () => {
+  const current = sitesOfShot(SITES, '2.1');
+  const partial = pickerList(PLACES, SITES, current, 'primary', 'sot');
+  assert.deepEqual(
+    partial.options.map((o) => o.name),
+    ['Sótano'],
+  );
+  assert.equal(partial.canAdd, true);
+  const exact = pickerList(PLACES, SITES, current, 'primary', 'SOTANO ');
+  assert.equal(exact.exact, 0);
+  assert.equal(exact.canAdd, false);
+  assert.equal(pickerList(PLACES, SITES, current, 'primary', 'Patio').canAdd, true);
+});
+
+test('Enter picks the highlight, adds a new name, and never adds a half-typed existing one', () => {
+  const current = sitesOfShot(SITES, '2.1');
+  const fresh = pickerList(PLACES, SITES, current, 'primary', 'Patio');
+  assert.deepEqual(pickerKey('Enter', -1, fresh), { do: 'add' });
+  const partial = pickerList(PLACES, SITES, current, 'primary', 'sot');
+  assert.deepEqual(pickerKey('Enter', -1, partial), { do: 'highlight', active: 0 });
+  assert.deepEqual(pickerKey('Enter', 0, partial), { do: 'pick', index: 0 });
+  const empty = pickerList(PLACES, SITES, current, 'primary', '');
+  assert.deepEqual(pickerKey('Enter', -1, empty), { do: 'nothing' });
+  assert.deepEqual(pickerKey('ArrowDown', -1, empty), { do: 'highlight', active: 0 });
+  assert.deepEqual(pickerKey('ArrowUp', 0, empty), { do: 'highlight', active: 3 });
+  assert.deepEqual(pickerKey('ArrowDown', 3, empty), { do: 'highlight', active: 0 });
+});
+
+test('a choice becomes the calls: a primary replaces, a project site uses the link API', () => {
+  const current = sitesOfShot(SITES, '1.1');
+  const mine = { group: 'mine' as const, id: 'p1', name: 'Sótano', setting: null };
+  assert.deepEqual(pickOps(current, 'primary', mine), [
+    { op: 'place', body: { role: 'primary', replace: true, place_id: 'p1' } },
+  ]);
+  assert.deepEqual(pickOps(current, 'alternative', mine), [
+    { op: 'place', body: { role: 'alternative', place_id: 'p1' } },
+  ]);
+  assert.deepEqual(pickOps(current, 'primary', { ...mine, group: 'project', id: 'b' }), [
+    { op: 'link', siteId: 'b', role: 'primary' },
+    { op: 'unlink', siteId: 'a' },
+  ]);
+  assert.deepEqual(newPlaceOps('primary', ' Patio ', 'exterior'), [
+    {
+      op: 'place',
+      body: { role: 'primary', replace: true, new: { name: 'Patio', setting: 'exterior' } },
+    },
+  ]);
+});
+
+test('interior sites have no outdoor conditions; unknown keeps them', () => {
+  const named = [{ name: 'Faro' }, { name: 'Sótano' }, { name: 'Almacén' }];
+  assert.deepEqual(
+    outdoorOf(named, [
+      { name: 'Faro', setting: 'exterior' },
+      { name: 'Sótano', setting: 'interior' },
+      { name: 'Almacén', setting: null },
+    ]).map((l) => l.name),
+    ['Faro', 'Almacén'],
+  );
+});
+
+test('«Add address» goes once the site says where it is', () => {
+  assert.equal(lacksAddress({ lat: null, lon: null, map_query: null }), true);
+  assert.equal(lacksAddress({ lat: 43, lon: -3, map_query: null }), false);
+  assert.equal(lacksAddress({ lat: null, lon: null, map_query: 'Calle Mayor 1' }), false);
+});
+
+test('the list filters by type and name and says what is known of each place', () => {
+  assert.deepEqual(
+    filterPlaces(PLACES, 'exterior', '').map((p) => p.id),
+    ['p2'],
+  );
+  assert.deepEqual(
+    filterPlaces(PLACES, 'all', 'sotano').map((p) => p.id),
+    ['p1'],
+  );
+  assert.equal(placeStatus(place('x', 'x')), 'noAddress');
+  assert.equal(placeStatus({ ...place('x', 'x'), map_query: 'a' }), 'addressSet');
+  assert.equal(placeStatus({ ...place('x', 'x'), lat: 1, lon: 2 }), 'onMap');
+});
+
+test('the form sends what was filled when adding and what changed when editing', () => {
+  const added = placeBody({ ...emptyPlaceDraft(), name: ' Patio ', timezone: '' }, null);
+  assert.deepEqual(added, { ok: true, body: { name: 'Patio', setting: 'interior' } });
+  const stored = { ...place('p', 'Patio'), map_query: 'Calle Mayor 1' };
+  assert.deepEqual(placeBody(draftFromPlace(stored), stored), { ok: true, body: {} });
+  assert.deepEqual(placeBody({ ...draftFromPlace(stored), mapQuery: '' }, stored), {
+    ok: true,
+    body: { map_query: null },
+  });
+  assert.deepEqual(placeBody({ ...draftFromPlace(stored), place: '43.4, -3.8' }, stored), {
+    ok: true,
+    body: { lat: 43.4, lon: -3.8 },
+  });
+  assert.deepEqual(placeBody(emptyPlaceDraft(), null), { ok: false, error: 'name' });
+  assert.deepEqual(placeBody({ ...emptyPlaceDraft(), name: 'a', place: 'nope' }, null), {
+    ok: false,
+    error: 'place',
+  });
+});

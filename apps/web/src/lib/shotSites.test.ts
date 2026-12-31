@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   addAlternativeOps,
-  alternativeChoices,
   realityPayload,
   removeOps,
   setPrimaryOps,
@@ -76,14 +75,6 @@ test('a plan B is added once and never the primary', () => {
   assert.deepEqual(addAlternativeOps(now, 'b'), []);
   assert.deepEqual(addAlternativeOps(now, ''), []);
   assert.deepEqual(removeOps('b'), [{ op: 'unlink', siteId: 'b' }]);
-});
-
-test('only free sites are offered as plan B', () => {
-  const now = sitesOfShot(SITES, '1.1');
-  assert.deepEqual(
-    alternativeChoices(SITES, now).map((s) => s.id),
-    ['c'],
-  );
 });
 
 test('the reality body carries today for a checked state and nothing for «por comprobar»', () => {

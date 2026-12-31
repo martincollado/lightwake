@@ -2,7 +2,7 @@
 // M5 · The site picker of the shot sheet without the screen: where a shot is now (primary and plan
 // B, read from the project's sites), which API calls a choice means, and the reality body with its
 // check date. Pure, so `node --test` covers it.
-import type { RealityStatus, SiteLocation } from './types.ts';
+import type { RealityStatus, ShotPlaceBody, SiteLocation } from './types.ts';
 
 export interface ShotSites {
   primary: SiteLocation | null;
@@ -27,7 +27,9 @@ export function sitesOfShot(locations: SiteLocation[], code: string): ShotSites 
 /** One call of the link API: `PUT` makes (or moves) the link, `DELETE` takes it off. */
 export type LinkOp =
   | { op: 'link'; siteId: string; role: 'primary' | 'alternative' }
-  | { op: 'unlink'; siteId: string };
+  | { op: 'unlink'; siteId: string }
+  /** A place of «My sites» (existing or new): the server makes the project's copy and links it. */
+  | { op: 'place'; body: ShotPlaceBody };
 
 /**
  * The calls that make `nextId` the shot's primary site (empty = no site). The server's rule is
@@ -51,12 +53,6 @@ export function addAlternativeOps(current: ShotSites, siteId: string): LinkOp[] 
 }
 
 export const removeOps = (siteId: string): LinkOp[] => [{ op: 'unlink', siteId }];
-
-/** Sites that can still be added as plan B: not the primary and not already a plan B. */
-export function alternativeChoices(locations: SiteLocation[], current: ShotSites): SiteLocation[] {
-  const taken = new Set([current.primary?.id, ...current.alternatives.map((s) => s.id)]);
-  return locations.filter((site) => !taken.has(site.id));
-}
 
 /**
  * What goes to `PUT …/reality` from the shot sheet. A checked state carries the day it was

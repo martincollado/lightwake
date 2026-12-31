@@ -18,6 +18,7 @@ import { formatDate, formatRange, shotLength, todayIn } from '../../../../lib/fo
 import { presetOf } from '../../../../lib/frameStyles.ts';
 import { cloudGeocode } from '../../../../lib/geocode.ts';
 import { fmt } from '../../../../lib/i18n/index.ts';
+import { outdoorOf } from '../../../../lib/places.ts';
 import { searchLink, shotQuery } from '../../../../lib/references.ts';
 import { load } from '../../../../lib/server-api.ts';
 import { loadDayWeather } from '../../../../lib/weather.ts';
@@ -45,7 +46,12 @@ const droneCheck =
 
 const part = doc && shot ? doc.parts.find((p) => String(p.order) === shot.code.split('.')[0]) : null;
 const locations = doc && shot ? doc.locations.filter((l) => shot.locations.includes(l.name)) : [];
-const located = locations.find((l) => l.lat != null && l.lon != null) ?? null;
+// An interior site has no sun, weather, tide or drone conditions of its own.
+const sites = locations.length > 0 ? ((await load(() => api.locations(slug))).data ?? []) : [];
+const outdoor = outdoorOf(locations, sites);
+const indoors = locations.length > 0 && outdoor.length === 0;
+const outdoorNames = new Set(outdoor.map((l) => l.name));
+const located = outdoor.find((l) => l.lat != null && l.lon != null) ?? null;
 const today = located ? todayIn(located.timezone) : null;
 const sun = located
   ? await load(() => api.sun({ lat: located.lat as number, lon: located.lon as number, date: today as string, tz: located.timezone }))
@@ -57,7 +63,7 @@ const weatherBlock = located ? (dayWeather?.blocks.get(located.name) ?? null) : 
 // ADR-047: Aerset's drone briefing of the located place, for the server's date (next shoot
 // day, else today). `not_enabled` draws nothing.
 // The project document carries no location ids: the site is found by its name.
-const site = located ? ((await load(() => api.locations(slug))).data ?? []).find((l) => l.name === located.name) : undefined;
+const site = located ? sites.find((l) => l.name === located.name) : undefined;
 const drone = site ? (await load(() => api.locationDroneBriefing(slug, site.id))).data : null;
 
 const range = shot ? formatRange(shot.start_s, shot.end_s) : '';
@@ -236,11 +242,11 @@ const partLine = shot
                 </section>
               ) : null
             ) : (
-              locations.map((location) => (
+              locations.filter((l) => outdoorNames.has(l.name) || l.notes).map((location) => (
                 <section class="border-border rounded-lg border p-4">
                   <div class="flex items-center justify-between gap-3">
                     <h2 class="text-sm font-medium">{location.name}</h2>
-                    {location.lat == null || location.lon == null ? (
+                    {outdoorNames.has(location.name) && (location.lat == null || location.lon == null) ? (
                       <span class="text-warn inline-flex items-center gap-1.5 font-mono text-[0.625rem] tracking-[1.5px] uppercase">
                         <MapPinOff className="size-3.5" aria-hidden="true" />
                         {t.shot.noCoords}
@@ -248,7 +254,7 @@ const partLine = shot
                     ) : null}
                   </div>
                   {location.notes ? <p class="text-fg-muted mt-2 text-xs">{location.notes}</p> : null}
-                  {location.lat == null || location.lon == null ? (
+                  {outdoorNames.has(location.name) && (location.lat == null || location.lon == null) ? (
                     <a
                       href={`${base}/sitios?shots=${encodeURIComponent(code)}`}
                       title={t.shot.resolveCoordsHint}
@@ -262,6 +268,7 @@ const partLine = shot
               ))
             )}
 
+            {!indoors && (
             <section class="border-border rounded-lg border p-4">
               {located && today && sun?.data ? (
                 <>
@@ -274,6 +281,7 @@ const partLine = shot
                 <p class="text-warn text-sm">{t.shot.sunNoCoords}</p>
               )}
             </section>
+            )}
             {site && drone && drone.status !== 'not_enabled' ? (
               <DroneBriefingCard
                 data={drone}
@@ -287,20 +295,24 @@ const partLine = shot
                 class="p-4"
               />
             ) : null}
-            <WeatherCard
-              block={weatherBlock}
-              t={t}
-              locale={locale}
-              shotCode={shot.code}
-              failed={dayWeather?.failed ?? false}
-              noShootDates={dayWeather?.noShootDates ?? false}
-              horizonDays={dayWeather?.horizonDays}
-              class="p-4"
-            />
-            <p class="text-fg-muted flex items-center gap-2 text-xs">
-              <Waves className="size-4 shrink-0" aria-hidden="true" />
-              {t.shot.tide}
-            </p>
+            {!indoors && (
+              <Fragment>
+                <WeatherCard
+                  block={weatherBlock}
+                  t={t}
+                  locale={locale}
+                  shotCode={shot.code}
+                  failed={dayWeather?.failed ?? false}
+                  noShootDates={dayWeather?.noShootDates ?? false}
+                  horizonDays={dayWeather?.horizonDays}
+                  class="p-4"
+                />
+                <p class="text-fg-muted flex items-center gap-2 text-xs">
+                  <Waves className="size-4 shrink-0" aria-hidden="true" />
+                  {t.shot.tide}
+                </p>
+              </Fragment>
+            )}
             {/* The sheet's threads close the column (portalled here by ShotSheet). */}
             <div id="shot-threads" class="border-border border-t pt-5 empty:hidden"></div>
             {

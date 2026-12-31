@@ -28,6 +28,7 @@ import {
 } from '../../lib/siteForm.ts';
 import { guarded, type StaleInfo, staleFrom } from '../../lib/stale.ts';
 import type { SiteLocation, SiteWrite } from '../../lib/types.ts';
+import { SettingToggle } from '../places/SettingToggle.tsx';
 import { Button } from '../ui/button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog.tsx';
 import { Input, Label, Textarea } from '../ui/input.tsx';
@@ -526,6 +527,14 @@ export function SiteFormDialog({
             </div>
           </div>
 
+          <div className="@container">
+            <SettingToggle
+              value={draft.setting}
+              onChange={(value) => set('setting', value)}
+              copy={t.fields}
+            />
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor={`${id}-tz`}>{t.fields.timezone}</Label>
@@ -547,7 +556,7 @@ export function SiteFormDialog({
                 {t.fields.timezoneHelp}
               </p>
             </div>
-            <fieldset className="border-0 p-0">
+            <fieldset className="border-0 p-0" aria-describedby={`${id}-access-type-help`}>
               <legend className="label-mono pb-1.5">{t.fields.visibility}</legend>
               <div className="flex gap-2">
                 {[
@@ -569,6 +578,9 @@ export function SiteFormDialog({
                   </button>
                 ))}
               </div>
+              <p id={`${id}-access-type-help`} className="text-fg-muted mt-1.5 text-xs">
+                {t.fields.visibilityHelp}
+              </p>
             </fieldset>
           </div>
 
