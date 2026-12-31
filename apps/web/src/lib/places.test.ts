@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { ApiError } from './api.ts';
 import { en } from './i18n/en.ts';
 import { es } from './i18n/es.ts';
 import {
@@ -18,6 +19,7 @@ import {
   pickerList,
   placeBody,
   placeStatus,
+  undoRefusedText,
 } from './places.ts';
 import { sitesOfShot } from './shotSites.ts';
 import type { Place, SiteLocation, SiteSetting } from './types.ts';
@@ -230,4 +232,11 @@ test('the add button says how many shots a bulk choice reaches', () => {
   assert.equal(addLabel('es', es.shotSites, 'primary', 2), 'Añadir a 2 planos');
   assert.equal(addLabel('en', en.shotSites, 'primary', 2), 'Add to 2 shots');
   assert.equal(addLabel('en', en.shotSites, 'alternative'), 'Add as plan B');
+});
+
+test('a refused undo says why only when the site is no longer there', () => {
+  const gone = new ApiError({ status: 404, code: 'not_found' });
+  assert.equal(undoRefusedText(es.places, gone), es.places.undoGone);
+  assert.equal(undoRefusedText(es.places, new ApiError({ status: 500 })), null);
+  assert.equal(undoRefusedText(es.places, new Error('offline')), null);
 });

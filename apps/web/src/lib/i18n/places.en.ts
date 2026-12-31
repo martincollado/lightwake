@@ -51,5 +51,7 @@ export const placesPageEn: typeof placesPageEs = {
     one: '“{name}” also left the project.',
     other: '{n} sites also left the project.',
   },
+  undoGone:
+    'This can’t be undone: that site has changed or no longer exists. Choose it again on the shot.',
   seeSites: 'See the project’s sites',
 };

@@ -10,7 +10,7 @@ import { describeSave } from '../../lib/autosaveError.ts';
 import { formatDate, formatRange, todayIn } from '../../lib/format.ts';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
 import { type LeaveRef, mayLeave, useLeaveGuard } from '../../lib/leaveGuard.ts';
-import { leftProjectText } from '../../lib/places.ts';
+import { leftProjectText, undoRefusedText } from '../../lib/places.ts';
 import { REALITY_STATUSES } from '../../lib/reality.ts';
 import {
   type RealityDraft,
@@ -163,7 +163,9 @@ export default function SiteShots({
       setGone(null);
       setToast(false);
     } catch (error) {
-      fail(error, t.sheet.failed);
+      const refused = undoRefusedText(copy.places, error);
+      if (refused) setMessage({ tone: 'error', text: refused });
+      else fail(error, t.sheet.failed);
     } finally {
       setBusy(null);
     }
