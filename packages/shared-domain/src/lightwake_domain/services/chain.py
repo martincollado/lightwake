@@ -249,9 +249,10 @@ def _blank(text: str | None) -> bool:
 def _vision(f: ChainFacts) -> _Outcome:
     out = _Outcome(started=bool(f.angle) or bool(f.contrasts) or f.has_vision_doc)
     if _blank(f.angle):
-        out.add(ItemKey.VISION_NO_ANGLE, "textos")
+        out.add(ItemKey.VISION_NO_ANGLE, "textos#idea")
     if not f.contrasts:
-        out.add(ItemKey.VISION_NO_CONTRASTS, "textos")
+        # Advice only, with no link: no page edits contrasts (the suggested prompt asks for them).
+        out.add(ItemKey.VISION_NO_CONTRASTS, "", blocking=False)
     out.stats.append(ChainStat(key=StatKey.CONTRASTS, value=len(f.contrasts)))
     return out
 
@@ -261,7 +262,7 @@ def _style(f: ChainFacts) -> _Outcome:
     if _blank(f.frame_style):
         out.add(ItemKey.STYLE_NO_FRAME_STYLE, "ajustes")
     if not f.has_visual_bible:
-        out.add(ItemKey.STYLE_NO_VISUAL_BIBLE, "textos", blocking=False)
+        out.add(ItemKey.STYLE_NO_VISUAL_BIBLE, "", blocking=False)
     return out
 
 
