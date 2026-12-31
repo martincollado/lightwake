@@ -4,7 +4,7 @@
 Writes are batched and idempotent: repeating a call never duplicates (spec §5.1).
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 import uuid
@@ -156,10 +156,11 @@ async def _change_status(
         return
     if status == archived:
         project.archived_from = project.status
+        project.archived_at = datetime.now(UTC)
         audit(session, actor, "project.archived", project.slug)
         return
     await entitlements.require_project_slot(session, actor)  # reactivating takes a slot
-    project.archived_from = None
+    project.archived_from = project.archived_at = None
     audit(session, actor, "project.recovered", project.slug)
 
 

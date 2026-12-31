@@ -80,9 +80,9 @@ async def test_archiving_and_recovering_puts_back_the_status(scope, owner, membe
     async with scope(editor) as s:
         p = await project_deletion.archive_project(s, editor, str(pid))
         await project_deletion.archive_project(s, editor, str(pid))  # twice changes nothing
-        assert (p.status, p.archived_from) == ("archived", "shooting")
+        assert (p.status, p.archived_from) == ("archived", "shooting") and p.archived_at
         p = await project_deletion.recover_project(s, editor, str(pid))
-        assert (p.status, p.archived_from) == ("shooting", None)
+        assert (p.status, p.archived_from, p.archived_at) == ("shooting", None, None)
 
 
 async def test_a_project_archived_before_we_kept_its_status_goes_to_preparation(scope, owner):
