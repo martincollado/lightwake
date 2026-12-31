@@ -132,3 +132,21 @@ test('shots without a site are grouped by their place, then the rest together', 
     ],
   );
 });
+
+test('undoing a site takes back the copy that call made', async () => {
+  const links = [{ code: '1.1', links: [] }];
+  for (const created of [true, false]) {
+    const { api, doc } = fake([shot('1.1')]);
+    const sent: unknown[] = [];
+    api.putShotsPlace = async () =>
+      ({ id: 'loc', created, previous: links, current: links }) as never;
+    api.setShotLocations = async (_, body) => {
+      sent.push(body);
+    };
+    const done = await putSite(api, 'p', all(doc), { role: 'primary' });
+    await done?.undo();
+    assert.deepEqual(sent, [
+      { items: links, expected: links, ...(created ? { drop: ['loc'] } : {}) },
+    ]);
+  }
+});

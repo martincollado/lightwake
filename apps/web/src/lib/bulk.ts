@@ -2,6 +2,7 @@
 // The same change on many shots, applied at once with its way back. Every action reads the project
 // first and writes nothing if a chosen shot changed or is gone since the screen read it; only the
 // field that changes is sent, so nothing else of a shot is copied over.
+import { undoOf } from './shotSites.ts';
 import type {
   ProjectDoc,
   Reality,
@@ -9,21 +10,18 @@ import type {
   ShootStatus,
   Shot,
   ShotGearLinks,
-  ShotLinks,
   ShotPatch,
   ShotPlaceBody,
   ShotsPlaceBody,
   ShotsPlaced,
+  ShotsUndo,
 } from './types.ts';
 
 export interface BulkApi {
   project: (ref: string) => Promise<ProjectDoc>;
   putShots: (ref: string, shots: ShotPatch[]) => Promise<unknown>;
   putShotsPlace: (ref: string, body: ShotsPlaceBody) => Promise<ShotsPlaced>;
-  setShotLocations: (
-    ref: string,
-    body: { items: ShotLinks[]; expected: ShotLinks[] },
-  ) => Promise<unknown>;
+  setShotLocations: (ref: string, body: ShotsUndo) => Promise<unknown>;
   addShotsGear: (
     ref: string,
     body: { codes: string[]; item_ids: string[] },
@@ -181,11 +179,12 @@ export async function putSite(
 ): Action {
   await current(api, slug, shown);
   const out = await api.putShotsPlace(slug, { ...site, codes: shown.map((s) => s.code) });
-  if (out.previous.length === 0) return null;
+  const back = undoOf(out);
+  if (!back) return null;
   return {
     count: out.previous.length,
     undo: async () => {
-      await api.setShotLocations(slug, { items: out.previous, expected: out.current });
+      await api.setShotLocations(slug, back);
     },
   };
 }
