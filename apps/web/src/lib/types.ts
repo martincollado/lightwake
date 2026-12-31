@@ -134,6 +134,8 @@ export type ShotPatch = Partial<Omit<Shot, 'reality' | 'frame' | 'updated_at'>> 
 };
 
 export interface VoiceBlock {
+  /** The revision read; a guarded write sends it back as `expected_updated_at`. */
+  updated_at?: string;
   code: string;
   text: string;
   author: string | null;

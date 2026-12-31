@@ -20,6 +20,7 @@ import { liveEn } from './live.en.ts';
 import type { Messages } from './messages';
 import { narratorEn } from './narrator.en.ts';
 import { onboardingEn } from './onboarding.en.ts';
+import { pasteScriptEn } from './pasteScript.en.ts';
 import { projectSettingsEn } from './projectSettings.en.ts';
 import { qualityEn } from './quality.en.ts';
 import { scoutingEn } from './scouting.en.ts';
@@ -472,6 +473,7 @@ export const en: Messages = {
     disclaimer:
       'The app cites what is on record. It does not grant permits or say “you can shoot”.',
   },
+  pasteScript: pasteScriptEn,
   texts: {
     title: 'Texts',
     breadcrumb: 'Texts and documents',
