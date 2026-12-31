@@ -21,6 +21,5 @@ Casi siempre una sola persona narra el vídeo entero, pero el narrador se ponía
 ## Consecuencias
 
 - La web muestra el narrador que se aplica y de dónde sale, y el autor aparte («Escrito por…» frente a «Voz de…»). La fila «una voz para todo» está en Textos y en Sonido.
-- La API confirma la transacción después de responder, así que una lectura inmediata puede llegar vieja: la web aplica la respuesta del `PUT` en vez de volver a leer.
 - En datos antiguos, quitar el narrador de un bloque deja su nombre en `author`: no se puede distinguir de un autor de verdad, y se prefiere no borrar.
 - La cabina ya manda el nombre de `voice_narrator`; la regla del punto 4 en el servidor queda para clientes sin actualizar.
