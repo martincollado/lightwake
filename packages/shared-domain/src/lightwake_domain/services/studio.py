@@ -407,7 +407,11 @@ async def _is_fallback_voice(
     if voice == block.author:
         return True
     member = (
-        await session.execute(select(Member).where(Member.user_id == actor.user_id))
+        await session.execute(
+            select(Member).where(
+                Member.workspace_id == actor.workspace_id, Member.user_id == actor.user_id
+            )
+        )
     ).scalar_one_or_none()
     return member is not None and voice in (member.name, member.email)
 
@@ -1106,6 +1110,8 @@ async def studio_view(session: AsyncSession, actor: Actor, ref: str) -> dict[str
             "title": project.title,
             "fps": float(project.fps),
             "duration_s": tl["duration_s"],
+            # what `expected_updated_at` of the project's narrator takes
+            "updated_at": tl["project_updated_at"],
         },
         "music": [
             {"start_s": g["start_s"], "end_s": g["end_s"], "label": g["piece"]}

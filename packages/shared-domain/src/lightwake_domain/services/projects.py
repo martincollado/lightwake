@@ -150,11 +150,10 @@ async def set_default_narrator(
         if narrator_id is not None:
             await narrators.pickable(session, actor, narrator_id)
         project.default_narrator_id = narrator_id
-        action = "project.narrator_set" if narrator_id else "project.narrator_cleared"
         audit(
             session,
             actor,
-            action,
+            "project.narrator_set" if narrator_id else "project.narrator_cleared",
             project.slug,
             narrator=str(narrator_id) if narrator_id else None,
         )

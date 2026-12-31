@@ -511,6 +511,9 @@ async def timeline(session: AsyncSession, actor: Actor, ref: str) -> dict[str, A
                 if c.narrator_id and str(c.narrator_id) in known
             ]
     view["default_narrator"] = known.get(str(default_id)) if default_id else None
+    # reloaded: a caller that just wrote the project has the attribute expired
+    await session.refresh(project, ["updated_at"])
+    view["project_updated_at"] = project.updated_at.isoformat()
     role = await access.project_role(session, actor, pid)
     # the workspace's list goes only to whoever can pick from it (editors of this project)
     view["narrators"] = (

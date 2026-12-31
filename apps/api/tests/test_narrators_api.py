@@ -8,7 +8,7 @@ from pathlib import Path
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from . import conftest
@@ -441,3 +441,59 @@ async def test_the_booths_fallback_name_becomes_the_narrators(client):
     assert await voice_of("Quien escribe") == n["name"]
     assert await voice_of(me["name"] or me["email"]) == n["name"]
     assert await voice_of("Otra voz escrita") == "Otra voz escrita"
+
+
+async def test_generated_takes_and_spend_rows_are_named_after_the_narrator(client):
+    from decimal import Decimal
+
+    from lightwake_api.main import app
+    from lightwake_domain.auth import Actor
+    from lightwake_domain.db import bind_workspace
+    from lightwake_domain.enums import Role
+    from lightwake_domain.persistence.models import Asset, Generation, Project, VoiceTake
+    from lightwake_domain.services import audio
+
+    slug = await _fresh(client)
+    base = f"/v1/projects/{slug}"
+    n = await _new(client, f"Sintética {uuid.uuid4().hex[:4]}")
+    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": "Quien escribe"}])
+    r = await client.put(f"{base}/narrator", json={"narrator_id": n["id"]})
+    assert r.status_code == 200, r.text
+    view = (await client.get(f"{base}/studio")).json()
+    assert view["project"]["updated_at"] == r.json()["updated_at"]
+    cue_id = _cue(view, "V1.1")["id"]
+    me = (await client.get("/v1/me")).json()
+    ws = uuid.UUID(me["workspace"]["id"])
+    async with app.state.app_factory() as s, s.begin():
+        await bind_workspace(s, ws)
+        project = (await s.execute(select(Project).where(Project.slug == slug))).scalar_one()
+        gen = Generation(
+            workspace_id=ws,
+            project_id=project.id,
+            kind="voice",
+            status="completed",
+            provider="elevenlabs",
+            cost_unit="USD",
+            actual_cost=Decimal("0.10"),
+            target={"cue_id": cue_id},
+        )
+        s.add(gen)
+        await s.flush()
+        asset = Asset(
+            workspace_id=ws,
+            project_id=project.id,
+            kind="voice",
+            key=f"k/{gen.id}.mp3",
+            mime="audio/mpeg",
+            generation_id=gen.id,
+            duration_s=Decimal("3"),
+        )
+        s.add(asset)
+        await s.flush()
+        actor = Actor(workspace_id=ws, user_id=me["user_id"], role=Role.OWNER)
+        linked = await audio.link_generated(s, actor, gen, asset)
+        take = await s.get(VoiceTake, uuid.UUID(linked["take_id"]))
+        assert take.voice == n["name"]
+        gen_id = str(gen.id)
+    rows = (await client.get("/v1/spend/generations")).json()
+    assert next(x for x in rows if x["id"] == gen_id)["label"]["speaker"] == n["name"]

@@ -1,7 +1,7 @@
 # ADR-058 · Una voz para todo el proyecto; el autor no es el narrador
 
 - **Estado**: propuesto (31 dic 2026)
-- **Relacionado**: ADR-029 (cabina de voz), ADR-031 (instantáneas), ADR-043 (plantillas)
+- **Relacionado**: ADR-029 (cabina de voz), ADR-038 (roles y concurrencia)
 
 ## Contexto
 
