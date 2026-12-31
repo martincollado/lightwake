@@ -4,6 +4,7 @@ document, who may write, and the guide. Real PostgreSQL, app role."""
 
 from copy import deepcopy
 from datetime import date
+import uuid
 
 import pytest
 from sqlalchemy import select
@@ -11,7 +12,7 @@ from sqlalchemy import select
 from lightwake_domain import exchange, guide, project_templates
 from lightwake_domain.enums import ChecklistKind, PermitStatus, Role
 from lightwake_domain.errors import ForbiddenError, NotFoundError
-from lightwake_domain.persistence.models import ChecklistItem, Permit, Snapshot
+from lightwake_domain.persistence.models import ChecklistItem, Permit, Project, Snapshot
 from lightwake_domain.schemas import (
     PartIn,
     PermitBulkItem,
@@ -155,8 +156,17 @@ async def test_who_may_write_and_whose_rows(scope, owner, stranger, member_of):
     async with scope(owner) as s:
         slug = await _seed(s, owner)
         other = await _seed(s, owner, "Another")
-        [permit, far] = (await s.execute(select(Permit).order_by(Permit.created_at))).scalars()
-        [person] = await svc.add_people(s, owner, slug, [PersonIn(name="Invented")])
+        permit, far = [
+            (
+                await s.execute(
+                    select(Permit)
+                    .join(Project, Project.id == Permit.project_id)
+                    .where(Project.slug == x)
+                )
+            ).scalar_one()
+            for x in (slug, other)
+        ]
+        line = (await preparation.list_checklists(s, owner, slug))[0]
     # a workspace editor who is only a viewer of this project
     viewer = await member_of(owner, Role.EDITOR, "v", projects=[slug], project_role=Role.VIEWER)
     async with scope(viewer) as s:
@@ -175,7 +185,10 @@ async def test_who_may_write_and_whose_rows(scope, owner, stranger, member_of):
         mine = (await svc.create_project(s, stranger, ProjectIn(title="Mine"))).slug
         with pytest.raises(NotFoundError):
             await preparation.update_permit(s, stranger, mine, permit.id, PermitPatch(notes="n"))
-        assert await preparation.delete_checklist_item(s, stranger, mine, person.id) is False
+        theirs = uuid.UUID(line["id"])
+        assert await preparation.delete_checklist_item(s, stranger, mine, theirs) is False
+    async with scope(owner) as s:
+        assert line["id"] in [x["id"] for x in await preparation.list_checklists(s, owner, slug)]
 
 
 async def test_person_contact_stays_out_of_the_dossier(scope, owner):

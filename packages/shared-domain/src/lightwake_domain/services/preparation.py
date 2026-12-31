@@ -249,12 +249,14 @@ async def update_permits(
 
 
 async def people_json(
-    session: AsyncSession, project: Project, people: list[Person]
+    session: AsyncSession, project: Project, people: list[Person], *, written: bool = True
 ) -> list[dict[str, Any]]:
+    """`written` rows are reloaded (`updated_at` comes from the database); just-read ones not."""
     codes = await _shot_codes(session, project, ShotPerson, ShotPerson.person_id)
     out = []
     for p in people:
-        await session.refresh(p)
+        if written:
+            await session.refresh(p)
         out.append(
             {
                 "id": str(p.id),
@@ -276,7 +278,7 @@ async def list_people(session: AsyncSession, actor: Actor, ref: str) -> list[dic
     """The project's people and the workspace contacts, with this project's shots only."""
     people = await media.list_people(session, actor, ref)
     project = await get_project(session, actor, ref)
-    return await people_json(session, project, people)
+    return await people_json(session, project, people, written=False)
 
 
 async def update_person(
