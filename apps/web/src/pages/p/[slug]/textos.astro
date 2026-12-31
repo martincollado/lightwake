@@ -14,6 +14,8 @@ const canEdit = me?.role === 'owner' || me?.role === 'editor';
 const { data: doc, error } = await load(() => api.project(slug));
 const documents = [...(doc?.documents ?? [])].sort((a, b) => a.order - b.order);
 const blocks = doc?.voice_blocks ?? [];
+// A photo project has no voice: the script shows there only if something already wrote blocks.
+const showScript = doc?.project.kind === 'video' || blocks.length > 0;
 const covers = (code: string) => (doc?.shots ?? []).filter((s) => s.voice_block === code).map((s) => s.code);
 
 ---
@@ -29,58 +31,60 @@ const covers = (code: string) => (doc?.shots ?? []).filter((s) => s.voice_block 
   {
     doc ? (
       <div class="flex flex-col gap-10">
-        <section aria-labelledby="script-title" class="flex flex-col gap-4">
-          <div class="flex flex-wrap items-end justify-between gap-3">
-            <div class="min-w-0 flex-1 basis-64">
-              <p class="label-mono">{plural(locale, t.texts.voiceBlocks, blocks.length)}</p>
-              <h1 id="script-title" class="font-display mt-1 text-3xl">
-                {t.projectNotes.scriptTitle}
-              </h1>
-              <p class="text-fg-muted mt-1 text-sm">{t.projectNotes.scriptHelp}</p>
+        {showScript ? (
+          <section aria-labelledby="script-title" class="flex flex-col gap-4">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <div class="min-w-0 flex-1 basis-64">
+                <p class="label-mono">{plural(locale, t.texts.voiceBlocks, blocks.length)}</p>
+                <h1 id="script-title" class="font-display mt-1 text-3xl">
+                  {t.projectNotes.scriptTitle}
+                </h1>
+                <p class="text-fg-muted mt-1 text-sm">{t.projectNotes.scriptHelp}</p>
+              </div>
+              {canEdit ? (
+                <PasteScript
+                  client:load
+                  slug={slug}
+                  locale={locale}
+                  copy={{ pasteScript: t.pasteScript, common: t.common }}
+                />
+              ) : null}
             </div>
-            {canEdit ? (
-              <PasteScript
-                client:load
-                slug={slug}
-                locale={locale}
-                copy={{ pasteScript: t.pasteScript, common: t.common }}
-              />
-            ) : null}
-          </div>
-          {/* The narrator row goes here, above the blocks. */}
-          {blocks.length === 0 ? (
-            <StateBox body={t.texts.emptyVoice} />
-          ) : (
-            <ol class="flex flex-col gap-3">
-              {blocks.map((block) => (
-                <li
-                  id={block.code}
-                  class="border-border bg-surface flex scroll-mt-24 flex-col gap-2 rounded-lg border p-4 @2xl:flex-row @2xl:gap-6"
-                >
-                  <div class="flex flex-wrap items-baseline justify-between gap-x-3 @2xl:w-32 @2xl:shrink-0 @2xl:flex-col @2xl:justify-start @2xl:gap-1">
-                    <span class="data-mono text-info text-sm">{block.code}</span>
-                    <span class="text-fg-muted text-xs">{block.author ?? t.texts.noAuthor}</span>
-                  </div>
-                  <div class="min-w-0 flex-1 break-words">
-                    {block.text ? (
-                      <p class="font-display text-lg leading-snug">«{block.text}»</p>
-                    ) : (
-                      <p class="text-fg-muted text-sm">{t.texts.noText}</p>
-                    )}
-                    {block.note ? <p class="text-fg-muted mt-2 text-xs">{block.note}</p> : null}
-                    <p class="data-mono text-fg-muted mt-3 text-[0.6875rem]">
-                      {covers(block.code).length > 0
-                        ? `${t.texts.covers}: ${covers(block.code).join(', ')}`
-                        : ''}
-                      {block.lead_s != null ? ` · ${fmt(t.texts.lead, { n: block.lead_s })}` : ''}
-                      {block.duck_db != null ? ` · ${fmt(t.texts.duck, { n: block.duck_db })}` : ''}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+            {/* The narrator row goes here, above the blocks. */}
+            {blocks.length === 0 ? (
+              <StateBox body={t.texts.emptyVoice} />
+            ) : (
+              <ol class="flex flex-col gap-3">
+                {blocks.map((block) => (
+                  <li
+                    id={block.code}
+                    class="border-border bg-surface flex scroll-mt-24 flex-col gap-2 rounded-lg border p-4 @2xl:flex-row @2xl:gap-6"
+                  >
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-3 @2xl:w-32 @2xl:shrink-0 @2xl:flex-col @2xl:justify-start @2xl:gap-1">
+                      <span class="data-mono text-info text-sm">{block.code}</span>
+                      <span class="text-fg-muted text-xs">{block.author ?? t.texts.noAuthor}</span>
+                    </div>
+                    <div class="min-w-0 flex-1 break-words">
+                      {block.text ? (
+                        <p class="font-display text-lg leading-snug">«{block.text}»</p>
+                      ) : (
+                        <p class="text-fg-muted text-sm">{t.texts.noText}</p>
+                      )}
+                      {block.note ? <p class="text-fg-muted mt-2 text-xs">{block.note}</p> : null}
+                      <p class="data-mono text-fg-muted mt-3 text-[0.6875rem]">
+                        {covers(block.code).length > 0
+                          ? `${t.texts.covers}: ${covers(block.code).join(', ')}`
+                          : ''}
+                        {block.lead_s != null ? ` · ${fmt(t.texts.lead, { n: block.lead_s })}` : ''}
+                        {block.duck_db != null ? ` · ${fmt(t.texts.duck, { n: block.duck_db })}` : ''}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        ) : null}
 
         <ProjectNotes
           client:load
