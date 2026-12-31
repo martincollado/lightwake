@@ -11,6 +11,7 @@ import { audioPlayEs } from './audioPlay.es.ts';
 import { batchEs } from './batch.es.ts';
 import { blogEs } from './blog.es.ts';
 import { briefEs } from './brief.es.ts';
+import { bulkEs } from './bulk.es.ts';
 import { collabEs } from './collab.es.ts';
 import { deletesEs } from './deletes.es.ts';
 import { droneBriefingEs } from './droneBriefing.es.ts';
@@ -240,17 +241,6 @@ export const es = {
     partsStrip: 'Partes',
     noParts: 'Aún no hay partes.',
     noFrame: 'Sin viñeta',
-    pending: 'Pendientes',
-    pendingEmpty: 'Nada pendiente.',
-    toCheck: { one: '{n} plano por comprobar', other: '{n} planos por comprobar' },
-    noSite: { one: '{n} plano sin sitio', other: '{n} planos sin sitio' },
-    noCoords: { one: '{n} plano sin coordenadas', other: '{n} planos sin coordenadas' },
-    permitsNotRequested: {
-      one: '{n} permiso sin pedir',
-      other: '{n} permisos sin pedir',
-    },
-    noFrameCount: { one: '{n} plano sin viñeta', other: '{n} planos sin viñeta' },
-    unshot: { one: '{n} plano sin rodar', other: '{n} planos sin rodar' },
     sun: 'Sol',
     sunSubtitle: '{date} · {place}',
     sunNoCoords: 'Sin coordenadas no hay sol exacto. Resuelve las coordenadas de un sitio.',
@@ -480,6 +470,7 @@ export const es = {
   },
   pasteScript: pasteScriptEs,
   projectNotes: notesEs,
+  bulk: bulkEs,
   texts: {
     title: 'Textos',
     breadcrumb: 'Textos y documentos',

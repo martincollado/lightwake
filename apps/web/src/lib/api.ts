@@ -84,6 +84,7 @@ import type {
   ScoutingPhoto,
   ScoutingUploadItem,
   SettingsSection,
+  ShotGearLinks,
   ShotLinks,
   ShotPatch,
   ShotsPlaceBody,
@@ -896,6 +897,14 @@ export function createApi(options: ApiOptions) {
     gearPhotoJob: (id: string, jobId: string) =>
       json<GearPhotoJob>(`/v1/gear/${seg(id)}/photo/jobs/${seg(jobId)}`),
     removeGearPhoto: (id: string) => json<GearItem>(`/v1/gear/${seg(id)}/photo`, send('DELETE')),
+    /** Adds pieces to some shots, all or nothing; `added` is what «Undo» takes off again. */
+    addShotsGear: (ref: string, body: { codes: string[]; item_ids: string[] }) =>
+      json<{ added: ShotGearLinks[] }>(`/v1/projects/${seg(ref)}/shots/gear`, send('PUT', body)),
+    removeShotsGear: (ref: string, items: ShotGearLinks[]) =>
+      json<{ removed: ShotGearLinks[] }>(
+        `/v1/projects/${seg(ref)}/shots/gear`,
+        send('DELETE', { items }),
+      ),
     shotGear: (ref: string, code: string) =>
       json<GearItem[]>(`/v1/projects/${seg(ref)}/shots/${seg(code)}/gear`),
     setShotGear: (ref: string, code: string, itemIds: string[]) =>
