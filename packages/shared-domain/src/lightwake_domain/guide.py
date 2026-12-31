@@ -299,6 +299,8 @@ def build_guide_data(
     frames: dict[str, tuple[bytes, str]] | None = None,
     sun_dates: list[date] | None = None,
     checklists: dict[str, list[str]] | None = None,
+    checklist_done: dict[str, list[str]] | None = None,
+    guide_id: str = "",
     shots: list[str] | None = None,
     thresholds: sun.Thresholds | None = None,
     forecast: Snapshot | None = None,
@@ -307,6 +309,9 @@ def build_guide_data(
     theme: str | None = None,
 ) -> dict[str, Any]:
     """Pure: from the project export (+ frame bytes) to what the template renders.
+
+    `checklist_done` has the ticked texts of each list; `guide_id` is new for every generated
+    guide (the caller makes it), so the ticks made on the phone are not overwritten on reload.
 
     `shots` (visible codes) narrows the guide to those shots: parts without a selected shot,
     their voice, and their sounds drop out; project-wide lists (permits, markers) stay.
@@ -442,6 +447,14 @@ def build_guide_data(
     ]
 
     before, before_keys = _before_leaving(lists.get("before_leaving", []), doc["shots"], locale)
+    ticked = checklist_done or {}
+    # hand-written lines come first in `before`, so their keys line up with their texts
+    before_done = [
+        key
+        for key, text in zip(before_keys, lists.get("before_leaving", []), strict=False)
+        if text in ticked.get("before_leaving", [])
+    ]
+    sounds = list(dict.fromkeys(sounds))
 
     return {
         "locale": locale,
@@ -470,10 +483,14 @@ def build_guide_data(
             if m.get("highlighted")
         ],
         "voice_share": {"voice": _fmt(voice_s), "total": _fmt(float(total or 0))},
-        "sounds": list(dict.fromkeys(sounds)),
+        "sounds": sounds,
+        "sounds_done": [s for s in sounds if s in ticked.get("sounds", [])],
         "permits": permits + lists.get("permits", []),
         "before": before,
         "before_keys": before_keys,
+        "before_done": before_done,
+        # the phone merges the server's ticks once per guide id
+        "guide_id": guide_id,
         "brief": _brief_card(brief, locale),
         "storage_key": f"lightwake-{project.get('slug', 'guide')}-",
         "weather": weather_rows(forecast, doc, sun_dates or [], locale)

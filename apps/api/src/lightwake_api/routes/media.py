@@ -9,8 +9,9 @@ from pydantic import BaseModel
 from lightwake_api.deps import CurrentActor, Db
 from lightwake_domain.enums import AssetKind
 from lightwake_domain.references import instagram_service
-from lightwake_domain.schemas import PersonIn
+from lightwake_domain.schemas import PersonBulkIn, PersonIn, PersonPatch
 from lightwake_domain.services import media
+from lightwake_domain.services import preparation as preparation_svc
 from lightwake_domain.services import projects as svc
 from lightwake_domain.services.common import get_project
 
@@ -174,24 +175,27 @@ async def upload_reference(
     return _reference(ref)
 
 
-def _person(p) -> dict:
-    return {
-        "id": str(p.id),
-        "name": p.name,
-        "role": p.role,
-        "planned": p.planned,
-        "contact": p.contact,
-        "image_release": p.image_release,
-        "notes": p.notes,
-        "workspace_level": p.project_id is None,
-    }
-
-
 @router.get("/projects/{ref}/people")
 async def people(ref: str, actor: CurrentActor, db: Db) -> list[dict]:
-    return [_person(p) for p in await media.list_people(db, actor, ref)]
+    return await preparation_svc.list_people(db, actor, ref)
 
 
 @router.post("/projects/{ref}/people", status_code=201)
 async def add_people(ref: str, items: list[PersonIn], actor: CurrentActor, db: Db) -> list[dict]:
-    return [_person(p) for p in await svc.add_people(db, actor, ref, items)]
+    added = await svc.add_people(db, actor, ref, items)
+    project = await get_project(db, actor, ref)
+    return await preparation_svc.people_json(db, project, added)
+
+
+@router.patch("/projects/{ref}/people")
+async def update_people(ref: str, data: PersonBulkIn, actor: CurrentActor, db: Db) -> list[dict]:
+    """Atomic bulk edit of image releases (and its undo)."""
+    return await preparation_svc.update_people(db, actor, ref, data.items)
+
+
+@router.patch("/projects/{ref}/people/{person_id}")
+async def update_person(
+    ref: str, person_id: uuid.UUID, data: PersonPatch, actor: CurrentActor, db: Db
+) -> dict:
+    """A workspace contact, or another project's person, is a 404."""
+    return await preparation_svc.update_person(db, actor, ref, person_id, data)

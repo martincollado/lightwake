@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import example_day, frame_styles, gear
 from lightwake_domain.auth import Actor
-from lightwake_domain.enums import ChecklistKind, FrameStylePreset, RealityStatus
+from lightwake_domain.enums import FrameStylePreset, RealityStatus
 from lightwake_domain.errors import ValidationError
 from lightwake_domain.persistence.models import (
     Asset,
@@ -359,6 +359,8 @@ async def export_project(
                 "kind": p.kind,
                 "contact": p.contact,
                 "status": p.status,
+                "requested_on": p.requested_on.isoformat() if p.requested_on else None,
+                "on_date": p.on_date.isoformat() if p.on_date else None,
                 "notes": p.notes,
             }
             for p in permits
@@ -403,7 +405,7 @@ async def export_project(
             }
             for m in markers
         ],
-        "checklists": [{"list": c.list, "text": c.text} for c in checklist],
+        "checklists": [{"list": c.list, "text": c.text, "done": c.done} for c in checklist],
     }
 
 
@@ -571,8 +573,12 @@ async def import_project(session: AsyncSession, actor: Actor, doc: dict[str, Any
     await svc.upsert_locations(
         session, actor, ref, [LocationIn(**x) for x in bare(doc.get("locations", []))]
     )
+    # `requested_on` always sent: a document without it must not get today's date stamped
     await svc.upsert_permits(
-        session, actor, ref, [PermitIn(**x) for x in bare(doc.get("permits", []))]
+        session,
+        actor,
+        ref,
+        [PermitIn(**{"requested_on": None, **x}) for x in bare(doc.get("permits", []))],
     )
     await svc.upsert_documents(
         session, actor, ref, [DocumentIn(**x) for x in bare(doc.get("documents", []))]
@@ -585,10 +591,7 @@ async def import_project(session: AsyncSession, actor: Actor, doc: dict[str, Any
     await svc.upsert_shots(session, actor, ref, shots)
     if doc.get("sound_cues"):
         await svc.add_cues(session, actor, ref, [SoundCueIn(**c) for c in doc["sound_cues"]])
-    for kind in ChecklistKind:
-        texts = [c["text"] for c in doc.get("checklists", []) if c["list"] == kind]
-        if texts:
-            await svc.add_checklist_items(session, actor, ref, kind, texts)
+    await svc.restore_checklists(session, actor, ref, doc.get("checklists", []))
     for m in doc.get("mix_spans", []):
         session.add(MixSpan(workspace_id=actor.workspace_id, project_id=project.id, **m))
     for m in doc.get("markers", []):

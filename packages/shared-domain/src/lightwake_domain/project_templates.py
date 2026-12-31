@@ -164,6 +164,8 @@ def build_document(
             s["text"], s["spoken"], s["voice_block"] = None, False, None
     if not options.checklists:
         doc["checklists"] = []
+    for line in doc["checklists"]:
+        line.pop("done", None)  # a new project starts with nothing ticked
     if not options.brief:
         doc["brief"] = None
         doc["documents"] = [d for d in doc["documents"] if d["kind"] != "vision"]

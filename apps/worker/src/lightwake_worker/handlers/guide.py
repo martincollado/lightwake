@@ -61,8 +61,11 @@ async def generate_guide(ctx: Context) -> dict[str, Any]:
 
     frames = await guide_export.collect_frames(ctx.session, ctx.storage, doc)
     checklists: dict[str, list[str]] = {}
+    done: dict[str, list[str]] = {}
     for item in doc["checklists"]:
         checklists.setdefault(item["list"], []).append(item["text"])
+        if item["done"]:
+            done.setdefault(item["list"], []).append(item["text"])
     dates = [date.fromisoformat(d) for d in ctx.payload.get("dates") or []]
 
     thresholds = await settings_svc.load_thresholds(ctx.session, ctx.actor.workspace_id)
@@ -85,6 +88,8 @@ async def generate_guide(ctx: Context) -> dict[str, Any]:
         frames=frames,
         sun_dates=dates,
         checklists=checklists,
+        checklist_done=done,
+        guide_id=uuid.uuid4().hex,
         shots=ctx.payload.get("shots") or None,
         thresholds=thresholds,
         forecast=forecast,

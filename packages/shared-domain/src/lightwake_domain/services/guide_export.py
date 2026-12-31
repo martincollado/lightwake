@@ -121,8 +121,11 @@ async def render(
     doc = await exchange.export_project(session, actor, ref)
     frames = await collect_frames(session, storage, doc)
     lists: dict[str, list[str]] = {}
+    done: dict[str, list[str]] = {}
     for item in doc["checklists"]:
         lists.setdefault(item["list"], []).append(item["text"])
+        if item["done"]:
+            done.setdefault(item["list"], []).append(item["text"])
     chosen = list(dates or []) or ([project.shoot_from] if project.shoot_from else [])
     thresholds = await settings_svc.load_thresholds(session, actor.workspace_id)
     # Forecast snapshots come from the cache only: rendering never reaches a provider.
@@ -140,6 +143,8 @@ async def render(
         frames=frames,
         sun_dates=chosen,
         checklists=lists,
+        checklist_done=done,
+        guide_id=uuid.uuid4().hex,
         shots=shots or None,
         thresholds=thresholds,
         forecast=forecast,

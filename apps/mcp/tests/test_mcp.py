@@ -19,7 +19,7 @@ EXPECTED_TOOLS = {
     "import_v0", "generate_guide", "evaluate_criteria", "register_external_generation",
     "enqueue_export", "list_exports", "upsert_people", "list_people", "add_frame",
     "upsert_markers", "upsert_mix_spans", "tides", "list_criteria", "register_asset",
-    "promote_note", "prepare_resolve_package",
+    "promote_note", "prepare_resolve_package", "set_checklist_done",
 }  # fmt: skip
 
 
