@@ -31,6 +31,7 @@ export const ITEM_KEYS = [
   'style_no_visual_bible',
   'texts_no_voice_blocks',
   'texts_voice_block_incomplete',
+  'texts_voice_block_without_author',
   'parts_no_parts',
   'parts_part_without_start',
   'parts_no_target_duration',

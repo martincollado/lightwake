@@ -8,7 +8,7 @@ from pathlib import Path
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from . import conftest
@@ -118,11 +118,11 @@ async def test_block_and_cue_links_follow_the_four_transitions(client, slug):
     ana = await _new(client, "Ana Bloque")
     leo = await _new(client, "Leo Toma")
     audio = f"/v1/projects/{slug}/audio"
-    # link the block: its author becomes the narrator's name, the audio view shows it
+    # link the block: the audio view shows the narrator, the author is not written
     r = await client.put(f"{audio}/blocks/V1/narrator", json={"narrator_id": ana["id"]})
     assert r.status_code == 200, r.text
     voice = next(v for v in r.json()["voice"] if v["code"] == "V1")
-    assert voice["narrator"]["name"] == "Ana Bloque" and voice["author"] == "Ana Bloque"
+    assert voice["narrator"]["name"] == "Ana Bloque" and voice["author"] is None
     assert any(n["id"] == ana["id"] for n in r.json()["narrators"])
     # a cue of its own: split, override the second cue
     r = await client.post(f"/v1/projects/{slug}/studio/blocks/V1/split", json={"position": SPLIT})
@@ -153,7 +153,7 @@ async def test_block_and_cue_links_follow_the_four_transitions(client, slug):
     cue = _cue(r.json(), "V1.2")
     assert cue["narrator"] is None and cue["speaker"] is None
     assert cue["voice_narrator"]["name"] == "Ana Bloque"
-    # unlink the block: the author it wrote goes too
+    # unlink the block: nobody is left, and there was no author to lose
     r = await client.put(f"{audio}/blocks/V1/narrator", json={"narrator_id": None})
     voice = next(v for v in r.json()["voice"] if v["code"] == "V1")
     assert voice["narrator"] is None and voice["author"] is None
@@ -175,7 +175,7 @@ async def test_voice_blocks_upsert_links_by_id(client, slug):
     assert r.status_code in (200, 201), r.text
     view = (await client.get(f"/v1/projects/{slug}/studio")).json()
     assert _block(view, "V2")["narrator"]["name"] == "Upsert Voz"
-    assert _block(view, "V2")["author"] == "Upsert Voz"
+    assert _block(view, "V2")["author"] is None
 
 
 async def test_another_workspaces_narrator_is_refused(client, slug):
@@ -216,23 +216,28 @@ async def _fresh(client) -> str:
     return slug
 
 
-async def test_hand_written_names_unlink_and_the_picker_none_clears_them(client):
+async def test_the_author_and_the_narrator_are_independent(client):
     slug = await _fresh(client)
     n = await _new(client, f"Deriva {uuid.uuid4().hex[:4]}")
     base = f"/v1/projects/{slug}"
     await client.put(f"{base}/audio/blocks/V1/narrator", json={"narrator_id": n["id"]})
-    # an author written by hand that is not the narrator's name unlinks it
-    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": "Otra voz"}])
+    # another author keeps the link, and no narrator operation touches it
+    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": "Otra persona"}])
     view = (await client.get(f"{base}/studio")).json()
-    assert _block(view)["narrator"] is None and _block(view)["author"] == "Otra voz"
-    # the same name keeps the link
+    assert _block(view)["narrator"]["id"] == n["id"] and _block(view)["author"] == "Otra persona"
+    renamed = f"Nuevo {uuid.uuid4().hex[:4]}"
+    await client.patch(f"/v1/narrators/{n['id']}", json={"name": renamed})
+    view = (await client.get(f"{base}/studio")).json()
+    assert _block(view)["author"] == "Otra persona"
+    for value in (n["id"], None):  # link, then the picker's «none»
+        r = await client.put(f"{base}/audio/blocks/V1/narrator", json={"narrator_id": value})
+        assert next(v for v in r.json()["voice"] if v["code"] == "V1")["author"] == "Otra persona"
+    # rows of the old coupling (author = narrator name) still follow a rename
+    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": renamed}])
     await client.put(f"{base}/audio/blocks/V1/narrator", json={"narrator_id": n["id"]})
-    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": n["name"]}])
-    assert _block((await client.get(f"{base}/studio")).json())["narrator"]["id"] == n["id"]
-    # the picker's «none» clears a hand-written author too
-    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": "A mano"}])
-    r = await client.put(f"{base}/audio/blocks/V1/narrator", json={"narrator_id": None})
-    assert next(v for v in r.json()["voice"] if v["code"] == "V1")["author"] is None
+    await client.patch(f"/v1/narrators/{n['id']}", json={"name": renamed + " II"})
+    view = (await client.get(f"{base}/studio")).json()
+    assert _block(view)["author"] == renamed + " II"
     # a cue: a typed speaker unlinks; «none» (narrator and speaker null) clears both
     await client.patch(f"{base}/studio/cues/V1.1", json={"narrator_id": n["id"]})
     r = await client.patch(f"{base}/studio/cues/V1.1", json={"speaker": "Abuela"})
@@ -277,3 +282,218 @@ async def test_only_editors_get_the_workspace_list_in_project_views(client, view
     assert (await client.get(f"/v1/projects/{slug}/audio")).json()["narrators"]
     as_viewer = await client.get(f"/v1/projects/{slug}/audio", headers=viewer)
     assert as_viewer.status_code == 200 and as_viewer.json()["narrators"] == []
+
+
+async def _studio(client, slug: str) -> dict:
+    r = await client.get(f"/v1/projects/{slug}/studio")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _who(item: dict) -> tuple[str | None, str | None]:
+    narrator = item["voice_narrator"]
+    return (narrator["name"] if narrator else None), item["narrator_source"]
+
+
+async def test_the_project_narrator_applies_until_a_block_or_cue_differs(client):
+    slug = await _fresh(client)
+    base = f"/v1/projects/{slug}"
+    tag = uuid.uuid4().hex[:4]
+    all_n = await _new(client, f"Voz del proyecto {tag}")
+    block_n = await _new(client, f"Voz del bloque {tag}")
+    cue_n = await _new(client, f"Voz de la toma {tag}")
+    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": "Quien escribe"}])
+    assert _who(_block(await _studio(client, slug))) == (None, None)
+
+    r = await client.put(f"{base}/narrator", json={"narrator_id": all_n["id"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["default_narrator_id"] == all_n["id"]
+    assert r.json()["default_narrator"]["name"] == all_n["name"]
+    used = next(x for x in (await client.get("/v1/narrators")).json() if x["id"] == all_n["id"])
+    assert used["projects"] == 1
+
+    # old blocks and new ones, with nothing written on their rows
+    await client.put(f"{base}/voice-blocks", json=[{"code": "V9", "text": "Bloque nuevo."}])
+    view = await _studio(client, slug)
+    assert view["default_narrator"]["id"] == all_n["id"]
+    for block in view["blocks"]:
+        assert block["narrator"] is None and _who(block) == (all_n["name"], "project")
+        assert all(_who(c) == (all_n["name"], "project") for c in block["cues"])
+        assert all(c["speaker"] is None and c["narrator_id"] is None for c in block["cues"])
+    assert _block(view)["author"] == "Quien escribe" and _block(view, "V9")["author"] is None
+
+    # a block and a cue that differ win; audio says which
+    r = await client.post(f"{base}/studio/blocks/V1/split", json={"position": SPLIT})
+    assert r.status_code == 200, r.text
+    await client.put(f"{base}/audio/blocks/V9/narrator", json={"narrator_id": block_n["id"]})
+    await client.patch(f"{base}/studio/cues/V1.2", json={"narrator_id": cue_n["id"]})
+    view = await _studio(client, slug)
+    assert _who(_block(view, "V9")) == (block_n["name"], "block")
+    assert _who(_cue(view, "V9.1")) == (block_n["name"], "block")
+    assert _who(_cue(view, "V1.1")) == (all_n["name"], "project")
+    assert _who(_cue(view, "V1.2")) == (cue_n["name"], "cue")
+    audio = (await client.get(f"{base}/audio")).json()
+    voice = {v["code"]: v for v in audio["voice"]}
+    assert audio["default_narrator"]["id"] == all_n["id"]
+    assert _who(voice["V9"]) == (block_n["name"], "block")
+    assert _who(voice["V1"]) == (all_n["name"], "project")
+    assert [(c["code"], c["narrator"]["id"]) for c in voice["V1"]["cue_narrators"]] == [
+        ("V1.2", cue_n["id"])
+    ]
+
+    # archived: it keeps applying, flagged; sending it again is fine, picking it elsewhere is not
+    await client.patch(f"/v1/narrators/{all_n['id']}", json={"archived": True})
+    view = await _studio(client, slug)
+    assert _who(_cue(view, "V1.1")) == (all_n["name"], "project")
+    assert view["default_narrator"]["archived"] is True
+    r = await client.put(f"{base}/narrator", json={"narrator_id": all_n["id"]})
+    assert r.status_code == 200, r.text
+    other = await _fresh(client)
+    r = await client.put(f"/v1/projects/{other}/narrator", json={"narrator_id": all_n["id"]})
+    assert r.status_code == 422, r.text
+
+    # clearing falls back to nothing, and the overrides stay
+    r = await client.put(f"{base}/narrator", json={"narrator_id": None})
+    assert r.status_code == 200 and r.json()["default_narrator"] is None, r.text
+    view = await _studio(client, slug)
+    assert view["default_narrator"] is None
+    assert _who(_cue(view, "V1.1")) == (None, None)
+    assert _who(_cue(view, "V1.2")) == (cue_n["name"], "cue")
+    assert _who(_block(view, "V9")) == (block_n["name"], "block")
+
+
+async def test_the_project_narrator_is_guarded(client, viewer):
+    slug = await _fresh(client)
+    base = f"/v1/projects/{slug}/narrator"
+    n = await _new(client, f"Guardia {uuid.uuid4().hex[:4]}")
+    assert (await client.put(base, json={})).status_code == 422  # null must be explicit
+    r = await client.put(base, json={"narrator_id": n["id"]}, headers=viewer)
+    assert r.status_code == 403, r.text
+    stale = "2000-01-01T00:00:00+00:00"
+    r = await client.put(base, json={"narrator_id": n["id"], "expected_updated_at": stale})
+    assert r.status_code == 409, r.text
+    ws, foreign = uuid.uuid4(), uuid.uuid4()
+    await _sql(
+        "INSERT INTO workspaces (id, name, default_language, settings) "
+        "VALUES (:w, 'Other', 'es', '{}'::jsonb)",
+        w=ws,
+    )
+    await _sql(
+        "INSERT INTO narrators (id, workspace_id, name, kind) VALUES (:n, :w, 'Ajeno', 'human')",
+        n=foreign,
+        w=ws,
+    )
+    r = await client.put(base, json={"narrator_id": str(foreign)})
+    assert r.status_code == 404, r.text
+    r = await client.put(base, json={"narrator_id": n["id"]})
+    assert r.status_code == 200, r.text
+    r = await client.put(
+        base, json={"narrator_id": None, "expected_updated_at": r.json()["updated_at"]}
+    )
+    assert r.status_code == 200, r.text
+    actions = await _sql(
+        "SELECT action FROM audit_log WHERE action LIKE 'project.narrator%' AND target = :s "
+        "ORDER BY action",
+        s=slug,
+    )
+    assert [a[0] for a in actions] == ["project.narrator_cleared", "project.narrator_set"]
+
+
+async def test_snapshots_carry_the_project_narrator(client):
+    slug = await _fresh(client)
+    base = f"/v1/projects/{slug}"
+    n = await _new(client, f"Foto {uuid.uuid4().hex[:4]}")
+    await client.put(f"{base}/narrator", json={"narrator_id": n["id"]})
+    r = await client.post(f"{base}/snapshots", json={"label": "con voz"})
+    assert r.status_code == 201, r.text
+    await client.put(f"{base}/narrator", json={"narrator_id": None})
+    r = await client.post(f"{base}/snapshots/{r.json()['id']}/restore")
+    assert r.status_code in (200, 201), r.text
+    assert (await _studio(client, slug))["default_narrator"]["id"] == n["id"]
+    # the exchange document never carries it
+    assert n["id"] not in (await client.get(base)).text
+
+
+async def test_the_booths_fallback_name_becomes_the_narrators(client):
+    """The web booth names a take `speaker || author || recordist`: with a narrator that applies
+    and no speaker, neither of the last two is who is speaking."""
+    slug = await _fresh(client)
+    base = f"/v1/projects/{slug}"
+    n = await _new(client, f"Cabina {uuid.uuid4().hex[:4]}")
+    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": "Quien escribe"}])
+    await client.put(f"{base}/narrator", json={"narrator_id": n["id"]})
+
+    async def voice_of(sent: str) -> str:
+        r = await client.post(
+            f"{base}/assets",
+            files={"file": ("t.wav", uuid.uuid4().bytes, "audio/wav")},
+            data={"kind": "voice"},
+        )
+        assert r.status_code == 201, r.text
+        body = {"asset_id": r.json()["id"], "voice": sent, "duration_s": 4}
+        r = await client.post(f"{base}/studio/cues/V1.1/takes", json=body)
+        assert r.status_code == 201, r.text
+        return next(
+            t["voice"] for t in _cue(r.json(), "V1.1")["takes"] if t["asset_id"] == body["asset_id"]
+        )
+
+    me = (await client.get("/v1/me")).json()
+    assert await voice_of("Quien escribe") == n["name"]
+    assert await voice_of(me["name"] or me["email"]) == n["name"]
+    assert await voice_of("Otra voz escrita") == "Otra voz escrita"
+
+
+async def test_generated_takes_and_spend_rows_are_named_after_the_narrator(client):
+    from decimal import Decimal
+
+    from lightwake_api.main import app
+    from lightwake_domain.auth import Actor
+    from lightwake_domain.db import bind_workspace
+    from lightwake_domain.enums import Role
+    from lightwake_domain.persistence.models import Asset, Generation, Project, VoiceTake
+    from lightwake_domain.services import audio
+
+    slug = await _fresh(client)
+    base = f"/v1/projects/{slug}"
+    n = await _new(client, f"Sintética {uuid.uuid4().hex[:4]}")
+    await client.put(f"{base}/voice-blocks", json=[{"code": "V1", "author": "Quien escribe"}])
+    r = await client.put(f"{base}/narrator", json={"narrator_id": n["id"]})
+    assert r.status_code == 200, r.text
+    view = (await client.get(f"{base}/studio")).json()
+    assert view["project"]["updated_at"] == r.json()["updated_at"]
+    cue_id = _cue(view, "V1.1")["id"]
+    me = (await client.get("/v1/me")).json()
+    ws = uuid.UUID(me["workspace"]["id"])
+    async with app.state.app_factory() as s, s.begin():
+        await bind_workspace(s, ws)
+        project = (await s.execute(select(Project).where(Project.slug == slug))).scalar_one()
+        gen = Generation(
+            workspace_id=ws,
+            project_id=project.id,
+            kind="voice",
+            status="completed",
+            provider="elevenlabs",
+            cost_unit="USD",
+            actual_cost=Decimal("0.10"),
+            target={"cue_id": cue_id},
+        )
+        s.add(gen)
+        await s.flush()
+        asset = Asset(
+            workspace_id=ws,
+            project_id=project.id,
+            kind="voice",
+            key=f"k/{gen.id}.mp3",
+            mime="audio/mpeg",
+            generation_id=gen.id,
+            duration_s=Decimal("3"),
+        )
+        s.add(asset)
+        await s.flush()
+        actor = Actor(workspace_id=ws, user_id=me["user_id"], role=Role.OWNER)
+        linked = await audio.link_generated(s, actor, gen, asset)
+        take = await s.get(VoiceTake, uuid.UUID(linked["take_id"]))
+        assert take.voice == n["name"]
+        gen_id = str(gen.id)
+    rows = (await client.get("/v1/spend/generations")).json()
+    assert next(x for x in rows if x["id"] == gen_id)["label"]["speaker"] == n["name"]

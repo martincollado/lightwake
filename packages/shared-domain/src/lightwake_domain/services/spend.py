@@ -40,7 +40,7 @@ from lightwake_domain.persistence.models import (
     VoiceTake,
     Workspace,
 )
-from lightwake_domain.services import access
+from lightwake_domain.services import access, narrators
 from lightwake_domain.services import settings as settings_svc
 from lightwake_domain.services.common import audit
 from lightwake_domain.voice_cues import cue_code
@@ -468,6 +468,28 @@ async def _describe(session: AsyncSession, rows: list[SpendRow]) -> list[SpendRo
             if asset_id is not None
         }
 
+    voiced = [(c, b) for c, b in cues.values()] + [(None, b) for b in blocks.values()]
+    defaults: dict[uuid.UUID, uuid.UUID | None] = {}
+    if voiced:
+        wanted_projects = {b.project_id for _, b in voiced}
+        stmt = select(Project.id, Project.default_narrator_id).where(
+            Project.id.in_(wanted_projects)
+        )
+        defaults = {pid: nid for pid, nid in (await session.execute(stmt)).all()}
+
+    def narrator_id_of(cue: VoiceCue | None, block: VoiceBlock) -> uuid.UUID | None:
+        own = cue.narrator_id if cue else None
+        return narrators.resolve(own, block.narrator_id, defaults.get(block.project_id))[0]
+
+    linked = {nid for c, b in voiced if (nid := narrator_id_of(c, b))}
+    workspace_id = next(iter(gens.values())).workspace_id
+    narrator_rows = await narrators.by_ids(session, workspace_id, linked)
+
+    def speaker_of(cue: VoiceCue | None, block: VoiceBlock) -> str | None:
+        nid = narrator_id_of(cue, block)
+        narrator = narrator_rows.get(nid) if nid else None
+        return narrators.speaker_name(cue.speaker if cue else None, narrator, block.author)
+
     def voice_label(gen: Generation) -> dict[str, Any] | None:
         take = takes.get(gen.id)
         cue_id = take.cue_id if take is not None and take.cue_id else None
@@ -481,7 +503,7 @@ async def _describe(session: AsyncSession, rows: list[SpendRow]) -> list[SpendRo
             return {
                 "type": "voice",
                 "code": cue_code(block.order, cue.order),
-                "speaker": cue.speaker or block.author,
+                "speaker": speaker_of(cue, block),
                 "text": _excerpt(text) or None,
                 "take": take.take_number if take is not None else None,
             }
@@ -491,7 +513,7 @@ async def _describe(session: AsyncSession, rows: list[SpendRow]) -> list[SpendRo
         return {
             "type": "voice",
             "code": f"V{block.order}",
-            "speaker": block.author,
+            "speaker": speaker_of(None, block),
             "text": _excerpt(block.text or "") or None,
             "take": take.take_number if take is not None else None,
         }
