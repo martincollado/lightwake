@@ -23,6 +23,7 @@ const BY_NAV: Record<NavKey, Screen> = {
   spend: 'spend',
   settings: 'settings',
   references: 'settings',
+  places: 'settings',
   craft: 'settings',
   gear: 'settings',
   help: 'settings',

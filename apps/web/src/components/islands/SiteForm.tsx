@@ -19,15 +19,11 @@ import {
 } from '../../lib/geocode.ts';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
 import { formatLatLon, type LatLon } from '../../lib/mapGeo.ts';
-import {
-  bodyFromDraft,
-  diffBody,
-  isShortMapsLink,
-  parsePlace,
-  type SiteDraft,
-} from '../../lib/siteForm.ts';
-import { guarded, type StaleInfo, staleFrom } from '../../lib/stale.ts';
-import type { SiteLocation, SiteWrite } from '../../lib/types.ts';
+import { bodyFromDraft, isShortMapsLink, parsePlace, type SiteDraft } from '../../lib/siteForm.ts';
+import type { SiteLocation } from '../../lib/types.ts';
+import type { AutosaveStatus as SaveStatus } from '../../lib/useAutosave.ts';
+import { SettingToggle } from '../places/SettingToggle.tsx';
+import AutosaveStatus from '../ui/AutosaveStatus.tsx';
 import { Button } from '../ui/button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog.tsx';
 import { Input, Label, Textarea } from '../ui/input.tsx';
@@ -40,23 +36,13 @@ export type SiteFormCopy = Pick<Messages, 'sitesEdit' | 'common' | 'errors'> & {
   live?: Messages['live'];
 };
 
-export type SaveResult =
-  | { ok: true; location: SiteLocation }
-  | {
-      ok: false;
-      message: string;
-      /** Someone saved this site since the sheet read it (ADR-038 §3): the row as it is now. */
-      stale?: { info: StaleInfo; patch: Partial<SiteWrite> };
-    };
+export type SaveResult = { ok: true; location: SiteLocation } | { ok: false; message: string };
 
-/** Validates the draft and creates (no `location`) or patches (by id) the site. */
-export async function saveSite(
+/** Validates the draft and creates the site. Editing saves itself (SiteAutosaveDialog). */
+export async function createSite(
   slug: string,
   draft: SiteDraft,
-  location: SiteLocation | null,
   copy: SiteFormCopy,
-  /** To overwrite: the revision the save is checked against (default: the one the sheet read). */
-  expected: string | null | undefined = location?.updated_at,
 ): Promise<SaveResult> {
   const t = copy.sitesEdit.errors;
   const parsed = bodyFromDraft(draft);
@@ -67,26 +53,8 @@ export async function saveSite(
     return { ok: false, message: first ? t[first] : t.saveFailed };
   }
   try {
-    const api = browserApi();
-    if (!location) return { ok: true, location: await api.createLocation(slug, parsed.body) };
-    const patch = diffBody(location, parsed.body);
-    if (Object.keys(patch).length === 0) return { ok: true, location };
-    return {
-      ok: true,
-      location: await api.updateLocation(slug, location.id, guarded(patch, expected)),
-    };
+    return { ok: true, location: await browserApi().createLocation(slug, parsed.body) };
   } catch (error) {
-    const stale = staleFrom(error);
-    if (stale) {
-      const lost = copy.live
-        ? fmt(copy.live.stale.title, { name: copy.live.stale.someone })
-        : undefined;
-      return {
-        ok: false,
-        message: lost ?? copy.errors.conflict,
-        stale: { info: stale, patch: diffBody(location as SiteLocation, parsed.body) },
-      };
-    }
     if (error instanceof ApiError) {
       return {
         ok: false,
@@ -116,8 +84,19 @@ interface Props {
   near?: LatLon | null;
   /** The project's sites: candidates are ranked by distance to the nearest one that has a point. */
   sites?: readonly SitePoint[];
-  /** Anything that belongs between the error line and the buttons (the stale banner). */
+  /** Anything that belongs between the error line and the buttons. */
   notice?: ReactNode;
+  /** Editing a saved site: no Save button, the fields save themselves (SiteAutosaveDialog). */
+  autosave?: {
+    status: SaveStatus;
+    error: string | null;
+    onBlur: () => void;
+    onRetry: () => void;
+    onKeepMine: () => void;
+    onUseTheirs: () => void;
+    /** Present after closing could not save: leave anyway. */
+    onDiscard?: () => void;
+  };
   copy: SiteFormCopy;
 }
 
@@ -179,9 +158,11 @@ export function SiteFormDialog({
   near,
   sites,
   notice,
+  autosave,
   copy,
 }: Props) {
   const t = copy.sitesEdit;
+  const editing = autosave !== undefined;
   const id = useId();
   const zones = useMemo(timezoneOptions, []);
   const set = <K extends keyof SiteDraft>(key: K, value: SiteDraft[K]) =>
@@ -224,11 +205,14 @@ export function SiteFormDialog({
   /** A proposal goes into the place field like any pasted text; nothing is saved by it. */
   const propose = useCallback(
     (candidate: GeocodeCandidate, others: GeocodeCandidate[], attribution: string) => {
-      if (placeBefore.current === null) placeBefore.current = draftRef.current.place;
-      onDraftChange({ ...draftRef.current, place: formatLatLon(candidate) });
+      // Editing saves what is written: a proposal waits for «Use this point».
+      if (!editing) {
+        if (placeBefore.current === null) placeBefore.current = draftRef.current.place;
+        onDraftChange({ ...draftRef.current, place: formatLatLon(candidate) });
+      }
       setSearch({ status: 'hit', candidate, others, attribution });
     },
-    [onDraftChange],
+    [onDraftChange, editing],
   );
 
   const runSearch = useCallback(
@@ -284,7 +268,7 @@ export function SiteFormDialog({
   /** «No es este»: the proposed point goes away and the place field is as it was before. */
   const rejectHit = () => {
     if (search.status !== 'hit') return;
-    onDraftChange({ ...draftRef.current, place: placeBefore.current ?? '' });
+    if (!editing) onDraftChange({ ...draftRef.current, place: placeBefore.current ?? '' });
     placeBefore.current = null;
     if (search.others.length > 0) {
       setSearch({ status: 'many', candidates: search.others, attribution: search.attribution });
@@ -322,12 +306,13 @@ export function SiteFormDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent
         closeLabel={copy.common.close}
-        className="max-h-[90dvh] max-w-xl overflow-y-auto"
+        className="max-h-[90dvh] max-w-xl scroll-pb-32 overflow-y-auto"
       >
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{location ? t.editBody : t.createBody}</DialogDescription>
         <form
           className="mt-4 space-y-4"
+          onBlur={autosave?.onBlur}
           onSubmit={(event) => {
             event.preventDefault();
             onSubmit();
@@ -409,7 +394,20 @@ export function SiteFormDialog({
                       locale={locale}
                       template={s.nearestSite}
                     />
-                    <p className="text-fg-muted mt-1 text-xs">{s.foundHint}</p>
+                    <p className="text-fg-muted mt-1 text-xs">
+                      {editing ? s.foundHintEdit : s.foundHint}
+                    </p>
+                    {editing ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="mt-2 mr-2"
+                        onClick={() => manualPlace(formatLatLon(search.candidate))}
+                      >
+                        {t.pick.use}
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
                       variant="outline"
@@ -475,7 +473,7 @@ export function SiteFormDialog({
             fallback={<div className="bg-surface border-border h-56 rounded-lg border sm:h-64" />}
           >
             <SitePointMap
-              point={point}
+              point={editing && search.status === 'hit' ? search.candidate : point}
               near={near ?? null}
               locale={locale}
               copy={mapCopy}
@@ -505,7 +503,11 @@ export function SiteFormDialog({
               ) : null}
             </div>
             <p id={`${id}-place-help`} className="text-fg-muted mt-1.5 text-xs">
-              {cloud ? t.fields.placeHelpCloud : t.fields.placeHelp}
+              {!cloud
+                ? t.fields.placeHelp
+                : editing
+                  ? t.fields.placeHelpCloudEdit
+                  : t.fields.placeHelpCloud}
             </p>
             <div className="mt-3">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
@@ -524,6 +526,14 @@ export function SiteFormDialog({
                 ) : null}
               </div>
             </div>
+          </div>
+
+          <div className="@container">
+            <SettingToggle
+              value={draft.setting}
+              onChange={(value) => set('setting', value)}
+              copy={t.fields}
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -547,7 +557,7 @@ export function SiteFormDialog({
                 {t.fields.timezoneHelp}
               </p>
             </div>
-            <fieldset className="border-0 p-0">
+            <fieldset className="border-0 p-0" aria-describedby={`${id}-access-type-help`}>
               <legend className="label-mono pb-1.5">{t.fields.visibility}</legend>
               <div className="flex gap-2">
                 {[
@@ -569,6 +579,9 @@ export function SiteFormDialog({
                   </button>
                 ))}
               </div>
+              <p id={`${id}-access-type-help`} className="text-fg-muted mt-1.5 text-xs">
+                {t.fields.visibilityHelp}
+              </p>
             </fieldset>
           </div>
 
@@ -621,14 +634,37 @@ export function SiteFormDialog({
             {error}
           </p>
           {notice}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              {t.actions.cancel}
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? t.actions.saving : location ? t.actions.save : t.actions.create}
-            </Button>
-          </div>
+          {autosave ? (
+            <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-wrap items-end justify-between gap-2 bg-surface px-6 pt-2 pb-6">
+              <AutosaveStatus
+                status={autosave.status}
+                error={autosave.error}
+                copy={t.autosave}
+                onRetry={autosave.onRetry}
+                onKeepMine={autosave.onKeepMine}
+                onUseTheirs={autosave.onUseTheirs}
+              />
+              <div className="ml-auto flex gap-2">
+                {autosave.onDiscard ? (
+                  <Button type="button" variant="ghost" onClick={autosave.onDiscard}>
+                    {t.autosave.discard}
+                  </Button>
+                ) : null}
+                <Button type="button" variant="outline" onClick={onClose}>
+                  {copy.common.close}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={onClose}>
+                {t.actions.cancel}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? t.actions.saving : t.actions.create}
+              </Button>
+            </div>
+          )}
         </form>
       </DialogContent>
     </Dialog>

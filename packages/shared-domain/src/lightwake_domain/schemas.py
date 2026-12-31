@@ -333,10 +333,12 @@ class ShotLinks(In):
 
 
 class SetShotLocationsIn(In):
-    """Exact links for some shots. `expected` is what the caller believes they have now."""
+    """Exact links for some shots. `expected` is what the caller believes they have now; `drop` are
+    locations the call being undone created, to remove if nothing else uses them."""
 
     items: list[ShotLinks] = Field(min_length=1, max_length=500)
     expected: list[ShotLinks] | None = Field(default=None, max_length=500)
+    drop: list[uuid.UUID] = Field(default_factory=list, max_length=100)
 
     @model_validator(mode="after")
     def _codes(self) -> SetShotLocationsIn:

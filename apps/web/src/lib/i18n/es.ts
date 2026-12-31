@@ -23,6 +23,7 @@ import { narratorEs } from './narrator.es.ts';
 import { notesEs } from './notes.es.ts';
 import { onboardingEs } from './onboarding.es.ts';
 import { pasteScriptEs } from './pasteScript.es.ts';
+import { placesPageEs } from './places.es.ts';
 import { projectSettingsEs } from './projectSettings.es.ts';
 import { qualityEs } from './quality.es.ts';
 import { scoutingEs } from './scouting.es.ts';
@@ -92,6 +93,7 @@ export const es = {
     activity: 'Actividad',
     projects: 'Proyectos',
     help: 'Ayuda',
+    places: 'Mis sitios',
   },
   enums: {
     kind: { video: 'Vídeo', photo: 'Foto' },
@@ -241,6 +243,7 @@ export const es = {
     pending: 'Pendientes',
     pendingEmpty: 'Nada pendiente.',
     toCheck: { one: '{n} plano por comprobar', other: '{n} planos por comprobar' },
+    noSite: { one: '{n} plano sin sitio', other: '{n} planos sin sitio' },
     noCoords: { one: '{n} plano sin coordenadas', other: '{n} planos sin coordenadas' },
     permitsNotRequested: {
       one: '{n} permiso sin pedir',
@@ -2217,6 +2220,7 @@ export const es = {
   aersetBrief: aersetBriefEs,
   spaceKeys: spaceKeysEs,
   droneBriefing: droneBriefingEs,
+  places: placesPageEs,
   shotSites: shotSitesEs,
   scouting: scoutingEs,
   studio: studioEs,

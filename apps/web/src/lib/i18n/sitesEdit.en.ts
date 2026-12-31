@@ -17,20 +17,36 @@ export const sitesEditEn: typeof sitesEditEs = {
     place: 'Coordinates or map link',
     placeHelp:
       'Paste «43.7623, -3.8100» or a Google Maps or OpenStreetMap link, or tap the map to drop the pin. There is no address search here: nothing is guessed.',
+    placeHelpCloudEdit:
+      'Type an address or a place and press Enter to search; coordinates or a map link work too.',
     placeHelpCloud:
       'Paste «43.7623, -3.8100» or a Google Maps or OpenStreetMap link, or tap the map. A place you search for is only a suggestion: nothing is saved until you press Save.',
     placePlaceholder: '43.7623, -3.8100',
     timezone: 'Time zone',
     timezoneHelp: 'IANA zone, for example Europe/Madrid. The sun times come from it.',
-    visibility: 'Who can be there',
-    public: 'Public',
-    private: 'Private',
+    setting: 'Indoors or outdoors',
+    interior: 'Indoors',
+    exterior: 'Outdoors',
+    visibility: 'Type of access to the place',
+    public: 'Public access',
+    private: 'Private access',
+    visibilityHelp:
+      'Whether anyone can walk in or someone has to let you in. It does not publish or share anything.',
     access: 'Access and passing permissions',
     accessHelp: 'How to get there, who opens, opening hours. Only what you know.',
     notes: 'Notes and parking',
     notesHelp: 'Where to leave the car, plan B, warnings.',
     mapQuery: 'Map search',
     mapQueryHelp: 'The text used to search the map while coordinates are missing.',
+  },
+  autosave: {
+    saving: 'Saving…',
+    saved: 'Saved',
+    retry: 'Retry',
+    stale: 'Someone changed this while you were editing. Nothing was overwritten.',
+    keepMine: 'Save mine',
+    useTheirs: 'Use theirs',
+    discard: 'Close without saving',
   },
   errors: {
     name: 'Give the site a name.',
@@ -57,6 +73,8 @@ export const sitesEditEn: typeof sitesEditEs = {
     searching: 'Searching…',
     found: 'Suggestion: {name}',
     foundHint: 'Check the pin on the map. It is saved with the site, when you press Save.',
+    foundHintEdit:
+      'Check it is the right place and choose «Use this point»; otherwise nothing changes.',
     notThis: 'Not this one',
     pickTitle: 'Choose the right one',
     pickHint: 'There are several. Choosing one drops the pin on the map and you can adjust it.',

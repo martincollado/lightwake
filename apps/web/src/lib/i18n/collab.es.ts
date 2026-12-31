@@ -294,6 +294,7 @@ export const collabEs = {
       'location.deleted': '{name} borró un sitio',
       'location.shot_linked': '{name} asignó {shot} a {label}',
       'location.shot_unlinked': '{name} quitó {shot} de {label}',
+      'location.shot_links_set': '{name} cambió los sitios de {shot}',
       'permit.deleted': '{name} borró un permiso',
       'comment.created': '{name} comentó en {label}',
       'thread.reopened': '{name} reabrió un hilo en {label}',
