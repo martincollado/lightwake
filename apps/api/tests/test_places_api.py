@@ -47,6 +47,18 @@ async def test_the_life_of_a_place_over_http(client):
         assert (await client.put(url, json=body)).status_code == 422
     assert (await client.put(url, json={"place_id": str(uuid.uuid4())})).status_code == 404
 
+    many = f"/v1/projects/{slug}/shots/place"
+    bulk = await client.put(many, json={"codes": ["1.1"], "new": {"name": "Kitchen"}})
+    assert bulk.status_code == 200, bulk.text
+    assert bulk.json()["id"] == used.json()["id"]
+    same = await client.put(many, json={"codes": ["1.1"], "location_id": used.json()["id"]})
+    assert same.status_code == 200, same.text
+    unknown = await client.put(many, json={"codes": ["1.1", "7.7"], "place_id": place["id"]})
+    assert unknown.status_code == 404 and "7.7" in unknown.text
+    assert (await client.put(many, json={"codes": [], "place_id": place["id"]})).status_code == 422
+    left = (await client.get(f"/v1/projects/{slug}/pending")).json()
+    assert left["no_site"] == [] and left["no_coords"] == []  # the kitchen is indoors
+
     listed = (await client.get("/v1/places")).json()
     assert [(p["name"], p["project_count"]) for p in listed] == [("Kitchen", 1)]
     patch = f"/v1/places/{place['id']}"

@@ -151,8 +151,7 @@ async def list_locations(session: AsyncSession, actor: Actor, ref: str) -> list[
 
 async def _own_places(session: AsyncSession, actor: Actor, ids: set[uuid.UUID]) -> set[uuid.UUID]:
     """Which of these places are the actor's own."""
-    owner = await access.member_id(session, actor)
-    if not ids or owner is None:
+    if not ids or (owner := await access.member_id(session, actor)) is None:
         return set()
     stmt = select(Place.id).where(
         Place.workspace_id == actor.workspace_id,
@@ -406,6 +405,50 @@ async def _renumber(session: AsyncSession, shot_id: uuid.UUID) -> None:
     await session.flush()
 
 
+async def set_link(
+    session: AsyncSession,
+    actor: Actor,
+    shot_id: uuid.UUID,
+    location_id: uuid.UUID,
+    role: LocationRole,
+) -> None:
+    """Writes the link of one shot as `link_shot` describes, without audit or live event: the
+    caller has checked access and says what it did."""
+    existing = (
+        (
+            await session.execute(
+                select(ShotLocation)
+                .where(ShotLocation.shot_id == shot_id)
+                .order_by(ShotLocation.order)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    mine = next((link for link in existing if link.location_id == location_id), None)
+    if mine is not None:
+        await session.delete(mine)
+        await session.flush()
+    others = [link for link in existing if link is not mine]
+    if role == LocationRole.PRIMARY:
+        for link in others:
+            link.order += 1
+        new_order = 0
+    else:
+        new_order = len(others)
+    session.add(
+        ShotLocation(
+            workspace_id=actor.workspace_id,
+            shot_id=shot_id,
+            location_id=location_id,
+            role=role,
+            order=new_order,
+        )
+    )
+    await session.flush()
+    await _renumber(session, shot_id)
+
+
 async def link_shot(
     session: AsyncSession,
     actor: Actor,
@@ -420,39 +463,7 @@ async def link_shot(
     actor.write()
     project, loc = await _row(session, actor, ref, key, Role.EDITOR)
     shot = await get_shot_by_code(session, project, code)
-    existing = (
-        (
-            await session.execute(
-                select(ShotLocation)
-                .where(ShotLocation.shot_id == shot.id)
-                .order_by(ShotLocation.order)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    mine = next((link for link in existing if link.location_id == loc.id), None)
-    if mine is not None:
-        await session.delete(mine)
-        await session.flush()
-    others = [link for link in existing if link is not mine]
-    if role == LocationRole.PRIMARY:
-        for link in others:
-            link.order += 1
-        new_order = 0
-    else:
-        new_order = len(others)
-    session.add(
-        ShotLocation(
-            workspace_id=actor.workspace_id,
-            shot_id=shot.id,
-            location_id=loc.id,
-            role=role,
-            order=new_order,
-        )
-    )
-    await session.flush()
-    await _renumber(session, shot.id)
+    await set_link(session, actor, shot.id, loc.id, role)
     audit(session, actor, "location.shot_linked", project.slug, location=loc.name, shot=code)
     await live.emit(session, project.id, live.LOCATIONS, [loc.id], actor)
     return await get_location(session, actor, ref, str(loc.id))

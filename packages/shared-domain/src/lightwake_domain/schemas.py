@@ -283,14 +283,31 @@ class NewPlaceIn(In):
     setting: Setting = Setting.INTERIOR
 
 
-class UsePlaceIn(In):
-    """Put one of your places at a shot: exactly one of `place_id` or `new`."""
-
-    place_id: uuid.UUID | None = None
+class _SiteChoice(In):
     new: NewPlaceIn | None = None
+    place_id: uuid.UUID | None = None
     role: LocationRole = LocationRole.PRIMARY
     #: with `primary`, the place that was first leaves the shot instead of becoming plan B
     replace: bool = False
+
+
+class UsePlaceIn(_SiteChoice):
+    """Put one of your places at a shot: exactly one of `place_id` or `new`."""
+
+
+class UsePlaceOnShotsIn(_SiteChoice):
+    """The same place for many shots: exactly one of `place_id`, `location_id` or `new`."""
+
+    codes: list[str] = Field(min_length=1, max_length=500)
+    #: a location the project already has
+    location_id: uuid.UUID | None = None
+
+    @field_validator("codes")
+    @classmethod
+    def _distinct(cls, codes: list[str]) -> list[str]:
+        if len(set(codes)) != len(codes):
+            raise ValueError("shot codes must be distinct")
+        return codes
 
 
 class PermitIn(Guarded):

@@ -17,13 +17,28 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lightwake_domain import live
 from lightwake_domain.auth import Actor
 from lightwake_domain.enums import LocationRole, Role
 from lightwake_domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
-from lightwake_domain.persistence.models import Location, Place, Project, ShotLocation
-from lightwake_domain.schemas import GUARD_KEYS, NewPlaceIn, PlaceIn, PlacePatch, UsePlaceIn
+from lightwake_domain.persistence.models import (
+    Location,
+    Part,
+    Place,
+    Project,
+    Shot,
+    ShotLocation,
+)
+from lightwake_domain.schemas import (
+    GUARD_KEYS,
+    NewPlaceIn,
+    PlaceIn,
+    PlacePatch,
+    UsePlaceIn,
+    UsePlaceOnShotsIn,
+)
 from lightwake_domain.services import access, deletes, locations
-from lightwake_domain.services.common import audit, get_project, get_shot_by_code
+from lightwake_domain.services.common import audit, get_project, parse_shot_code
 from lightwake_domain.services.concurrency import require_fresh
 
 DEFAULT_TIMEZONE = "Europe/Madrid"
@@ -292,34 +307,106 @@ async def _location_for(
 async def use_place_on_shot(
     session: AsyncSession, actor: Actor, ref: str, code: str, data: UsePlaceIn
 ) -> dict[str, Any]:
-    """Put one of the actor's places (or a new one) at a shot, in one transaction. Retrying gives
-    the same result. Returns the location as `link_shot` does."""
+    """One shot: `use_place_on_shots` with one code."""
+    return await use_place_on_shots(session, actor, ref, [code], data)
+
+
+async def use_place_on_shots(
+    session: AsyncSession,
+    actor: Actor,
+    ref: str,
+    codes: list[str],
+    data: UsePlaceIn | UsePlaceOnShotsIn,
+) -> dict[str, Any]:
+    """Put one site at many shots: one of the actor's places, a new one or (`location_id`) a
+    location the project has. One transaction: an unknown code fails the whole call. Retrying gives
+    the same result. One location, one audit entry, one live event. Returns the location."""
     actor.write()
     project = await get_project(session, actor, ref, need=Role.EDITOR)
-    if (data.place_id is None) == (data.new is None):
-        raise ValidationError("give exactly one of place_id and new")
-    owner = await _owner(session, actor)
+    location_id = data.location_id if isinstance(data, UsePlaceOnShotsIn) else None
+    if sum(x is not None for x in (data.place_id, data.new, location_id)) != 1:
+        allowed = "place_id, location_id and new" if len(codes) > 1 else "place_id and new"
+        raise ValidationError(f"give exactly one of {allowed}")
     # one at a time per project: two retries must not both find no location and create two
     await session.execute(
         select(Project.id).where(Project.id == project.id).with_for_update(key_share=True)
     )
-    shot = await get_shot_by_code(session, project, code)
-    if data.place_id is not None:
-        place = await _get(session, actor, owner, data.place_id, lock=True)
-    else:
-        assert data.new is not None  # exactly one of the two, checked above
-        place = await _by_new(session, actor, owner, project, data.new)
-    loc = await _location_for(session, actor, project, place)
+    shots = await _shots_by_code(session, project, codes)
 
-    if data.replace and data.role == LocationRole.PRIMARY:
-        first = (
+    if location_id is not None:
+        loc = (
             await session.execute(
-                select(ShotLocation.location_id)
-                .where(ShotLocation.shot_id == shot.id)
-                .order_by(ShotLocation.order, ShotLocation.location_id)
-                .limit(1)
+                select(Location).where(
+                    Location.id == location_id, Location.project_id == project.id
+                )
             )
         ).scalar_one_or_none()
-        if first is not None and first != loc.id:
-            await locations.unlink_shot(session, actor, ref, str(first), code)
-    return await locations.link_shot(session, actor, ref, str(loc.id), code, data.role)
+        if loc is None:
+            raise NotFoundError("location not found", key=str(location_id))
+    else:
+        owner = await _owner(session, actor)
+        if data.place_id is not None:
+            place = await _get(session, actor, owner, data.place_id, lock=True)
+        else:
+            assert data.new is not None  # exactly one, checked above
+            place = await _by_new(session, actor, owner, project, data.new)
+        loc = await _location_for(session, actor, project, place)
+
+    changed: list[str] = []
+    replaced: set[uuid.UUID] = set()
+    for shot_id, code in shots.items():
+        links = list(
+            (
+                await session.execute(
+                    select(ShotLocation.location_id)
+                    .where(ShotLocation.shot_id == shot_id)
+                    .order_by(ShotLocation.order, ShotLocation.location_id)
+                )
+            ).scalars()
+        )
+        primary = data.role == LocationRole.PRIMARY
+        if primary and links[:1] == [loc.id]:
+            continue
+        if not primary and (loc.id in links[1:] or links == [loc.id]):
+            continue
+        if primary and data.replace and links and links[0] != loc.id:
+            old = await session.get(ShotLocation, (shot_id, links[0]))
+            if old is not None:
+                replaced.add(links[0])
+                await session.delete(old)
+                await session.flush()
+        await locations.set_link(session, actor, shot_id, loc.id, data.role)
+        changed.append(code)
+
+    if changed:
+        audit(
+            session,
+            actor,
+            "location.shot_linked",
+            project.slug,
+            location=loc.name,
+            name=loc.name,
+            shot=", ".join(changed),
+            **({"replaced": len(replaced)} if replaced else {}),
+        )
+        await live.emit(session, project.id, live.LOCATIONS, [loc.id, *replaced], actor)
+    return await locations.get_location(session, actor, ref, str(loc.id))
+
+
+async def _shots_by_code(
+    session: AsyncSession, project: Project, codes: list[str]
+) -> dict[uuid.UUID, str]:
+    """Shot id to code, in the order asked. The first code the project lacks fails the call."""
+    rows = await session.execute(
+        select(Part.order, Shot.order, Shot.id)
+        .join(Shot, Shot.part_id == Part.id)
+        .where(Shot.project_id == project.id)
+    )
+    by_position = {(part, order): shot_id for part, order, shot_id in rows}
+    found: dict[uuid.UUID, str] = {}
+    for code in codes:
+        shot_id = by_position.get(parse_shot_code(code))
+        if shot_id is None:
+            raise NotFoundError(f"shot {code} not found", code=code)
+        found[shot_id] = code
+    return found

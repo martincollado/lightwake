@@ -4,7 +4,7 @@
 from fastapi import APIRouter
 
 from lightwake_api.deps import CurrentActor, Db
-from lightwake_domain.schemas import PlaceIn, PlacePatch, UsePlaceIn
+from lightwake_domain.schemas import PlaceIn, PlacePatch, UsePlaceIn, UsePlaceOnShotsIn
 from lightwake_domain.services import places as svc
 
 router = APIRouter(prefix="/v1", tags=["places"])
@@ -32,6 +32,15 @@ async def update_place(place_id: str, data: PlacePatch, actor: CurrentActor, db:
 async def delete_place(place_id: str, actor: CurrentActor, db: Db) -> dict:
     """The copies in projects stay."""
     return (await svc.delete_place(db, actor, place_id)).to_dict()
+
+
+# declared before the one-shot route, so `{code}` can never take «place» for a code
+@router.put("/projects/{ref}/shots/place")
+async def use_place_on_shots(
+    ref: str, data: UsePlaceOnShotsIn, actor: CurrentActor, db: Db
+) -> dict:
+    """The same site for many shots, all or nothing (project editor or above)."""
+    return await svc.use_place_on_shots(db, actor, ref, data.codes, data)
 
 
 @router.put("/projects/{ref}/shots/{code}/place")

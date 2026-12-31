@@ -23,8 +23,10 @@ from lightwake_domain.schemas import (
     ProjectIn,
     ShotIn,
     UsePlaceIn,
+    UsePlaceOnShotsIn,
 )
 from lightwake_domain.services import locations as loc_svc
+from lightwake_domain.services import pending as pending_svc
 from lightwake_domain.services import places, snapshots
 from lightwake_domain.services import projects as projects_svc
 from lightwake_domain.services.concurrency import StaleError
@@ -361,3 +363,83 @@ async def test_setting_round_trips_and_says_when_a_shot_is_outdoors(scope, team)
     doc["locations"][1]["setting"] = "interior"
     named = [f.entity["name"] for f in findings._no_coords(doc)]
     assert named == [doc["locations"][0]["name"]]
+
+
+async def _use_many(scope, who: Actor, slug: str, codes: list[str], **data) -> dict:
+    async with scope(who) as s:
+        return await places.use_place_on_shots(
+            s, who, slug, codes, UsePlaceOnShotsIn(codes=codes, **data)
+        )
+
+
+async def _linked_entries(scope, who: Actor) -> list[str]:
+    async with scope(who) as s:
+        rows = await s.execute(
+            select(AuditEntry.detail).where(AuditEntry.action == "location.shot_linked")
+        )
+        return [d["shot"] for d in rows.scalars()]
+
+
+async def test_many_shots_get_one_location_one_entry_and_a_retry_adds_nothing(scope, team):
+    ana, slug = team["ana"], team["slug"]
+    for _ in range(2):
+        loc = await _use_many(scope, ana, slug, ["1.1", "1.2"], new=NewPlaceIn(name="Kitchen"))
+    assert _at(loc) == [("1.1", "primary"), ("1.2", "primary")]
+    assert len(await _locations(scope, ana, slug)) == 1 and len(await _list(scope, ana)) == 1
+    assert await _linked_entries(scope, ana) == ["1.1, 1.2"]
+
+    # by location_id, which needs no place: somebody else's copy included
+    other = await _use_many(scope, team["bob"], slug, ["1.2"], location_id=loc["id"])
+    assert other["id"] == loc["id"] and await _list(scope, team["bob"]) == []
+    await _use_many(scope, ana, slug, ["1.1", "1.2"], new=NewPlaceIn(name="Yard"), replace=True)
+    by_name = {x["name"]: _at(x) for x in await _locations(scope, ana, slug)}
+    assert by_name == {"Kitchen": [], "Yard": [("1.1", "primary"), ("1.2", "primary")]}
+
+
+async def test_an_unknown_code_or_a_bad_choice_changes_nothing(scope, team):
+    ana, slug = team["ana"], team["slug"]
+    with pytest.raises(NotFoundError, match=r"9\.9"):
+        await _use_many(scope, ana, slug, ["1.1", "9.9"], new=NewPlaceIn(name="Kitchen"))
+    with pytest.raises(NotFoundError, match="location not found"):
+        await _use_many(scope, ana, slug, ["1.1"], location_id=uuid.uuid4())
+    with pytest.raises(ValidationError):
+        await _use_many(
+            scope, ana, slug, ["1.1"], new=NewPlaceIn(name="x"), location_id=uuid.uuid4()
+        )
+    with pytest.raises(ForbiddenError):
+        await _use_many(scope, team["eve"], slug, ["1.1"], location_id=uuid.uuid4())
+    assert await _list(scope, ana) == [] and await _locations(scope, ana, slug) == []
+    for codes in ([], ["1.1", "1.1"], [str(n) for n in range(501)]):
+        with pytest.raises(ValueError):
+            UsePlaceOnShotsIn(codes=codes, new=NewPlaceIn(name="x"))
+
+
+async def test_pending_tells_no_site_from_no_coordinates(scope, team):
+    boss, slug = team["boss"], team["slug"]
+    async with scope(boss) as s:
+        await projects_svc.upsert_locations(
+            s,
+            boss,
+            slug,
+            [
+                LocationIn(name="Flat", setting="interior"),
+                LocationIn(name="Pier", setting="exterior"),
+                LocationIn(name="Unknown"),
+                LocationIn(name="Cove", lat=43.4, lon=-3.8),
+            ],
+        )
+        await projects_svc.upsert_shots(
+            s,
+            boss,
+            slug,
+            [
+                ShotIn(code="1.1", locations=["Flat"]),
+                ShotIn(code="1.2", locations=["Pier", "Unknown"]),
+                ShotIn(code="1.3", locations=["Unknown", "Cove"]),
+                ShotIn(code="1.4", locations=["Pier", "Flat"]),
+                ShotIn(code="1.5", what="nowhere"),
+            ],
+        )
+        out = await pending_svc.pending(s, boss, slug)
+    assert out["no_site"] == ["1.5"] and out["no_coords"] == ["1.2"]
+    assert {"to_check", "permits_not_requested", "no_frame", "not_shot"} <= set(out)
