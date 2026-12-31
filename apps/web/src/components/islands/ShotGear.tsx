@@ -179,7 +179,7 @@ export default function ShotGear({
                     <CategoryIcon category={piece.category} className="text-fg-muted" />
                     <a
                       href={`/material/${encodeURIComponent(piece.id)}`}
-                      className="min-w-0 flex-1 truncate text-sm hover:underline"
+                      className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere] hover:underline"
                       title={fmt(t.openPiece, { name: piece.name })}
                     >
                       {piece.name}

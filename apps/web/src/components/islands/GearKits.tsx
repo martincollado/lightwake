@@ -205,7 +205,7 @@ export default function GearKits({
                             <CategoryIcon category={piece.category} className="text-fg-muted" />
                             <a
                               href={`/material/${encodeURIComponent(piece.id)}`}
-                              className="min-w-0 flex-1 basis-40 text-sm [overflow-wrap:anywhere] hover:underline"
+                              className="min-w-0 flex-1 basis-40 text-sm [overflow-wrap:anywhere] hover:underline pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
                             >
                               {piece.name}
                             </a>
