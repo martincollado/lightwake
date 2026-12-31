@@ -44,6 +44,7 @@ import {
 import { followScroll, formatTransport, seekTime } from '../../lib/audioPlayback.ts';
 import { formatDuration, formatNumber } from '../../lib/format.ts';
 import { fmt, type Locale } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave } from '../../lib/leaveGuard.ts';
 import { withProjectNarrator } from '../../lib/narratorVoice.ts';
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
@@ -293,6 +294,20 @@ export default function AudioTimeline({
     }
   }
 
+  /** Repaints the timeline with what a panel saved and answers with its row. */
+  function found<T extends { id: string }>(
+    next: Timeline,
+    pick: (timeline: Timeline) => T[],
+    id: string,
+  ): T {
+    setView(next);
+    const row = pick(next).find((entry) => entry.id === id);
+    if (!row) throw new ApiError({ status: 404, title: 'not found' });
+    return row;
+  }
+  const cuesOf = (timeline: Timeline) => timeline.cues;
+  const segmentsOf = (timeline: Timeline) => timeline.music.segments;
+
   /** A generation finished (or failed): show the new version, and say what happened. */
   async function generated(outcome: GeneratedOutcome) {
     if (!outcome.ok) {
@@ -329,13 +344,17 @@ export default function AudioTimeline({
     }
   }
 
-  const select = (next: Selection, trigger?: HTMLElement) => {
+  // what the open panel has waiting is saved before another takes its place
+  const leaving: LeaveRef = useRef(null);
+  const select = async (next: Selection, trigger?: HTMLElement) => {
+    if (!(await mayLeave(leaving))) return;
     triggerRef.current = trigger ?? null;
     setMessage(null);
     setSelected(next);
   };
   // Closing returns focus to the clip that opened the panel (or the timeline if it is gone).
-  const closePanel = useCallback(() => {
+  const closePanel = useCallback(async () => {
+    if (!(await mayLeave(leaving))) return;
     setSelected(null);
     queueMicrotask(() => {
       const back = triggerRef.current?.isConnected ? triggerRef.current : timelineRef.current;
@@ -946,7 +965,11 @@ export default function AudioTimeline({
                 key={cue.id}
                 {...panelProps}
                 cue={cue}
-                onSave={(patch) => run(() => browserApi().patchCue(slug, cue.id, patch))}
+                leaving={leaving}
+                onSave={async (patch) =>
+                  found(await browserApi().patchCue(slug, cue.id, patch), cuesOf, cue.id)
+                }
+                reload={async () => found(await browserApi().audio(slug), cuesOf, cue.id)}
               />
               {project ? (
                 <CueVersionsCard
@@ -987,8 +1010,16 @@ export default function AudioTimeline({
               {...panelProps}
               segment={segment ?? null}
               pieces={view.pieces}
-              onSave={(patch) =>
-                run(() => browserApi().patchSegment(slug, segment?.id ?? '', patch))
+              leaving={leaving}
+              onSave={async (patch) =>
+                found(
+                  await browserApi().patchSegment(slug, segment?.id ?? '', patch),
+                  segmentsOf,
+                  segment?.id ?? '',
+                )
+              }
+              reload={async () =>
+                found(await browserApi().audio(slug), segmentsOf, segment?.id ?? '')
               }
               onCreate={(body) => run(() => browserApi().addSegment(slug, body), true)}
               onDelete={() => run(() => browserApi().deleteSegment(slug, segment?.id ?? ''), true)}

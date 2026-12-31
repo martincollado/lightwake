@@ -2119,6 +2119,7 @@ export const es = {
       unplaced: 'Bloques fuera de la línea de tiempo',
     },
     cue: {
+      fadesTooLong: 'Las dos fundidas suman más que el cue.',
       title: 'Cue de sonido',
       kind: 'Tipo',
       lane: 'Pista',
@@ -2135,10 +2136,10 @@ export const es = {
       capped: 'El tope limita la subida.',
       record: 'Entra en «Sonidos que grabar»',
       note: 'Nota',
-      save: 'Guardar el cue',
       clipLabel: 'Cue {code}, {name}, de {start} a {end}',
     },
     segment: {
+      fadesTooLong: 'Las dos fundidas suman más que el segmento.',
       title: 'Segmento de música',
       newTitle: 'Nuevo segmento',
       add: 'Añadir segmento',
@@ -2153,7 +2154,6 @@ export const es = {
       note: 'Nota',
       invalid:
         'Revisa los tiempos: el final del origen va después de su inicio y no hay negativos.',
-      save: 'Guardar el segmento',
       create: 'Crear el segmento',
       delete: 'Borrar el segmento',
       confirmDelete: '¿Borrar este segmento?',

@@ -2107,6 +2107,7 @@ export const en: Messages = {
       unplaced: 'Blocks outside the timeline',
     },
     cue: {
+      fadesTooLong: 'The two fades are longer than the cue.',
       title: 'Sound cue',
       kind: 'Type',
       lane: 'Track',
@@ -2123,10 +2124,10 @@ export const en: Messages = {
       capped: 'The cap limits the boost.',
       record: 'Goes into «Sounds to record»',
       note: 'Note',
-      save: 'Save the cue',
       clipLabel: 'Cue {code}, {name}, from {start} to {end}',
     },
     segment: {
+      fadesTooLong: 'The two fades are longer than the segment.',
       title: 'Music segment',
       newTitle: 'New segment',
       add: 'Add segment',
@@ -2140,7 +2141,6 @@ export const en: Messages = {
       fadeOut: 'Fade out (s)',
       note: 'Note',
       invalid: 'Check the times: the source end comes after its start and nothing is negative.',
-      save: 'Save the segment',
       create: 'Create the segment',
       delete: 'Delete the segment',
       confirmDelete: 'Delete this segment?',
