@@ -331,10 +331,15 @@ function Entry({
             </span>
           ) : null}
           {detail.quote ? (
-            <span className="text-fg-muted text-xs break-words">{detail.quote}</span>
+            <span className="text-fg-muted min-w-0 text-xs [overflow-wrap:anywhere]">
+              {detail.quote}
+            </span>
           ) : null}
           {detail.pairs.map((p) => (
-            <span key={p.key} className="text-fg-muted font-mono text-xs">
+            <span
+              key={p.key}
+              className="text-fg-muted min-w-0 font-mono text-xs [overflow-wrap:anywhere]"
+            >
               {p.key} <span className="text-fg">{p.value}</span>
             </span>
           ))}

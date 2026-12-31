@@ -136,7 +136,7 @@ function ShotRow({
           </button>
         ) : null}
       </td>
-      <td className="hidden w-14 py-2 pl-3 pr-3 @xl:table-cell @xl:pl-0">
+      <td className="hidden w-14 py-2 pr-3 @xl:table-cell">
         {/* E-shots · the 40×24 thumbnail: the active frame, or the cinematic fallback */}
         <div className="h-6 w-10 overflow-hidden rounded-sm">
           <FrameImage
@@ -154,11 +154,9 @@ function ShotRow({
         >
           {shot.code}
         </a>
-        <AnchorPill
-          entity={`shot:${shot.code}`}
-          copy={copy.assistant}
-          className="ml-2 align-middle"
-        />
+        <span className="mt-1 block empty:hidden @4xl:mt-0 @4xl:ml-2 @4xl:inline-block @4xl:align-middle">
+          <AnchorPill entity={`shot:${shot.code}`} copy={copy.assistant} />
+        </span>
       </td>
       <td className="max-w-[28rem] py-2 pr-3 text-sm @xl:pr-4">
         <span className={shot.is_example ? 'text-fg-muted' : undefined}>
@@ -413,13 +411,23 @@ export default function ShotsTable({
             <tr className="label-mono text-[0.625rem]">
               <td className="hidden w-8 @xl:table-cell" />
               <td className="hidden w-20 py-3 @xl:table-cell" />
-              <th className="py-3 pl-3 pr-4 font-normal @xl:pl-0">{t.colCode}</th>
-              <th className="py-3 pr-4 font-normal">{t.colWhat}</th>
-              <th className="hidden py-3 pr-4 font-normal @3xl:table-cell">{t.colPlace}</th>
-              <th className="hidden py-3 pr-4 font-normal @xl:table-cell">{t.colTime}</th>
-              <th className="hidden py-3 pr-4 font-normal @3xl:table-cell">{t.colVoice}</th>
-              <th className="hidden py-3 pr-4 font-normal @3xl:table-cell">{t.colPermit}</th>
-              <th className="hidden py-3 pr-3 font-normal @xl:table-cell">{t.colReality}</th>
+              <th className="whitespace-nowrap py-3 pl-3 pr-4 font-normal @xl:pl-0">{t.colCode}</th>
+              <th className="whitespace-nowrap py-3 pr-4 font-normal">{t.colWhat}</th>
+              <th className="whitespace-nowrap hidden py-3 pr-4 font-normal @3xl:table-cell">
+                {t.colPlace}
+              </th>
+              <th className="whitespace-nowrap hidden py-3 pr-4 font-normal @xl:table-cell">
+                {t.colTime}
+              </th>
+              <th className="whitespace-nowrap hidden py-3 pr-4 font-normal @3xl:table-cell">
+                {t.colVoice}
+              </th>
+              <th className="whitespace-nowrap hidden py-3 pr-4 font-normal @3xl:table-cell">
+                {t.colPermit}
+              </th>
+              <th className="whitespace-nowrap hidden py-3 pr-3 font-normal @xl:table-cell">
+                {t.colReality}
+              </th>
             </tr>
           </thead>
           <tbody>
