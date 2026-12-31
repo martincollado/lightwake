@@ -69,6 +69,8 @@ export default function PasteScript({
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  /** Set once the script is written: the reload that follows must not ask. */
+  const applied = useRef(false);
   const [open, setOpen] = useState(false);
   const [script, setScript] = useState('');
   const [blocks, setBlocks] = useState<ScriptBlock[] | null>(null);
@@ -102,7 +104,9 @@ export default function PasteScript({
 
   useEffect(() => {
     if (!open || !dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!applied.current) event.preventDefault();
+    };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [open, dirty]);
@@ -177,10 +181,9 @@ export default function PasteScript({
       return;
     }
     window.sessionStorage.setItem(doneKey(slug), plural(locale, t.done, writes.length));
-    setScript('');
-    setOpen(false);
-    // After React has dropped the unload guard.
-    window.setTimeout(() => window.location.reload(), 0);
+    applied.current = true;
+    close();
+    window.location.reload();
   }
 
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
