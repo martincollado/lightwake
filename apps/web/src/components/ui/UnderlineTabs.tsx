@@ -8,7 +8,7 @@ export interface UnderlineTab<T extends string> {
   id: T;
   label: string;
   /** A small mono figure after the label (the library's size, say). */
-  count?: number;
+  count?: ReactNode;
 }
 
 export function UnderlineTabs<T extends string>({
@@ -18,6 +18,7 @@ export function UnderlineTabs<T extends string>({
   label,
   className,
   trailing,
+  tabClassName,
 }: {
   tabs: UnderlineTab<T>[];
   value: T;
@@ -26,6 +27,7 @@ export function UnderlineTabs<T extends string>({
   label: string;
   className?: string;
   trailing?: ReactNode;
+  tabClassName?: string;
 }) {
   return (
     <div className={cn('flex items-stretch overflow-x-auto', className)}>
@@ -48,6 +50,7 @@ export function UnderlineTabs<T extends string>({
                 current
                   ? "text-fg after:bg-accent after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:content-['']"
                   : 'text-fg-muted hover:text-fg',
+                tabClassName,
               )}
             >
               {tab.label}

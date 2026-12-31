@@ -88,6 +88,7 @@ NEW_WRITES = {
     "delete_cine_note",
     "import_guide_progress",
     "apply_checklist_templates",
+    "set_checklist_done",
     "merge_voice_cue_with_next",
     "update_voice_take",
     "keep_voice_take_here",
@@ -779,3 +780,36 @@ async def test_domain_deletes_snapshot_first_and_are_idempotent(connect):
             await call(c, "delete_shots", project="no-such-project", shots=["1.1"])
         snaps = await call(c, "list_snapshots", project=slug)
         assert any(x["label"].startswith("auto: before deleting shots") for x in snaps)
+
+
+async def test_preparation_fields_and_ticks_over_mcp(connect):
+    async with connect(API_KEY) as c:
+        slug = await _seed(c)
+        [permit] = await call(
+            c,
+            "upsert_permits",
+            project=slug,
+            permits=[{"entity": "Harbour office", "status": "requested", "on_date": "2027-03-02"}],
+        )
+        assert permit["requested_on"] and permit["on_date"] == "2027-03-02"
+        [person] = await call(
+            c,
+            "upsert_people",
+            project=slug,
+            people=[{"name": "Invented Person", "image_release": "granted"}],
+        )
+        assert person["image_release"] == "granted"
+        await call(
+            c, "add_checklist_items", project=slug, kind="before_leaving", texts=["Cards", "Tape"]
+        )
+        args = {"project": slug, "kind": "before_leaving", "texts": ["Cards"]}
+        for _ in range(2):  # idempotent
+            [line] = await call(c, "set_checklist_done", **args)
+            assert (line["text"], line["done"]) == ("Cards", True)
+        with pytest.raises(ToolError):  # all or none
+            await call(c, "set_checklist_done", **{**args, "texts": ["Tape", "Nothing"]})
+        view = await call(c, "view_project", project=slug)
+        ticks = {x["text"]: x["done"] for x in view["checklists"]}
+        assert (ticks["Cards"], ticks["Tape"]) == (True, False)
+        [line] = await call(c, "set_checklist_done", **args, done=False)
+        assert line["done"] is False

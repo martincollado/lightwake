@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The editors of the eleven blocks. Each one saves what it owns as it is written; «Done» closes it.
 import { Plus, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { type BriefDraft, briefDraft, briefFieldPatch } from '../../lib/autosaveBrief.ts';
 import { describeSave } from '../../lib/autosaveError.ts';
 import type { Block, Brief, BriefPatch, Orientation } from '../../lib/brief.ts';
@@ -92,8 +92,18 @@ export default function BlockEditor({
     </div>
   );
 
+  // Opening the block means writing in it: the cursor goes in, after what is already there.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const first = form.current?.querySelector<HTMLElement>('input, textarea, select');
+    first?.focus();
+    if (first instanceof HTMLTextAreaElement || (first as HTMLInputElement)?.type === 'text')
+      (first as HTMLInputElement).setSelectionRange(1e6, 1e6);
+  }, []);
+
   return (
     <form
+      ref={form}
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();

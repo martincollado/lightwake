@@ -123,9 +123,11 @@ export interface Shot {
   locations: string[];
   permits: string[];
   frame: FrameRef | null;
+  /** The shot's own shoot window: its days do not move with the project's. */
+  window?: { dates?: string[]; light?: string[] } | null;
 }
 
-export type ShotPatch = Partial<Omit<Shot, 'reality' | 'frame' | 'updated_at'>> & {
+export type ShotPatch = Partial<Omit<Shot, 'reality' | 'frame' | 'updated_at' | 'window'>> & {
   code: string;
   /** Written whole: status, note and the day it was checked. */
   reality?: Reality;
@@ -156,13 +158,73 @@ export interface Location {
   notes: string | null;
 }
 
+export type PermitStatus = 'not_requested' | 'requested' | 'granted' | 'denied' | 'not_needed';
+export type PermitKind = 'place' | 'drone' | 'image_rights' | 'other';
+
 export interface Permit {
+  id: string;
+  /** The revision read: sent back as `expected_updated_at`. */
+  updated_at: string;
   entity: string;
   scope: string | null;
   kind: string | null;
   contact: string | null;
   status: string;
+  /** The day it was asked for, and the day it covers (ISO), when said. */
+  requested_on?: string | null;
+  on_date?: string | null;
   notes: string | null;
+}
+
+export interface PermitPatch {
+  entity?: string;
+  scope?: string;
+  kind?: PermitKind;
+  contact?: string | null;
+  status?: PermitStatus;
+  requested_on?: string | null;
+  on_date?: string | null;
+  notes?: string | null;
+  /** Replaces which shots need it. */
+  shots?: string[];
+  expected_updated_at?: string;
+}
+
+export type PersonRole = 'character' | 'contact' | 'guide' | 'crew' | 'client';
+/** The same five values as a permit's status; «signed» is the label of `granted`. */
+export type ImageRelease = PermitStatus;
+
+export interface ProjectPerson {
+  id: string;
+  updated_at?: string;
+  name: string;
+  role: PersonRole;
+  planned: boolean;
+  contact: string | null;
+  notes: string | null;
+  image_release: ImageRelease;
+  /** Shared by the whole workspace: listed, but edited elsewhere. */
+  workspace_level: boolean;
+  shots: string[];
+}
+
+export interface PersonPatch {
+  name?: string;
+  role?: PersonRole;
+  contact?: string | null;
+  notes?: string | null;
+  image_release?: ImageRelease;
+  planned?: boolean;
+  shots?: string[];
+  expected_updated_at?: string;
+}
+
+export interface ChecklistRow {
+  id: string;
+  list: string;
+  text: string;
+  order: number;
+  done: boolean;
 }
 
 export interface ProjectDocument {
@@ -778,6 +840,22 @@ export type ShotsPlaced = SiteLocation & {
   previous: ShotLinks[];
   current: ShotLinks[];
   created: boolean;
+  /** Sites the call left at no shot and so removed from the project (absent on an older API). */
+  dropped_sites?: DroppedSite[];
+};
+
+export interface DroppedSite {
+  id: string;
+  name: string;
+}
+
+/** What taking a shot off a site answers: the site as it was left, the shot's sites around the
+ * call, and the site itself in `dropped_sites` when it left the project. An older API sends only
+ * the site. */
+export type ShotUnlinked = SiteLocation & {
+  previous?: ShotLinks[];
+  current?: ShotLinks[];
+  dropped_sites?: DroppedSite[];
 };
 
 /** What `PUT shots/locations` takes: the links wanted, the ones expected now, and the copies the

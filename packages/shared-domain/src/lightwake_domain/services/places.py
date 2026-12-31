@@ -9,28 +9,22 @@ A project location made from a place is a COPY linked by `Location.place_id`: ed
 never changes the other.
 """
 
-import json
 from typing import Any
 import uuid
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import Text, cast, delete, func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lightwake_domain import live
 from lightwake_domain.auth import Actor
-from lightwake_domain.enums import LocationRole, ProposalStatus, Role
+from lightwake_domain.enums import LocationRole, Role
 from lightwake_domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from lightwake_domain.persistence.models import (
-    Asset,
-    AuditEntry,
-    CanvasNode,
-    CommentThread,
     Location,
     Place,
     Project,
-    Proposal,
     ShotLocation,
 )
 from lightwake_domain.schemas import (
@@ -42,23 +36,11 @@ from lightwake_domain.schemas import (
     UsePlaceIn,
     UsePlaceOnShotsIn,
 )
-from lightwake_domain.services import access, deletes, locations
+from lightwake_domain.services import access, deletes, locations, site_copies
 from lightwake_domain.services.common import audit, get_project, shots_by_code
 from lightwake_domain.services.concurrency import StaleError, require_fresh
 
 DEFAULT_TIMEZONE = "Europe/Madrid"
-#: what a project location copies from the place it is made from
-COPIED = (
-    "name",
-    "setting",
-    "map_query",
-    "lat",
-    "lon",
-    "timezone",
-    "access",
-    "tide_station",
-    "notes",
-)
 
 
 async def _owner(session: AsyncSession, actor: Actor) -> uuid.UUID:
@@ -266,11 +248,17 @@ async def _by_new(
 
 
 async def _location_for(
-    session: AsyncSession, actor: Actor, project: Project, place: Place
+    session: AsyncSession,
+    actor: Actor,
+    project: Project,
+    place: Place,
+    *,
+    location_id: uuid.UUID | None = None,
 ) -> tuple[Location, bool]:
     """The project's location of this place: the one already linked, else the one of the same
     name (linked now if it had no place; its data is never overwritten), else a copy. The flag
-    says it is a copy made now."""
+    says it is a copy made now,
+    which takes `location_id` when given (an undo bringing one back)."""
     rows = list(
         (
             await session.execute(
@@ -302,8 +290,10 @@ async def _location_for(
         workspace_id=actor.workspace_id,
         project_id=project.id,
         place_id=place.id,
-        **{k: getattr(place, k) for k in COPIED},
+        **{k: getattr(place, k) for k in site_copies.COPIED},
     )
+    if location_id is not None:
+        loc.id = location_id
     session.add(loc)
     await session.flush()
     # the id is what lets «Undo» tell this copy from a location that was only adopted
@@ -330,6 +320,9 @@ async def use_place_on_shots(
     """Put one site at many shots: one of the actor's places, a new one or (`location_id`) a
     location the project has. One transaction: an unknown code fails the whole call. Retrying gives
     the same result. One location, one audit entry, one live event.
+
+    A site that `replace` leaves at no shot also leaves the project when it is an untouched copy of
+    the actor's (`site_copies.drop_unused`); `dropped_sites` names them.
 
     Returns the location plus, for the shots it changed only, their links `previous` to the call and
     `current` after it, and `created` when it copied the place into the project:
@@ -367,7 +360,7 @@ async def use_place_on_shots(
             place = await _by_new(session, actor, owner, project, data.new)
         loc, created = await _location_for(session, actor, project, place)
 
-    before = await _links(session, list(shots))
+    before = await site_copies.links(session, list(shots))
     changed: dict[uuid.UUID, str] = {}
     replaced: set[uuid.UUID] = set()
     for shot_id, code in shots.items():
@@ -398,12 +391,15 @@ async def use_place_on_shots(
             **({"replaced": len(replaced)} if replaced else {}),
         )
         await live.emit(session, project.id, live.LOCATIONS, [loc.id, *replaced], actor)
-    after = await _links(session, list(changed))
+    # once every shot has moved: a replaced copy may still be at another one
+    dropped_sites = await site_copies.drop_unused(session, actor, project, sorted(replaced))
+    after = await site_copies.links(session, list(changed))
     return {
         **await locations.get_location(session, actor, ref, str(loc.id)),
-        "previous": [_shot_links(code, before[i]) for i, code in changed.items()],
-        "current": [_shot_links(code, after[i]) for i, code in changed.items()],
+        "previous": [site_copies.shot_links(code, before[i]) for i, code in changed.items()],
+        "current": [site_copies.shot_links(code, after[i]) for i, code in changed.items()],
         "created": created,
+        "dropped_sites": dropped_sites,
     }
 
 
@@ -414,9 +410,10 @@ async def set_shot_locations(
     undo of a bulk call. One transaction, all or nothing. A shot that already has them is left
     alone; a shot that has neither them nor what `expected` says fails the call as stale.
 
-    `drop` then removes the project copies the undone call made (`_drop`), so that a private site
-    does not stay where the rest of the project reads it. No snapshot is taken: it would keep the
-    very data that is being taken back. Locations are never created."""
+    `drop` then removes the project copies the undone call made (`site_copies.drop`), so that a
+    private site does not stay where the rest of the project reads it. No snapshot is taken: it
+    would keep the very data that is being taken back. The only locations ever created here are
+    copies the actor's own change had removed (`_restore`), under their old id."""
     actor.write()
     project = await get_project(session, actor, ref, need=Role.EDITOR)
     await session.execute(
@@ -435,16 +432,23 @@ async def set_shot_locations(
             )
         ).scalars()
     )
-    if missing := ids - known:
-        raise NotFoundError("location not found", key=str(min(missing)))
+    for missing in sorted(ids - known):
+        restored = await _restore(session, actor, project, missing)
+        if restored != missing:  # the project has this site again under another id
+            wanted = {
+                shot_id: list(dict.fromkeys(restored if x == missing else x for x in links))
+                for shot_id, links in wanted.items()
+            }
 
-    now = await _links(session, list(shots))
+    now = await site_copies.links(session, list(shots))
     changed = {shot_id: code for shot_id, code in shots.items() if now[shot_id] != wanted[shot_id]}
     if data.expected is not None:
         expected = {x.code: [link.location_id for link in x.links] for x in data.expected}
         stale = [code for i, code in changed.items() if now[i] != expected[code]]
         if stale:
-            current = [_shot_links(code, now[i]) for i, code in changed.items() if code in stale]
+            current = [
+                site_copies.shot_links(code, now[i]) for i, code in changed.items() if code in stale
+            ]
             raise StaleError(
                 "the locations of these shots changed meanwhile", current={"items": current}
             )
@@ -457,7 +461,7 @@ async def set_shot_locations(
                         workspace_id=actor.workspace_id,
                         shot_id=shot_id,
                         location_id=location_id,
-                        role=_role(order),
+                        role=site_copies.role_at(order),
                         order=order,
                     )
                 )
@@ -474,122 +478,28 @@ async def set_shot_locations(
     dropped: list[str] = []
     kept: list[dict[str, str]] = []
     for location_id in dict.fromkeys(data.drop):
-        if reason := await _drop(session, actor, project, location_id):
+        if reason := await site_copies.drop(session, actor, project, location_id):
             kept.append({"location_id": str(location_id), "reason": reason})
         else:
             dropped.append(str(location_id))
     return {"changed": list(changed.values()), "dropped": dropped, "kept": kept}
 
 
-async def _drop(
+async def _restore(
     session: AsyncSession, actor: Actor, project: Project, location_id: uuid.UUID
-) -> str | None:
-    """Removes the copy the actor made from one of their places, if nobody has done anything with
-    it. None = the project has no such location now; else why it stays. When in doubt it stays."""
-    # locked first: a new link or card waits on this row, so what is counted below stays true
-    loc = (
-        await session.execute(
-            select(Location)
-            .where(Location.id == location_id, Location.project_id == project.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one_or_none()
-    if loc is None:
-        return None
-    if not await _copied_by(session, actor, loc):
-        return "not_created"
-    if loc.updated_at != loc.created_at:
-        return "edited"
-    if await session.scalar(
-        select(func.count()).select_from(ShotLocation).where(ShotLocation.location_id == loc.id)
-    ):
-        return "linked"
-    if await _referenced(session, project, loc):
-        return "referenced"
-    name = loc.name
-    await session.delete(loc)
-    await session.flush()
-    audit(session, actor, "location.deleted", project.slug, names=name)
-    await live.emit(session, project.id, live.LOCATIONS, None, actor)
-    return None
-
-
-async def _copied_by(session: AsyncSession, actor: Actor, loc: Location) -> bool:
-    """True when the actor made this location by copying one of their own places. `place_id` alone
-    does not say so (a location that already existed gets it too): the audit entry does."""
+) -> uuid.UUID:
+    """Brings back, from the actor's own place, a copy that their own change removed from this
+    project: nothing else can be re-created. It takes its old id. A place edited since would not
+    give the same copy (and could show the project something written later): that is refused."""
+    removed = await site_copies.removal(session, actor, project, location_id)
     owner = await access.member_id(session, actor)
-    if owner is None or loc.place_id is None:
-        return False
-    mine = await session.scalar(
-        select(Place.id).where(Place.id == loc.place_id, *_mine(actor, owner))
-    )
-    if mine is None:
-        return False
-    made_by = await session.scalars(
-        select(AuditEntry.actor).where(
-            AuditEntry.workspace_id == actor.workspace_id,
-            AuditEntry.action == "location.created",
-            AuditEntry.detail["location_id"].astext == str(loc.id),
-        )
-    )
-    return any(who.split(":", 1)[-1] == actor.user_id for who in made_by)
-
-
-async def _referenced(session: AsyncSession, project: Project, loc: Location) -> bool:
-    """Anything but a shot that points at the location: a canvas card, a comment thread (archived
-    ones too), a scouting photo, or a pending proposal that names it."""
-    if await session.scalar(
-        select(func.count()).select_from(CanvasNode).where(CanvasNode.location_id == loc.id)
-    ):
-        return True
-    if await session.scalar(
-        select(func.count())
-        .select_from(CommentThread)
-        .where(
-            CommentThread.project_id == project.id,
-            CommentThread.anchor_kind == "location",
-            CommentThread.target_id == loc.id,
-        )
-    ):
-        return True
-    if await session.scalar(
-        select(func.count())
-        .select_from(Asset)
-        .where(
-            Asset.project_id == project.id,
-            func.strpos(cast(Asset.exif, Text), str(loc.id)) > 0,
-        )
-    ):
-        return True
-    proposals = await session.scalars(
-        select(Proposal.changes).where(
-            Proposal.project_id == project.id, Proposal.status == ProposalStatus.PENDING
-        )
-    )
-    quoted = json.dumps(loc.name, ensure_ascii=False)
-    return any(quoted in json.dumps(changes, ensure_ascii=False) for changes in proposals)
-
-
-async def _links(
-    session: AsyncSession, shot_ids: list[uuid.UUID]
-) -> dict[uuid.UUID, list[uuid.UUID]]:
-    """The location ids of each shot, in order."""
-    out: dict[uuid.UUID, list[uuid.UUID]] = {shot_id: [] for shot_id in shot_ids}
-    rows = await session.execute(
-        select(ShotLocation.shot_id, ShotLocation.location_id)
-        .where(ShotLocation.shot_id.in_(shot_ids))
-        .order_by(ShotLocation.order, ShotLocation.location_id)
-    )
-    for shot_id, location_id in rows:
-        out[shot_id].append(location_id)
-    return out
-
-
-def _role(position: int) -> LocationRole:
-    return LocationRole.PRIMARY if position == 0 else LocationRole.ALTERNATIVE
-
-
-def _shot_links(code: str, location_ids: list[uuid.UUID]) -> dict[str, Any]:
-    links = [{"location_id": str(x), "role": _role(i)} for i, x in enumerate(location_ids)]
-    return {"code": code, "links": links}
+    place = None
+    if removed is not None and owner is not None:
+        place = await _named(session, actor, owner, removed[0])
+    if removed is None or place is None:
+        raise NotFoundError("location not found", key=str(location_id))
+    if place.updated_at > removed[1]:
+        raise StaleError("your site changed since it left the project", current={"items": []})
+    # the caller's link change names this id in its audit entry and live event
+    loc, _ = await _location_for(session, actor, project, place, location_id=location_id)
+    return loc.id

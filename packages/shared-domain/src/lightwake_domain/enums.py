@@ -167,6 +167,16 @@ class PermitStatus(StrEnum):
     NOT_NEEDED = "not_needed"
 
 
+class ImageRelease(StrEnum):
+    """Whether a person gave their image release. «Signed» is the label of `granted`."""
+
+    NOT_REQUESTED = "not_requested"
+    REQUESTED = "requested"
+    GRANTED = "granted"
+    DENIED = "denied"
+    NOT_NEEDED = "not_needed"
+
+
 class PersonRole(StrEnum):
     CHARACTER = "character"
     CONTACT = "contact"

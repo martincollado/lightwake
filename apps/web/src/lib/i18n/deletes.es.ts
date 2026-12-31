@@ -27,6 +27,10 @@ export const deletesEs = {
       title: 'Borrar el permiso {name}',
       body: 'Se borra el permiso. Los planos que lo necesitan se quedan, sin él.',
     },
+    people: {
+      title: 'Borrar a {name}',
+      body: 'Se borra la persona. Los planos en los que sale se quedan, sin ella.',
+    },
     documents: {
       title: 'Borrar el texto {name}',
       body: 'Se borra el texto y su nodo en el lienzo.',

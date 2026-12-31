@@ -25,6 +25,7 @@ import { notesEs } from './notes.es.ts';
 import { onboardingEs } from './onboarding.es.ts';
 import { pasteScriptEs } from './pasteScript.es.ts';
 import { placesPageEs } from './places.es.ts';
+import { preparationEs } from './preparation.es.ts';
 import { projectSettingsEs } from './projectSettings.es.ts';
 import { qualityEs } from './quality.es.ts';
 import { scoutingEs } from './scouting.es.ts';
@@ -93,7 +94,7 @@ export const es = {
     day: 'Plan del día',
     sound: 'Sonido',
     texts: 'Textos',
-    permits: 'Permisos',
+    permits: 'Preparación',
     projectSettings: 'Ajustes del proyecto',
     export: 'Exportar',
     spend: 'Gasto',
@@ -109,6 +110,31 @@ export const es = {
   },
   enums: {
     kind: { video: 'Vídeo', photo: 'Foto' },
+    shotSize: {
+      extreme_wide: 'Gran plano general',
+      wide: 'Plano general',
+      full: 'Plano entero',
+      medium: 'Plano medio',
+      close_up: 'Primer plano',
+      detail: 'Plano detalle',
+    },
+    movement: {
+      static: 'Fijo',
+      pan: 'Panorámica',
+      tilt: 'Cabeceo',
+      tracking: 'Seguimiento',
+      orbit: 'Órbita',
+      top_down: 'Cenital',
+      handheld: 'A mano',
+    },
+    rig: {
+      handheld: 'A mano',
+      tripod: 'Trípode',
+      gimbal: 'Estabilizador',
+      drone: 'Dron',
+      car: 'Coche',
+      action_cam: 'Cámara de acción',
+    },
     orientation: { landscape: 'Horizontal', portrait: 'Vertical', square: 'Cuadrada' },
     deliveryTarget: {
       web: 'Web',
@@ -465,21 +491,7 @@ export const es = {
     privateAccess: 'Privado',
     notes: 'Notas',
   },
-  permits: {
-    title: 'Permisos',
-    breadcrumb: '{n} permisos',
-    emptyTitle: 'Sin permisos registrados',
-    emptyBody:
-      'Cuando haya planos con dron, propiedad privada o imagen de personas, aparecerán aquí.',
-    entity: 'Entidad',
-    scope: 'Alcance',
-    kind: 'Tipo',
-    contact: 'Contacto',
-    status: 'Estado',
-    notes: 'Notas',
-    shots: 'Planos afectados',
-    disclaimer: 'La app cita lo que hay. No concede permisos ni dice «puedes rodar».',
-  },
+  preparation: preparationEs,
   pasteScript: pasteScriptEs,
   projectNotes: notesEs,
   bulk: bulkEs,

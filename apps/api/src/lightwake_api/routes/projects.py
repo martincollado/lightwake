@@ -14,12 +14,17 @@ from lightwake_api.providers import AppSettings
 from lightwake_domain import exchange, project_templates
 from lightwake_domain.enums import ChecklistKind
 from lightwake_domain.schemas import (
+    ChecklistOrderIn,
+    ChecklistPatch,
     DocumentCreate,
     DocumentIn,
     DocumentPatch,
     LocationIn,
     PartIn,
+    PermitBulkIn,
+    PermitCreate,
     PermitIn,
+    PermitPatch,
     ProjectCoverIn,
     ProjectIn,
     ProjectNarratorIn,
@@ -35,6 +40,7 @@ from lightwake_domain.services import canvas, guide_export, proposals, snapshots
 from lightwake_domain.services import deletes as deletes_svc
 from lightwake_domain.services import documents as documents_svc
 from lightwake_domain.services import pending as pending_svc
+from lightwake_domain.services import preparation as preparation_svc
 from lightwake_domain.services import project_templates as templates_svc
 from lightwake_domain.services import projects as svc
 from lightwake_domain.services import settings as settings_svc
@@ -189,6 +195,25 @@ async def put_permits(ref: str, items: list[PermitIn], actor: CurrentActor, db: 
     return {"count": len(items)}
 
 
+@router.post("/projects/{ref}/permits", status_code=201)
+async def create_permit(ref: str, data: PermitCreate, actor: CurrentActor, db: Db) -> dict:
+    """One new permit. An entity the project already has (in any case) is a 409."""
+    return await preparation_svc.create_permit(db, actor, ref, data)
+
+
+@router.patch("/projects/{ref}/permits")
+async def update_permits(ref: str, data: PermitBulkIn, actor: CurrentActor, db: Db) -> list[dict]:
+    """Atomic bulk edit (and its undo)."""
+    return await preparation_svc.update_permits(db, actor, ref, data.items)
+
+
+@router.patch("/projects/{ref}/permits/{permit_id}")
+async def update_permit(
+    ref: str, permit_id: uuid.UUID, data: PermitPatch, actor: CurrentActor, db: Db
+) -> dict:
+    return await preparation_svc.update_permit(db, actor, ref, permit_id, data)
+
+
 @router.put("/projects/{ref}/documents")
 async def put_documents(ref: str, items: list[DocumentIn], actor: CurrentActor, db: Db) -> dict:
     await svc.upsert_documents(db, actor, ref, items)
@@ -250,8 +275,32 @@ class ChecklistIn(BaseModel):
 
 @router.post("/projects/{ref}/checklists", status_code=201)
 async def post_checklist(ref: str, data: ChecklistIn, actor: CurrentActor, db: Db) -> dict:
-    await svc.add_checklist_items(db, actor, ref, data.list, data.texts)
-    return {"count": len(data.texts)}
+    rows = await svc.add_checklist_items(db, actor, ref, data.list, data.texts)
+    return {"count": len(data.texts), "items": [preparation_svc.line_json(r) for r in rows]}
+
+
+@router.get("/projects/{ref}/checklists")
+async def list_checklists(ref: str, actor: CurrentActor, db: Db) -> list[dict]:
+    return await preparation_svc.list_checklists(db, actor, ref)
+
+
+@router.put("/projects/{ref}/checklists/order")
+async def order_checklist(
+    ref: str, data: ChecklistOrderIn, actor: CurrentActor, db: Db
+) -> list[dict]:
+    return await preparation_svc.order_checklist(db, actor, ref, data.list, data.ids)
+
+
+@router.patch("/projects/{ref}/checklists/{item_id}")
+async def update_checklist_item(
+    ref: str, item_id: uuid.UUID, data: ChecklistPatch, actor: CurrentActor, db: Db
+) -> dict:
+    return await preparation_svc.update_checklist_item(db, actor, ref, item_id, data)
+
+
+@router.delete("/projects/{ref}/checklists/{item_id}", status_code=204)
+async def delete_checklist_item(ref: str, item_id: uuid.UUID, actor: CurrentActor, db: Db) -> None:
+    await preparation_svc.delete_checklist_item(db, actor, ref, item_id)
 
 
 @router.get("/projects/{ref}/pending")

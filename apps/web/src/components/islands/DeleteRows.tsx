@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from '../ui/dialog.tsx';
 
-export type DeleteKind = 'shots' | 'parts' | 'locations' | 'permits' | 'documents';
+export type DeleteKind = 'shots' | 'parts' | 'locations' | 'permits' | 'documents' | 'people';
 export type DeleteCopy = Pick<Messages, 'deletes' | 'common' | 'errors'>;
 
 export default function DeleteRows({
@@ -30,6 +30,8 @@ export default function DeleteRows({
   compact = false,
   label,
   remove,
+  open: controlled,
+  onOpenChange,
 }: {
   slug: string;
   kind: DeleteKind;
@@ -48,10 +50,15 @@ export default function DeleteRows({
   label?: string;
   /** Deletes and updates the screen itself, instead of the bulk delete and a reload. */
   remove?: () => Promise<unknown>;
+  /** Opened from somewhere else (a menu): no button of its own. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const t = copy.deletes;
   const text = t.kinds[kind];
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const setOpen = onOpenChange ?? setOwn;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!canEdit) return null;
@@ -83,19 +90,21 @@ export default function DeleteRows({
 
   return (
     <>
-      <Button
-        variant="destructive"
-        size="sm"
-        className={cn(compact && 'size-11 p-0 @xl:h-auto @xl:w-auto @xl:px-3', className)}
-        onClick={() => setOpen(true)}
-      >
-        <Trash2 aria-hidden="true" />
-        {compact ? (
-          <span className="sr-only @xl:not-sr-only">{label ?? t.action}</span>
-        ) : (
-          (label ?? t.action)
-        )}
-      </Button>
+      {controlled === undefined ? (
+        <Button
+          variant="destructive"
+          size="sm"
+          className={cn(compact && 'size-11 p-0 @xl:h-auto @xl:w-auto @xl:px-3', className)}
+          onClick={() => setOpen(true)}
+        >
+          <Trash2 aria-hidden="true" />
+          {compact ? (
+            <span className="sr-only @xl:not-sr-only">{label ?? t.action}</span>
+          ) : (
+            (label ?? t.action)
+          )}
+        </Button>
+      ) : null}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent closeLabel={copy.common.close}>
           <DialogTitle>{fmt(text.title, { name })}</DialogTitle>

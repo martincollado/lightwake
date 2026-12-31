@@ -85,6 +85,7 @@ from lightwake_domain.services import (
     generations,
     guide_export,
     media,
+    preparation,
     proposals,
     runner_packages,
     search,
@@ -447,7 +448,8 @@ def build_server(
 
     @mcp.tool(tags=WRITES)
     async def upsert_permits(project: str, permits: list[PermitIn]) -> list[dict[str, Any]]:
-        """Create or update permits, keyed by entity."""
+        """Create or update permits, keyed by entity. `requested_on` (when it was asked for) is
+        stamped with today on moving to `requested` unless you send it; never guess a date."""
         async with scoped() as (s, a):
             return await dump_all(s, await svc.upsert_permits(s, a, project, permits))
 
@@ -505,9 +507,19 @@ def build_server(
             return await dump_all(s, await svc.add_checklist_items(s, a, project, kind, texts))
 
     @mcp.tool(tags=WRITES)
+    async def set_checklist_done(
+        project: str, kind: ChecklistKind, texts: list[str], done: bool = True
+    ) -> list[dict[str, Any]]:
+        """Tick (or with done=false untick) lines of a project checklist, named by their exact
+        text. All or none: an unknown text changes nothing. Idempotent."""
+        async with scoped() as (s, a):
+            return await preparation.tick_checklist(s, a, project, kind, texts, done)
+
+    @mcp.tool(tags=WRITES)
     async def upsert_people(project: str, people: list[PersonIn]) -> list[dict[str, Any]]:
         """Create or update people (cast, crew, contacts), keyed by name. Set project_level false
-        for a workspace contact reused across projects."""
+        for a workspace contact reused across projects. `image_release`: set it only to what the
+        owner told you."""
         async with scoped() as (s, a):
             return await dump_all(s, await svc.upsert_people(s, a, project, people))
 

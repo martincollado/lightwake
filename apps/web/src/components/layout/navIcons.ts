@@ -8,6 +8,7 @@ import {
   CalendarDays,
   CircleHelp,
   Clapperboard,
+  ClipboardCheck,
   Coins,
   FileDown,
   FileText,
@@ -21,7 +22,6 @@ import {
   Send,
   Settings,
   SlidersHorizontal,
-  Stamp,
   Waypoints,
 } from 'lucide-react';
 import type { NavKey } from '../../lib/nav.ts';
@@ -38,7 +38,7 @@ export const NAV_ICONS = {
   day: CalendarDays,
   sound: AudioLines,
   texts: BookOpen,
-  permits: Stamp,
+  permits: ClipboardCheck,
   projectSettings: SlidersHorizontal,
   export: FileDown,
   delivery: Send,

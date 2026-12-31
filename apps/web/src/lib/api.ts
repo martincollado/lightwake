@@ -48,6 +48,7 @@ import type {
 import type { Narrator, NarratorBody } from './narrators.ts';
 import type { ProjectNarratorResult, ProjectNarratorWrite } from './narratorVoice.ts';
 import type { VoiceBlockWrite } from './pasteScript.ts';
+import type { PermitItem, PermitRow, ReleaseItem } from './preparation.ts';
 import type { SetOut } from './spendBulk.ts';
 import type { SetQueuedOut } from './spendRun.ts';
 import type {
@@ -59,6 +60,7 @@ import type {
 } from './support.ts';
 import type { TemplateEntry, TemplateOptionsBody } from './templates.ts';
 import type {
+  ChecklistRow,
   CoordinatesPatch,
   DroneBriefing,
   IntegrationInfo,
@@ -72,11 +74,14 @@ import type {
   Member,
   NewProject,
   Pending,
+  PermitPatch,
+  PersonPatch,
   Place,
   PlaceWrite,
   ProjectAccess,
   ProjectDoc,
   ProjectDocument,
+  ProjectPerson,
   ProjectSummary,
   ProjectWeather,
   ProviderKeyInfo,
@@ -91,6 +96,7 @@ import type {
   ShotsPlaced,
   ShotsUndo,
   ShotsUndone,
+  ShotUnlinked,
   SiteLocation,
   SiteWrite,
   Snapshot,
@@ -335,7 +341,7 @@ export function createApi(options: ApiOptions) {
     /** Deletes rows of the project (ADR-036): an automatic snapshot is taken first. */
     deleteRows: (
       ref: string,
-      kind: 'shots' | 'parts' | 'locations' | 'permits' | 'documents',
+      kind: 'shots' | 'parts' | 'locations' | 'permits' | 'documents' | 'people',
       refs: string[],
       withShots = false,
     ) =>
@@ -478,7 +484,7 @@ export function createApi(options: ApiOptions) {
         send('PUT', { role }),
       ),
     unlinkShot: (ref: string, key: string, code: string) =>
-      json<SiteLocation>(
+      json<ShotUnlinked>(
         `/v1/projects/${seg(ref)}/locations/${seg(key)}/shots/${seg(code)}`,
         send('DELETE'),
       ),
@@ -668,11 +674,43 @@ export function createApi(options: ApiOptions) {
     settings: () => json<WorkspaceSettings>('/v1/settings'),
     putSettings: (section: SettingsSection, body: unknown) =>
       json<unknown>(`/v1/settings/${section}`, send('PUT', body)),
-    applyChecklistTemplate: (ref: string) =>
+    /** Without `lists`, every list of the template. */
+    applyChecklistTemplate: (ref: string, lists?: string[]) =>
       json<{ added: Record<string, number> }>(
         `/v1/projects/${seg(ref)}/checklists/apply-template`,
-        send('POST', {}),
+        send('POST', lists ? { lists } : {}),
       ),
+    checklists: (ref: string) => json<ChecklistRow[]>(`/v1/projects/${seg(ref)}/checklists`),
+    addChecklist: (ref: string, list: string, texts: string[]) =>
+      json<{ count: number; items: ChecklistRow[] }>(
+        `/v1/projects/${seg(ref)}/checklists`,
+        send('POST', { list, texts }),
+      ),
+    updateChecklist: (ref: string, id: string, patch: { done?: boolean; text?: string }) =>
+      json<unknown>(`/v1/projects/${seg(ref)}/checklists/${seg(id)}`, leaving(patch)),
+    orderChecklist: (ref: string, list: string, ids: string[]) =>
+      json<unknown>(`/v1/projects/${seg(ref)}/checklists/order`, send('PUT', { list, ids })),
+    deleteChecklist: (ref: string, id: string) =>
+      json<unknown>(`/v1/projects/${seg(ref)}/checklists/${seg(id)}`, send('DELETE')),
+    createPermit: (ref: string, body: PermitPatch & { entity: string }) =>
+      json<PermitRow>(`/v1/projects/${seg(ref)}/permits`, {
+        ...send('POST', body),
+        keepalive: true,
+      }),
+    updatePermit: (ref: string, id: string, patch: PermitPatch) =>
+      json<PermitRow>(`/v1/projects/${seg(ref)}/permits/${seg(id)}`, leaving(patch)),
+    updatePermits: (ref: string, items: PermitItem[]) =>
+      json<unknown>(`/v1/projects/${seg(ref)}/permits`, send('PATCH', { items })),
+    people: (ref: string) => json<ProjectPerson[]>(`/v1/projects/${seg(ref)}/people`),
+    addPeople: (ref: string, people: (PersonPatch & { name: string })[]) =>
+      json<ProjectPerson[]>(`/v1/projects/${seg(ref)}/people`, {
+        ...send('POST', people),
+        keepalive: true,
+      }),
+    updatePerson: (ref: string, id: string, patch: PersonPatch) =>
+      json<ProjectPerson>(`/v1/projects/${seg(ref)}/people/${seg(id)}`, leaving(patch)),
+    updatePeople: (ref: string, items: ReleaseItem[]) =>
+      json<unknown>(`/v1/projects/${seg(ref)}/people`, send('PATCH', { items })),
     integrations: () => json<IntegrationInfo[]>('/v1/integrations'),
     setIntegrationEnabled: (id: string, enabled: boolean) =>
       json<IntegrationInfo>(`/v1/integrations/${seg(id)}/state`, send('PUT', { enabled })),
