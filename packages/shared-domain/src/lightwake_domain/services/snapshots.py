@@ -46,6 +46,7 @@ from lightwake_domain.persistence.models import (
     Part,
     Permit,
     Person,
+    Place,
     Proposal,
     Shot,
     ShotGear,
@@ -685,7 +686,17 @@ async def _restore_rows(
     await upsert(Part, **project_fixed)
     await upsert(VoiceBlock, **project_fixed)
     await upsert(VoiceCue)
-    await upsert(Location, **project_fixed)
+    # a location may point at a member's place that was deleted since: that link does not return
+    places = await _existing(
+        session, Place, [uuid.UUID(r["place_id"]) for r in of(Location) if r.get("place_id")]
+    )
+
+    def location_keep(values: dict[str, Any]) -> bool:
+        if "place_id" in values and values["place_id"] not in places:
+            values["place_id"] = None
+        return True
+
+    await upsert(Location, location_keep, **project_fixed)
     await upsert(Permit, **project_fixed)
     await upsert(Document, **project_fixed)
     await upsert(Person, **project_fixed)

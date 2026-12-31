@@ -4,7 +4,7 @@
 The batch `projects.upsert_documents` (PUT, MCP, snapshot restore, import) finds a document by
 (kind, title), so these writes never make two documents share that pair: a create or a rename to a
 used title is a `conflict`, not a silent overwrite. `voice_direction` belongs to the studio
-(`studio.set_vision`) and is not created or edited here.
+(`studio.set_vision`) and is not created, edited or deleted by id.
 """
 
 from typing import Any
@@ -130,5 +130,6 @@ async def delete_document(
     when it changed since the caller read it."""
     project = await _editable_project(session, actor, ref)
     doc = await _row(session, project, document_id)
+    _refuse_studio_kind(doc.kind)
     await require_fresh(session, doc, expected_updated_at)
     return await deletes.delete_documents(session, actor, ref, [str(doc.id)], keep_auto=keep_auto)

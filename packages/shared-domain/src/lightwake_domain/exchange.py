@@ -345,6 +345,8 @@ async def export_project(
                 "access": loc.access,
                 "tide_station": loc.tide_station,
                 "notes": loc.notes,
+                # only when said; `place_id` never travels
+                **({"setting": loc.setting} if loc.setting else {}),
             }
             for loc in locations
         ],

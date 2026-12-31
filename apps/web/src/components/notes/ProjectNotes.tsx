@@ -256,7 +256,7 @@ export default function ProjectNotes({
                       ) : null}
                     </p>
                   ) : null}
-                  {canEdit ? (
+                  {canEdit && !studio ? (
                     <div className="mt-3 flex justify-end">
                       <DeleteRows
                         slug={slug}

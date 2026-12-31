@@ -40,6 +40,7 @@ from lightwake_api.routes import (
     media,
     mobile,
     montage,
+    places,
     projects,
     reference_search,
     scouting,
@@ -200,6 +201,7 @@ app.include_router(workspace.router)
 app.include_router(access.router)
 app.include_router(projects.router)
 app.include_router(locations.router)
+app.include_router(places.router)
 app.include_router(gear.router)
 app.include_router(live_routes.router)
 app.include_router(canvas.router)

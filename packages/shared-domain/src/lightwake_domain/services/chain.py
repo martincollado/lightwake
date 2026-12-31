@@ -190,6 +190,7 @@ class VoiceBlockFact:
 class LocationFact:
     name: str
     has_coords: bool = False
+    interior: bool = False  # indoors: coordinates are never missing
 
 
 @dataclass(frozen=True)
@@ -336,7 +337,7 @@ def _reality(f: ChainFacts) -> _Outcome:
         ChainStat(
             key=StatKey.LOCATIONS_WITH_COORDS,
             value=sum(1 for loc in f.locations if loc.has_coords),
-            total=len(f.locations),
+            total=sum(1 for loc in f.locations if loc.has_coords or not loc.interior),
         ),
     ]
     if not f.shots:
@@ -347,7 +348,7 @@ def _reality(f: ChainFacts) -> _Outcome:
             out.add(ItemKey.REALITY_SHOT_TO_CHECK, _shot_link(s.code), code=s.code)
     # Advice, not a blocker: the spec's "ready" is "nothing left to check" (spec §6.2).
     for loc in f.locations:
-        if not loc.has_coords:
+        if not loc.has_coords and not loc.interior:
             out.add(
                 ItemKey.REALITY_LOCATION_WITHOUT_COORDS, "sitios", blocking=False, name=loc.name
             )
@@ -629,7 +630,11 @@ async def load_facts(session: AsyncSession, actor: Actor, ref: str) -> ChainFact
             for b in blocks
         ),
         locations=tuple(
-            LocationFact(name=loc.name, has_coords=loc.lat is not None and loc.lon is not None)
+            LocationFact(
+                name=loc.name,
+                has_coords=loc.lat is not None and loc.lon is not None,
+                interior=loc.setting == "interior",
+            )
             for loc in locations
         ),
         permits=tuple(

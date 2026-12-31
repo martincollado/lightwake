@@ -125,6 +125,7 @@ async def test_bounds_studio_kind_other_project_and_viewer(client, viewer):
     studio = next(d for d in await _documents(client, slug) if d["kind"] == "voice_direction")
     refused = await client.patch(f"{url}/{studio['id']}", json={"body_md": "x"})
     assert refused.status_code == 422
+    assert (await client.delete(f"{url}/{studio['id']}")).status_code == 422
 
     elsewhere = f"/v1/projects/{other}/documents/{note['id']}"
     assert (await client.patch(elsewhere, json={"body_md": "x"})).status_code == 404

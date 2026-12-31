@@ -501,6 +501,19 @@ class Project(IdMixin, TimestampMixin, WorkspaceMixin, Base):
         nullable=True,
         index=True,
     )
+    # The narrator every voice block inherits unless the block or a cue has its own. `use_alter`
+    # as above: narrators.sample_asset_id points at assets, which point back at projects.
+    default_narrator_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "narrators.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_projects_default_narrator_id_narrators",
+        ),
+        nullable=True,
+        index=True,
+    )
 
     parts: Mapped[list[Part]] = relationship(
         back_populates="project", order_by="Part.order", cascade="all, delete-orphan"
