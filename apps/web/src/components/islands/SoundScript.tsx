@@ -2,6 +2,7 @@
 // Sound page · the voice script beside the animatic monitor (E110j): every block's text in
 // timeline order, the block and sentence being said lit up, a click on a block jumps there, and
 // «Follow text» keeps the block being said in view as it plays.
+import { Mic } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AudioVoice } from '../../lib/audio.ts';
 import { formatDuration } from '../../lib/format.ts';
@@ -126,7 +127,12 @@ export function SoundScript({
                         ? `${formatDuration(b.placed.start_s)}–${formatDuration(b.placed.end_s)}`
                         : t.unplaced}
                     </span>
-                    {b.who ? <span className="truncate uppercase">{b.who}</span> : null}
+                    {b.who ? (
+                      <span className="flex min-w-0 items-center gap-1 uppercase">
+                        <Mic className="size-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{b.who}</span>
+                      </span>
+                    ) : null}
                   </span>
                   <span className="text-sm leading-relaxed">
                     {b.sentences.map((s, i) => (

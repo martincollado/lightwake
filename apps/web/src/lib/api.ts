@@ -46,6 +46,7 @@ import type {
   ModelReviewBody,
 } from './gearEnrich.ts';
 import type { Narrator, NarratorBody } from './narrators.ts';
+import type { ProjectNarratorResult, ProjectNarratorWrite } from './narratorVoice.ts';
 import type { VoiceBlockWrite } from './pasteScript.ts';
 import type { SetOut } from './spendBulk.ts';
 import type { SetQueuedOut } from './spendRun.ts';
@@ -314,8 +315,11 @@ export function createApi(options: ApiOptions) {
         send('DELETE'),
       ),
     /** Upserts voice blocks by code; a field left out keeps what the block has. */
-    putVoiceBlocks: (ref: string, items: VoiceBlockWrite[]) =>
+    putVoiceBlocks: (ref: string, items: (VoiceBlockWrite & { author?: string })[]) =>
       json<{ count: number }>(`/v1/projects/${seg(ref)}/voice-blocks`, send('PUT', items)),
+    /** Who narrates the whole project (ADR-058); `narrator_id: null` clears it. */
+    setProjectNarrator: (ref: string, body: ProjectNarratorWrite) =>
+      json<ProjectNarratorResult>(`/v1/projects/${seg(ref)}/narrator`, send('PUT', body)),
     /** Makes an image the project already uses its cover; `null` clears it. */
     setCover: (ref: string, assetId: string | null) =>
       assetId === null
