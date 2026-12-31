@@ -1,0 +1,363 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The private library of places (ADR-057): who sees a place, what putting one on a shot does to
+the project, and what `setting` changes. Real PostgreSQL, requests as the app role."""
+
+import asyncio
+import json
+import uuid
+
+import pytest
+from sqlalchemy import delete, select
+
+from lightwake_domain import criteria, exchange
+from lightwake_domain.assistant import findings
+from lightwake_domain.auth import Actor, system_actor
+from lightwake_domain.enums import LocationRole, Role, Setting
+from lightwake_domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
+from lightwake_domain.persistence.models import AuditEntry, Location, Member, Place
+from lightwake_domain.schemas import (
+    LocationIn,
+    NewPlaceIn,
+    PlaceIn,
+    PlacePatch,
+    ProjectIn,
+    ShotIn,
+    UsePlaceIn,
+)
+from lightwake_domain.services import locations as loc_svc
+from lightwake_domain.services import places, snapshots
+from lightwake_domain.services import projects as projects_svc
+from lightwake_domain.services.concurrency import StaleError
+from lightwake_domain.testing import add_member
+
+
+@pytest.fixture
+async def team(engines, scope, owner):
+    """A project with two shots; its members: the workspace owner, an editor who owns the places,
+    another editor and a viewer. The `owner` fixture has no membership row, so it gets one."""
+    boss = await add_member(engines[0], owner.workspace_id, owner.user_id, Role.OWNER)
+    async with scope(boss) as s:
+        slug = (await projects_svc.create_project(s, boss, ProjectIn(title="Film"))).slug
+        await projects_svc.upsert_shots(
+            s, boss, slug, [ShotIn(code="1.1", what="Uno"), ShotIn(code="1.2", what="Dos")]
+        )
+    ws = owner.workspace_id
+    return {
+        "slug": slug,
+        "boss": boss,
+        "ana": await add_member(engines[0], ws, "u-ana", Role.EDITOR),
+        "bob": await add_member(engines[0], ws, "u-bob", Role.EDITOR),
+        "eve": await add_member(engines[0], ws, "u-eve", Role.VIEWER),
+    }
+
+
+async def _create(scope, who: Actor, name: str = "Kitchen", **data) -> dict:
+    async with scope(who) as s:
+        return await places.create_place(s, who, PlaceIn(name=name, **data))
+
+
+async def _use(scope, who: Actor, slug: str, code: str = "1.1", **data) -> dict:
+    async with scope(who) as s:
+        return await places.use_place_on_shot(s, who, slug, code, UsePlaceIn(**data))
+
+
+async def _locations(scope, who: Actor, slug: str) -> list[dict]:
+    async with scope(who) as s:
+        return await loc_svc.list_locations(s, who, slug)
+
+
+async def _list(scope, who: Actor) -> list[dict]:
+    async with scope(who) as s:
+        return await places.list_places(s, who)
+
+
+def _at(location: dict) -> list[tuple[str, str]]:
+    return [(x["code"], x["role"]) for x in location["shots"]]
+
+
+async def test_a_place_does_not_exist_for_anybody_but_its_owner(engines, scope, team, stranger):
+    place = await _create(scope, team["ana"])
+    other = await add_member(engines[0], stranger.workspace_id, "u-ana-b", Role.OWNER)
+    missing = str(uuid.uuid4())
+    for who in (team["bob"], team["boss"], other):
+        assert await _list(scope, who) == []
+        for pid in (place["id"], missing):
+            with pytest.raises(NotFoundError, match=r"^place not found$"):
+                async with scope(who) as s:
+                    await places.update_place(s, who, pid, PlacePatch(notes="mine now"))
+            with pytest.raises(NotFoundError, match=r"^place not found$"):
+                async with scope(who) as s:
+                    await places.delete_place(s, who, pid)
+    for who in (team["bob"], team["boss"]):
+        with pytest.raises(NotFoundError, match=r"^place not found$"):
+            await _use(scope, who, team["slug"], place_id=place["id"])
+    assert await _locations(scope, team["boss"], team["slug"]) == []
+    assert (await _list(scope, team["ana"]))[0]["notes"] is None
+    # the same name is free for somebody else
+    assert (await _create(scope, team["bob"]))["id"] != place["id"]
+
+
+async def test_who_is_not_a_person_has_no_places(scope, team):
+    system = system_actor(team["ana"].workspace_id)
+    await _create(scope, team["ana"])
+    assert await _list(scope, system) == []
+    with pytest.raises(ForbiddenError):
+        await _create(scope, system)
+
+
+async def test_a_viewer_cannot_create_one_or_use_one_on_a_shot(engines, scope, team):
+    with pytest.raises(ForbiddenError):
+        await _create(scope, team["eve"])
+    # somebody who owns a place but is only a viewer of this project
+    vic = await add_member(
+        engines[0],
+        team["ana"].workspace_id,
+        "u-vic",
+        Role.EDITOR,
+        project_role=Role.VIEWER,
+    )
+    place = await _create(scope, vic)
+    with pytest.raises(ForbiddenError):
+        await _use(scope, vic, team["slug"], place_id=place["id"])
+    with pytest.raises(ForbiddenError):
+        await _use(scope, vic, team["slug"], new=NewPlaceIn(name="Garage"))
+    assert await _locations(scope, team["boss"], team["slug"]) == []
+    assert [p["name"] for p in await _list(scope, vic)] == ["Kitchen"]
+
+
+async def test_the_project_gets_a_copy_that_never_follows_the_place(scope, team):
+    ana, slug = team["ana"], team["slug"]
+    place = await _create(
+        scope, ana, lat=43.4, lon=-3.8, notes="second floor", setting=Setting.EXTERIOR
+    )
+    loc = await _use(scope, ana, slug, place_id=place["id"])
+    assert (loc["name"], loc["setting"], loc["lat"], loc["notes"]) == (
+        "Kitchen",
+        "exterior",
+        43.4,
+        "second floor",
+    )
+    assert (
+        loc["public"] is True and loc["place_linked"] is True and _at(loc) == [("1.1", "primary")]
+    )
+    assert "place_id" not in loc
+    # any member of the project sees the copy, and nothing about whose place it is
+    (seen,) = await _locations(scope, team["bob"], slug)
+    assert seen["notes"] == "second floor" and seen["place_linked"] is False
+
+    async with scope(ana) as s:
+        await places.update_place(
+            s, ana, place["id"], PlacePatch(notes="changed", lat=None, lon=None)
+        )
+    assert (await _locations(scope, ana, slug))[0]["notes"] == "second floor"
+    async with scope(ana) as s:
+        await loc_svc.update_location(s, ana, slug, loc["id"], loc_svc.LocationPatch(notes="mine"))
+    (mine,) = await _list(scope, ana)
+    assert mine["notes"] == "changed" and mine["project_count"] == 1
+
+
+async def test_a_retry_changes_nothing(scope, team):
+    ana, slug = team["ana"], team["slug"]
+    first = await _use(scope, ana, slug, new=NewPlaceIn(name="Kitchen"))
+    again = await _use(scope, ana, slug, new=NewPlaceIn(name="KITCHEN", setting=Setting.EXTERIOR))
+    by_id = await _use(scope, ana, slug, place_id=(await _list(scope, ana))[0]["id"])
+    assert first["id"] == again["id"] == by_id["id"]
+    assert by_id["setting"] == "interior" and _at(by_id) == [("1.1", "primary")]
+    (place,) = await _list(scope, ana)
+    assert place["setting"] == "interior" and place["project_count"] == 1
+    assert len(await _locations(scope, ana, slug)) == 1
+
+
+async def test_two_calls_at_once_make_one_location(scope, team):
+    ana, slug = team["ana"], team["slug"]
+    place = await _create(scope, ana)
+    await asyncio.gather(
+        _use(scope, ana, slug, "1.1", place_id=place["id"]),
+        _use(scope, ana, slug, "1.2", place_id=place["id"]),
+    )
+    (loc,) = await _locations(scope, ana, slug)
+    assert [x["code"] for x in loc["shots"]] == ["1.1", "1.2"]
+
+
+async def test_a_location_with_the_same_name_is_linked_and_keeps_its_data(scope, team):
+    ana, bob, slug = team["ana"], team["bob"], team["slug"]
+    async with scope(ana) as s:
+        await projects_svc.upsert_locations(
+            s, ana, slug, [LocationIn(name="kitchen", notes="as it was")]
+        )
+    (before,) = await _locations(scope, ana, slug)
+    place = await _create(scope, ana, "Kitchen", notes="from the place", access="ring twice")
+    loc = await _use(scope, ana, slug, place_id=place["id"])
+    assert loc["id"] == before["id"] and loc["updated_at"] == before["updated_at"]
+    assert (loc["name"], loc["notes"], loc["access"], loc["setting"]) == (
+        "kitchen",
+        "as it was",
+        None,
+        None,
+    )
+    assert loc["place_linked"] is True
+    # already linked to somebody's place: used, and the link stays with its first owner
+    await _create(scope, bob, "Kitchen")
+    theirs = await _use(scope, bob, slug, "1.2", new=NewPlaceIn(name="Kitchen"))
+    assert theirs["id"] == before["id"] and theirs["place_linked"] is False
+    assert (await _list(scope, bob))[0]["project_count"] == 0
+    assert (await _locations(scope, ana, slug))[0]["place_linked"] is True
+
+
+async def test_primary_keeps_the_old_one_as_plan_b_unless_replace(scope, team):
+    ana, slug = team["ana"], team["slug"]
+
+    async def at_shot() -> dict[str, list[tuple[str, str]]]:
+        return {x["name"]: _at(x) for x in await _locations(scope, ana, slug)}
+
+    await _use(scope, ana, slug, new=NewPlaceIn(name="A"))
+    await _use(scope, ana, slug, new=NewPlaceIn(name="B"))
+    assert await at_shot() == {"A": [("1.1", "alternative")], "B": [("1.1", "primary")]}
+    for _ in range(2):  # a retry unlinks nothing else
+        await _use(scope, ana, slug, new=NewPlaceIn(name="C"), replace=True)
+        assert await at_shot() == {
+            "A": [("1.1", "alternative")],
+            "B": [],
+            "C": [("1.1", "primary")],
+        }
+    await _use(
+        scope, ana, slug, new=NewPlaceIn(name="D"), role=LocationRole.ALTERNATIVE, replace=True
+    )
+    assert (await at_shot())["C"] == [("1.1", "primary")]
+    assert (await at_shot())["D"] == [("1.1", "alternative")]
+
+
+async def test_a_refused_use_leaves_nothing_behind(scope, team):
+    ana, slug = team["ana"], team["slug"]
+    with pytest.raises(NotFoundError):
+        await _use(scope, ana, slug, "9.9", new=NewPlaceIn(name="Nowhere"))
+    with pytest.raises(ValidationError):
+        await _use(scope, ana, slug)
+    assert await _list(scope, ana) == [] and await _locations(scope, ana, slug) == []
+
+
+async def test_a_quick_place_takes_the_zone_the_locations_agree_on(scope, team):
+    ana, slug = team["ana"], team["slug"]
+    first = await _use(scope, ana, slug, new=NewPlaceIn(name="A"))
+    assert (first["timezone"], first["lat"], first["lon"]) == ("Europe/Madrid", None, None)
+    async with scope(ana) as s:
+        await loc_svc.update_location(
+            s, ana, slug, first["id"], loc_svc.LocationPatch(timezone="Atlantic/Canary")
+        )
+    assert (await _use(scope, ana, slug, new=NewPlaceIn(name="B")))["timezone"] == "Atlantic/Canary"
+    async with scope(ana) as s:
+        await projects_svc.upsert_locations(s, ana, slug, [LocationIn(name="C")])
+    assert (await _use(scope, ana, slug, new=NewPlaceIn(name="D")))["timezone"] == "Europe/Madrid"
+
+
+async def test_names_revisions_and_no_trace_for_the_rest_of_the_workspace(scope, team):
+    ana = team["ana"]
+    place = await _create(scope, ana, "Kitchen")
+    await _create(scope, ana, "attic")
+    assert [p["name"] for p in await _list(scope, ana)] == ["attic", "Kitchen"]
+    with pytest.raises(ConflictError):
+        await _create(scope, ana, "KITCHEN")
+    with pytest.raises(ConflictError):
+        async with scope(ana) as s:
+            await places.update_place(s, ana, place["id"], PlacePatch(name="Attic"))
+    with pytest.raises(ValidationError):
+        async with scope(ana) as s:
+            await places.update_place(s, ana, place["id"], PlacePatch(lat=1))
+    with pytest.raises(StaleError) as stale:
+        async with scope(ana) as s:
+            await places.update_place(
+                s,
+                ana,
+                place["id"],
+                PlacePatch(notes="x", expected_updated_at="2020-01-01T00:00:00Z"),
+            )
+    assert set(stale.value.current) >= set(place)
+    assert not {"owner_member_id", "shared", "workspace_id"} & set(stale.value.current)
+    async with scope(team["boss"]) as s:
+        entries = (await s.execute(select(AuditEntry.action))).scalars().all()
+    assert not [a for a in entries if a.startswith("place")]
+
+
+async def test_the_link_is_never_exported_and_survives_a_restore(scope, team):
+    ana, slug = team["ana"], team["slug"]
+    place = await _create(scope, ana, setting=Setting.EXTERIOR)
+    loc = await _use(scope, ana, slug, place_id=place["id"])
+    async with scope(ana) as s:
+        doc = await exchange.export_project(s, ana, slug)
+        v0 = exchange.to_v0(doc)
+    assert place["id"] not in json.dumps([doc, v0]) and "place_id" not in json.dumps([doc, v0])
+    assert doc["locations"][0]["setting"] == "exterior"
+
+    boss = team["boss"]
+    async with scope(boss) as s:
+        snap = (await snapshots.take(s, boss, slug, "before")).id
+    async with scope(boss) as s:
+        await loc_svc.delete_location(s, boss, slug, loc["id"])
+    async with scope(boss) as s:
+        await snapshots.restore(s, boss, slug, snap)
+    (back,) = await _locations(scope, ana, slug)
+    assert (back["id"], back["setting"], back["place_linked"]) == (loc["id"], "exterior", True)
+
+    # deleting the place leaves the copy; restoring afterwards does not bring the link back
+    async with scope(ana) as s:
+        result = await places.delete_place(s, ana, place["id"])
+    assert result.to_dict()["cascade"] == {"locations_unlinked": 1}
+    (kept,) = await _locations(scope, ana, slug)
+    assert kept["place_linked"] is False and kept["setting"] == "exterior"
+    async with scope(boss) as s:
+        await snapshots.restore(s, boss, slug, snap)
+        assert (await s.execute(select(Location.place_id))).scalar_one() is None
+
+
+async def test_removing_the_member_removes_their_places_not_the_copies(engines, scope, team):
+    ana, slug = team["ana"], team["slug"]
+    await _use(scope, ana, slug, new=NewPlaceIn(name="Kitchen"))
+    async with scope(team["boss"]) as s:
+        await s.execute(delete(Member).where(Member.user_id == ana.user_id))
+    async with scope(team["boss"]) as s:
+        assert (await s.execute(select(Place))).first() is None
+        (loc,) = await loc_svc.list_locations(s, team["boss"], slug)
+    assert loc["name"] == "Kitchen" and loc["place_linked"] is False
+
+
+async def test_setting_round_trips_and_says_when_a_shot_is_outdoors(scope, team):
+    boss, slug = team["boss"], team["slug"]
+    async with scope(boss) as s:
+        await projects_svc.upsert_locations(
+            s,
+            boss,
+            slug,
+            [LocationIn(name="Set", setting="interior"), LocationIn(name="Old")],
+        )
+        await projects_svc.upsert_shots(
+            s,
+            boss,
+            slug,
+            [
+                ShotIn(code="1.1", what="A walk in the street", locations=["Set"]),
+                ShotIn(code="1.2", what="A walk", locations=["Old"]),
+            ],
+        )
+        doc = await exchange.export_project(s, boss, slug)
+        copy = await exchange.import_project(s, boss, doc)
+        imported = await loc_svc.list_locations(s, boss, str(copy.id))
+    assert {x["name"]: x["setting"] for x in imported} == {"Set": "interior", "Old": None}
+    assert "setting" not in next(x for x in doc["locations"] if x["name"] == "Old")
+
+    def outdoors(document: dict) -> list[str]:
+        return [c for f in criteria.evaluate(document, ["light_with_time"]) for c in f["shots"]]
+
+    assert outdoors(doc) == ["1.2"]  # what the location says wins over the words
+    async with scope(boss) as s:
+        await projects_svc.upsert_locations(
+            s, boss, slug, [LocationIn(name="Set", setting="exterior")]
+        )
+        await projects_svc.upsert_shots(
+            s, boss, slug, [ShotIn(code="1.1", what="Inside the kitchen")]
+        )
+        doc = await exchange.export_project(s, boss, slug)
+    assert outdoors(doc) == ["1.1", "1.2"]
+    # an indoor location needs no coordinates
+    doc["locations"][1]["setting"] = "interior"
+    named = [f.entity["name"] for f in findings._no_coords(doc)]
+    assert named == [doc["locations"][0]["name"]]

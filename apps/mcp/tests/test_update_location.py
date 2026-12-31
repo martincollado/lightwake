@@ -97,3 +97,18 @@ async def test_a_viewer_cannot_rename(connect, engines):
             await call(c, "update_location", project=slug, location="Old pier", patch={"name": "X"})
     async with connect(API_KEY) as c:
         assert (await _place(c, slug, "Old pier"))["name"] == "Old pier"
+
+
+async def test_setting_is_written_by_both_tools_and_no_answer_names_a_private_place(connect):
+    async with connect(API_KEY) as c:
+        slug = await _project_with_places(c)
+        out = await call(
+            c, "upsert_locations", project=slug,
+            locations=[{"name": "Lighthouse", "setting": "exterior"}],
+        )  # fmt: skip
+        assert "place_id" not in str(out)
+        assert (await _place(c, slug, "Lighthouse"))["setting"] == "exterior"
+        changed = await call(
+            c, "update_location", project=slug, location="Old pier", patch={"setting": "interior"}
+        )
+        assert changed["setting"] == "interior" and changed["place_linked"] is False
