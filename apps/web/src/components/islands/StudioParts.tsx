@@ -545,6 +545,7 @@ export function TakeHeader({
 }) {
   const t = copy.studio;
   const { cue } = flat;
+  const speaker = cue.speaker ?? cue.voice_narrator?.name;
   return (
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
       <span className="text-[0.9375rem] font-medium">{fmt(t.take.label, { code: cue.code })}</span>
@@ -552,7 +553,14 @@ export function TakeHeader({
         {t.take.tcr} {formatTc(cue.tc_in_s, locale)} → {formatTc(cue.tc_out_s, locale)}
         {cue.tc_estimated ? <span className="text-fg-muted"> {t.take.estimated}</span> : null}
       </span>
-      {cue.speaker ? <span className="label-mono">{cue.speaker}</span> : null}
+      {speaker ? (
+        <span className="label-mono">
+          {fmt(copy.narrator?.voiceOf ?? '{name}', { name: speaker })}
+          {!cue.speaker && cue.narrator_source === 'project' && copy.narrator
+            ? ` · ${copy.narrator.fromProjectTag}`
+            : ''}
+        </span>
+      ) : null}
     </div>
   );
 }
