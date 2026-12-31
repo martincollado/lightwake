@@ -131,7 +131,8 @@ export type LiveArea =
   | 'sitesMap'
   | 'comments'
   | 'notifications'
-  | 'preparation';
+  | 'preparation'
+  | 'findings';
 
 const AREA_KINDS: Record<LiveArea, readonly LiveKind[]> = {
   brief: ['brief', 'snapshots'],
@@ -204,6 +205,27 @@ const AREA_KINDS: Record<LiveArea, readonly LiveKind[]> = {
     'project',
     'snapshots',
     'proposals',
+  ],
+  // what the assistant's rules read: its notices and the pills on the rows
+  findings: [
+    'shots',
+    'parts',
+    'locations',
+    'permits',
+    'people',
+    'voice',
+    'cues',
+    'mix',
+    'music',
+    'takes',
+    'frames',
+    'gear',
+    'references',
+    'project',
+    'checklist',
+    'brief',
+    'proposals',
+    'snapshots',
   ],
 };
 

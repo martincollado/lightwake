@@ -79,6 +79,7 @@ function Sheet({
   const close = async () => {
     if (await leave()) onClose();
   };
+  // A new row waits for its name to be finished: until then nothing is being saved.
   const quiet = auto.status === 'idle' || auto.status === 'saved';
   return (
     <SidePanel
@@ -88,7 +89,7 @@ function Sheet({
       returnFocus={returnFocus}
       status={
         <div className="flex flex-col gap-1">
-          {!ctx.canEdit ? null : isNew && quiet ? (
+          {!ctx.canEdit ? null : isNew && (quiet || auto.status === 'pending') ? (
             <p className="text-fg-muted text-sm">{t.panel.savesWithName}</p>
           ) : auto.status === 'saved' || auto.status === 'idle' ? (
             <p aria-live="polite" className="text-fg-muted flex items-center gap-1.5 text-sm">

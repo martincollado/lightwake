@@ -31,6 +31,7 @@ import {
   todayIn,
   undoneLines,
   unsignedReleases,
+  withLines,
 } from './preparation.ts';
 import type { ChecklistRow, Permit, ProjectPerson, Shot } from './types.ts';
 
@@ -290,4 +291,11 @@ test('a new permit sends no empty dates', () => {
   assert.equal(body.entity, 'Harbour');
   assert.deepEqual(body.shots, ['1.1']);
   assert.ok(!('requested_on' in body) && !('on_date' in body));
+});
+
+test('a line just made is on the list at once, and one that was there is not repeated', () => {
+  const a = { id: 'a' };
+  const b = { id: 'b' };
+  assert.deepEqual(withLines([a], [b]), [a, b]);
+  assert.deepEqual(withLines([a, b], [{ id: 'b' }]), [a, b]);
 });

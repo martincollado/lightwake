@@ -612,3 +612,48 @@ test('a refused edit keeps the turn it would have replaced, and its retry replac
   await controller.retryUnsent(after[2]?.id ?? '');
   assert.equal((bodies.at(-1) as { replace_last?: boolean }).replace_last, true);
 });
+
+test('recheck reads the notices again without disturbing a chat that is loading', async () => {
+  let notices = 1;
+  let land: () => void = () => {};
+  const { controller } = setup({
+    findings: async () =>
+      Array.from({ length: notices }, (_, i) => ({
+        id: `f${i}`,
+        severity: 'warning' as const,
+        title: 'T',
+        figure: null,
+        source: 's',
+        entity: null,
+      })),
+    thread: () =>
+      new Promise((resolve) => {
+        land = () => resolve({ messages: [reply], usage: null });
+      }),
+  });
+  await tick();
+  assert.equal(controller.getSnapshot().findings.length, 1);
+  controller.setOpen(true);
+  await tick();
+  notices = 0;
+  await controller.recheck();
+  assert.equal(controller.getSnapshot().findings.length, 0);
+  land();
+  await tick();
+  assert.equal(controller.getSnapshot().thread.length, 1);
+});
+
+test('recheck keeps the notices on screen when the read fails', async () => {
+  let down = false;
+  const row = { id: 'f', severity: 'warning' as const, title: 'T', figure: null, source: 's' };
+  const { controller } = setup({
+    findings: async () => {
+      if (down) throw new Error('down');
+      return [{ ...row, entity: null }];
+    },
+  });
+  await tick();
+  down = true;
+  await controller.recheck();
+  assert.equal(controller.getSnapshot().findings.length, 1);
+});
