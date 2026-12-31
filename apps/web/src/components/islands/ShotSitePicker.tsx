@@ -12,6 +12,7 @@ import { centroidOf } from '../../lib/geocode.ts';
 import { fmt, type Locale, type Messages } from '../../lib/i18n/index.ts';
 import {
   lacksAddress,
+  leftProjectText,
   newPlaceBody,
   type PlaceOption,
   pickBody,
@@ -20,7 +21,13 @@ import {
 } from '../../lib/places.ts';
 import { orderedLinks, type ShotSites, sitesOfShot, undoOf } from '../../lib/shotSites.ts';
 import { staleFrom } from '../../lib/stale.ts';
-import type { Place, ShotPlaceBody, ShotsUndo, SiteLocation } from '../../lib/types.ts';
+import type {
+  DroppedSite,
+  Place,
+  ShotPlaceBody,
+  ShotsUndo,
+  SiteLocation,
+} from '../../lib/types.ts';
 import PlaceCombobox from '../places/PlaceCombobox.tsx';
 import { SettingIcon } from '../places/SettingToggle.tsx';
 import { Button } from '../ui/button.tsx';
@@ -28,7 +35,10 @@ import { SectionHeading } from '../ui/SectionHeading.tsx';
 import UndoToast from '../ui/UndoToast.tsx';
 import SiteAutosaveDialog from './SiteAutosaveDialog.tsx';
 
-export type ShotSitePickerCopy = Pick<Messages, 'shotSites' | 'sitesEdit' | 'common' | 'errors'>;
+export type ShotSitePickerCopy = Pick<
+  Messages,
+  'shotSites' | 'sitesEdit' | 'places' | 'common' | 'errors'
+>;
 
 interface Props {
   slug: string;
@@ -125,7 +135,7 @@ export default function ShotSitePicker({
   /** The site whose address is being written, as it was read when the dialog opened. */
   const [addressOf, setAddressOf] = useState<SiteLocation | null>(null);
   /** How the last change is undone: what the shot had, and what it has now. */
-  const [undo, setUndo] = useState<ShotsUndo | null>(null);
+  const [undo, setUndo] = useState<{ back: ShotsUndo; message: string } | null>(null);
   /** Where the focus goes once the screen has caught up with a change. */
   const [focus, setFocus] = useState<'change' | 'planB' | 'heading' | null>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
@@ -182,6 +192,12 @@ export default function ShotSitePicker({
     return error instanceof ApiError ? (copy.errors[error.kind] ?? t.failed) : t.failed;
   };
 
+  /** Offers the way back, saying so when a site left the project too. */
+  const offerUndo = (back: ShotsUndo | null, dropped: DroppedSite[] | undefined) => {
+    const left = leftProjectText(locale, copy.places, dropped);
+    if (back) setUndo({ back, message: left ? `${t.saved} ${left}` : t.saved });
+  };
+
   /** One change; the lists are re-read either way, so what shows is what the server has. What the
    * action answers is something the person must read. */
   async function run(
@@ -218,7 +234,7 @@ export default function ShotSitePicker({
     void run(
       async (api) => {
         const out = await api.putShotsPlace(slug, { ...body, codes: [code] });
-        setUndo(undoOf(out));
+        offerUndo(undoOf(out), out.dropped_sites);
       },
       body.role === 'primary' ? 'change' : 'planB',
     );
@@ -232,16 +248,16 @@ export default function ShotSitePicker({
         return orderedLinks(code, shot?.locations ?? [], locations ?? []);
       };
       const before = await links().catch(() => null);
-      await api.unlinkShot(slug, siteId, code);
+      const out = await api.unlinkShot(slug, siteId, code);
       const after = before ? await links().catch(() => null) : null;
-      if (before && after) setUndo({ items: [before], expected: [after] });
+      if (before && after) offerUndo({ items: [before], expected: [after] }, out.dropped_sites);
     }, 'heading');
 
   const revert = () => {
     if (!undo) return;
     void run(
       async (api) => {
-        const out = await api.setShotLocations(slug, undo);
+        const out = await api.setShotLocations(slug, undo.back);
         return out.kept.length > 0 ? t.undoKept : undefined;
       },
       'heading',
@@ -448,7 +464,7 @@ export default function ShotSitePicker({
 
       {undo ? (
         <UndoToast
-          message={t.saved}
+          message={undo.message}
           undoLabel={t.undo}
           closeLabel={copy.common.close}
           busy={busy}

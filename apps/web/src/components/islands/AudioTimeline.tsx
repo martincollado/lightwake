@@ -769,7 +769,7 @@ export default function AudioTimeline({
                                         );
                                       })
                                     : null}
-                                  <ClipLabel>
+                                  <ClipLabel plain={!pb}>
                                     {pb ? null : (
                                       <MicOff className="size-3 shrink-0" aria-hidden="true" />
                                     )}
@@ -1096,9 +1096,15 @@ export default function AudioTimeline({
 }
 
 /** The label of a clip: a dark chip so the code and name read over the waveform. */
-function ClipLabel({ children }: { children: React.ReactNode }) {
+/** `plain`: no dark backing, for a label that sits on the lane itself and not on a clip fill. */
+function ClipLabel({ plain, children }: { plain?: boolean; children: React.ReactNode }) {
   return (
-    <span className="relative z-10 flex min-w-0 flex-1 items-center gap-1 rounded-sm bg-[var(--overlay)] px-1 py-px">
+    <span
+      className={cn(
+        'relative z-10 flex min-w-0 flex-1 items-center gap-1 rounded-sm px-1 py-px',
+        !plain && 'bg-[var(--overlay)]',
+      )}
+    >
       {children}
     </span>
   );

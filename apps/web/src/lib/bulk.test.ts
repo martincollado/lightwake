@@ -153,3 +153,12 @@ test('undoing a site takes back the copy that call made', async () => {
     ]);
   }
 });
+
+test('a bulk site change passes on which sites left the project', async () => {
+  const { api } = fake([shot('1.1')]);
+  const left = [{ id: 'a', name: 'Kitchen' }];
+  api.putShotsPlace = async () =>
+    ({ previous: [{ code: '1.1', links: [] }], current: [], dropped_sites: left }) as never;
+  const done = await putSite(api, 'p', [shot('1.1')], { role: 'primary', replace: true });
+  assert.deepEqual(done?.left, left);
+});

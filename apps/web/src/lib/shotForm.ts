@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The shot sheet's fields as they are typed, and what a change to one of them sends. Also the
 // reality of a shot, which saves status, note and check date together.
+import type { Messages } from './i18n/index.ts';
 import { parseTakes } from './photoFields.ts';
 import { realityPayload } from './shotSites.ts';
 import type { DeliveryTarget, Orientation, RealityStatus, ShootStatus, Shot } from './types.ts';
@@ -43,6 +44,16 @@ export const DELIVERY_TARGETS: DeliveryTarget[] = [
   'instagram_story',
   'other',
 ];
+
+/** The fields with a known vocabulary, and where their names are in the catalogue. */
+const VOCABULARY = { shot_size: 'shotSize', movement: 'movement', rig: 'rig' } as const;
+
+/** A sheet field as it reads: the name of a known value, anything else as it was written. */
+export function fieldText(enums: Messages['enums'], key: string, value: string): string {
+  if (!Object.hasOwn(VOCABULARY, key)) return value;
+  const names: Record<string, string> = enums[VOCABULARY[key as keyof typeof VOCABULARY]];
+  return Object.hasOwn(names, value) ? (names[value] as string) : value;
+}
 
 export const shotDraft = (shot: Shot): ShotDraft => ({
   what: shot.what ?? '',

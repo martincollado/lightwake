@@ -23,6 +23,7 @@ import {
 import { countExamples, showExampleBanner } from '../../lib/examples.ts';
 import { formatRange, todayIn } from '../../lib/format.ts';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
+import { leftProjectText } from '../../lib/places.ts';
 import { isRealityStatus } from '../../lib/reality.ts';
 import { groupBySite, type ShotGroup } from '../../lib/shotGroups.ts';
 import { staleFrom } from '../../lib/stale.ts';
@@ -51,6 +52,7 @@ export type ShotsTableCopy = Pick<
   | 'onboarding'
   | 'bulk'
   | 'shotSites'
+  | 'places'
   | 'sitesEdit'
 >;
 
@@ -423,7 +425,12 @@ export default function ShotsTable({
         setNotice({ tone: 'ok', text: copy.bulk.nothing });
         return;
       }
-      const message = plural(locale, copy.bulk.done[request.kind], done.count);
+      const message = [
+        plural(locale, copy.bulk.done[request.kind], done.count),
+        leftProjectText(locale, copy.places, done.left),
+      ]
+        .filter(Boolean)
+        .join(' ');
       setUndo({ message, run: done.undo });
     });
   }

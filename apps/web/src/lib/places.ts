@@ -2,9 +2,17 @@
 // «My sites» without the screen: the person's own places, how the quick picker of the shot sheet
 // groups and filters them next to the project's sites, which call a choice means, and the body of
 // the add/edit form. Pure, so the unit tests cover it.
+import { fmt, type Locale, type Messages, plural } from './i18n/index.ts';
 import type { ShotSites } from './shotSites.ts';
 import { DEFAULT_TIMEZONE, isKnownTimezone, parsePlace } from './siteForm.ts';
-import type { Place, PlaceWrite, ShotPlaceBody, SiteLocation, SiteSetting } from './types.ts';
+import type {
+  DroppedSite,
+  Place,
+  PlaceWrite,
+  ShotPlaceBody,
+  SiteLocation,
+  SiteSetting,
+} from './types.ts';
 
 /** Lower case, no accents, single spaces: how names are compared while typing. */
 export const foldName = (text: string): string =>
@@ -123,6 +131,30 @@ const replacing = (role: Role) => (role === 'primary' ? { replace: true } : {});
 /** «Add address» is offered while the site says nothing about where it is. */
 export const lacksAddress = (site: Pick<SiteLocation, 'lat' | 'lon' | 'map_query'>): boolean =>
   (site.lat == null || site.lon == null) && !site.map_query?.trim();
+
+/** Says that sites left the project too; null when none did. */
+export function leftProjectText(
+  locale: Locale,
+  copy: Messages['places'],
+  dropped: readonly DroppedSite[] | undefined,
+): string | null {
+  const [first] = dropped ?? [];
+  if (!first) return null;
+  return dropped?.length === 1
+    ? fmt(copy.leftProject.one, { name: first.name })
+    : plural(locale, copy.leftProject, dropped?.length ?? 0);
+}
+
+/** The button that adds the typed name: `shots` is how many a bulk choice reaches. */
+export function addLabel(
+  locale: Locale,
+  copy: Messages['shotSites'],
+  role: Role,
+  shots = 1,
+): string {
+  if (role !== 'primary') return copy.addAsPlanB;
+  return shots > 1 ? plural(locale, copy.addToShots, shots) : copy.addToShot;
+}
 
 // «My sites», the page.
 

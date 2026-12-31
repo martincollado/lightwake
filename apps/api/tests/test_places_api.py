@@ -66,6 +66,8 @@ async def test_the_life_of_a_place_over_http(client):
     undo = {"items": moved.json()["previous"], "expected": moved.json()["current"]}
     exact = f"/v1/projects/{slug}/shots/locations"
     assert moved.json()["created"] is True and used.json()["created"] is True
+    kitchen = {"id": used.json()["id"], "name": "Kitchen"}
+    assert moved.json()["dropped_sites"] == [kitchen]
     undo["drop"] = [moved.json()["id"]]
     assert (await client.put(exact, json=undo)).json() == {
         "changed": ["1.1"],
@@ -73,6 +75,16 @@ async def test_the_life_of_a_place_over_http(client):
         "kept": [],
     }
     assert (await client.put(exact, json={"items": []})).status_code == 422
+    assert [x["id"] for x in (await client.get(f"/v1/projects/{slug}/locations")).json()] == [
+        kitchen["id"]
+    ]
+    off = f"/v1/projects/{slug}/locations/{kitchen['id']}/shots/1.1"
+    gone = (await client.delete(off)).json()
+    assert gone["id"] == kitchen["id"] and gone["dropped_sites"] == [kitchen]
+    assert (await client.get(f"/v1/projects/{slug}/locations")).json() == []
+    assert (await client.delete(off)).status_code == 404
+    back = {"items": gone["previous"], "expected": gone["current"]}
+    assert (await client.put(exact, json=back)).json()["changed"] == ["1.1"]
     yard = f"/v1/places/{next(p['id'] for p in (await client.get('/v1/places')).json() if p['name'] == 'Yard')}"
     await client.delete(yard)
 

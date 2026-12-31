@@ -144,6 +144,7 @@ function SitePanel({ slug, count, busy, onApply, locale, copy }: Props) {
         autoFocus
         label={copy.shotSites.search}
         role={PRIMARY}
+        shots={count}
         listFor={(query) =>
           pickerList(
             data.places,

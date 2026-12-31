@@ -27,11 +27,12 @@ from lightwake_domain.persistence.models import (
     Location,
     Part,
     Place,
+    Project,
     Shot,
     ShotLocation,
 )
 from lightwake_domain.schemas import GUARD_KEYS, Guarded, LocationIn
-from lightwake_domain.services import access, deletes
+from lightwake_domain.services import access, deletes, site_copies
 from lightwake_domain.services.common import (
     audit,
     get_project,
@@ -472,16 +473,34 @@ async def link_shot(
 async def unlink_shot(
     session: AsyncSession, actor: Actor, ref: str, key: str, code: str
 ) -> dict[str, Any]:
-    """Take a shot off this place (the shot stays); its remaining places are renumbered."""
+    """Take a shot off this place (the shot stays); its remaining places are renumbered.
+
+    A site left at no shot also leaves the project when it is an untouched copy of the actor's
+    (`site_copies.drop_unused`): `dropped_sites` says so. `previous` and `current` are the shot's
+    links around the call, for `set_shot_locations` to undo it. The answer is the location as it
+    was left, read before it goes."""
     actor.write()
-    project, loc = await _row(session, actor, ref, key, Role.EDITOR)
+    project = await get_project(session, actor, ref, need=Role.EDITOR)
+    # the same lock as the other writers: two unlinks must not both see the site still in use
+    await session.execute(
+        select(Project.id).where(Project.id == project.id).with_for_update(key_share=True)
+    )
+    _, loc = await _row(session, actor, ref, key, Role.EDITOR)
     shot = await get_shot_by_code(session, project, code)
     link = await session.get(ShotLocation, (shot.id, loc.id))
     if link is None:
         raise NotFoundError("the shot is not at this location", code=code, location=loc.name)
+    before = (await site_copies.links(session, [shot.id]))[shot.id]
     await session.delete(link)
     await session.flush()
     await _renumber(session, shot.id)
+    after = (await site_copies.links(session, [shot.id]))[shot.id]
     audit(session, actor, "location.shot_unlinked", project.slug, location=loc.name, shot=code)
     await live.emit(session, project.id, live.LOCATIONS, [loc.id], actor)
-    return await get_location(session, actor, ref, str(loc.id))
+    out = await get_location(session, actor, ref, str(loc.id))
+    return {
+        **out,
+        "previous": [site_copies.shot_links(code, before)],
+        "current": [site_copies.shot_links(code, after)],
+        "dropped_sites": await site_copies.drop_unused(session, actor, project, [loc.id]),
+    }

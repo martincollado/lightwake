@@ -18,6 +18,7 @@ export const shotSitesEn: typeof shotSitesEs = {
   typeToAdd: 'Type a name to add another',
   add: 'Add “{name}”',
   addToShot: 'Add to this shot',
+  addToShots: { one: 'Add to {n} shot', other: 'Add to {n} shots' },
   addAsPlanB: 'Add as plan B',
   privacy: 'Saved to My sites, only for you. Address and map whenever you like.',
   alreadyHere: 'This shot already has that site.',

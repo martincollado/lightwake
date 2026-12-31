@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { en } from './i18n/en.ts';
+import { es } from './i18n/es.ts';
 import {
+  addLabel,
   draftFromPlace,
   emptyPlaceDraft,
   filterPlaces,
   foldName,
   lacksAddress,
+  leftProjectText,
   newPlaceBody,
   outdoorOf,
   pickBody,
@@ -203,4 +207,27 @@ test('only a place with notes or access is marked as carrying details', () => {
     options.map((o) => o.details),
     [true, false],
   );
+});
+
+test('a site that left the project is named, several are counted, none says nothing', () => {
+  const kitchen = { id: 'a', name: 'Kitchen' };
+  assert.equal(
+    leftProjectText('es', es.places, [kitchen]),
+    '«Kitchen» también ha salido del proyecto.',
+  );
+  assert.equal(
+    leftProjectText('en', en.places, [kitchen, { id: 'b', name: 'Yard' }]),
+    '2 sites also left the project.',
+  );
+  assert.equal(leftProjectText('es', es.places, []), null);
+  // an API that does not send the field yet
+  assert.equal(leftProjectText('es', es.places, undefined), null);
+});
+
+test('the add button says how many shots a bulk choice reaches', () => {
+  assert.equal(addLabel('es', es.shotSites, 'primary'), 'Añadir a este plano');
+  assert.equal(addLabel('es', es.shotSites, 'primary', 1), 'Añadir a este plano');
+  assert.equal(addLabel('es', es.shotSites, 'primary', 2), 'Añadir a 2 planos');
+  assert.equal(addLabel('en', en.shotSites, 'primary', 2), 'Add to 2 shots');
+  assert.equal(addLabel('en', en.shotSites, 'alternative'), 'Add as plan B');
 });

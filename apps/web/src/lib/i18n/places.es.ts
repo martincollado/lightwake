@@ -48,4 +48,10 @@ export const placesPageEs = {
   deleteFailed: 'No se pudo borrar el sitio.',
   saved: 'Sitio guardado.',
   deleted: 'Sitio borrado.',
+  /** A site taken off its last shot: the project's copy goes; «My sites» keeps it. */
+  leftProject: {
+    one: '«{name}» también ha salido del proyecto.',
+    other: '{n} sitios han salido también del proyecto.',
+  },
+  seeSites: 'Ver los sitios del proyecto',
 };
