@@ -47,4 +47,9 @@ export const placesPageEn: typeof placesPageEs = {
   deleteFailed: 'The site could not be deleted.',
   saved: 'Site saved.',
   deleted: 'Site deleted.',
+  leftProject: {
+    one: '“{name}” also left the project.',
+    other: '{n} sites also left the project.',
+  },
+  seeSites: 'See the project’s sites',
 };

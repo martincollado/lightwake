@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { en } from './i18n/en.ts';
+import { es } from './i18n/es.ts';
 import {
   draftFromPlace,
   emptyPlaceDraft,
   filterPlaces,
   foldName,
   lacksAddress,
+  leftProjectText,
   newPlaceBody,
   outdoorOf,
   pickBody,
@@ -203,4 +206,19 @@ test('only a place with notes or access is marked as carrying details', () => {
     options.map((o) => o.details),
     [true, false],
   );
+});
+
+test('a site that left the project is named, several are counted, none says nothing', () => {
+  const kitchen = { id: 'a', name: 'Kitchen' };
+  assert.equal(
+    leftProjectText('es', es.places, [kitchen]),
+    '«Kitchen» también ha salido del proyecto.',
+  );
+  assert.equal(
+    leftProjectText('en', en.places, [kitchen, { id: 'b', name: 'Yard' }]),
+    '2 sites also left the project.',
+  );
+  assert.equal(leftProjectText('es', es.places, []), null);
+  // an API that does not send the field yet
+  assert.equal(leftProjectText('es', es.places, undefined), null);
 });

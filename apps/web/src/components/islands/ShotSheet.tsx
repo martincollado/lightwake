@@ -58,7 +58,7 @@ import ShotSitePicker from './ShotSitePicker.tsx';
 
 export type ShotSheetCopy = Pick<
   Messages,
-  'shot' | 'enums' | 'common' | 'errors' | 'shotSites' | 'sitesEdit' | 'live'
+  'shot' | 'enums' | 'common' | 'errors' | 'shotSites' | 'sitesEdit' | 'places' | 'live'
 >;
 
 type TextKey =

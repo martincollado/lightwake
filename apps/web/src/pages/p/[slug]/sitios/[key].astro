@@ -50,7 +50,7 @@ const s = t.siteSheet;
 const canEdit = me?.role === 'owner' || me?.role === 'editor';
 const copy = { siteSheet: s, sitesMap: t.sitesMap, common: t.common };
 const editCopy = { sitesEdit: t.sitesEdit, common: t.common, errors: t.errors, live: t.live };
-const shotsCopy = { sitesEdit: t.sitesEdit, siteSheet: s, enums: t.enums, common: t.common, errors: t.errors };
+const shotsCopy = { sitesEdit: t.sitesEdit, places: t.places, siteSheet: s, enums: t.enums, common: t.common, errors: t.errors };
 // Every shot of the project with the places it is at, for the «add a shot» picker.
 const projectShots = (doc?.shots ?? []).map((shot) => ({
   code: shot.code,

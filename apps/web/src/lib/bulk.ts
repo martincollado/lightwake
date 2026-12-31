@@ -4,6 +4,7 @@
 // field that changes is sent, so nothing else of a shot is copied over.
 import { undoOf } from './shotSites.ts';
 import type {
+  DroppedSite,
   ProjectDoc,
   Reality,
   RealityStatus,
@@ -41,6 +42,8 @@ export class ChangedMeanwhile extends Error {
 export interface Applied {
   /** Shots the action really changed. */
   count: number;
+  /** Sites that left the project because of it. */
+  left?: DroppedSite[];
   undo: () => Promise<Undone>;
 }
 
@@ -190,6 +193,7 @@ export async function putSite(
   if (!back) return null;
   return {
     count: out.previous.length,
+    left: out.dropped_sites,
     undo: async () => {
       const undone = await api.setShotLocations(slug, back);
       return { kept: undone.kept.length > 0 };
