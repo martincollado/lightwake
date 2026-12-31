@@ -152,3 +152,44 @@ test('«use theirs» shows the stored row and drops what was pending', async () 
   assert.equal(save.dirty, false);
   assert.equal(calls.length, 1);
 });
+
+test("a 'blur' field waits for the flush, however long the pause", async () => {
+  const { save, calls } = setup();
+  save.set('name', 'Hu', 'blur');
+  await pause();
+  assert.equal(calls.length, 0);
+  assert.equal(save.dirty, true);
+  await save.flush();
+  assert.equal(calls.length, 1);
+});
+
+test('adopting a fresh row keeps what is waiting and shows the rest', async () => {
+  const { save, calls } = setup();
+  save.set('name', 'Mine', 'blur');
+  save.adopt({ name: 'Patio', note: 'their note', rev: '5' });
+  assert.deepEqual(save.snapshot().draft, { name: 'Mine', note: 'their note' });
+  await save.flush();
+  assert.deepEqual(calls, [{ name: 'Mine', expected_updated_at: '5' }]);
+});
+
+test('adopting a row that moved a waiting field keeps the old revision', async () => {
+  const { save, calls } = setup();
+  save.set('name', 'Mine', 'blur');
+  save.adopt({ name: 'Theirs', note: '', rev: '5' });
+  await save.flush();
+  assert.deepEqual(calls, [{ name: 'Mine', expected_updated_at: '1' }]);
+});
+
+test('rebase drops the fields given up and saves the rest; discard drops everything', async () => {
+  const { save, calls } = setup();
+  save.set('name', 'Mine', 'blur');
+  save.set('note', 'n', 'blur');
+  await save.rebase({ name: 'Theirs', note: '', rev: '7' }, '7', ['name']);
+  assert.deepEqual(calls, [{ note: 'n', expected_updated_at: '7' }]);
+  assert.equal(save.snapshot().draft.name, 'Theirs'); // the draft is never rewritten by a save
+  save.set('name', '');
+  await save.flush();
+  save.discard();
+  assert.equal(save.dirty, false);
+  assert.equal(save.snapshot().draft.name, 'Patio');
+});

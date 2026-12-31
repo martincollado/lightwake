@@ -89,7 +89,6 @@ export const gearEs = {
     newKit: 'Nuevo kit',
     addPaper: 'Añadir papel',
     logMaintenance: 'Registrar mantenimiento',
-    saveChanges: 'Guardar cambios',
     edit: 'Editar',
     delete: 'Eliminar',
     back: 'Volver al inventario',
@@ -246,6 +245,12 @@ export const gearEs = {
     done: { one: 'Dada de alta {n} pieza.', other: 'Dadas de alta {n} piezas.' },
   },
   sheet: {
+    problem: {
+      name: 'El nombre no puede quedar vacío.',
+      count: 'Escribe un número entero.',
+      positive: 'Escribe un número entero mayor que cero.',
+      date: 'Escribe una fecha completa.',
+    },
     photo: 'Foto de la pieza',
     noPhoto: 'Sin foto',
     uploadPhoto: 'Subir foto',
@@ -291,7 +296,6 @@ export const gearEs = {
     notRegistered: 'sin registrar',
     firmwareChecked: '{version} · comprobado {date}',
     firmwareNever: 'sin comprobar',
-    saved: 'Cambios guardados.',
     saveFailed: 'No se pudo guardar.',
     deleteTitle: 'Eliminar esta pieza',
     deleteBody:
@@ -438,7 +442,6 @@ export const gearEs = {
     checklistNote:
       'Se genera del equipo y no se guarda. En la guía sale detrás de tus líneas fijas.',
     edit: 'Editar kit',
-    save: 'Guardar',
     delete: 'Eliminar kit',
     deleteTitle: 'Eliminar este kit',
     deleteBody:

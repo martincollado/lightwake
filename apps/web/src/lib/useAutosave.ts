@@ -75,8 +75,21 @@ export class Autosave<D extends object, Row, Patch extends object> {
     for (const listener of this.listeners) listener();
   }
 
-  /** `now` for a choice (a select, a toggle); text waits for a pause or a `flush` on blur. */
-  set<K extends keyof D>(field: K, value: D[K], now = false) {
+  /** What the stored row says, in the shape of the draft. */
+  get base(): D {
+    return this.options.draftOf(this.row);
+  }
+
+  /** The fields changed here that the server does not have yet. */
+  get mine(): (keyof D)[] {
+    return [...this.pending];
+  }
+
+  /**
+   * `now` for a choice (a select, a toggle); text waits for a pause or a `flush` on blur. `'blur'`
+   * waits for the `flush` alone: for text that must not be saved half-typed (a name others see).
+   */
+  set<K extends keyof D>(field: K, value: D[K], now: boolean | 'blur' = false) {
     if (this.state.draft[field] === value) return;
     const invalid = { ...this.state.invalid };
     delete invalid[field];
@@ -89,6 +102,7 @@ export class Autosave<D extends object, Row, Patch extends object> {
         : { status: this.running ? 'saving' : 'pending', error: null }),
     });
     this.clearTimer();
+    if (now === 'blur') return;
     if (now) void this.flush();
     else this.timer = setTimeout(() => void this.flush(), this.options.delay ?? AUTOSAVE_DELAY);
   }
@@ -155,6 +169,53 @@ export class Autosave<D extends object, Row, Patch extends object> {
   }
 
   retry = () => this.flush();
+
+  /**
+   * The same row, read again because something else on the screen wrote it: untouched fields show
+   * the new values. The revision moves with it only while nobody else touched a field that is
+   * waiting here; otherwise the next save answers «stale» instead of overwriting.
+   */
+  adopt(row: Row) {
+    if (row === this.row || this.state.status === 'stale') return;
+    const before = this.base;
+    const after = this.options.draftOf(row);
+    const clash = [...this.pending].some(
+      (field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]),
+    );
+    this.take(row, clash ? this.revision : this.options.revisionOf(row), []);
+  }
+
+  /**
+   * After a stale answer that was resolved field by field: stand on `row`, give up the fields in
+   * `drop` and save what is left of mine, plus the values in `put` (their change, taken back).
+   */
+  rebase(row: Row, revision: string | undefined, drop: (keyof D)[] = [], put: Partial<D> = {}) {
+    this.take(row, revision, drop);
+    for (const field of Object.keys(put) as (keyof D)[]) this.pending.add(field);
+    this.emit({ draft: { ...this.state.draft, ...put } });
+    this.emit({ status: this.pending.size > 0 ? 'pending' : 'idle', error: null });
+    return this.flush();
+  }
+
+  private take(row: Row, revision: string | undefined, drop: (keyof D)[]) {
+    this.row = row;
+    this.revision = revision;
+    for (const field of drop) this.pending.delete(field);
+    const next = this.options.draftOf(row);
+    const invalid = { ...this.state.invalid };
+    for (const field of drop) delete invalid[field];
+    for (const field of Object.keys(next as object) as (keyof D)[]) {
+      if (this.pending.has(field) || field in invalid) next[field] = this.state.draft[field];
+    }
+    this.emit({ draft: next, invalid });
+  }
+
+  /** Gives up what is waiting: the screen goes back to the stored row. */
+  discard() {
+    this.clearTimer();
+    this.pending.clear();
+    this.emit({ draft: this.base, status: 'idle', error: null, invalid: {} });
+  }
 
   /** After a stale answer: save my fields over the row as it is now. Only they are sent. */
   keepMine = () => {

@@ -11,6 +11,8 @@ import {
   parseMapsUrl,
   parsePlace,
   realityBody,
+  siteRealityPatch,
+  withStatus,
 } from './siteForm.ts';
 import type { SiteLocation } from './types.ts';
 
@@ -155,4 +157,14 @@ test('the reality body drops the date of an unverified state', () => {
     note: 'Visita',
     checked_on: '2026-11-22',
   });
+});
+
+test('the reality that saves itself waits for source and day, and never carries a day over', () => {
+  const saved = { status: 'safe' as const, note: 'Visita', checkedOn: '2026-11-22' };
+  const today = '2026-11-24';
+  assert.deepEqual(siteRealityPatch(saved, saved, today), { ok: true, patch: {} });
+  const next = withStatus(saved, 'permit', saved);
+  assert.equal(next.checkedOn, '');
+  assert.deepEqual(siteRealityPatch(next, saved, today), { ok: false, errors: ['date'] });
+  assert.equal(withStatus(next, 'safe', saved).checkedOn, '2026-11-22');
 });

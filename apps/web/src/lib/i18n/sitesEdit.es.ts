@@ -144,6 +144,7 @@ export const sitesEditEs = {
     otherPlace: 'También en: {places}',
   },
   reality: {
+    dateDropped: 'El estado nuevo pide su propia fecha.',
     edit: 'Cambiar realidad',
     title: 'Realidad del plano {code}',
     status: 'Estado',
@@ -152,10 +153,6 @@ export const sitesEditEs = {
     checkedOn: 'Comprobado el',
     unverified:
       'Sin comprobar no se anota fuente ni fecha: «por comprobar» no afirma nada y nada se inventa.',
-    save: 'Guardar realidad',
-    saving: 'Guardando…',
-    cancel: 'Cancelar',
-    saved: 'Realidad del plano {code} guardada.',
     failed: 'No se pudo guardar la realidad.',
     errors: {
       source: 'Anota de dónde sale: una visita, una llamada, una web.',

@@ -19,9 +19,12 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { describeSave } from '../../lib/autosaveError.ts';
+import { textPatch } from '../../lib/autosaveStudio.ts';
 import { formatNumber } from '../../lib/format.ts';
 import { fmt, type Locale } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave, useLeaveGuard } from '../../lib/leaveGuard.ts';
 import {
   type FlatCue,
   flattenCues,
@@ -46,7 +49,9 @@ import {
   speechWindow,
   takeSourceKind,
 } from '../../lib/studio-room.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
 import { cn } from '../../lib/utils.ts';
+import AutosaveBar from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog.tsx';
 import {
@@ -66,6 +71,7 @@ import {
   useFileDuration,
   useMediaQuery,
   usePrefs,
+  useStudioHold,
   type useStudioView,
   useTakePlayer,
 } from './StudioState.ts';
@@ -275,44 +281,69 @@ function PunchPanel({
   );
 }
 
+/** The note of a take, saved as it is written. */
 function NotePanel({
   take,
   copy,
-  busy,
+  leaving,
   onSave,
   onClose,
 }: {
   take: StudioTake;
   copy: StudioCopy;
-  busy: boolean;
-  onSave: (note: string) => void;
+  leaving: LeaveRef;
+  onSave: (note: string | null) => Promise<void>;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState(take.note ?? '');
+  const stored = useRef({ note: take.note ?? '' });
+  useStudioHold(leaving);
+  const auto = useAutosave<{ note: string }, { note: string }, { note?: string }>({
+    row: stored.current,
+    draftOf: (row) => ({ ...row }),
+    patchOf: (_field, draft, row) => textPatch('note', draft.note, row.note),
+    revisionOf: () => undefined,
+    save: async ({ note = stored.current.note }) => {
+      await onSave(note || null);
+      stored.current = { note };
+      return stored.current;
+    },
+    reload: async () => stored.current,
+    describe: describeSave(copy.errors, copy.studio.failed),
+  });
+  const { controller } = auto;
+  const guard = useLeaveGuard(controller, leaving);
   return (
     <div className="border-border mt-3 space-y-2 border-t pt-3">
       <Textarea
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        value={auto.draft.note}
+        onChange={(e) => controller.set('note', e.target.value)}
+        onBlur={() => void controller.flush()}
         aria-label={fmt(copy.studio.spaces.sala.noteTitle, { n: take.number ?? 0 })}
         rows={2}
         autoFocus
       />
-      <div className="flex gap-2">
+      <AutosaveBar
+        auto={auto}
+        copy={copy.common.autosave}
+        onDiscard={
+          guard.unsaved
+            ? () => {
+                guard.discard();
+                onClose();
+              }
+            : undefined
+        }
+      >
         <Button
           size="sm"
-          disabled={busy}
-          onClick={() => {
-            onSave(draft);
-            onClose();
+          variant="outline"
+          onClick={async () => {
+            if (await guard.leave()) onClose();
           }}
         >
-          {copy.common.save}
+          {copy.common.done}
         </Button>
-        <Button size="sm" variant="ghost" onClick={onClose}>
-          {copy.common.cancel}
-        </Button>
-      </div>
+      </AutosaveBar>
     </div>
   );
 }
@@ -353,12 +384,13 @@ function TakeRow({
   onChoose: () => void;
   onPlacement: (placement: 'rule' | 'measured') => void;
   onKeepHere: () => void;
-  onNote: (note: string) => void;
+  onNote: (note: string | null) => Promise<void>;
   onDelete: () => void;
 }) {
   const t = copy.studio.takes;
   const s = copy.studio.spaces.sala;
   const [panel, setPanel] = useState<'note' | 'punch' | null>(null);
+  const noteLeaving: LeaveRef = useRef(null);
   const n = take.number ?? 0;
   const recorded = take.source === 'recorded' || take.source === 'uploaded';
   const fileS = useFileDuration(take.asset_id);
@@ -413,7 +445,7 @@ function TakeRow({
       key: 'punch',
       label: s.menu.punch,
       icon: <Scissors />,
-      onSelect: () => setPanel('punch'),
+      onSelect: () => void mayLeave(noteLeaving).then((ok) => ok && setPanel('punch')),
     });
   }
   if (canEdit && take.number !== null) {
@@ -536,7 +568,7 @@ function TakeRow({
         <NotePanel
           take={take}
           copy={copy}
-          busy={busy}
+          leaving={noteLeaving}
           onSave={onNote}
           onClose={() => setPanel(null)}
         />
@@ -731,7 +763,7 @@ export default function StudioRoomTakes({
   const t = copy.studio;
   const s = t.spaces.sala;
   const d = t.direction;
-  const { api, view, busy, notice, run, setNotice } = room;
+  const { api, view, setView, busy, notice, run, setNotice } = room;
   const player = useTakePlayer();
   const [selected, setSelected] = useState<string | null>(null);
   const [compareId, setCompareId] = useState<string | null>(null);
@@ -1075,9 +1107,7 @@ export default function StudioRoomTakes({
                   void run(() => api.patchTake(slug, take.id, { placement }))
                 }
                 onKeepHere={() => void run(() => api.keepHere(slug, take.id), t.takes.keptDone)}
-                onNote={(note) =>
-                  void run(() => api.patchTake(slug, take.id, { note: note || null }))
-                }
+                onNote={async (note) => setView(await api.patchTake(slug, take.id, { note }))}
                 onDelete={() => {
                   setSelected(take.id);
                   setDeleting(take.id);

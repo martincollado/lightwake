@@ -60,9 +60,11 @@ export const briefEs = {
     optional: 'opcional',
     none: 'ninguno',
   },
+  invalidNumber: 'Escribe un número, por ejemplo 1200 o 30.',
   deliverables: {
     add: 'Añadir entregable',
     remove: 'Quitar entregable',
+    removed: 'Entregable quitado',
     cols: {
       name: 'Entregable',
       format: 'Formato',

@@ -3,7 +3,7 @@
 // as the reference search (ADR-026): search bar, mono result count, quiet idle / empty / error
 // lines. Every result carries its citation (author, licence, link to the source).
 import { CircleDashed, NotebookPen, Search, TriangleAlert } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, browserApi } from '../../lib/api.ts';
 import {
   type CineResult,
@@ -18,12 +18,13 @@ import {
   tabQuery,
 } from '../../lib/cine.ts';
 import { fmt, type Locale, type Messages, plural } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave } from '../../lib/leaveGuard.ts';
 import { tabClass, tabListClass } from '../../lib/tabs.ts';
 import { Button } from '../ui/button.tsx';
 
 const CineNotes = lazy(() => import('./CineNotes.tsx'));
 
-export type CineCopy = Pick<Messages, 'craft' | 'errors'>;
+export type CineCopy = Pick<Messages, 'craft' | 'errors' | 'common'>;
 
 interface Props {
   locale: Locale;
@@ -38,6 +39,7 @@ export default function CinePanel({ locale, copy }: Props) {
   const [data, setData] = useState<CineSearch | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const noteLeaving: LeaveRef = useRef(null);
 
   async function run() {
     const q = cleanQuery(query);
@@ -79,6 +81,11 @@ export default function CinePanel({ locale, copy }: Props) {
 
   const openNote = useCallback((id: string | null) => go('notes', id, false), [go]);
 
+  /** The open note is saved before its tab leaves the screen. */
+  const switchTab = async (next: CineTab) => {
+    if (await mayLeave(noteLeaving)) go(next);
+  };
+
   const tabs: { id: CineTab; label: string }[] = [
     { id: 'search', label: t.tabSearch },
     { id: 'notes', label: t.tabNotes },
@@ -97,7 +104,7 @@ export default function CinePanel({ locale, copy }: Props) {
           : tab === 'search'
             ? 'notes'
             : 'search';
-    go(next);
+    void switchTab(next);
     document.getElementById(`craft-tab-${next}`)?.focus();
   }
 
@@ -119,7 +126,7 @@ export default function CinePanel({ locale, copy }: Props) {
             aria-selected={tab === x.id}
             aria-controls={`craft-panel-${x.id}`}
             tabIndex={tab === x.id ? 0 : -1}
-            onClick={() => go(x.id)}
+            onClick={() => void switchTab(x.id)}
             className={tabClass(tab === x.id)}
           >
             {x.label}
@@ -135,7 +142,13 @@ export default function CinePanel({ locale, copy }: Props) {
               </p>
             }
           >
-            <CineNotes locale={locale} copy={copy} noteId={noteId} onOpen={openNote} />
+            <CineNotes
+              locale={locale}
+              copy={copy}
+              noteId={noteId}
+              onOpen={openNote}
+              leaving={noteLeaving}
+            />
           </Suspense>
         </div>
       ) : null}

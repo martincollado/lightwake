@@ -39,6 +39,17 @@ import { suspendedEs } from './suspended.es.ts';
 
 export const es = {
   common: {
+    done: 'Listo',
+    undo: 'Deshacer',
+    autosave: {
+      saving: 'Guardando…',
+      saved: 'Guardado',
+      retry: 'Reintentar',
+      stale: 'Otra persona lo ha cambiado. Tu cambio no se ha guardado todavía.',
+      keepMine: 'Quedarme con lo mío',
+      useTheirs: 'Usar lo suyo',
+      discard: 'Cerrar sin guardar',
+    },
     copyByHand: 'Cópialo a mano',
     appName: 'Lightwake',
     breadcrumb: 'Miga de pan',
@@ -349,8 +360,9 @@ export const es = {
       'Qué se comprobó, dónde y cuándo. Si no se sabe, déjalo en «por comprobar».',
     realityChecked: 'Comprobado el {date}',
     realityNeverChecked: 'Sin fecha de comprobación',
-    realityUpdate: 'Guardar la realidad',
-    realitySaved: 'Realidad guardada',
+    realityToday: 'Comprobado hoy',
+    realityUpdated: 'Realidad actualizada',
+    takesInvalid: 'De 1 a 99.',
     edit: 'Editar la ficha',
     saveFailed: 'No se pudo guardar',
     conflict: 'Alguien cambió este plano mientras lo editabas. Recarga la página.',
@@ -2107,6 +2119,7 @@ export const es = {
       unplaced: 'Bloques fuera de la línea de tiempo',
     },
     cue: {
+      fadesTooLong: 'Las dos fundidas suman más que el cue.',
       title: 'Cue de sonido',
       kind: 'Tipo',
       lane: 'Pista',
@@ -2123,10 +2136,10 @@ export const es = {
       capped: 'El tope limita la subida.',
       record: 'Entra en «Sonidos que grabar»',
       note: 'Nota',
-      save: 'Guardar el cue',
       clipLabel: 'Cue {code}, {name}, de {start} a {end}',
     },
     segment: {
+      fadesTooLong: 'Las dos fundidas suman más que el segmento.',
       title: 'Segmento de música',
       newTitle: 'Nuevo segmento',
       add: 'Añadir segmento',
@@ -2141,7 +2154,6 @@ export const es = {
       note: 'Nota',
       invalid:
         'Revisa los tiempos: el final del origen va después de su inicio y no hay negativos.',
-      save: 'Guardar el segmento',
       create: 'Crear el segmento',
       delete: 'Borrar el segmento',
       confirmDelete: '¿Borrar este segmento?',

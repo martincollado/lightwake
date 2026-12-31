@@ -38,6 +38,17 @@ import { suspendedEn } from './suspended.en.ts';
 
 export const en: Messages = {
   common: {
+    done: 'Done',
+    undo: 'Undo',
+    autosave: {
+      saving: 'Saving…',
+      saved: 'Saved',
+      retry: 'Retry',
+      stale: 'Someone else changed this. Your change is not saved yet.',
+      keepMine: 'Keep mine',
+      useTheirs: 'Use theirs',
+      discard: 'Close without saving',
+    },
     copyByHand: 'Copy it by hand',
     appName: 'Lightwake',
     breadcrumb: 'Breadcrumb',
@@ -347,8 +358,9 @@ export const en: Messages = {
     realityNotePlaceholder: 'What was checked, where and when. If unknown, leave it as “to check”.',
     realityChecked: 'Checked on {date}',
     realityNeverChecked: 'No check date',
-    realityUpdate: 'Save reality',
-    realitySaved: 'Reality saved',
+    realityToday: 'Checked today',
+    realityUpdated: 'Reality updated',
+    takesInvalid: 'From 1 to 99.',
     edit: 'Edit the sheet',
     saveFailed: 'Could not save',
     conflict: 'Someone changed this shot while you were editing. Reload the page.',
@@ -2095,6 +2107,7 @@ export const en: Messages = {
       unplaced: 'Blocks outside the timeline',
     },
     cue: {
+      fadesTooLong: 'The two fades are longer than the cue.',
       title: 'Sound cue',
       kind: 'Type',
       lane: 'Track',
@@ -2111,10 +2124,10 @@ export const en: Messages = {
       capped: 'The cap limits the boost.',
       record: 'Goes into «Sounds to record»',
       note: 'Note',
-      save: 'Save the cue',
       clipLabel: 'Cue {code}, {name}, from {start} to {end}',
     },
     segment: {
+      fadesTooLong: 'The two fades are longer than the segment.',
       title: 'Music segment',
       newTitle: 'New segment',
       add: 'Add segment',
@@ -2128,7 +2141,6 @@ export const en: Messages = {
       fadeOut: 'Fade out (s)',
       note: 'Note',
       invalid: 'Check the times: the source end comes after its start and nothing is negative.',
-      save: 'Save the segment',
       create: 'Create the segment',
       delete: 'Delete the segment',
       confirmDelete: 'Delete this segment?',

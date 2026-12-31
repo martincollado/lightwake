@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, assetUrl, browserApi } from '../../lib/api.ts';
 import type { Messages } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave } from '../../lib/leaveGuard.ts';
 import { type StaleInfo, staleFrom } from '../../lib/stale.ts';
 import {
   type Check,
@@ -75,6 +76,21 @@ export function useStudioView(slug: string, initial: StudioView, copy: StudioCop
   return { api, view, setView, busy, notice, setNotice, run, refresh };
 }
 
+/** What is being typed in the studio: saved before the cue it belongs to leaves the screen. */
+const holds = new Set<LeaveRef>();
+
+export function useStudioHold(ref: LeaveRef) {
+  useEffect(() => {
+    holds.add(ref);
+    return () => {
+      holds.delete(ref);
+    };
+  }, [ref]);
+}
+
+export const mayLeaveStudio = async () =>
+  (await Promise.all([...holds].map((ref) => mayLeave(ref)))).every(Boolean);
+
 /** The selected cue lives in `?take=V7.2`, so the three screens and a reload agree. */
 const SELECT_EVENT = 'lightwake:studio-select';
 
@@ -89,7 +105,8 @@ export function useSelectedCue(view: StudioView) {
     window.addEventListener(SELECT_EVENT, sync);
     return () => window.removeEventListener(SELECT_EVENT, sync);
   }, []);
-  const select = useCallback((next: string) => {
+  const select = useCallback(async (next: string) => {
+    if (!(await mayLeaveStudio())) return;
     setCode(next);
     const url = new URL(window.location.href);
     url.searchParams.set('take', next);

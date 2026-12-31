@@ -7,8 +7,6 @@ export const projectSettingsEn: typeof projectSettingsEs = {
   title: 'Project settings',
   subtitle: 'What holds for all of “{title}”: the style its frames come out in.',
   saved: 'Saved',
-  savedAt: 'Saved · {when}',
-  dirty: 'Unsaved changes',
   section: 'Frame style',
   explain:
     'Added to the prompt of every new frame of this project, whether you ask here, on the canvas or from Claude over MCP. Frames that already exist do not change.',
@@ -59,8 +57,6 @@ export const projectSettingsEn: typeof projectSettingsEs = {
     'It rewrites it in English and fixes palette, light and texture so every shot comes out alike.',
   use: 'Use this version',
   discard: 'Discard',
-  save: 'Save style',
-  saving: 'Saving…',
   readOnly: 'Only the owner or an editor can change the style.',
   errors: {
     generic: 'That did not work. Try again in a moment.',
