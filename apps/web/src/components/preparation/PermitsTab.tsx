@@ -208,13 +208,13 @@ export default function PermitsTab({
           <div className="flex flex-wrap items-center gap-x-2">
             <button
               type="button"
-              className="focus-visible:ring-accent min-h-8 rounded-sm text-left font-semibold break-words outline-none focus-visible:ring-2 max-@xl:basis-full pointer-coarse:min-h-11"
+              className="focus-visible:ring-accent min-h-8 rounded-sm text-left font-semibold break-words outline-none focus-visible:ring-2 @max-xl:basis-full pointer-coarse:min-h-11"
               aria-label={fmt(t.open, { name: permit.entity })}
               onClick={() => onOpen(permit.id)}
             >
               {permit.entity}
             </button>
-            <span data-anchor-slot className="max-@xl:order-2">
+            <span data-anchor-slot className="@max-xl:order-2">
               <AnchorPill entity={`permit:${permit.entity}`} copy={ctx.copy.assistant} />
             </span>
             {/* On a phone this line sits under the name, with the assistant's mark beside it. */}

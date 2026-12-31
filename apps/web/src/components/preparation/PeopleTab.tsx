@@ -166,7 +166,7 @@ export default function PeopleTab({
             <span className="text-fg-muted">—</span>
           )}
         </div>
-        <div className={cn('justify-self-end @3xl:w-full', !camera && 'max-@xl:hidden')}>
+        <div className={cn('justify-self-end @3xl:w-full', !camera && '@max-xl:hidden')}>
           {camera ? (
             <StatusSelect
               value={person.image_release}

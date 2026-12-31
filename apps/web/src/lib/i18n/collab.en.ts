@@ -257,7 +257,7 @@ export const collabEn: typeof collabEs = {
       'permit.created': '{name} added a permit',
       'permit.updated': '{name} changed a permit',
       'permits.updated': '{name} changed several permits',
-      'person.updated': '{name} changed a person\'s details',
+      'person.updated': "{name} changed a person's details",
       'people.updated': '{name} changed image releases',
       'people.added': '{name} added people',
       'people.upserted': '{name} saved people',
