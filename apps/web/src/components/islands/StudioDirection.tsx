@@ -14,8 +14,11 @@ import {
   User,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { ApiError } from '../../lib/api.ts';
+import { describeSave } from '../../lib/autosaveError.ts';
 import { formatDate, formatDateTime } from '../../lib/format.ts';
 import { fmt, type Locale, plural } from '../../lib/i18n/index.ts';
+import { type LeaveRef, mayLeave, useLeaveGuard } from '../../lib/leaveGuard.ts';
 import { guarded, patchKeeping, type StaleInfo, threeWayDiff } from '../../lib/stale.ts';
 import {
   type CueMark,
@@ -36,9 +39,11 @@ import {
   toggleMark,
   wordGaps,
 } from '../../lib/studio-api.ts';
+import { useAutosave } from '../../lib/useAutosave.ts';
 import { cn } from '../../lib/utils.ts';
 import StaleBanner from '../live/StaleBanner.tsx';
 import { useEditingPresence, useLive } from '../live/useLive.ts';
+import AutosaveBar from '../ui/AutosaveBar.tsx';
 import { Button } from '../ui/button.tsx';
 import { Input, Select, Textarea } from '../ui/input.tsx';
 import NarratorPicker from './NarratorPicker.tsx';
@@ -48,6 +53,7 @@ import {
   ignoreKey,
   type StudioCopy,
   useSelectedCue,
+  useStudioHold,
   useStudioView,
   useTakePlayer,
 } from './StudioState.ts';
@@ -120,21 +126,18 @@ function CueText({
 function VisionCard({
   view,
   canEdit,
-  busy,
   locale,
   copy,
   onSave,
 }: {
   view: StudioView;
   canEdit: boolean;
-  busy: boolean;
   locale: Locale;
   copy: StudioCopy;
-  onSave: (body: string) => Promise<boolean>;
+  onSave: (body: string) => Promise<string>;
 }) {
   const t = copy.studio.direction;
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(view.vision?.body_md ?? '');
   return (
     <section className="border-border bg-surface rounded-lg border p-5">
       <header className="mb-2 flex items-center justify-between gap-3">
@@ -149,10 +152,7 @@ function VisionCard({
           {canEdit && !editing ? (
             <button
               type="button"
-              onClick={() => {
-                setDraft(view.vision?.body_md ?? '');
-                setEditing(true);
-              }}
+              onClick={() => setEditing(true)}
               className="label-mono hover:text-fg"
             >
               {t.edit}
@@ -161,34 +161,143 @@ function VisionCard({
         </div>
       </header>
       {editing ? (
-        <div className="space-y-3">
-          <Textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            rows={4}
-            aria-label={t.vision}
-          />
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              disabled={busy}
-              onClick={async () => {
-                if (await onSave(draft)) setEditing(false);
-              }}
-            >
-              {copy.common.save}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
-              {copy.common.cancel}
-            </Button>
-          </div>
-        </div>
+        <VisionEditor
+          body={view.vision?.body_md ?? ''}
+          copy={copy}
+          onSave={onSave}
+          onClose={() => setEditing(false)}
+        />
       ) : view.vision?.body_md ? (
         <p className="whitespace-pre-line text-[0.9375rem]">{view.vision.body_md}</p>
       ) : (
         <p className="text-fg-muted text-sm">{t.visionEmpty}</p>
       )}
     </section>
+  );
+}
+
+/** The vision of the voice, saved as it is written. */
+function VisionEditor({
+  body,
+  copy,
+  onSave,
+  onClose,
+}: {
+  body: string;
+  copy: StudioCopy;
+  onSave: (body: string) => Promise<string>;
+  onClose: () => void;
+}) {
+  const t = copy.studio.direction;
+  const stored = useRef({ body });
+  const leaving: LeaveRef = useRef(null);
+  useStudioHold(leaving);
+  const auto = useAutosave<{ body: string }, { body: string }, { body?: string }>({
+    row: stored.current,
+    draftOf: (row) => ({ ...row }),
+    patchOf: (_field, draft, row) => ({
+      ok: true,
+      patch: draft.body === row.body ? {} : { body: draft.body },
+    }),
+    revisionOf: () => undefined,
+    save: async ({ body: next = stored.current.body }) => {
+      stored.current = { body: await onSave(next) };
+      return stored.current;
+    },
+    reload: async () => stored.current,
+    describe: describeSave(copy.errors, copy.studio.failed),
+  });
+  const { controller } = auto;
+  const guard = useLeaveGuard(controller, leaving);
+  return (
+    <div className="space-y-3">
+      <Textarea
+        value={auto.draft.body}
+        onChange={(e) => controller.set('body', e.target.value)}
+        onBlur={() => void controller.flush()}
+        rows={4}
+        aria-label={t.vision}
+        autoFocus
+      />
+      <AutosaveBar
+        auto={auto}
+        copy={copy.common.autosave}
+        onDiscard={
+          guard.unsaved
+            ? () => {
+                guard.discard();
+                onClose();
+              }
+            : undefined
+        }
+      >
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={async () => {
+            if (await guard.leave()) onClose();
+          }}
+        >
+          {copy.common.done}
+        </Button>
+      </AutosaveBar>
+    </div>
+  );
+}
+
+/** The indication of one cue, saved as it is written against the revision that was read. */
+function DirectionField({
+  cue,
+  copy,
+  leaving,
+  onSave,
+  reload,
+  onTyping,
+}: {
+  cue: StudioCue;
+  copy: StudioCopy;
+  leaving: LeaveRef;
+  onSave: (patch: CuePatch) => Promise<StudioCue>;
+  reload: () => Promise<StudioCue>;
+  onTyping: (typing: boolean) => void;
+}) {
+  const d = copy.studio.direction;
+  useStudioHold(leaving);
+  const auto = useAutosave<{ direction: string }, StudioCue, CuePatch>({
+    row: cue,
+    draftOf: (row) => ({ direction: row.direction ?? '' }),
+    patchOf: (_field, draft, row) => {
+      const next = draft.direction.trim() || null;
+      return { ok: true, patch: next === (row.direction ?? null) ? {} : { direction: next } };
+    },
+    revisionOf: (row) => row.updated_at ?? undefined,
+    save: onSave,
+    reload,
+    describe: describeSave(copy.errors, copy.studio.failed),
+  });
+  const { controller } = auto;
+  const guard = useLeaveGuard(controller, leaving);
+  useEffect(() => controller.adopt(cue), [controller, cue]);
+  const typing = controller.dirty;
+  useEffect(() => {
+    onTyping(typing);
+    return () => onTyping(false);
+  }, [typing, onTyping]);
+  return (
+    <div className="space-y-2">
+      <Textarea
+        value={auto.draft.direction}
+        onChange={(e) => controller.set('direction', e.target.value)}
+        onBlur={() => void controller.flush()}
+        rows={2}
+        aria-label={d.indication}
+      />
+      <AutosaveBar
+        auto={auto}
+        copy={copy.common.autosave}
+        onDiscard={guard.unsaved ? guard.discard : undefined}
+      />
+    </div>
   );
 }
 
@@ -401,7 +510,7 @@ export default function StudioDirection({
 }) {
   const t = copy.studio;
   const d = t.direction;
-  const { api, view, busy, notice, run, refresh } = useStudioView(slug, initial, copy);
+  const { api, view, setView, busy, notice, run, refresh } = useStudioView(slug, initial, copy);
   const { flat, select: selectCue } = useSelectedCue(view);
   // A cue saved against an old revision (ADR-038 §3): the banner offers the way out.
   const [stale, setStale] = useState<{
@@ -418,7 +527,20 @@ export default function StudioDirection({
   /** Saves a cue patch with the revision this screen read; on a lost race it keeps the patch. */
   const viewRef = useRef(view);
   viewRef.current = view;
-  const patchCue = (cue: StudioCue, body: CuePatch, okText?: string) => {
+  const directionLeaving: LeaveRef = useRef(null);
+  /** The view a save answered with: the next save must read its revision, before React does. */
+  const paint = (next: StudioView) => {
+    viewRef.current = next;
+    setView(next);
+  };
+  const cueIn = (next: StudioView, code: string): StudioCue => {
+    const found = next.blocks.flatMap((b) => b.cues).find((c) => c.code === code);
+    if (!found) throw new ApiError({ status: 404, title: 'not found' });
+    return found;
+  };
+  const patchCue = async (cue: StudioCue, body: CuePatch, okText?: string) => {
+    // the indication being typed goes first, or this save would leave its revision behind
+    await mayLeave(directionLeaving);
     // the revision at the moment of saving: a second commit right after the first must not use
     // the one the screen had before the first one landed
     const revision = () =>
@@ -457,23 +579,14 @@ export default function StudioDirection({
   };
   const player = useTakePlayer();
   const [retaking, setRetaking] = useState<string | null>(null);
-  const [direction, setDirection] = useState('');
   const [directionTyped, setDirectionTyped] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const cue = flat?.cue ?? null;
-  // A direction typed and not saved, or a save that lost the race: this person is in the cue, and
-  // the pill's «Actualizar» does not reload under them.
-  const typing =
-    canEdit &&
-    cue !== null &&
-    ((directionTyped && direction !== (cue.direction ?? '')) || stale !== null);
+  // A direction not saved yet, or a save that lost the race: this person is in the cue, and the
+  // pill's «Actualizar» does not reload under them.
+  const typing = canEdit && cue !== null && (directionTyped || stale !== null);
   useEditingPresence(slug, typing && cue ? { kind: 'cue', id: cue.code } : null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the cue's code resets what was typed
-  useEffect(() => {
-    setDirection(cue?.direction ?? '');
-    setDirectionTyped(false);
-  }, [cue?.direction, cue?.code]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the log is read again after every change of the view
   useEffect(() => {
     let live = true;
@@ -560,10 +673,13 @@ export default function StudioDirection({
           <VisionCard
             view={view}
             canEdit={canEdit}
-            busy={busy}
             locale={locale}
             copy={copy}
-            onSave={(body) => run(() => api.putVision(slug, body), copy.common.saved)}
+            onSave={async (body) => {
+              const next = await api.putVision(slug, body);
+              setView(next);
+              return next.vision?.body_md ?? body;
+            }}
           />
 
           <section className="border-border bg-surface space-y-4 rounded-lg border p-5">
@@ -720,32 +836,23 @@ export default function StudioDirection({
                 {d.indication}
               </p>
               {canEdit ? (
-                <div className="space-y-2">
-                  <Textarea
-                    value={direction}
-                    onChange={(e) => {
-                      setDirection(e.target.value);
-                      setDirectionTyped(true);
-                    }}
-                    rows={2}
-                    aria-label={d.indication}
-                  />
-                  {direction !== (cue.direction ?? '') ? (
-                    <Button
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        void patchCue(
-                          cue,
-                          { direction: direction.trim() || null },
-                          copy.common.saved,
-                        )
-                      }
-                    >
-                      {copy.common.save}
-                    </Button>
-                  ) : null}
-                </div>
+                <DirectionField
+                  key={cue.id}
+                  cue={cue}
+                  copy={copy}
+                  leaving={directionLeaving}
+                  onTyping={setDirectionTyped}
+                  onSave={async (patch) => {
+                    const next = await api.patchCue(slug, cue.code, patch);
+                    paint(next);
+                    return cueIn(next, cue.code);
+                  }}
+                  reload={async () => {
+                    const next = await api.view(slug);
+                    paint(next);
+                    return cueIn(next, cue.code);
+                  }}
+                />
               ) : (
                 <p className="text-[0.9375rem]">{cue.direction ?? '—'}</p>
               )}
