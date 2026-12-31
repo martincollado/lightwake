@@ -31,6 +31,8 @@ export const shotSitesEs = {
   saved: 'Sitio guardado.',
   undo: 'Deshacer',
   undone: 'Cambio deshecho.',
+  undoKept:
+    'Quitado del plano, pero el sitio sigue en los Sitios del proyecto, donde lo ve todo el equipo: ya se usa o alguien ha hecho cambios en él.',
   failed: 'No se pudo guardar el sitio.',
   loadFailed: 'No se pudieron cargar los sitios del proyecto.',
   reload: 'Recargar para ver el sol y el tiempo del sitio nuevo',

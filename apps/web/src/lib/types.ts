@@ -772,8 +772,27 @@ export interface ShotLinks {
   links: { location_id: string; role: 'primary' | 'alternative' }[];
 }
 
-/** The site used, with the sites of the shots it changed before and after. */
-export type ShotsPlaced = SiteLocation & { previous: ShotLinks[]; current: ShotLinks[] };
+/** The site used, with the sites of the shots it changed before and after; `created` when this
+ * call copied it into the project. */
+export type ShotsPlaced = SiteLocation & {
+  previous: ShotLinks[];
+  current: ShotLinks[];
+  created: boolean;
+};
+
+/** What `PUT shots/locations` takes: the links wanted, the ones expected now, and the copies the
+ * undone call made, to remove if nothing else uses them. */
+export interface ShotsUndo {
+  items: ShotLinks[];
+  expected: ShotLinks[];
+  drop?: string[];
+}
+
+export interface ShotsUndone {
+  changed: string[];
+  dropped: string[];
+  kept: { location_id: string; reason: 'not_created' | 'edited' | 'linked' | 'referenced' }[];
+}
 
 /** What the web writes of a site (`POST` whole, `PATCH` any subset). */
 export interface SiteWrite {

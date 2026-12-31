@@ -2,7 +2,7 @@
 // M5 · The site picker of the shot sheet without the screen: where a shot is now (primary and plan
 // B, read from the project's sites), which API calls a choice means, and the reality body with its
 // check date. Pure, so `node --test` covers it.
-import type { RealityStatus, ShotLinks, SiteLocation } from './types.ts';
+import type { RealityStatus, ShotLinks, ShotsPlaced, ShotsUndo, SiteLocation } from './types.ts';
 
 export interface ShotSites {
   primary: SiteLocation | null;
@@ -57,5 +57,16 @@ export function realityPayload(
     status,
     note: note.trim() === '' ? null : note.trim(),
     checked_on: status === 'to_check' ? null : (keep ?? today),
+  };
+}
+
+/** How a use of a site is undone; null when it changed nothing. A copy made by that very call
+ * goes back out of the project, where the rest of the team would otherwise keep reading it. */
+export function undoOf(out: ShotsPlaced): ShotsUndo | null {
+  if (out.previous.length === 0) return null;
+  return {
+    items: out.previous,
+    expected: out.current,
+    ...(out.created ? { drop: [out.id] } : {}),
   };
 }
