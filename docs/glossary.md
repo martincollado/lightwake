@@ -9,7 +9,7 @@ This table is the single mapping. New domain terms are added here first.
 | Usuario / Miembro / Rol | `User`, `Member`, `Role` (`owner`, `editor`, `viewer`, `client`) | |
 | Invitación | `Invitation` | |
 | Proyecto | `Project` | `kind`: `video` \| `photo`; `privacy`: `public` \| `private` |
-| Ángulo / contrastes | `angle`, `contrasts` | The central theme (spec §0, method) |
+| La idea en una frase / contrastes | `angle`, `contrasts` | The central theme (spec §0, method) |
 | Documento | `Document` | `kind`: `vision`, `visual_bible`, `candidate_texts`, `voice_script`, `rhythm_map`, `source`, `note` |
 | Parte (escena) | `Part` | `order` → code `"1"` |
 | Plano | `Shot` | code `"1.1"` derived from part + order (ADR-014) |

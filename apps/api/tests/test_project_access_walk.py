@@ -320,6 +320,7 @@ def _path_value(path: str, name: str, t: dict) -> str | None:
         "share_id": ids["share"],
         "sid": ids["snapshot"],
         "location_id": ids["location_id"],
+        "document_id": ids["document"],
         "entry_id": ids["member_entry"],
     }
     if name in fixed:

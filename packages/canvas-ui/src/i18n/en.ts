@@ -263,7 +263,7 @@ export const en: Messages = {
     shots: "Shots",
     places: "Places",
     voice: "Voice",
-    visionValue: "angle and {n} contrasts",
+    visionValue: "idea in one sentence and {n} contrasts",
     partsValue: "{n} · {time}",
     placesValue: "{n}, to check",
     voiceValue: "{n} slots, no text",

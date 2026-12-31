@@ -628,6 +628,18 @@
   }
 }
 
+/* iOS zooms the page when a field under 16px takes focus. The root size keeps `text-sm` and
+   `text-xs` below that on phones and tablets, so fields get a floor on a coarse pointer. */
+@media (pointer: coarse) {
+  :is(input, textarea, select) {
+    --text-xs: max(16px, 0.75rem);
+    --text-sm: max(16px, 0.875rem);
+  }
+  :is(input, textarea, select):is([class*='text-[0.'], [class*='text-[length']) {
+    font-size: max(16px, 0.875rem);
+  }
+}
+
 /* Phone top bar and `.topbar-menu` (layouts/App.astro). The menu holds presence, the assistant badge,
    «Compartir» and the screen's actions. From md up it has no box of its own: its controls flow with
    the bell in the top bar and wrap onto a second row where they do not fit (a tablet). On the phone it is

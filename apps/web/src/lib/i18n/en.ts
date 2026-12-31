@@ -19,6 +19,7 @@ import { legalEn } from './legal.en.ts';
 import { liveEn } from './live.en.ts';
 import type { Messages } from './messages';
 import { narratorEn } from './narrator.en.ts';
+import { notesEn } from './notes.en.ts';
 import { onboardingEn } from './onboarding.en.ts';
 import { pasteScriptEn } from './pasteScript.en.ts';
 import { placesPageEn } from './places.en.ts';
@@ -133,6 +134,7 @@ export const en: Messages = {
       rhythm_map: 'Rhythm map',
       source: 'Source',
       note: 'Note',
+      voice_direction: 'Voice direction',
     },
     stage: {
       vision: 'Idea and vision',
@@ -232,8 +234,8 @@ export const en: Messages = {
     partsCount: { one: '{n} part', other: '{n} parts' },
     shotsCount: { one: '{n} shot', other: '{n} shots' },
     voiceCount: { one: '{n} voice block', other: '{n} voice blocks' },
-    angle: 'Angle',
-    noAngle: 'No angle yet. Define what the project is about in “Idea and vision”.',
+    angle: 'The idea in one sentence',
+    noAngle: 'The idea in one sentence is missing. Write it in “Texts”.',
     partsStrip: 'Parts',
     noParts: 'No parts yet.',
     noFrame: 'No frame',
@@ -477,14 +479,11 @@ export const en: Messages = {
       'The app cites what is on record. It does not grant permits or say “you can shoot”.',
   },
   pasteScript: pasteScriptEn,
+  projectNotes: notesEn,
   texts: {
     title: 'Texts',
     breadcrumb: 'Texts and documents',
-    documents: 'Documents',
-    voiceScript: 'Voice script',
     voiceBlocks: { one: '{n} block', other: '{n} blocks' },
-    emptyDocs: 'No documents yet. The vision and the visual bible come out of the guided chain.',
-    emptyDocsAction: 'Go to “Idea and vision”',
     emptyVoice: 'No voice blocks yet.',
     author: 'Author',
     note: 'Note',
@@ -1312,12 +1311,13 @@ export const en: Messages = {
     },
     stages: {
       vision: {
-        description: 'What the project is about and the contrasts that hold it up.',
+        description: 'What the project is about, said in one sentence.',
         enters: 'The idea of the project, in your own words.',
-        outputs: 'The angle, the contrasts and the vision document.',
-        readyWhen: 'There is an angle and at least one contrast.',
+        outputs:
+          'The idea in one sentence and, if you want, the contrasts and the vision document.',
+        readyWhen: 'The idea in one sentence is written.',
         claude: 'Asks what is missing and writes the director’s vision.',
-        done: 'Angle and contrasts defined',
+        done: 'Idea in one sentence written',
       },
       style: {
         description: 'How the project looks: the visual bible and the style of the frames.',
@@ -1405,8 +1405,8 @@ export const en: Messages = {
       },
     },
     items: {
-      vision_no_angle: 'The project angle is missing.',
-      vision_no_contrasts: 'The project contrasts are missing.',
+      vision_no_angle: 'The idea in one sentence is missing.',
+      vision_no_contrasts: 'No contrasts yet. They are optional: you can ask Claude for them.',
       style_no_frame_style: 'The frame style is missing.',
       style_no_visual_bible: 'There is no visual bible yet (optional).',
       texts_no_voice_blocks: 'There are no voice blocks yet.',
@@ -1455,7 +1455,7 @@ export const en: Messages = {
     },
     prompts: {
       prompt_vision:
-        'Help me with the vision of “{title}”: ask me what it is about, define the angle and the contrasts, and save them in the project.',
+        'Help me with the vision of “{title}”: ask me what it is about, sum up the idea in one sentence, suggest contrasts and save it in the project.',
       prompt_style:
         'Propose the frame style for “{title}” from the vision and test it on one or two frames before saving it. Tell me the cost before generating anything paid.',
       prompt_texts:
