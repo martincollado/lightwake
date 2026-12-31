@@ -7,6 +7,7 @@ import {
   type BulkApi,
   ChangedMeanwhile,
   putSite,
+  readUntil,
   setReality,
   setShootStatus,
 } from './bulk.ts';
@@ -97,7 +98,7 @@ test('a permit is added to what the shot has, and its undo refuses a later chang
   const done = await addPermit(api, 'p', all(doc), 'Port');
   assert.deepEqual(writes[0]?.[0]?.permits, ['Town', 'Port']);
   (doc.shots[0] as Shot).permits = ['Port'];
-  await assert.rejects(done?.undo() as Promise<void>, ChangedMeanwhile);
+  await assert.rejects(done?.undo() as Promise<unknown>, ChangedMeanwhile);
   assert.equal(writes.length, 1);
 });
 
@@ -147,9 +148,24 @@ test('undoing a site takes back the copy that call made', async () => {
       return { changed: ['1.1'], dropped: [], kept };
     };
     const done = await putSite(api, 'p', all(doc), { role: 'primary' });
-    assert.deepEqual(await done?.undo(), { kept: !created });
+    assert.equal((await done?.undo())?.kept, !created);
     assert.deepEqual(sent, [
       { items: links, expected: links, ...(created ? { drop: ['loc'] } : {}) },
     ]);
   }
+});
+
+test('the list is read again until it shows the write', async () => {
+  const { api, doc } = fake([shot('1.1')]);
+  const before = structuredClone(doc);
+  const done = await setShootStatus(api, 'p', all(doc), 'shot');
+  const reads = [before, before, structuredClone(doc)];
+  let calls = 0;
+  const got = await readUntil(
+    async () => reads[calls++] as ProjectDoc,
+    done?.shows,
+    async () => {},
+  );
+  assert.equal(calls, 3);
+  assert.equal(got.shots[0]?.shoot_status, 'shot');
 });

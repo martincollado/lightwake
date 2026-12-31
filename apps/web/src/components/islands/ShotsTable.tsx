@@ -17,6 +17,8 @@ import {
   addPermit,
   ChangedMeanwhile,
   putSite,
+  readUntil,
+  type Shows,
   setReality,
   setShootStatus,
 } from '../../lib/bulk.ts';
@@ -306,8 +308,8 @@ export default function ShotsTable({
     await reordering.current;
     await reload();
   });
-  async function reload() {
-    const doc = await browserApi().project(slug);
+  async function reload(shows?: Shows) {
+    const doc = await readUntil(() => browserApi().project(slug), shows);
     setShots(doc.shots);
     setParts(doc.parts);
     setPermits(doc.permits);
@@ -383,17 +385,18 @@ export default function ShotsTable({
   };
 
   /** One write; the list is re-read either way, so what shows is what the server has. */
-  async function write(action: () => Promise<void>) {
+  async function write(action: () => Promise<Shows | undefined>) {
     setWorking(true);
     setNotice(null);
     setUndo(null);
+    let shows: Shows | undefined;
     try {
-      await action();
+      shows = await action();
     } catch (error) {
       setNotice({ tone: 'error', text: failure(error) });
     }
     try {
-      await reload();
+      await reload(shows);
     } catch {
       setNotice({ tone: 'error', text: copy.bulk.bar.loadFailed });
     }
@@ -425,6 +428,7 @@ export default function ShotsTable({
       }
       const message = plural(locale, copy.bulk.done[request.kind], done.count);
       setUndo({ message, run: done.undo });
+      return done.shows;
     });
   }
 
@@ -432,7 +436,8 @@ export default function ShotsTable({
     if (!undo || working) return;
     void write(async () => {
       const undone = await undo.run();
-      setNotice({ tone: 'ok', text: undone?.kept ? copy.shotSites.undoKept : copy.bulk.undone });
+      setNotice({ tone: 'ok', text: undone.kept ? copy.shotSites.undoKept : copy.bulk.undone });
+      return undone.shows;
     });
   };
 
