@@ -3,6 +3,7 @@
 // or the pointer.
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from './button.tsx';
 
 export const UNDO_MS = 10_000;
@@ -28,7 +29,8 @@ export default function UndoToast({
     const timer = setTimeout(onClose, UNDO_MS);
     return () => clearTimeout(timer);
   }, [held, onClose]);
-  return (
+  // Drawn in the body: inside a size container, Safari pins «fixed» to the container.
+  return createPortal(
     // biome-ignore lint/a11y/noStaticElementInteractions: only pauses the timer while in use.
     <div
       className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-2 rounded-md border border-control-border bg-surface py-1.5 pr-1.5 pl-4 text-sm shadow-[0_20px_60px_rgb(0_0_0/0.5)]"
@@ -46,6 +48,7 @@ export default function UndoToast({
       <Button type="button" variant="ghost" size="icon" aria-label={closeLabel} onClick={onClose}>
         <X aria-hidden="true" />
       </Button>
-    </div>
+    </div>,
+    document.body,
   );
 }

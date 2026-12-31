@@ -203,9 +203,15 @@ export function useAutosave<D extends object, Row, Patch extends object>(
       void controller.flush();
       event.preventDefault();
     };
+    // A phone often hides a tab and drops it without ever saying it is leaving.
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') hide();
+    };
+    document.addEventListener('visibilitychange', hidden);
     window.addEventListener('pagehide', hide);
     window.addEventListener('beforeunload', leave);
     return () => {
+      document.removeEventListener('visibilitychange', hidden);
       window.removeEventListener('pagehide', hide);
       window.removeEventListener('beforeunload', leave);
       void controller.flush();

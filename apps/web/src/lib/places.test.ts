@@ -189,3 +189,18 @@ test('the form sends what was filled when adding and what changed when editing',
     error: 'place',
   });
 });
+
+test('a blank time zone is left as it is, never sent as null', () => {
+  const before = place('p', 'Faro');
+  const made = placeBody({ ...draftFromPlace(before), timezone: ' ' }, before);
+  assert.deepEqual(made, { ok: true, body: {} });
+});
+
+test('only a place with notes or access is marked as carrying details', () => {
+  const places = [{ ...place('p', 'Faro'), notes: 'llave' }, place('q', 'Patio')];
+  const { options } = pickerList(places, [], { primary: null, alternatives: [] }, 'primary', '');
+  assert.deepEqual(
+    options.map((o) => o.details),
+    [true, false],
+  );
+});

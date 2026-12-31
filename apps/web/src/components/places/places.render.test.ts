@@ -101,3 +101,62 @@ test('a row of «My sites» says its type, address and use', () => {
   assert.match(html, /En 2 proyectos/);
   assert.match(html, /aria-label="Acciones de Sótano"/);
 });
+
+test('a viewer gets the list without actions', () => {
+  const stored: Place = {
+    id: '1',
+    name: 'Sótano',
+    setting: 'interior',
+    map_query: null,
+    lat: null,
+    lon: null,
+    timezone: 'Europe/Madrid',
+    access: null,
+    tide_station: null,
+    notes: null,
+    project_count: 0,
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+  const html = renderToStaticMarkup(
+    createElement(PlaceList, {
+      places: [stored],
+      copy: { places: es.places, settings: es.sitesEdit.fields },
+      locale: 'es',
+      canEdit: false,
+      onEdit: nothing,
+      onDelete: nothing,
+    }),
+  );
+  assert.match(html, /Sótano/);
+  assert.doesNotMatch(html, /Acciones de/);
+});
+
+test('the privacy line shows only in a shared project, on a place with details', () => {
+  const list: PickerList = {
+    options: [{ group: 'mine', id: '1', name: 'Sótano', setting: null, details: true }],
+    exact: -1,
+    taken: false,
+    canAdd: false,
+  };
+  const render = (shared: boolean) =>
+    renderToStaticMarkup(
+      createElement(PickerPanel, {
+        id: 'list',
+        list,
+        active: -1,
+        query: '',
+        role: 'primary',
+        setting: 'interior',
+        busy: false,
+        placesFailed: false,
+        shared,
+        onSetting: nothing,
+        onPick: nothing,
+        onAdd: nothing,
+        onRetry: nothing,
+        copy: { shotSites: es.shotSites, settings: es.sitesEdit.fields },
+      }),
+    );
+  assert.ok(render(true).includes(es.shotSites.sharesDetails));
+  assert.ok(!render(false).includes(es.shotSites.sharesDetails));
+});

@@ -251,6 +251,8 @@ export function createApi(options: ApiOptions) {
     return (await response.json()) as T;
   }
 
+  /** A save of a form that saves itself: it must arrive even if the page is being left. */
+  const leaving = (body: unknown): RequestInit => ({ ...send('PATCH', body), keepalive: true });
   const send = (method: string, body?: unknown): RequestInit => ({
     method,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -432,7 +434,7 @@ export function createApi(options: ApiOptions) {
       ref: string,
       key: string,
       patch: Partial<SiteWrite> & { expected_updated_at?: string },
-    ) => json<SiteLocation>(`/v1/projects/${seg(ref)}/locations/${seg(key)}`, send('PATCH', patch)),
+    ) => json<SiteLocation>(`/v1/projects/${seg(ref)}/locations/${seg(key)}`, leaving(patch)),
     deleteLocation: (ref: string, key: string) =>
       json<{ deleted: string[]; missing: string[]; snapshot_id: string | null }>(
         `/v1/projects/${seg(ref)}/locations/${seg(key)}`,
@@ -442,7 +444,7 @@ export function createApi(options: ApiOptions) {
     places: () => json<Place[]>('/v1/places'),
     createPlace: (body: Partial<PlaceWrite>) => json<Place>('/v1/places', send('POST', body)),
     updatePlace: (id: string, patch: Partial<PlaceWrite> & { expected_updated_at?: string }) =>
-      json<Place>(`/v1/places/${seg(id)}`, send('PATCH', patch)),
+      json<Place>(`/v1/places/${seg(id)}`, leaving(patch)),
     deletePlace: (id: string) => json<void>(`/v1/places/${seg(id)}`, send('DELETE')),
     /** Puts one site on some shots, all or nothing; answers what each had, for «Undo». */
     putShotsPlace: (ref: string, body: ShotsPlaceBody) =>
