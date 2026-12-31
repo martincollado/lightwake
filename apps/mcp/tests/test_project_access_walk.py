@@ -48,6 +48,7 @@ UNRELATED = {
     "doc_id": "gear paper (workspace library)",
     "model_id": "gear model sheet (workspace library)",
     "note_id": "the member's own cinematography notes",
+    "narrator_id": "a narrator of the workspace (library; editors write it)",
     "team_id": "a team (owner-only management)",
     "member_id": "a workspace member (owner-only management)",
     "reference_id": "the reference library (workspace level; its assets are checked on save)",

@@ -159,7 +159,7 @@ describe("ProposalPanel for a whole board", () => {
       screen.getByRole("heading", { name: "From one sentence to 3 shots" }),
     ).toBeInTheDocument();
     const overview = screen.getByTestId("board-overview");
-    expect(within(overview).getByText("angle and 2 contrasts")).toBeInTheDocument();
+    expect(within(overview).getByText("idea in one sentence and 2 contrasts")).toBeInTheDocument();
     expect(within(overview).getByText("2 · 3:00")).toBeInTheDocument();
     expect(within(overview).getByText("1, to check")).toBeInTheDocument();
     expect(within(overview).getByText("2 slots, no text")).toBeInTheDocument();

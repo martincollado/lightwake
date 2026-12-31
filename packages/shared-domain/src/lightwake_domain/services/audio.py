@@ -475,7 +475,10 @@ async def timeline(session: AsyncSession, actor: Actor, ref: str) -> dict[str, A
         entry["place"] = (row.site or row.group or None) if row else None
         entry["frame_asset_id"] = str(frames[row.id]) if row and row.id in frames else None
     # narrators (E110f): every block's, and the live ones a picker offers
+    default_id = project.default_narrator_id
     linked: set[uuid.UUID] = {b.narrator_id for b in block_rows if b.narrator_id}
+    if default_id:
+        linked.add(default_id)
     if block_rows:
         for nid in (
             await session.execute(
@@ -492,7 +495,25 @@ async def timeline(session: AsyncSession, actor: Actor, ref: str) -> dict[str, A
     for v in view["voice"]:
         row = by_block.get(uuid.UUID(v["id"]))
         v["author"] = row.author if row else None
-        v["narrator"] = known.get(str(row.narrator_id)) if row and row.narrator_id else None
+        own = row.narrator_id if row else None
+        v["narrator"] = known.get(str(own)) if own else None
+        nid, v["narrator_source"] = narrators.resolve(None, own, default_id)
+        v["voice_narrator"] = known.get(str(nid)) if nid else None
+        # the cues of this block that have a narrator of their own
+        v["cue_narrators"] = []
+        if row is not None:
+            v["cue_narrators"] = [
+                {
+                    "code": voice_cues.cue_code(row.order, c.order),
+                    "narrator": known[str(c.narrator_id)],
+                }
+                for c in cue_of.get(row.id, [])
+                if c.narrator_id and str(c.narrator_id) in known
+            ]
+    view["default_narrator"] = known.get(str(default_id)) if default_id else None
+    # reloaded: a caller that just wrote the project has the attribute expired
+    await session.refresh(project, ["updated_at"])
+    view["project_updated_at"] = project.updated_at.isoformat()
     role = await access.project_role(session, actor, pid)
     # the workspace's list goes only to whoever can pick from it (editors of this project)
     view["narrators"] = (
@@ -624,7 +645,7 @@ async def set_block_narrator(
     project = await get_project(session, actor, ref, need=Role.EDITOR)
     _require_video(project)
     block = await get_voice_block(session, project, block_code)
-    await narrators.link_block(session, actor, block, narrator_id, clear_text=True)
+    await narrators.link_block(session, actor, block, narrator_id)
     await session.flush()
     audit(
         session,
@@ -1236,10 +1257,10 @@ async def _link_voice(
         )
     ).first() is not None
     duration = (gen.external_ids or {}).get("duration_s") or asset.duration_s or 0
+    narrator = await narrators.narrator_for(session, project, block, cue)
     voice = (
         str(target.get("voice") or "").strip()
-        or (cue.speaker if cue is not None else None)
-        or block.author
+        or narrators.speaker_name(cue.speaker if cue else None, narrator, block.author)
         or str((gen.params or {}).get("voice_id") or "")
         or "AI voice"
     )

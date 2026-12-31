@@ -36,8 +36,8 @@ function hrefFor(key: StepKey, slug: string): string | null {
   const base = `/p/${encodeURIComponent(slug)}`;
   return {
     template: null,
-    // the vision stage (angle and contrasts) is what marks the step done
-    brief: `${base}/cadena/vision`,
+    // writing the idea in one sentence marks the step done (the vision stage)
+    brief: `${base}/textos#idea`,
     shots: `${base}/planos`,
     sites: `${base}/sitios`,
     team: '/ajustes/equipo',

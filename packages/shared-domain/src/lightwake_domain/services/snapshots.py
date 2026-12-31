@@ -130,6 +130,19 @@ async def _restore_block_narrators(
     await session.flush()
 
 
+async def _restore_default_narrator(
+    session: AsyncSession, actor: Actor, project: Any, doc: dict[str, Any]
+) -> None:
+    """Puts the project's narrator back; a snapshot from before it existed leaves the current
+    one. A narrator gone since just leaves the project without."""
+    if "default_narrator_id" not in doc:
+        return
+    wanted = _uuid(doc["default_narrator_id"])
+    known = await narrators.by_ids(session, actor.workspace_id, {wanted} if wanted else set())
+    project.default_narrator_id = wanted if wanted in known else None
+    await session.flush()
+
+
 async def _export_cues(session: AsyncSession, project_id: uuid.UUID) -> list[dict[str, Any]]:
     """How each voice block was cut into cues (ADR-029). Takes of the cues are not part of a
     snapshot, as before: the audio files stay where they are."""
@@ -178,6 +191,8 @@ async def take(
     data = await exchange.export_project(session, actor, str(project.id))
     data["voice_cues"] = await _export_cues(session, project.id)
     data["block_narrators"] = await _export_block_narrators(session, project.id)
+    default = project.default_narrator_id
+    data["default_narrator_id"] = str(default) if default else None
     data["snapshot_format"] = SNAPSHOT_FORMAT
     data["rows"] = await _dump_rows(session, project.id)
     snap = Snapshot(
@@ -283,6 +298,7 @@ async def _load_document(
     version = int(doc.get("snapshot_format") or 1)
     if version > SNAPSHOT_FORMAT:
         raise ValidationError("snapshot made by a newer version", format=version)
+    await _restore_default_narrator(session, actor, project, doc)
     if version >= 2 and isinstance(doc.get("rows"), dict):
         await _restore_rows(session, actor, project, doc, report)
         # rows come back verbatim, bypassing the services: tell the viewers to load everything again

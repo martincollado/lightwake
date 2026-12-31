@@ -93,3 +93,4 @@ dependencias va por PR directo.
 | [055](ADR-055-entradas-de-operador-aprobacion-borrado-y-exportacion.md) | Entradas de operador: aprobación, borrado y exportación | propuesto |
 | [056](ADR-056-bun-en-tests-y-tipos-de-la-web.md) | Bun para los tests de la web y los tipos del lienzo; la imagen de la web sigue en Node | propuesto |
 | [057](ADR-057-mis-sitios.md) | Mis sitios: biblioteca privada de lugares, copiados a cada proyecto | propuesto |
+| [058](ADR-058-locutor-del-proyecto.md) | Una voz para todo el proyecto; el autor no es el narrador | propuesto |

@@ -74,6 +74,7 @@ class ItemKey(StrEnum):
     STYLE_NO_VISUAL_BIBLE = "style_no_visual_bible"
     TEXTS_NO_VOICE_BLOCKS = "texts_no_voice_blocks"
     TEXTS_VOICE_BLOCK_INCOMPLETE = "texts_voice_block_incomplete"
+    TEXTS_VOICE_BLOCK_WITHOUT_AUTHOR = "texts_voice_block_without_author"
     PARTS_NO_PARTS = "parts_no_parts"
     PARTS_PART_WITHOUT_START = "parts_part_without_start"
     PARTS_NO_TARGET_DURATION = "parts_no_target_duration"
@@ -248,9 +249,10 @@ def _blank(text: str | None) -> bool:
 def _vision(f: ChainFacts) -> _Outcome:
     out = _Outcome(started=bool(f.angle) or bool(f.contrasts) or f.has_vision_doc)
     if _blank(f.angle):
-        out.add(ItemKey.VISION_NO_ANGLE, "textos")
+        out.add(ItemKey.VISION_NO_ANGLE, "textos#idea")
     if not f.contrasts:
-        out.add(ItemKey.VISION_NO_CONTRASTS, "textos")
+        # Advice only, with no link: no page edits contrasts (the suggested prompt asks for them).
+        out.add(ItemKey.VISION_NO_CONTRASTS, "", blocking=False)
     out.stats.append(ChainStat(key=StatKey.CONTRASTS, value=len(f.contrasts)))
     return out
 
@@ -260,7 +262,7 @@ def _style(f: ChainFacts) -> _Outcome:
     if _blank(f.frame_style):
         out.add(ItemKey.STYLE_NO_FRAME_STYLE, "ajustes")
     if not f.has_visual_bible:
-        out.add(ItemKey.STYLE_NO_VISUAL_BIBLE, "textos", blocking=False)
+        out.add(ItemKey.STYLE_NO_VISUAL_BIBLE, "", blocking=False)
     return out
 
 
@@ -270,9 +272,13 @@ def _texts(f: ChainFacts) -> _Outcome:
     if not f.voice_blocks:
         out.add(ItemKey.TEXTS_NO_VOICE_BLOCKS, "textos")
     for block in f.voice_blocks:
-        # "Cotejado" has no flag in the model: text plus a recorded author is the closest signal.
-        if _blank(block.text) or _blank(block.author):
-            out.add(ItemKey.TEXTS_VOICE_BLOCK_INCOMPLETE, f"textos#{block.code}", code=block.code)
+        # Only the text is needed; the author is advice (who narrates is someone else's field).
+        link = f"textos#{block.code}"
+        if _blank(block.text):
+            out.add(ItemKey.TEXTS_VOICE_BLOCK_INCOMPLETE, link, code=block.code)
+        elif _blank(block.author):
+            key = ItemKey.TEXTS_VOICE_BLOCK_WITHOUT_AUTHOR
+            out.add(key, link, blocking=False, code=block.code)
     return out
 
 

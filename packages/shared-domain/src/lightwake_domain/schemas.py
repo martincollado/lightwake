@@ -136,6 +136,7 @@ class ProjectSummary(Out):
     privacy: str
     status: str
     current_stage: str
+    default_narrator_id: uuid.UUID | None = None
     angle: str | None
     # Not stored: set on read by `projects.attach_list_stats` for the project list. `duration_s` is
     # the end of the last shot, else the target duration.
@@ -372,6 +373,30 @@ class DocumentIn(Guarded):
     body_md: str = ""
     source: dict | None = None
     order: int = 0
+
+
+#: Bounds of the by-id document writes (the title column is `String(300)`).
+DOCUMENT_TITLE_MAX = 300
+DOCUMENT_BODY_MAX = 500_000
+
+
+class DocumentCreate(In):
+    kind: DocumentKind = DocumentKind.NOTE
+    title: str = Field(min_length=1, max_length=DOCUMENT_TITLE_MAX)
+    body_md: str = Field(default="", max_length=DOCUMENT_BODY_MAX)
+
+
+class DocumentPatch(Guarded):
+    """Absent fields keep what the document has. The kind of a document never changes."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=DOCUMENT_TITLE_MAX)
+    body_md: str | None = Field(default=None, max_length=DOCUMENT_BODY_MAX)
+
+
+class ProjectNarratorIn(Guarded):
+    narrator_id: uuid.UUID | None = Field(
+        description="A live narrator of the workspace, or null to clear the project's default."
+    )
 
 
 class VoiceBlockIn(Guarded):

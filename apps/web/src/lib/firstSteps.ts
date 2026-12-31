@@ -3,7 +3,7 @@
 // stored per step. Two are approximations, because the data does not say more:
 //   - «template»: there is no template-origin field, so it counts as done once the project has any
 //     structure (parts, shots or documents). A blank project that got its parts by hand also passes.
-//   - «brief»: done when the guided chain's first stage (vision: angle and contrasts) is done.
+//   - «brief»: done when the guided chain's first stage (vision: the idea in one sentence) is done.
 // «team» is optional: it never blocks completion.
 import type { StageState } from './chain.ts';
 
