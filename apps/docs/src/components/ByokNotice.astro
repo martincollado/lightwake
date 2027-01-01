@@ -1,0 +1,93 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Texto definitivo lo redacta la sesión «Auditoría de seguridad BYOK y claves»; reemplazar aquí,
+// un solo sitio. Until then this wording is PROVISIONAL. Every page that talks about AI keys renders
+// this component; nothing else repeats the notice.
+import { inline, localeOf } from '../lib/i18n';
+
+const locale = localeOf(Astro.url);
+
+const copy = {
+  es: {
+    title: 'Aviso de responsabilidad sobre el gasto y las claves',
+    draft: 'Texto provisional',
+    items: [
+      'Con tus propias claves, el gasto es tuyo. Lightwake no se hace cargo del gasto en tus cuentas del proveedor (Anthropic, Google Cloud, ElevenLabs u otros).',
+      'Pon topes de gasto y alertas de facturación en la consola de cada proveedor antes de encender nada. Es la única protección que corta de verdad el gasto.',
+      'Las claves son tuyas. Se guardan cifradas con `SECRETS_KEY`: guarda esa clave aparte; si la pierdes, las claves guardadas no se pueden leer.',
+      'Esto vale para Comunidad autoalojada y para el uso de claves propias (BYOK) en Cloud. En Cloud, cómo funciona BYOK está en revisión: Próximamente.',
+    ],
+  },
+  en: {
+    title: 'Liability notice on spending and keys',
+    draft: 'Provisional text',
+    items: [
+      'With your own keys, the spend is yours. Lightwake is not responsible for charges on your provider accounts (Anthropic, Google Cloud, ElevenLabs or others).',
+      'Set spending caps and billing alerts in each provider’s console before turning anything on. It is the only protection that really stops spending.',
+      'The keys are yours. They are stored encrypted with `SECRETS_KEY`: keep that key apart; if you lose it, the stored keys cannot be read.',
+      'This applies to self-hosted Community and to bring-your-own-key (BYOK) use on Cloud. On Cloud, how BYOK works is under review: Coming soon.',
+    ],
+  },
+}[locale];
+---
+
+<aside class="byok-notice" role="note" aria-label={copy.title}>
+  <p class="byok-title">
+    <span class="byok-icon" aria-hidden="true">!</span>
+    <strong>{copy.title}</strong>
+    <span class="byok-draft">{copy.draft}</span>
+  </p>
+  <ul>
+    {copy.items.map((item) => <li set:html={inline(item)} />)}
+  </ul>
+</aside>
+
+<style>
+  .byok-notice {
+    margin: 1.5rem 0;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--sl-color-orange);
+    border-inline-start-width: 0.35rem;
+    border-radius: 0.625rem;
+    background-color: var(--sl-color-orange-low);
+    color: var(--sl-color-text);
+  }
+  .byok-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0 0 0.5rem;
+    color: var(--sl-color-orange-high);
+    font-size: var(--sl-text-lg);
+  }
+  .byok-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: var(--sl-color-orange);
+    color: var(--sl-color-black);
+    font-weight: 700;
+    font-size: var(--sl-text-sm);
+  }
+  .byok-draft {
+    margin-inline-start: auto;
+    padding: 0.1rem 0.5rem;
+    border: 1px dashed var(--sl-color-orange);
+    border-radius: 99px;
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-2xs);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  ul {
+    margin: 0;
+    padding-inline-start: 1.25rem;
+  }
+  li {
+    margin-block: 0.35rem;
+  }
+</style>

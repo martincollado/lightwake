@@ -1,0 +1,93 @@
+---
+title: Environment variables
+description: Reference of every Lightwake configuration variable, generated from the code and filterable by group.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import EnvTable from '../../../../components/EnvTable.astro';
+
+This table is **generated from the code** (`apps/docs/scripts/gen-env.mjs`): names, the services that read them, defaults and what Compose passes come from the API, MCP and worker settings, the web app and the `deploy/compose*.yml` files. Descriptions are hand-written and a checker (`pnpm check:env`) fails if one is missing or the table has gone stale.
+
+<Aside type="caution" title="Compose declares which variables arrive">
+A variable in `deploy/.env` only reaches a container if `compose.yml` lists it. Those tagged "Not passed by Compose" need an override file: see [Operations](/en/selfhost/operations/). Variables tagged "Secret" never show a default value here.
+</Aside>
+
+For the Community edition start with "Compose deployment" and "Database"; the rest has sensible defaults. The [AI and BYOK guide](/en/ai/byok/) explains the AI group.
+
+## Docker Compose deployment
+
+Variables read by Compose or Caddy from `deploy/.env`. They do not reach the application services as such.
+
+<EnvTable group="deploy" />
+
+## Database
+
+Three PostgreSQL roles with three different passwords. The application never connects as a superuser.
+
+<EnvTable group="database" />
+
+## Access, accounts and sign-in providers
+
+Who may sign in and how. A provider with empty variables is disabled.
+
+<EnvTable group="auth" />
+
+## Editions and extensions
+
+Instance limits and extension registry. The Community edition needs none of them.
+
+<EnvTable group="edition" />
+
+## Storage
+
+Where vignettes, voice takes, music and exported guides are kept.
+
+<EnvTable group="storage" />
+
+## AI
+
+Everything is off by default. See the AI and own keys page.
+
+<EnvTable group="ai" />
+
+## MCP and OAuth
+
+Access of agents and Claude to the MCP server, and secret encryption.
+
+<EnvTable group="mcp" />
+
+## Data integrations (weather, tides, references, drones)
+
+Each one reaches the network only if you turn its switch on. Off, the app answers "offline" or "check it".
+
+<EnvTable group="integrations" />
+
+## Live collaboration (WebSocket)
+
+On a single-server install nothing here needs changing.
+
+<EnvTable group="live" />
+
+## Worker and performance
+
+Memory and job queue of the worker.
+
+<EnvTable group="worker" />
+
+## Web, landing and legal texts
+
+Settings of the web app. The landing, the blog and the support desk are optional.
+
+<EnvTable group="web" />
+
+## Mac runner (lightwake-local)
+
+Read on the user’s Mac, not on the server.
+
+<EnvTable group="runner" />
+
+## Development and tests
+
+Only for developing Lightwake or running the smoke test. Not for a real instance.
+
+<EnvTable group="dev" />

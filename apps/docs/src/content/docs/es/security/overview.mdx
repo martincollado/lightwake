@@ -1,0 +1,52 @@
+---
+title: Seguridad
+description: Modelo de amenazas de Lightwake, cómo se protegen los datos y cómo informar de una vulnerabilidad.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+## Qué protege Lightwake
+
+Lightwake guarda guiones, planos, tomas y claves de proveedores de terceros. El diseño parte de tres supuestos: varias personas y espacios comparten una instancia, los clientes y lectores no deben ver lo que no se les comparte, y un fallo de un componente no debe abrir los demás.
+
+## Aislamiento entre espacios
+
+- **Seguridad por filas (RLS) en PostgreSQL.** Toda tabla con `workspace_id` tiene RLS activada y forzada, y las peticiones se ejecutan con el rol restringido `lightwake_app` (sin `BYPASSRLS`). El rol propietario, que sí la salta, lo usan las migraciones y la resolución del inicio de sesión (sesiones y primer propietario). Un fallo que permita saltarse el aislamiento se considera crítico.
+- **Permisos por rol.** Propietario, editor, lector (`viewer`) y cliente. En la edición Comunidad los lectores y clientes son ilimitados; los asientos de editor, no.
+
+## Acceso
+
+- **Inicio de sesión** por enlace mágico o por proveedores OIDC; un proveedor con las variables vacías queda desactivado.
+- **Tokens del MCP**: `rdj_<prefijo>_<secreto>`. Solo se guarda un resumen con sal (sha256), así que el secreto se muestra una única vez.
+- **OAuth del MCP** (para el conector de claude.ai): tokens JWT firmados (HS256) con una audiencia distinta por recurso. Solo está activo con `MCP_JWT_SECRET` y necesita https.
+- **`MCP_API_KEY`** equivale a un propietario con todos los scopes: trátala como una contraseña de administrador.
+
+## Secretos y datos
+
+- Las claves de proveedores se cifran con Fernet; la clave de cada espacio se deriva (HKDF-SHA256) de `SECRETS_KEY` y del identificador del espacio.
+- Los objetos se guardan en el volumen de almacenamiento o en un bucket; protégelos y cifra las copias de seguridad.
+- Lightwake **no envía telemetría** y este sitio de documentación tampoco carga recursos de terceros.
+
+## Salidas a internet
+
+Todo lo que sale a internet está **apagado por defecto**: `AI_NETWORK_ENABLED`, `REFERENCES_NETWORK_ENABLED`, `DRONES_NETWORK_ENABLED` y `WEATHER_NETWORK_ENABLED`. Las descargas de resultados solo se hacen desde `DOWNLOAD_ALLOWED_HOSTS` (vacío rechaza todas). Detalles en [IA y BYOK](/es/ai/byok/).
+
+## Superficie pública
+
+Con la pila de Compose, solo Caddy escucha hacia fuera (80 y 443). La base de datos y los servicios internos no publican puertos. La API responde 401 sin credenciales y el MCP responde 401 con `WWW-Authenticate`.
+
+## Lo que queda fuera
+
+- `DEV_AUTH_BYPASS` desactiva el inicio de sesión y existe solo para desarrollo local. Un informe que dependa de que esté activo en una instancia expuesta no es una vulnerabilidad.
+- Un servidor mal protegido (SSH abierto, contraseñas débiles, copias sin cifrar) es responsabilidad de quien lo opera: ver [Endurecimiento](/es/security/hardening/).
+- La edición Enterprise incluye SCIM; SAML todavía no está disponible.
+
+## Informar de una vulnerabilidad
+
+**No abras una incidencia pública.** Usa «Report a vulnerability» (aviso de seguridad privado de GitHub) en el repositorio. Indica qué has encontrado, cómo reproducirlo y la versión o el commit. Si no puedes usar los avisos de GitHub, escribe a los mantenedores a la dirección publicada en el perfil del repositorio.
+
+Puedes esperar un acuse de recibo en 5 días laborables y una actualización de estado en 14 días. Los reportes se acreditan en las notas de la versión salvo que prefieras lo contrario.
+
+<Aside type="note">
+La política vigente es [`SECURITY.md`](https://github.com/martincollado/lightwake/blob/develop/SECURITY.md) del repositorio. Si esta página y ese fichero difieren, manda el fichero. Hasta la primera versión estable solo se da soporte al último commit de `main`.
+</Aside>

@@ -1,0 +1,150 @@
+---
+title: Operations
+description: Upgrade Lightwake, take and restore backups, pass variables Compose does not wire, and fix common problems.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Every command runs from `deploy/`, with a plain `docker compose` (Compose reads `compose.yml` and `.env` from that folder). With `vertex` mode you have to name the files in **every** command: `docker compose -f compose.yml -f compose.vertex.yml ...`.
+
+## Upgrading
+
+<Steps>
+
+1. Read the release notes and take a backup (see below). Compare your `.env` with the new `deploy/.env.example` for variables that were added.
+2. Change the tags in `.env`: each service has its own, because they are versioned separately (`LIGHTWAKE_API_TAG`, `LIGHTWAKE_MCP_TAG`, `LIGHTWAKE_WORKER_TAG` and `LIGHTWAKE_WEB_TAG`). If you build the images yourself, rebuild them with the new tag (see [Quick start](/en/selfhost/quickstart/)). After the first publication you will be able to fetch the new ones with `docker compose pull`.
+3. Restart. The `migrate` job runs by itself before the services start:
+
+   ```sh
+   docker compose up -d --wait
+   ```
+
+</Steps>
+
+That a plain `up -d` re-runs `migrate` on an existing database is **verified** by the smoke test. Migrations are not reversed automatically: to roll back, restore the backup and the previous tags. Run the worker as a single replica. To pin exactly what you run, a tag accepts a digest: `2.6.0@sha256:<digest>`.
+
+## Backups
+
+State lives in three places and all three go into the backup:
+
+1. **PostgreSQL.** Dump as the bootstrap superuser `lightwake` (only used for this and for init), in custom format:
+
+   ```sh
+   docker compose exec -T postgres \
+     pg_dump -U lightwake -d lightwake -Fc > lightwake-$(date +%F).dump
+   ```
+
+   Schedule it (cron or a systemd timer), keep several generations and **copy the files off the server**. If you changed `POSTGRES_DB`, use that name in `-d`.
+
+2. **Objects** (vignettes, voice takes, music and exported guides), in the `storage_data` volume:
+
+   ```sh
+   docker run --rm -v lightwake_storage_data:/data:ro -v "$PWD:/out" alpine \
+     tar czf /out/lightwake-storage-$(date +%F).tar.gz -C /data .
+   ```
+
+   The volume is named `<compose project>_storage_data` and the project is `lightwake`. With `STORAGE_BACKEND=gcs`, the bucket's soft delete, object versioning or `gcloud storage rsync` cover it.
+
+3. **Secrets.** Keep `.env` (at least `SECRETS_KEY`, `BETTER_AUTH_SECRET` and `MCP_API_KEY`) in a password manager, **apart from the dumps**. Without `SECRETS_KEY` the stored provider keys cannot be decrypted.
+
+Heavy camera media is not stored by the app and is out of scope. An encrypted, off-server dump is the recommended practice: see [Hardening](/en/security/hardening/).
+
+An example crontab entry for the nightly dump, run by a user that can use Docker:
+
+```sh
+0 3 * * * cd /srv/lightwake/deploy && docker compose exec -T postgres pg_dump -U lightwake -d lightwake -Fc > /srv/backups/lightwake-$(date +\%F).dump
+```
+
+## Restoring
+
+<Steps>
+
+1. Stop the apps and keep the database running:
+
+   ```sh
+   docker compose stop api mcp worker web
+   ```
+
+2. Recreate the database **owned by `lightwake_owner`** and load the dump. The roles already exist from first boot (on a brand new server, start the stack once first so they are created). The owner matters: migrations run as `lightwake_owner` and cannot alter tables owned by anyone else.
+
+   ```sh
+   docker compose exec -T postgres \
+     psql -U lightwake -d postgres -c 'DROP DATABASE IF EXISTS lightwake' \
+     -c 'CREATE DATABASE lightwake OWNER lightwake_owner' \
+     -c 'GRANT CONNECT ON DATABASE lightwake TO lightwake_app'
+   # pgvector is not a trusted extension: the superuser creates it before the restore
+   # (--no-comments skips its comment, which only its owner may set)
+   docker compose exec -T postgres \
+     psql -U lightwake -d lightwake -c 'CREATE EXTENSION IF NOT EXISTS vector'
+   docker compose exec -T postgres \
+     pg_restore -U lightwake -d lightwake --no-owner --no-comments --role=lightwake_owner < lightwake-YYYY-MM-DD.dump
+   ```
+
+   Table grants and row-level-security policies are part of the dump. Verified on the smoke stack by restoring into a scratch database: 51 tables owned by `lightwake_owner`, rows and grants intact.
+
+3. Restore objects by extracting the tarball into the volume (the archive step is verified, the extraction is not):
+
+   ```sh
+   docker run --rm -v lightwake_storage_data:/data -v "$PWD:/in" alpine \
+     tar xzf /in/lightwake-storage-YYYY-MM-DD.tar.gz -C /data
+   ```
+
+4. Start everything: `docker compose up -d --wait`.
+5. Sign in and open a project to confirm data and images load.
+
+</Steps>
+
+Test this procedure on a spare machine **before** you need it.
+
+## Passing variables Compose does not wire
+
+`compose.yml` declares explicitly which variables reach each service (it already wires weather, tides, drones, gear photos, OAuth, SMTP, sign-in providers and storage): **a variable you put in `deploy/.env` that is not in that map does not reach the container**. The "Not passed by Compose" tag in the [variables table](/en/selfhost/environment/) marks them; for example `REFERENCES_NETWORK_ENABLED` (without it there is no reference search), `GEMINI_MODEL_*`, `TRUSTED_PROXIES`, `LIVE_*`, `CONTACT_EMAIL`, `LANDING_HOST` or `LIGHTWAKE_EXTENSIONS`.
+
+To pass them, create `deploy/compose.override.yml`: a plain `docker compose` loads it by itself. If you use `-f` explicitly (`vertex` mode), Compose does **not** load it by itself and it has to be named:
+
+```yaml
+# deploy/compose.override.yml
+services:
+  api:
+    environment:
+      REFERENCES_NETWORK_ENABLED: "true"
+  mcp:
+    environment:
+      REFERENCES_NETWORK_ENABLED: "true"
+```
+
+```sh
+docker compose up -d --wait
+# with explicit -f:
+docker compose -f compose.yml -f compose.vertex.yml -f compose.override.yml up -d --wait
+```
+
+This is standard Compose behaviour but it has **not been verified** on this stack. Use the same two files for every later command. For legal texts (`LEGAL_DIR`) the procedure, with its read-only volume, is in the configuration reference of the repository.
+
+## Troubleshooting
+
+Always start with the status and the logs:
+
+```sh
+docker compose ps
+docker compose logs --tail=100 api
+```
+
+| Symptom | Likely cause and what to do |
+| --- | --- |
+| Compose says `set POSTGRES_APP_PASSWORD` (or similar) and does not start | A required variable is missing in `.env`: `POSTGRES_*_PASSWORD`, `SECRETS_KEY`, `PUBLIC_URL`, `PUBLIC_HOST`, `MCP_API_KEY`, `BETTER_AUTH_SECRET`, `MCP_JWT_SECRET` or `ACME_EMAIL`. |
+| `preflight` exits with an error and nothing starts | A secret is empty, short (under 24 characters), an example value or repeated, or `example.com` is unchanged. The log (`docker compose logs preflight`) names the variable and the reason, never the value. Fix `deploy/.env` and run again. |
+| Caddy does not start | `ACME_EMAIL` is empty, or ports 80 and 443 are taken by another service. |
+| No certificate is issued | The DNS of `PUBLIC_HOST` does not point at the server, or ports 80 and 443 are not reachable from outside. Unverified against Let's Encrypt. |
+| `migrate` fails | Check `logs migrate`. If you restored a database created with another owner, recreate it with `OWNER lightwake_owner`. |
+| Database connection error after changing passwords | Role passwords are set **the first time** an empty volume starts. Changing `.env` afterwards does not change them in Postgres: change them with `ALTER ROLE` or recreate the volume (you would lose the data). A password with `/`, `+` or `@` breaks the connection URLs. |
+| I cannot sign in / "not allowed" | No provider is enabled, `OWNER_EMAIL` does not match the address you sign in with, or the person has no invitation or allowed domain. Restart the web app after changing providers. |
+| The magic link does not arrive | `SMTP_URL` is empty or wrong. Without it nothing is queued and the screens say mail is not configured. Check SPF, DKIM and DMARC too. |
+| The claude.ai connector does not connect | an instance without https, or a client that checks the issuer and arrives through a landing redirect: always use the studio origin. |
+| AI does nothing | `AI_NETWORK_ENABLED` is `false` (the default), or the key is missing in Settings. |
+| AI result downloads are refused | An empty `DOWNLOAD_ALLOWED_HOSTS` refuses every download: add the hosts your provider serves results from. |
+| Pages do not update live | The WebSocket does not cross an intermediate proxy. Lower `LIVE_HEARTBEAT_S`. With Caddy no change is needed. |
+
+<Aside type="note" title="Smoke test">
+`scripts/smoke_deploy.sh` builds the images, starts the stack as the compose project `lightwake-smoke` with random secrets in a temporary file, signs in through a magic link caught by Mailpit, runs the checks above and the backup steps, and removes everything. The `Deploy smoke` GitHub Actions workflow that runs it has not been run yet (**unverified**).
+</Aside>

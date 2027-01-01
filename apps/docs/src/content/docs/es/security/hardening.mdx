@@ -1,0 +1,42 @@
+---
+title: Endurecimiento
+description: Lista de comprobación para dejar una instancia autoalojada de Lightwake bien protegida.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Una lista para repasar antes de abrir la instancia a otras personas.
+
+## Servidor y red
+
+- Expón **solo 80 y 443**. Cierra el resto con el cortafuegos del servidor o de tu proveedor; Compose no publica la base de datos ni los servicios internos y no debería hacerlo.
+- La pila ya endurece los contenedores: sistema de ficheros raíz de solo lectura, sin capacidades de Linux y con `no-new-privileges` (PostgreSQL conserva cinco para bajar privilegios y Caddy `NET_BIND_SERVICE`), y `preflight` rechaza secretos débiles. No lo relajes con un override.
+- Mantén el sistema operativo y Docker al día. Acceso por SSH solo con clave y sin contraseña.
+- Pon la instancia detrás de https (Caddy lo gestiona con `ACME_EMAIL` y un DNS correcto). El OAuth del MCP lo exige.
+- Si hay un proxy delante, configura `TRUSTED_PROXIES` para que los límites de peticiones vean la IP real del cliente. Recuerda que Compose no pasa esta variable sin un [override](/es/selfhost/operations/).
+
+## Secretos
+
+- `deploy/.env` con permisos `600` y fuera de cualquier repositorio.
+- Genera cada secreto con un generador aleatorio (por ejemplo `openssl rand -hex 24`) y usa **valores distintos** para las tres contraseñas de la base de datos.
+- Guarda `SECRETS_KEY` en un gestor de contraseñas, aparte de las copias. Sin ella las claves de proveedores guardadas no se pueden descifrar.
+- Rota `BETTER_AUTH_SECRET`, `MCP_API_KEY` y `MCP_JWT_SECRET` si sospechas una fuga. Cambiarlos cierra las sesiones o invalida tokens; planifícalo.
+- Revoca y vuelve a crear las claves de proveedor en sus consolas si alguna se ha filtrado, y pon topes de gasto (ver [IA y BYOK](/es/ai/byok/)).
+
+## Aplicación
+
+- **`DEV_AUTH_BYPASS=false`**, siempre fuera de tu máquina de desarrollo.
+- Deja `AI_NETWORK_ENABLED` y el resto de redes externas apagadas hasta que las necesites.
+- Mantén `DOWNLOAD_ALLOWED_HOSTS` con solo los hosts que usa tu proveedor.
+- Define `OWNER_EMAIL` y limita quién puede registrarse (invitaciones o dominios permitidos).
+- Revisa los scopes de los tokens del MCP y revoca los que no uses.
+
+## Datos y copias
+
+- Programa copias de PostgreSQL y del volumen de objetos, **cífralas** y guárdalas fuera del servidor (ver [Operación](/es/selfhost/operations/)).
+- Prueba la restauración en otra máquina.
+- Aplica las actualizaciones: lee las notas de cada versión y haz una copia antes de migrar.
+
+<Aside type="note">
+Esta lista cubre la instalación que describe esta documentación. No sustituye una auditoría de tu entorno ni las políticas de tu organización.
+</Aside>

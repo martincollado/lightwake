@@ -1,0 +1,63 @@
+---
+title: Introduction
+description: What Lightwake is, who it is for, what exists today, what each edition includes, how it is licensed and where the project stands.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import EditionTable from '~/components/EditionTable.astro';
+
+Lightwake is an open source, self-hostable platform for **planning video and photo shoots**. It holds the project, its parts and its shots with their real place, the sun, the tide, the permit and a reality status that tells what has been checked from what still has to be. It prepares and checks; it does not invent: anything unverified is labelled "to check" and is never filled in to look good.
+
+## Who it is for
+
+- People who shoot with a drone, handheld cameras or both and want to arrive on location with the plan done: light, times, tides, permits and gear.
+- Small production teams that want their data on their own servers, with roles (owner, editor, viewer and client).
+- People who already work with Claude (Claude Code, claude.ai or Claude Desktop) and want the AI to build and review the project through an MCP server, while the app stores and shows it.
+
+## What exists today
+
+The modules present in the code of the base (Community):
+
+| Module | What it does |
+| --- | --- |
+| Projects, parts and shots | The common unit of video and photo, with computed visible codes and stable UUIDs. Snapshots before big changes and deletions. |
+| Places, sun, tide and weather | Map with MapLibre and free tiles. Sun with an in-house engine. Official IHM tides for Spanish ports and MET Norway or Open-Meteo forecasts, **only if you turn their network on**. With no source the app says "check it". |
+| Permits and reality status | Every datum carries a source and a date. The app never grants permits or says "you may shoot". |
+| Vignettes, voice, music and sound | Versions with one active, a voice studio, cues and mix. AI generation is optional and always comes with a budget and an explicit yes. |
+| Guided chain and canvas | Two views of the same model: the canvas is layout only, never the source of truth. |
+| MCP server | Read tools and batch, idempotent write tools, with OAuth or an API key. |
+| Assistant | Specialists per stage that propose changes instead of applying them. |
+| Shoot guide and dossier | A self-contained HTML guide for the phone and a PDF dossier for the client. |
+| Montage and animatic | Export for DaVinci Resolve through the Mac runner (`lightwake-local`), the only piece that touches Resolve, ffmpeg and camera media. |
+| Gear and references | Gear catalogue, kits and papers; library and search of visual references. |
+| Collaboration | Live presence and cursors, comments, notifications, teams and per-project access. |
+| Capture | Browser extension (clipper) and a mobile capture app. |
+| Interface | Spanish and English, light and dark theme. |
+
+<Aside type="note" title="Scope of these pages">
+This is the first phase of the documentation: quick start, environment variables, AI and own keys, security and how to contribute. Per-module guides and the API, MCP and runner references arrive in a second phase.
+</Aside>
+
+## Editions
+
+There are three editions. The base (Community) is the whole product for **one workspace** and up to **5 editors**; viewers and clients do not count and are unlimited. Enterprise adds organisation features through the `ee/` folder. Cloud is Lightwake operated by us, in private repositories (`lightwake-cloud` and `lightwake-deploy`), whose internal deployment details are not documented here.
+
+<Aside type="caution" title="Provisional boundary">
+What exactly each edition includes is still being decided. The table comes from a single data file and reflects what the public code does today, not what has been planned. Where it says "Ask us" there are no published terms. This page does not publish prices.
+</Aside>
+
+<EditionTable />
+
+## Licences
+
+- **The base is AGPL-3.0-or-later.** The whole repository, except `ee/`, carries that licence and SPDX headers. The base never imports code from `ee/` or from Cloud.
+- **`ee/` has its own licence.** The source is visible so it can be audited, but it is not free: using it in production needs a commercial licence. The current notice in `ee/LICENSE` is provisional and the final text will follow a legal review.
+- **Without a valid licence, Enterprise behaves as Community.** The instance keeps running with its data intact and only stops being able to add editors above the limit. It is a legal and commercial boundary, not a technical one.
+- **External contributions.** There will be a contributor licence agreement (CLA); it is not in force yet. See [Contribute](/en/contribute/overview/).
+
+## Project status
+
+- The base runs in production on the official instance. There are not yet **published images** in a registry, nor a first public release: whoever self-hosts builds the images. The [quick start](/en/selfhost/quickstart/) explains how.
+- Each service (`api`, `mcp`, `worker` and `web`) carries its own version.
+- The database schema is managed by Alembic migrations, always with row-level security.
+- Anything that could not be run end to end is marked **unverified** on these pages, as the self-hosting guide in the repository does.
