@@ -13,6 +13,8 @@ dependencies = [
     "pydantic-settings>=2.16.3,<3",
     "python-multipart>=0.0.34,<0.1",
     "httpx>=0.28.1,<1",
+    # HTTP server spans (http_tracing.py), Apache-2.0; only active with OTEL_EXPORTER_OTLP_ENDPOINT
+    "opentelemetry-instrumentation-fastapi>=0.59b0,<1",
 ]
 
 [tool.uv.sources]
