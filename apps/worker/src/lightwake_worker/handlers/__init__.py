@@ -13,6 +13,7 @@ from lightwake_worker.handlers.gear import enrich_gear
 from lightwake_worker.handlers.gear_photo import fetch_gear_photo
 from lightwake_worker.handlers.generation import download_generation
 from lightwake_worker.handlers.guide import export_project_json, generate_guide
+from lightwake_worker.handlers.project_files import purge_project_files
 from lightwake_worker.handlers.run_generation import run_generation
 from lightwake_worker.handlers.voice_take import measure_voice_take
 from lightwake_worker.handlers.weather import refresh_weather
@@ -34,6 +35,7 @@ HANDLERS: dict[str, Handler] = {
     "enrich_gear": enrich_gear,
     "fetch_gear_photo": fetch_gear_photo,
     "run_generation": run_generation,
+    "purge_project_files": purge_project_files,
 }
 
 #: run beside the other jobs, in their own lane, so a long batch never holds back mail or exports

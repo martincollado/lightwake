@@ -45,6 +45,10 @@ class Storage(Protocol):
 
     async def exists(self, key: str) -> bool: ...
 
+    async def delete(self, key: str) -> None:
+        """Removes one object. Idempotent: a missing key is not an error."""
+        ...
+
     async def delete_workspace(self, workspace_id: uuid.UUID, limit: int | None = None) -> int:
         """Removes the objects of a workspace (all its keys start with its id), at most `limit`.
         Returns how many went: `limit` of them means some may be left. Calling it again, or for a
@@ -102,6 +106,9 @@ class LocalStorage:
 
     async def exists(self, key: str) -> bool:
         return (self.root / key).exists()
+
+    async def delete(self, key: str) -> None:
+        (self.root / _check_key(key)).unlink(missing_ok=True)
 
     async def delete_workspace(self, workspace_id: uuid.UUID, limit: int | None = None) -> int:
         folder = self.root / _workspace_prefix(workspace_id)

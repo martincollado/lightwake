@@ -49,6 +49,7 @@ import type { Narrator, NarratorBody } from './narrators.ts';
 import type { ProjectNarratorResult, ProjectNarratorWrite } from './narratorVoice.ts';
 import type { VoiceBlockWrite } from './pasteScript.ts';
 import type { PermitItem, PermitRow, ReleaseItem } from './preparation.ts';
+import type { ProjectDeletionPreview } from './projectDeletion.ts';
 import type { SetOut } from './spendBulk.ts';
 import type { SetQueuedOut } from './spendRun.ts';
 import type {
@@ -306,6 +307,15 @@ export function createApi(options: ApiOptions) {
         `/v1/projects/${seg(ref)}/shots/examples`,
         send('DELETE'),
       ),
+    // ── Archive, recover, delete (docs/project-deletion.md) ──
+    archiveProject: (ref: string) =>
+      json<ProjectSummary>(`/v1/projects/${seg(ref)}/archive`, send('POST')),
+    recoverProject: (ref: string) =>
+      json<ProjectSummary>(`/v1/projects/${seg(ref)}/recover`, send('POST')),
+    projectDeletion: (ref: string) =>
+      json<ProjectDeletionPreview>(`/v1/projects/${seg(ref)}/deletion`),
+    deleteProject: (ref: string, confirm: string) =>
+      json<void>(`/v1/projects/${seg(ref)}?confirm=${seg(confirm)}`, send('DELETE')),
     project: (ref: string) => json<ProjectDoc>(`/v1/projects/${seg(ref)}`),
     createDocument: (ref: string, body: { kind?: string; title: string; body_md: string }) =>
       json<ProjectDocument>(`/v1/projects/${seg(ref)}/documents`, send('POST', body)),

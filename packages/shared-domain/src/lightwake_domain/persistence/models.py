@@ -483,6 +483,9 @@ class Project(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     shoot_from: Mapped[date | None] = mapped_column(Date)
     shoot_to: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(16), default="idea")
+    #: the status it had when it was archived, put back when it is recovered
+    archived_from: Mapped[str | None] = mapped_column(String(16))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     current_stage: Mapped[str] = mapped_column(String(16), default="vision")
     note: Mapped[str | None] = mapped_column(Text)
     local_path: Mapped[str | None] = mapped_column(Text)
@@ -813,7 +816,11 @@ class Frame(IdMixin, TimestampMixin, WorkspaceMixin, Base):
 
 class Generation(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     __tablename__ = "generations"
-    project_id: Mapped[uuid.UUID | None] = fk("projects", nullable=True)
+    # SET NULL, never CASCADE: what a project spent outlives it (the month's total and the caps).
+    project_id: Mapped[uuid.UUID | None] = fk("projects", nullable=True, ondelete="SET NULL")
+    #: the title of the deleted project this was for; with it the row is the owner's, not the
+    #: workspace's (a generation that never had a project, such as a gear sheet, leaves it null)
+    deleted_project_title: Mapped[str | None] = mapped_column(String(300))
     provider: Mapped[str] = mapped_column(String(60))
     model: Mapped[str | None] = mapped_column(String(120))
     kind: Mapped[str] = mapped_column(String(12))

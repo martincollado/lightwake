@@ -25,6 +25,7 @@ import { onboardingEn } from './onboarding.en.ts';
 import { pasteScriptEn } from './pasteScript.en.ts';
 import { placesPageEn } from './places.en.ts';
 import { preparationEn } from './preparation.en.ts';
+import { projectDeletionEn } from './projectDeletion.en.ts';
 import { projectSettingsEn } from './projectSettings.en.ts';
 import { qualityEn } from './quality.en.ts';
 import { scoutingEn } from './scouting.en.ts';
@@ -1139,6 +1140,7 @@ export const en: Messages = {
       retryTarget: { one: '{n} failed generation', other: '{n} failed generations' },
     },
     noProject: 'No project',
+    deletedProject: 'deleted project',
     external: 'Registered from outside',
     approve: 'Approve',
     approveWithCost: 'Approve · {cost}',
@@ -2212,6 +2214,7 @@ export const en: Messages = {
   access: accessEn,
   accountDeletion: accountDeletionEn,
   brief: briefEn,
+  projectDeletion: projectDeletionEn,
   projectSettings: projectSettingsEn,
   quality: qualityEn,
   deletes: deletesEn,

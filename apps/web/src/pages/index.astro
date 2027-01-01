@@ -5,11 +5,13 @@ import { LayoutTemplate, Smartphone, Terminal } from 'lucide-react';
 import NewProjectDialog from '../components/islands/NewProjectDialog';
 import WelcomePaths from '../components/islands/WelcomePaths';
 import StateBox from '../components/layout/StateBox.astro';
+import ArchivedToast from '../components/projects/ArchivedToast';
+import ProjectActions from '../components/projects/ProjectActions';
 import FrameBox from '../components/ui/FrameBox.astro';
 import App from '../layouts/App.astro';
 import { cardFacts } from '../lib/chain.ts';
 import { coverSrc } from '../lib/cover.ts';
-import { formatDuration } from '../lib/format.ts';
+import { formatDay, formatDuration, todayIn } from '../lib/format.ts';
 import { fmt, plural } from '../lib/i18n/index.ts';
 import { enumLabel, errorLabels } from '../lib/i18n/labels.ts';
 import { load } from '../lib/server-api.ts';
@@ -33,7 +35,9 @@ const shown = all.filter((p) => {
 const facts = new Map(
   await Promise.all(
     shown.map(async (p) => {
-      const chain = (await load(() => api.chain(p.slug))).data ?? null;
+      // an archived one is out of the way: no stage and no warnings to act on
+      const chain =
+        p.status === 'archived' ? null : ((await load(() => api.chain(p.slug))).data ?? null);
       return [p.slug, { stage: chain?.current ?? null, ...cardFacts(chain) }] as const;
     }),
   ),
@@ -41,6 +45,13 @@ const facts = new Map(
 
 // E93a: a workspace with no projects at all gets the welcome with its three ways to start.
 const canCreate = me?.role === 'owner' || me?.role === 'editor';
+const deletionCopy = { projectDeletion: t.projectDeletion, common: t.common, errors: t.errors };
+function archivedLine(at: string): string {
+  // compared and shown in the same zone
+  const day = todayIn(null, new Date(at));
+  if (day === todayIn()) return t.projectDeletion.archivedToday;
+  return fmt(t.projectDeletion.archivedOn, { date: formatDay(locale, day) });
+}
 const firstTime = !error && all.length === 0 && canCreate;
 const firstName = me?.name?.trim().split(/\s+/)[0] ?? '';
 const wayKeys = ['idea', 'shots', 'sound', 'shoot', 'edit'] as const;
@@ -132,7 +143,7 @@ const tabs = [
             href={tab.key ? `/?f=${tab.key}` : '/'}
             aria-current={current ? 'page' : undefined}
             class:list={[
-              'rounded-md border px-3 py-1.5 text-[0.8125rem]',
+              'inline-flex items-center rounded-md border px-3 py-1.5 text-[0.8125rem]',
               current
                 ? 'bg-primary text-primary-fg border-primary'
                 : 'border-border text-fg-muted hover:text-fg',
@@ -156,7 +167,7 @@ const tabs = [
         />
       ) : (
         shown.map((project) => (
-          <article class="@container border-border bg-surface rounded-lg border p-4">
+          <article class="@container border-border bg-surface relative rounded-lg border p-4">
             <div class="flex flex-col gap-4 @2xl:flex-row @2xl:items-center">
               <FrameBox
                 src={coverSrc(project.cover, 640)}
@@ -164,7 +175,7 @@ const tabs = [
                 label={t.projects.noCover}
                 class="h-24 w-full shrink-0 rounded-md @2xl:h-28 @2xl:w-[12.5rem]"
               />
-              <div class="min-w-0 flex-1">
+              <div class:list={['min-w-0 flex-1', project.status !== 'archived' && canCreate && 'pr-14 @2xl:pr-0']}>
                 <p class="label-mono text-[0.625rem]">
                   {[
                     enumLabel(t.enums.kind, project.kind),
@@ -180,7 +191,9 @@ const tabs = [
                     {project.title}
                   </a>
                 </h2>
-                <p class="text-fg-muted mt-1 text-sm">{project.subtitle ?? t.projects.noSubtitle}</p>
+                <p class="text-fg-muted mt-1 text-sm">{project.status === 'archived' && project.archived_at
+                    ? archivedLine(project.archived_at)
+                    : (project.subtitle ?? t.projects.noSubtitle)}</p>
               </div>
               {/* Stage and guide share one row, so the stage pill lines up with the button on every card;
                   the reality warnings sit under that row, right-aligned on a wide card. */}
@@ -194,13 +207,24 @@ const tabs = [
                       })}
                     </span>
                   )}
-                  <a
+                  {project.status !== 'archived' && <a
                     href={`/p/${encodeURIComponent(project.slug)}/guia`}
                     class="border-control-border hover:bg-surface-2 inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm"
                   >
                     <Smartphone className="size-4" aria-hidden="true" />
                     {t.projects.openGuide}
-                  </a>
+                  </a>}
+                  {canCreate && (
+                    <ProjectActions
+                      client:load
+                      slug={project.slug}
+                      title={project.title}
+                      archived={project.status === 'archived'}
+                      owner={me?.role === 'owner'}
+                      locale={locale}
+                      copy={deletionCopy}
+                    />
+                  )}
                 </div>
                 {facts.get(project.slug)?.stage &&
                 (facts.get(project.slug)?.toCheck || facts.get(project.slug)?.noCoords) ? (
@@ -223,6 +247,10 @@ const tabs = [
         ))
       )
     }
+    {filter === 'archived' && shown.length > 0 && (
+      <p class="text-fg-muted text-sm">{t.projectDeletion.archivedNote}</p>
+    )}
+    {canCreate && <ArchivedToast client:load copy={deletionCopy} />}
     <p
       class="border-control-border text-fg-muted flex items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm"
     >

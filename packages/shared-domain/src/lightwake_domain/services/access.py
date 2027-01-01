@@ -28,6 +28,7 @@ from lightwake_domain.enums import Role
 from lightwake_domain.errors import ForbiddenError, NotFoundError
 from lightwake_domain.persistence.models import (
     AuditEntry,
+    Generation,
     Member,
     Project,
     ProjectMember,
@@ -97,6 +98,17 @@ def project_filter(
     return or_(column.is_(None), cond) if workspace_level else and_(column.is_not(None), cond)
 
 
+def generation_filter(actor: Actor, need: Role = Role.VIEWER) -> ColumnElement[bool]:
+    """The generations the actor sees: those of their projects and the workspace's own (a gear
+    sheet). What a deleted project spent has no project either, and is the owner's alone."""
+    if sees_everything(actor):
+        return true()
+    return and_(
+        project_filter(actor, Generation.project_id, need, workspace_level=True),
+        Generation.deleted_project_title.is_(None),
+    )
+
+
 async def project_role(session: AsyncSession, actor: Actor, project_id: uuid.UUID) -> Role | None:
     """The actor's effective role in the project, or `None` when they do not see it."""
     if sees_everything(actor):
@@ -153,6 +165,15 @@ async def require_row(
             raise ForbiddenError(f"role {actor.role} cannot do what needs {need}")
         return
     await require_project(session, actor, project_id, need, what=what)
+
+
+async def require_generation(
+    session: AsyncSession, actor: Actor, gen: Generation, need: Role = Role.VIEWER
+) -> None:
+    """`require_row` for a generation; one left by a deleted project exists only for the owner."""
+    if gen.deleted_project_title is not None and not sees_everything(actor):
+        raise NotFoundError("generation not found")
+    await require_row(session, actor, gen.project_id, need, what="generation")
 
 
 async def can_see(session: AsyncSession, actor: Actor, project_id: uuid.UUID | None) -> bool:

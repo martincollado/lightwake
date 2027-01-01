@@ -147,6 +147,12 @@ class AccountDeletionBlockedError(ConflictError):
         self.blockers = blockers
 
 
+class ProjectGeneratingError(ConflictError):
+    """The project has generations in progress, already paid for: it cannot be deleted yet."""
+
+    code = "project_generating"
+
+
 class EntitlementDeniedError(DomainError):
     """The edition or plan does not allow this (HTTP 402; ADR-046). `code` is stable and
     chosen by the check: `project_limit`, `storage_limit`, `feature_unavailable`,

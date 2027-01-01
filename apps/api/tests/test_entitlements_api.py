@@ -51,6 +51,8 @@ async def test_reactivating_an_archived_project_over_the_limit_is_a_402(client):
     get_extensions().entitlements = LimitedEntitlements(projects=0, upgradable=False)
     r = await client.patch(f"/v1/projects/{slug}", json={"status": "editing"})
     _problem(r, "project_limit", upgradable=False)
+    r = await client.post(f"/v1/projects/{slug}/recover")
+    _problem(r, "project_limit", upgradable=False)
 
 
 async def test_an_upload_over_the_storage_limit_is_a_402(client):

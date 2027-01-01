@@ -128,6 +128,8 @@ async def download_generation(ctx: Context) -> dict[str, Any]:
     gen = await ctx.session.get(Generation, uuid.UUID(str(ctx.payload["generation_id"])))
     if gen is None:
         raise LookupError("generation not found")
+    if gen.deleted_project_title is not None:
+        return {"skipped": "the project was deleted"}  # its files must not come back
     # per-provider allowlist; a provider without entries cannot be downloaded from at all
     data, mime = await _fetch(ctx, ctx.payload["url"], ctx.download_hosts.get(gen.provider, ()))
     suffix = mimetypes.guess_extension(mime) or ""

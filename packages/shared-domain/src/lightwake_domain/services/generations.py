@@ -101,7 +101,7 @@ async def _get(
     gen = await session.get(Generation, generation_id)
     if gen is None or gen.workspace_id != actor.workspace_id:
         raise NotFoundError("generation not found")
-    await access.require_row(session, actor, gen.project_id, need, what="generation")
+    await access.require_generation(session, actor, gen, need)
     return gen
 
 
@@ -628,7 +628,7 @@ async def list_generations(
     actor.read()
     stmt = select(Generation).where(
         Generation.workspace_id == actor.workspace_id,
-        access.project_filter(actor, Generation.project_id, workspace_level=True),
+        access.generation_filter(actor),
     )
     if status:
         stmt = stmt.where(Generation.status == status)
@@ -770,7 +770,7 @@ async def get_batch(
     stmt = select(Generation).where(
         Generation.workspace_id == actor.workspace_id,
         Generation.target["batch_id"].astext == str(batch_id),
-        access.project_filter(actor, Generation.project_id, need, workspace_level=True),
+        access.generation_filter(actor, need),
     )
     if project_ref is not None:
         project = await get_project(session, actor, project_ref, need)

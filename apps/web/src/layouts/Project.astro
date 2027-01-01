@@ -25,6 +25,7 @@ interface Props {
   selection?: EntityRef[];
 }
 const { slug, doc, error = null, active, title, crumbs, screen, selection } = Astro.props;
+const { t } = Astro.locals;
 const meta = doc?.project;
 const project = meta
   ? { slug, title: meta.title, kind: meta.kind, privacy: meta.privacy, id: meta.id }
@@ -42,5 +43,12 @@ const project = meta
   <slot name="crumb-actions" slot="crumb-actions" />
   <slot name="actions" slot="actions" />
   <slot name="bar-action" slot="bar-action" />
-  {error || !doc ? <StateBox error={error} variant="error" /> : <slot />}
+  {error || !doc ? (
+    <StateBox
+      error={error}
+      variant="error"
+      actionHref={error?.kind === 'not_found' ? '/' : undefined}
+      actionLabel={error?.kind === 'not_found' ? t.projectDeletion.goToProjects : undefined}
+    />
+  ) : <slot />}
 </App>
