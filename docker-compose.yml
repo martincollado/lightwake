@@ -3,6 +3,8 @@ name: lightwake
 services:
   postgres:
     image: pgvector/pgvector:pg18-trixie  # postgres:18 (trixie, same glibc) + pgvector (ADR-030)
+    # every package of `task verify` rebuilds its schema at once: the default of 64 runs out
+    command: ["postgres", "-c", "max_locks_per_transaction=256"]
     environment:
       POSTGRES_DB: lightwake
       POSTGRES_USER: lightwake

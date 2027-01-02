@@ -388,6 +388,7 @@ export const en: Messages = {
     realityToday: 'Checked today',
     realityUpdated: 'Reality updated',
     takesInvalid: 'From 1 to 99.',
+    tooLong: 'Pick one from the list or write up to {n} characters.',
     edit: 'Edit the sheet',
     saveFailed: 'Could not save',
     conflict: 'Someone changed this shot while you were editing. Reload the page.',

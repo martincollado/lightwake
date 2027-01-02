@@ -60,7 +60,8 @@ type Mode = 'view' | 'change' | 'planB';
 const sheetHref = (slug: string, site: SiteLocation) =>
   `/p/${encodeURIComponent(slug)}/sitios/${encodeURIComponent(site.slug)}`;
 
-const siteLink = 'hover:underline focus-visible:outline-2 focus-visible:outline-accent break-words';
+const siteLink =
+  'hover:underline focus-visible:outline-2 focus-visible:outline-accent break-words pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center';
 
 const tag =
   'inline-flex items-center gap-1.5 rounded-sm bg-surface-2 px-2 py-0.5 text-xs text-fg-muted';
@@ -194,9 +195,13 @@ export default function ShotSitePicker({
   };
 
   /** Offers the way back, saying so when a site left the project too. */
-  const offerUndo = (back: ShotsUndo | null, dropped: DroppedSite[] | undefined) => {
+  const offerUndo = (
+    back: ShotsUndo | null,
+    dropped: DroppedSite[] | undefined,
+    done = t.saved,
+  ) => {
     const left = leftProjectText(locale, copy.places, dropped);
-    if (back) setUndo({ back, message: left ? `${t.saved} ${left}` : t.saved });
+    if (back) setUndo({ back, message: left ? `${done} ${left}` : done });
   };
 
   /** One change; the lists are re-read either way, so what shows is what the server has. What the
@@ -242,18 +247,23 @@ export default function ShotSitePicker({
     );
 
   const remove = (siteId: string) =>
-    void run(async (api) => {
-      // Only the project document keeps the order of a shot's sites.
-      const links = async () => {
-        const doc = await api.project(slug);
-        const shot = doc.shots.find((s) => s.code === code);
-        return orderedLinks(code, shot?.locations ?? [], locations ?? []);
-      };
-      const before = await links().catch(() => null);
-      const out = await api.unlinkShot(slug, siteId, code);
-      const after = before ? await links().catch(() => null) : null;
-      if (before && after) offerUndo({ items: [before], expected: [after] }, out.dropped_sites);
-    }, 'heading');
+    void run(
+      async (api) => {
+        // Only the project document keeps the order of a shot's sites.
+        const links = async () => {
+          const doc = await api.project(slug);
+          const shot = doc.shots.find((s) => s.code === code);
+          return orderedLinks(code, shot?.locations ?? [], locations ?? []);
+        };
+        const before = await links().catch(() => null);
+        const out = await api.unlinkShot(slug, siteId, code);
+        const after = before ? await links().catch(() => null) : null;
+        if (before && after)
+          offerUndo({ items: [before], expected: [after] }, out.dropped_sites, t.removed);
+      },
+      'heading',
+      t.removed,
+    );
 
   const revert = () => {
     if (!undo) return;
@@ -370,7 +380,7 @@ export default function ShotSitePicker({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="size-7"
+                        className="size-7 pointer-coarse:size-11"
                         disabled={busy}
                         aria-label={fmt(t.removeLabel, { name: site.name })}
                         onClick={() => remove(site.id)}

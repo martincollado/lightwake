@@ -30,6 +30,7 @@ export const shotSitesEs = {
   addAddress: 'Añadir dirección',
   placesFailed: 'No se pudieron cargar tus sitios.',
   saved: 'Sitio guardado.',
+  removed: 'Sitio quitado del plano.',
   undo: 'Deshacer',
   undone: 'Cambio deshecho.',
   undoKept:

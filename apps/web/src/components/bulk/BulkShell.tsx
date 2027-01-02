@@ -54,7 +54,9 @@ export default function BulkShell({
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const report = () => onHeight(element.offsetHeight);
+    // what it takes from the bottom edge: on a wide screen it floats, and the gap counts too
+    const report = () =>
+      onHeight(element.offsetHeight + (Number.parseFloat(getComputedStyle(element).bottom) || 0));
     report();
     const observer = new ResizeObserver(report);
     observer.observe(element);

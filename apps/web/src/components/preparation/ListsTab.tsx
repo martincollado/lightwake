@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { GearItem } from '../../lib/gear.ts';
 import { fmt, plural } from '../../lib/i18n/index.ts';
 import {
+  isOnList,
   listRows,
   moved,
   restoredOrder,
@@ -30,6 +31,9 @@ interface Removed {
   row: ChecklistRow;
   order: string[];
 }
+
+/** What became of a new line: on the list, there from before, or not saved. */
+type Added = 'added' | 'already' | 'failed';
 
 const iconButton = 'size-11 shrink-0';
 
@@ -70,11 +74,17 @@ export default function ListsTab({
   };
 
   // On screen at once: ordering before the next read must already count the new line.
-  const add = (list: ShownList, text: string) =>
-    run(async () => {
+  const add = async (list: ShownList, text: string): Promise<Added> => {
+    if (isOnList(rows, list, text)) {
+      setAnnounce(fmt(l.alreadyHere, { text }));
+      return 'already';
+    }
+    const ok = await run(async () => {
       const { items } = await ctx.api.addChecklist(ctx.slug, list, [text]);
       setRows((now) => withLines(now, items));
     });
+    return ok ? 'added' : 'failed';
+  };
 
   const reorder = (list: ShownList, from: number, to: number) => {
     const ids = listRows(rows, list).map((r) => r.id);
@@ -423,21 +433,24 @@ function AddLine({
 }: {
   ctx: Ctx;
   list: ShownList;
-  onAdd: (text: string) => Promise<boolean>;
+  onAdd: (text: string) => Promise<Added>;
 }) {
   const l = ctx.copy.preparation.lists;
   const [text, setText] = useState('');
+  const [already, setAlready] = useState<string | null>(null);
   const sending = useRef(false);
   const commit = async () => {
     const sent = text.trim();
     if (!sent || sending.current) return;
     sending.current = true;
-    const ok = await onAdd(sent);
+    const made = await onAdd(sent);
     sending.current = false;
-    if (ok) setText((now) => (now.trim() === sent ? '' : now));
+    if (made === 'failed') return;
+    setAlready(made === 'already' ? sent : null);
+    setText((now) => (now.trim() === sent ? '' : now));
   };
   return (
-    <div className="border-border flex items-center gap-1 border-t px-2 py-1.5">
+    <div className="border-border flex flex-wrap items-center gap-x-1 border-t px-2 py-1.5">
       <span className="flex size-11 shrink-0 items-center justify-center">
         <Plus className="text-fg-muted size-4" aria-hidden="true" />
       </span>
@@ -448,10 +461,18 @@ function AddLine({
         placeholder={l.placeholder}
         maxLength={500}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setAlready(null);
+        }}
         onBlur={() => void commit()}
         onKeyDown={(event) => event.key === 'Enter' && void commit()}
       />
+      {already ? (
+        <p className="text-fg-muted basis-full py-1.5 pl-14 text-sm break-words">
+          {fmt(l.alreadyHere, { text: already })}
+        </p>
+      ) : null}
     </div>
   );
 }

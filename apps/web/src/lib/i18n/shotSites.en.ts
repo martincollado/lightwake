@@ -35,6 +35,7 @@ export const shotSitesEn: typeof shotSitesEs = {
   undoKept:
     'Removed from the shot, but the site stays in the project’s Sites, where the whole team sees it: it is already in use or somebody has changed it.',
   saved: 'Site saved.',
+  removed: 'Site removed from the shot.',
   failed: 'The site could not be saved.',
   loadFailed: 'The project sites could not be loaded.',
   reload: 'Reload to see the sun and weather of the new site',
