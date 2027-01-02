@@ -26,12 +26,16 @@ import { isRealityStatus } from '../../lib/reality.ts';
 import {
   DELIVERY_TARGETS,
   fieldText,
+  fieldValue,
+  hasVocabulary,
   ORIENTATIONS,
   type RealityDraft,
   realityPatch,
   type ShotDraft,
   shotDraft,
   shotPatch,
+  VOCABULARY_MAX,
+  vocabularyNames,
 } from '../../lib/shotForm.ts';
 import type { ShotSites } from '../../lib/shotSites.ts';
 import { type StaleInfo, staleFrom, threeWayDiff } from '../../lib/stale.ts';
@@ -433,7 +437,11 @@ function ShotEditor({
     draftOf: shotDraft,
     patchOf: (key, draft, row) => {
       const made = shotPatch(key, draft, row, photo);
-      return made.ok ? made : { ok: false, message: t.takesInvalid };
+      if (made.ok) return made;
+      return {
+        ok: false,
+        message: hasVocabulary(key) ? fmt(t.tooLong, { n: VOCABULARY_MAX }) : t.takesInvalid,
+      };
     },
     revisionOf: (row) => row.updated_at ?? undefined,
     save: async (patch) => {
@@ -510,7 +518,12 @@ function ShotEditor({
         mineDraft,
         shotDraft(stale.info.current as unknown as Shot) as unknown as Record<string, unknown>,
         Object.fromEntries(Object.entries(staleLabels).filter(([k]) => k in stale.info.current)),
-      )
+      ).map((row) => ({
+        ...row,
+        base: fieldText(copy.enums, row.key, row.base),
+        mine: fieldText(copy.enums, row.key, row.mine),
+        theirs: fieldText(copy.enums, row.key, row.theirs),
+      }))
     : [];
 
   /** «Aplicar y guardar»: the row as it is now, with your side kept where you chose «Lo mío». */
@@ -569,11 +582,33 @@ function ShotEditor({
           {DATA_ROWS.map((row) => (
             <Field key={row.key} name={row.key}>
               <Label htmlFor={`f-${row.key}`}>{t[row.label]}</Label>
-              <Input
-                id={`f-${row.key}`}
-                value={draft[row.key]}
-                onChange={(e) => set(row.key, e.target.value)}
-              />
+              {hasVocabulary(row.key) ? (
+                <>
+                  <Input
+                    id={`f-${row.key}`}
+                    list={`f-${row.key}-names`}
+                    aria-invalid={auto.invalid[row.key] ? true : undefined}
+                    value={fieldText(copy.enums, row.key, draft[row.key])}
+                    onChange={(e) => set(row.key, fieldValue(copy.enums, row.key, e.target.value))}
+                    onBlur={(e) => {
+                      const value = fieldValue(copy.enums, row.key, e.target.value.trim());
+                      if (value !== draft[row.key]) set(row.key, value, true);
+                    }}
+                  />
+                  <datalist id={`f-${row.key}-names`}>
+                    {vocabularyNames(copy.enums, row.key).map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
+                  <FieldError message={auto.invalid[row.key]} />
+                </>
+              ) : (
+                <Input
+                  id={`f-${row.key}`}
+                  value={draft[row.key]}
+                  onChange={(e) => set(row.key, e.target.value)}
+                />
+              )}
             </Field>
           ))}
           {photo ? (

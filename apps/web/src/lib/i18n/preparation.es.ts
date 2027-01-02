@@ -158,6 +158,7 @@ export const preparationEs = {
     down: 'Bajar',
     remove: 'Borrar «{text}»',
     removed: 'Línea borrada',
+    alreadyHere: '«{text}» ya está en esta lista.',
     moved: 'Posición {n} de {total}',
     fromTemplate: 'Traer de mi plantilla',
     templateAdded: { one: '{n} línea añadida', other: '{n} líneas añadidas' },

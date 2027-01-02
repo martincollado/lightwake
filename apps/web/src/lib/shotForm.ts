@@ -50,9 +50,29 @@ const VOCABULARY = { shot_size: 'shotSize', movement: 'movement', rig: 'rig' } a
 
 /** A sheet field as it reads: the name of a known value, anything else as it was written. */
 export function fieldText(enums: Messages['enums'], key: string, value: string): string {
-  if (!Object.hasOwn(VOCABULARY, key)) return value;
-  const names: Record<string, string> = enums[VOCABULARY[key as keyof typeof VOCABULARY]];
+  if (!hasVocabulary(key)) return value;
+  const names: Record<string, string> = enums[VOCABULARY[key]];
   return Object.hasOwn(names, value) ? (names[value] as string) : value;
+}
+
+/** The fields with a known vocabulary take a short text of their own too, up to this length. */
+export const VOCABULARY_MAX = 16;
+
+export const hasVocabulary = (key: string): key is keyof typeof VOCABULARY =>
+  Object.hasOwn(VOCABULARY, key);
+
+/** The names to offer while typing in a field with a known vocabulary. */
+export const vocabularyNames = (enums: Messages['enums'], key: keyof typeof VOCABULARY): string[] =>
+  Object.values(enums[VOCABULARY[key]]);
+
+/** What a typed text is saved as: the known value when it is the name of one, or the text itself. */
+export function fieldValue(enums: Messages['enums'], key: string, text: string): string {
+  if (!hasVocabulary(key)) return text;
+  const typed = text.toLocaleLowerCase();
+  const known = Object.entries(enums[VOCABULARY[key]]).find(
+    ([, name]) => name.toLocaleLowerCase() === typed,
+  );
+  return known ? known[0] : text;
 }
 
 export const shotDraft = (shot: Shot): ShotDraft => ({
@@ -94,7 +114,8 @@ const NULLABLE_TEXT = new Set<keyof ShotDraft>([
 
 /**
  * Only the changed field travels. The API types most text fields as non-null strings, so an
- * emptied field is sent as "" and the nullable ones as null. Takes that do not read are refused.
+ * emptied field is sent as "" and the nullable ones as null. Takes that do not read, and a size,
+ * movement or support longer than the server keeps, are refused.
  */
 export function shotPatch(
   key: keyof ShotDraft,
@@ -112,6 +133,7 @@ export function shotPatch(
     return { ok: true, patch: takes === (shot.takes_target ?? null) ? {} : { [key]: takes } };
   }
   if (typeof value !== 'string') return { ok: true, patch: { [key]: value } };
+  if (hasVocabulary(key) && value.trim().length > VOCABULARY_MAX) return { ok: false };
   const next = NULLABLE_TEXT.has(key) ? nullable(value) : value.trim();
   return { ok: true, patch: { [key]: next } };
 }
