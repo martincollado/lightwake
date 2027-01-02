@@ -66,6 +66,7 @@ class Out(BaseModel):
 
 #: The longest custom frame style (E101); the improver's answer fits well inside it.
 FRAME_STYLE_MAX = 2000
+SHOT_VOCABULARY_MAX = 16
 
 
 class ProjectIn(In):
@@ -199,9 +200,10 @@ class ShotIn(Guarded):
     frame_prompt: str = ""
     shoot_status: ShootStatus | None = None
     essential: bool | None = None
-    shot_size: str | None = None
-    movement: str | None = None
-    rig: str | None = None
+    # a known value (ShotSize, Movement, Rig) or a short text; the columns keep 16 characters
+    shot_size: str | None = Field(default=None, max_length=SHOT_VOCABULARY_MAX)
+    movement: str | None = Field(default=None, max_length=SHOT_VOCABULARY_MAX)
+    rig: str | None = Field(default=None, max_length=SHOT_VOCABULARY_MAX)
     # Photo projects only (ADR-007); ignored on video projects.
     orientation: Orientation | None = Field(
         default=None, description="Photo projects only: landscape, portrait or square."

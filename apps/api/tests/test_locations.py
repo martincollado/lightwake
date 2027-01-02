@@ -139,3 +139,17 @@ async def test_coordinates_put_keeps_the_rest_and_reality(client):
     assert (muelle["lat"], muelle["lon"]) == (43.7401, -3.7902)
     assert muelle["public"] is False and muelle["notes"] == "private dock"
     assert muelle["reality"] == "to_check"  # coordinates do not check reality
+
+
+async def test_a_shot_vocabulary_text_longer_than_its_column_is_refused(client):
+    """The columns keep 16 characters: a longer text is a 422 with the field, never a 500."""
+    slug = await _project(client, "Vocabulario")
+    url = f"/v1/projects/{slug}/shots"
+    for field in ("shot_size", "movement", "rig"):
+        ok = await client.put(url, json=[{"code": "1.1", field: "x" * 16}])
+        assert ok.status_code == 200, ok.text
+        bad = await client.put(url, json=[{"code": "1.1", field: "x" * 17}])
+        assert bad.status_code == 422, bad.text
+        assert field in bad.text
+    shots = (await client.get(f"/v1/projects/{slug}")).json()["shots"]
+    assert next(s for s in shots if s["code"] == "1.1")["rig"] == "x" * 16

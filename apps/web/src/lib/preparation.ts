@@ -205,6 +205,16 @@ export function withLines<T extends { id: string }>(rows: readonly T[], made: re
   return [...rows, ...made.filter((m) => !rows.some((r) => r.id === m.id))];
 }
 
+/** Whether a list already has that line, whatever the case it was written in. */
+export const isOnList = (
+  rows: readonly Pick<ChecklistRow, 'list' | 'text'>[],
+  list: ChecklistRow['list'],
+  text: string,
+): boolean => {
+  const typed = text.trim().toLocaleLowerCase();
+  return rows.some((r) => r.list === list && r.text.trim().toLocaleLowerCase() === typed);
+};
+
 /** The order after a deleted line comes back under a new id, where it was. */
 export function restoredOrder(before: readonly string[], old: string, now: string): string[] {
   return before.map((id) => (id === old ? now : id));

@@ -8,6 +8,7 @@ import {
   fieldPatch,
   groupPeople,
   groupPermits,
+  isOnList,
   monthGrid,
   moved,
   parseTab,
@@ -298,4 +299,11 @@ test('a line just made is on the list at once, and one that was there is not rep
   const b = { id: 'b' };
   assert.deepEqual(withLines([a], [b]), [a, b]);
   assert.deepEqual(withLines([a, b], [{ id: 'b' }]), [a, b]);
+});
+
+test('a line is on the list whatever its case, but only on its own list', () => {
+  const rows = [{ list: 'before_leaving', text: 'Cargar baterías' }] as const;
+  assert.equal(isOnList(rows, 'before_leaving', ' cargar BATERÍAS '), true);
+  assert.equal(isOnList(rows, 'before_leaving', 'Cargar'), false);
+  assert.equal(isOnList(rows, 'sounds', 'Cargar baterías'), false);
 });

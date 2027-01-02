@@ -187,7 +187,10 @@ export default function SiteShots({
       {gone ? (
         <p role="status" className="text-sm text-warn">
           {gone.text}{' '}
-          <a className="underline" href={`/p/${encodeURIComponent(slug)}/sitios`}>
+          <a
+            className="underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+            href={`/p/${encodeURIComponent(slug)}/sitios`}
+          >
             {copy.places.seeSites}
           </a>
         </p>

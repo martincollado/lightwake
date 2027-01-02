@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { en } from './i18n/en.ts';
 import { es } from './i18n/es.ts';
-import { fieldText, realityPatch, shotDraft, shotPatch } from './shotForm.ts';
+import {
+  fieldText,
+  fieldValue,
+  realityPatch,
+  shotDraft,
+  shotPatch,
+  vocabularyNames,
+} from './shotForm.ts';
 import type { Shot } from './types.ts';
 
 const shot = {
@@ -62,4 +69,26 @@ test('size, movement and support read as names; what is not a known value stays'
   assert.equal(fieldText(es.enums, 'movement', 'slow dolly in'), 'slow dolly in');
   assert.equal(fieldText(es.enums, 'movement', 'constructor'), 'constructor');
   assert.equal(fieldText(es.enums, 'camera', 'static'), 'static');
+});
+
+test('a typed name is saved as its known value, in any case; another text stays', () => {
+  assert.equal(fieldValue(es.enums, 'shot_size', 'Primer plano'), 'close_up');
+  assert.equal(fieldValue(es.enums, 'shot_size', 'gran plano general'), 'extreme_wide');
+  assert.equal(fieldValue(en.enums, 'rig', 'Tripod'), 'tripod');
+  assert.equal(fieldValue(es.enums, 'movement', 'dolly lento'), 'dolly lento');
+  assert.equal(fieldValue(es.enums, 'movement', ''), '');
+  assert.equal(fieldValue(es.enums, 'camera', 'Fijo'), 'Fijo');
+});
+
+test('every name offered reads back as itself', () => {
+  for (const { enums } of [es, en])
+    for (const key of ['shot_size', 'movement', 'rig'] as const)
+      for (const name of vocabularyNames(enums, key))
+        assert.equal(fieldText(enums, key, fieldValue(enums, key, name)), name);
+});
+
+test('a size longer than the server keeps is refused before it is sent', () => {
+  const patch = (shot_size: string) => shotPatch('shot_size', { ...draft, shot_size }, shot, false);
+  assert.deepEqual(patch('x'.repeat(16)), { ok: true, patch: { shot_size: 'x'.repeat(16) } });
+  assert.deepEqual(patch('x'.repeat(17)), { ok: false });
 });

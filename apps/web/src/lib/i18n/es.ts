@@ -390,6 +390,7 @@ export const es = {
     realityToday: 'Comprobado hoy',
     realityUpdated: 'Realidad actualizada',
     takesInvalid: 'De 1 a 99.',
+    tooLong: 'Elige uno de la lista o escribe como mucho {n} letras.',
     edit: 'Editar la ficha',
     saveFailed: 'No se pudo guardar',
     conflict: 'Alguien cambió este plano mientras lo editabas. Recarga la página.',

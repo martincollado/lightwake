@@ -156,6 +156,7 @@ export const preparationEn: typeof preparationEs = {
     down: 'Move down',
     remove: 'Delete “{text}”',
     removed: 'Line deleted',
+    alreadyHere: '“{text}” is already on this list.',
     moved: 'Position {n} of {total}',
     fromTemplate: 'Bring from my template',
     templateAdded: { one: '{n} line added', other: '{n} lines added' },
